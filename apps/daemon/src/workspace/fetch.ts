@@ -25,5 +25,9 @@ export async function fetchAt(url: string, commit: string | undefined, dir: stri
     );
     await run(["checkout", "-q", `${commit}^{commit}`], `No commit ${commit} there`);
   }
-  return run(["rev-parse", "HEAD"], "ion couldn't read the commit");
+  const got = (await run(["rev-parse", "HEAD"], "ion couldn't read the commit")).toLowerCase();
+  // What was checked out is the commit asked for (Task 1 review, Minor 4).
+  if (commit !== undefined && !got.startsWith(commit.toLowerCase()))
+    throw new Error(`git checked out ${got.slice(0, 12)}, not ${commit}`);
+  return got;
 }
