@@ -4,6 +4,7 @@ import type { ApprovalRequest } from "@ion/adapter-kit";
 import { realish } from "../runs/policy.js";
 import { hardRuleFor } from "./hard.js";
 import { isSecret, SECRET_NAMES } from "./secrets.js";
+import { settled } from "./settled.js";
 import { touchesKeychain } from "./keychain.js";
 import { commandText, fold, isContent, pathsIn, type RuleCtx, strings, toolPaths, under } from "./paths.js";
 
@@ -169,7 +170,13 @@ export function ruleFor(req: ApprovalRequest, c: RuleCtx): Verdict | null {
   const hard = hardRuleFor(req, c);
   // A guess of ion's isn't a rule's no (the user, 2026-11-21): it goes on to the judge.
   if (hard) return hard.wary ? null : hard;
-  return looks(req, c, paths);
+  return looks(req, c, paths) ?? settledInside(req, c, paths);
+}
+
+/** A project's tests, build or lint, or a folder made in it (settled.ts), naming only paths inside the worktree. */
+function settledInside(req: ApprovalRequest, c: RuleCtx, paths: string[]): Verdict | null {
+  const v = settled(req);
+  return v && paths.every((p) => c.roots.some((r) => under(p, realish(r)))) ? v : null;
 }
 
 /** Every string of a tool's input that can name a path: all but what it searches for, however deep. */

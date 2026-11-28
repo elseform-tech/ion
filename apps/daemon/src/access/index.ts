@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { statSync } from "node:fs";
 import type { ApprovalRequest } from "@ion/adapter-kit";
 import type { WaryData } from "./hard.js";
 import type { Judge, JudgeInput } from "./judge.js";
@@ -46,8 +47,11 @@ function judgeInput(at: At, req: ApprovalRequest, yours: string[]): JudgeInput {
   };
 }
 
-/** The same action for the same request (and decisions, checks and scripts) in a chat. */
-function cacheKey(at: At, req: ApprovalRequest, decisions?: string[]): string {
+/**
+ * The same action for the same request (and decisions, checks and scripts) in a chat, under the same rules (Plan 22
+ * Task 3: `rules`, the version of your rules; a change judges again). Never across chats.
+ */
+function cacheKey(at: At, req: ApprovalRequest, decisions: string[] | undefined, rules: string): string {
   const hash = createHash("sha256")
     .update(
       JSON.stringify([
@@ -60,6 +64,7 @@ function cacheKey(at: At, req: ApprovalRequest, decisions?: string[]): string {
         at.wary ?? null,
         at.picked ?? null,
         at.notes ?? null,
+        rules,
       ]),
     )
     .digest("hex");
@@ -75,6 +80,26 @@ const fromJudge = (v: Awaited<ReturnType<Judge>>): AccessVerdict => ({
   ...(v.decided === false ? { undecided: true as const } : {}),
 });
 
+/**
+ * The version of your rules in your config file (Plan 22 Task 3): when it last changed. Any change there judges
+ * again; your decisions and your agents' own rules are part of what's judged already.
+ */
+export function configVersion(file: string): string {
+  try {
+    return String(statSync(file).mtimeMs);
+  } catch {
+    return "";
+  }
+}
+
+/** How many judged actions are kept (oldest go first): a long-running daemon's memory stays bounded. */
+const KEPT = 2000;
+function keep(cache: Map<string, AccessVerdict>, key: string, v: AccessVerdict): void {
+  cache.delete(key);
+  cache.set(key, v);
+  if (cache.size > KEPT) cache.delete(cache.keys().next().value!);
+}
+
 /** Auto: rules first, then the judge, at most once per action in a chat. */
 export function createAccess(o: {
   judge: Judge;
@@ -84,8 +109,20 @@ export function createAccess(o: {
   decisionsFor?: (projectId: string, chatId: string) => string[];
   /** Told each time the judge is unsure (the user, 2026-11-21: often unsure on one kind is noted). */
   onUnsure?: (req: ApprovalRequest) => void;
+  /** The version of your rules (Plan 22 Task 3): when it changes, nothing judged before is reused. */
+  rulesVersion?: () => string;
 }): Access {
   const cache = new Map<string, AccessVerdict>();
+  // One judge call for an action asked twice at once (a harness's hook and its permission prompt).
+  const judging = new Map<string, Promise<AccessVerdict>>();
+  const judge = async (key: string, input: JudgeInput, req: ApprovalRequest): Promise<AccessVerdict> => {
+    const v = await o.judge(input);
+    // A judge that couldn't decide (slow, signed out) or wasn't sure is asked again next time.
+    // No agent to decide (Plan 21 audit, 2026-11-23) isn't unsure about this kind of action: not noted.
+    if (v.verdict === "unsure" && v.decided !== false) o.onUnsure?.(req);
+    else if (v.decided !== false) keep(cache, key, fromJudge(v));
+    return fromJudge(v);
+  };
   return {
     async decide(at, req) {
       // Auto reads anywhere but your secrets, ion's files and private kinds of files (the user, 2026-11-21).
@@ -95,17 +132,18 @@ export function createAccess(o: {
       if (rule && !(at.wary && rule.decision === "allow")) return { ...rule, source: "rule" };
       // Your agent's own allow (the user, 2026-11-21): the floor above held; a guess of ion's still goes to the judge.
       if (at.allowedBy && !at.wary) return { decision: "allow", reason: at.allowedBy, source: "rule" };
-      // The same action for the same request in a chat: one judge call.
-      const key = cacheKey(at, req, o.decisionsFor?.(at.projectId, at.chatId));
-      const known = cache.get(key);
+      // The same action for the same request in a chat, under the same rules: one judge call.
+      const decisions = o.decisionsFor?.(at.projectId, at.chatId);
+      const key = cacheKey(at, req, decisions, o.rulesVersion?.() ?? "");
+      const known = cache.get(key) ?? judging.get(key);
       if (known) return known;
-      const v = await o.judge(judgeInput(at, req, o.decisionsFor?.(at.projectId, at.chatId) ?? []));
-      const verdict = fromJudge(v);
-      // A judge that couldn't decide (slow, signed out) or wasn't sure is asked again next time.
-      // No agent to decide (Plan 21 audit, 2026-11-23) isn't unsure about this kind of action: not noted.
-      if (v.verdict === "unsure" && v.decided !== false) o.onUnsure?.(req);
-      else if (v.decided !== false) cache.set(key, verdict);
-      return verdict;
+      const p = judge(key, judgeInput(at, req, decisions ?? []), req);
+      judging.set(key, p);
+      try {
+        return await p;
+      } finally {
+        judging.delete(key);
+      }
     },
   };
 }

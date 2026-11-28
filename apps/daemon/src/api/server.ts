@@ -17,7 +17,7 @@ import { RunManager } from "../runs/manager.js";
 import { startSandbox } from "../runs/sandbox.js";
 import { startHooks } from "../hooks/start.js";
 import { ionLauncher } from "../runs/ion-bin.js";
-import { createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
+import { configVersion, createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
 import { startOwnAgents } from "../access/runner.js";
 import { type AgentsNow, judgeOn, type Passed } from "../access/judge-agents.js";
 import { ownModels } from "./own-models.js";
@@ -238,6 +238,8 @@ function autoAccess(
     home: homedir(),
     ionDirs: ionDirsOf(opts),
     decisionsFor: (projectId, chatId) => late.decisions?.forJudge(projectId, chatId) ?? [],
+    // A judged answer is reused in its chat only until your config changes.
+    rulesVersion: () => configVersion(opts.configFile),
   });
 }
 

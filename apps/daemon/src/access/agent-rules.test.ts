@@ -79,13 +79,13 @@ describe("each agent's own allow and deny rules", () => {
   // The user, 2026-11-21: "if possible use whatever the underlying harnesses already does" → each agent's own rules
   // count as your decisions.
   it("a Claude permissions.allow rule allows that command in Claude chats only", async () => {
-    const { a, judged } = approvalsFor(claudeHome(["Bash(npm test:*)"]));
-    const v = await a.gate(run("claude-code"), cmd("npm test -- --run"), [wt]);
+    const { a, judged } = approvalsFor(claudeHome(["Bash(npm run e2e:*)"]));
+    const v = await a.gate(run("claude-code"), cmd("npm run e2e -- --run"), [wt]);
     expect(v.decision).toBe("allow");
     expect(judged).toEqual([]);
-    // Another agent's chat: the judge decides, as before.
-    expect((await a.gate(run("grok-build"), cmd("npm test -- --run"), [wt])).decision).toBe("deny");
-    expect(judged).toEqual(["npm test -- --run"]);
+    // Another agent's chat: the judge decides, as before (not a test or build, which rules settle: Plan 22 Task 3).
+    expect((await a.gate(run("grok-build"), cmd("npm run e2e -- --run"), [wt])).decision).toBe("deny");
+    expect(judged).toEqual(["npm run e2e -- --run"]);
   });
 
   // The user, 2026-11-21: deny wins, in every mode.
@@ -245,7 +245,7 @@ describe("each agent's own allow and deny rules", () => {
       own: { home, ionDirs: ["/data"] },
       theirs,
     });
-    await a.gate(run("codex"), cmd("npm test"), [wt]);
+    await a.gate(run("codex"), cmd("npm run e2e"), [wt]);
     expect(seen[0]).toContain("Codex trusts this project (its own setting)");
   });
 });
