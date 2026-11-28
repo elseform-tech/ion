@@ -235,6 +235,37 @@ for a chosen delay).
   the CLI check that follows, both under full load. It wasn't instrumented, so it isn't attributed further. The other
   three loaded runs took 4.7–6.3 s, against 10.0–13.8 s before.
 
+### Signed-out agents, live (Task 2 review, 2026-11-28)
+
+**How it was run.**
+
+- No one was signed out. Grok and opencode ran with their sign-in folders pointed at empty folders under
+  `.superpowers/scratch/signedout`: `GROK_HOME`, and `XDG_DATA_HOME` for opencode's `auth.json`, which holds
+  0 credentials. Claude Code's and Codex's folders were empty too. The user's real sign-ins weren't touched.
+- **Through the adapter alone.** This is what a run started on a stale "ready" answer meets:
+  `.superpowers/scratch/adapter-signedout.mjs`.
+- **Through a daemon on its own `ION_HOME`.** This is what a message meets: `.superpowers/scratch/live-signedout.mjs`.
+
+| Agent | Its sign-in check | A run started anyway (stale answer) | A message through ion |
+|---|---|---|---|
+| Grok Build | "Not signed in", 1.5 s | The start fails in 0.45 s: "Grok Build isn't signed in. Run: grok login" (ACP error -32000, in its adapter's words). No hang. | Refused in 0.7 s: "Grok Build isn't signed in. Run: grok login" |
+| opencode | "Signed in": its free models need no sign-in | `opencode-go/deepseek-v4.1-flash` starts, then fails in 4.8 s with opencode's own reason, said as "opencode's free usage is used up — try again later or pick another model" (code `usage_limit`). No hang. | Refused in 3.1 s: "Unknown model for opencode: opencode-go/deepseek-v4.1-flash" (with no key, its list has no `opencode-go/` models) |
+
+**What this changed in ion.**
+
+- **The sign-in match follows what was seen.** During a turn, only the agents' own sign-in codes count: `auth`, and
+  Claude Code's `authentication_failed`. When a session won't start, only ion's adapters' "isn't signed in" counts:
+  Grok's start above, and Claude Code's and Codex's own checks. Words like "401 Unauthorized" or "Authentication
+  required" no longer count, since a tool or server can say them too. A tool's 401 keeps its words and its retry.
+- **A start that fails on a missing binary says "X isn't installed".** A model the agent dropped says "<model> isn't
+  available on X — pick another".
+- **After either failure, ion stops trusting the agent and reads it again.** It reads it once, however many chats
+  failed. Until that read lands, the next message asks the agent's CLI. That check now gives up after 15 s ("X
+  didn't answer. Try again.").
+
+**Seen, not changed.** A signed-out opencode on an `opencode-go/` model is reported by opencode itself as a usage
+limit, so ion shows the free-usage line, not a sign-in line. ion can't tell the two apart from opencode's reason.
+
 ## Where ion's own tokens and seconds go (biggest first)
 
 1. **Judge and check calls, not told apart, in tokens.** In the past session, 61 calls with no chat and no turn were
