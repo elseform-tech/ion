@@ -203,3 +203,19 @@ function stop(root: string): void {
     }),
   );
 }
+
+// Task 1 review, 2026-11-28 (Minor 2): a plugin named plugins.json became a folder where ion keeps its list, and from
+// then on every plugin read as gone.
+describe("a plugin's name", () => {
+  const named = (name: string) => (root: string) =>
+    put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name }));
+
+  it("can't be one of ion's own files, or one installed under another case", async () => {
+    const { plugins } = home();
+    await expect(plugins.add(repo(".", named("plugins.json")).dir)).rejects.toThrow(/name/);
+    await expect(plugins.add(repo(".", named("PLUGINS.JSON.tmp")).dir)).rejects.toThrow(/name/);
+    await plugins.add(repo(".", named("kit")).dir);
+    await expect(plugins.add(repo(".", named("Kit")).dir)).rejects.toThrow(/installed/);
+    expect((await plugins.list()).map((p) => p.name)).toEqual(["kit"]);
+  });
+});

@@ -1,4 +1,13 @@
-import { existsSync, lstatSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -81,6 +90,8 @@ function nameOf(root: string): string {
   const named = manifestOf(root).name;
   const name = typeof named === "string" ? named : (root.split(sep).at(-1) ?? "");
   if (!NAME.test(name)) throw new UserError("The plugin's name can't be a folder name");
+  // Task 1 review (Minor 2): never one of ion's own files beside the plugins (its list, the list being written).
+  if (/^plugins\.json/i.test(name)) throw new UserError(`ion keeps its own file by that name: ${name}`);
   return name;
 }
 
@@ -96,7 +107,9 @@ export async function writePlugin(
   const root = folderIn(repo, path);
   const name = nameOf(root);
   const to = join(plugins, name);
-  if (existsSync(to)) throw new UserError(`${name} is installed: remove it first`);
+  const taken =
+    existsSync(plugins) && readdirSync(plugins).some((n) => n.toLowerCase() === name.toLowerCase());
+  if (taken) throw new UserError(`${name} is installed: remove it first`);
   const staged = join(plugins, `.new-${randomBytes(6).toString("hex")}`);
   const notes: string[] = [];
   try {
