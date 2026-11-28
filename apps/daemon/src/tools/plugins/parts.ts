@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import type { PluginPart } from "@ion/schema";
 import { filesUnder, hashBytes, hashFiles, hashTree } from "./tree.js";
-import { usesOfCommand, usesOfFiles, usesOfServer } from "./uses.js";
+import { readsTranscript, usesOfCommand, usesOfFiles, usesOfServer } from "./uses.js";
 import { movingOf, type Moving } from "./moving.js";
 
 /**
@@ -19,6 +19,9 @@ const CLAUDE_GROK = ["claude-code", "grok-build"];
 const ION_EVENTS = new Set(["PreToolUse", "PostToolUse", "UserPromptSubmit", "SessionStart", "Stop"]);
 /** Hook fields only Claude Code knows (security-guidance's). */
 const CLAUDE_FIELDS = ["if", "asyncRewake", "rewakeMessage"];
+/** A hook ion runs that reads Claude's transcript (Review Focus 5): shown, never as fully working. */
+const TRANSCRIPT_WHY =
+  "can't fully run outside Claude Code: it reads transcript_path, which ion gives as null";
 /** Manifest keys ion reads, or that are only about the plugin. */
 const KNOWN = new Set(
   [
@@ -220,11 +223,14 @@ function hookParts(source: string, manifest: Obj, whole: string): ReadPart[] {
     const n = (count.get(event) ?? 0) + 1;
     count.set(event, n);
     const hook = specOf(event, group, item);
+    const place = hookPlace(event, item);
+    const partial = place.runsIn === "ion" && readsTranscript(hook.command, source);
     return {
       ...{
         id: n === 1 ? `hook:${event}` : `hook:${event}-${n}`,
         kind: "hook" as const,
-        ...hookPlace(event, item),
+        ...place,
+        ...(partial ? { why: TRANSCRIPT_WHY } : {}),
       },
       ...{ uses: usesOfCommand(hook.command, source), hook, folder: source },
       hash: hashFiles(source, [], JSON.stringify([whole, event, group.matcher ?? null, item])),

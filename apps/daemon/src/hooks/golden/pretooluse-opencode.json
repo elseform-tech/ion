@@ -1,0 +1,38 @@
+[
+  {
+    "session_id": "run-1",
+    "transcript_path": null,
+    "cwd": "/w",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "rm -rf ./tmpdir",
+      "description": "Remove tmpdir"
+    }
+  },
+  {
+    "session_id": "run-1",
+    "transcript_path": null,
+    "cwd": "/w",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "/w/a.ts",
+      "old_string": "one",
+      "new_string": "two"
+    }
+  },
+  {
+    "session_id": "run-1",
+    "transcript_path": null,
+    "cwd": "/w",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "mcp__github__create_issue",
+    "tool_input": {
+      "title": "Bug"
+    }
+  }
+]

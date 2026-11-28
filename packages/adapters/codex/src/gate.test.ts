@@ -2,7 +2,15 @@ import { execFile } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { codexGateCall, GATE_HOOK, hookArgs, hookCommand, patchFiles, unwrapShell } from "./gate.js";
+import {
+  codexClaudeCall,
+  codexGateCall,
+  GATE_HOOK,
+  hookArgs,
+  hookCommand,
+  patchFiles,
+  unwrapShell,
+} from "./gate.js";
 
 describe("Codex's hook payload as a gate call", () => {
   // Seen live (codex-cli 0.153.2): {tool_name: "Bash", tool_input: {command}, cwd, …}, Claude Code's shape.
@@ -179,5 +187,50 @@ describe("ion's hook script", () => {
     expect(denied(down).permissionDecision).toBe("deny");
     const none = await run({ tool_name: "Bash", tool_input: { command: "ls" } }, {});
     expect(denied(none).permissionDecision).toBe("deny");
+  });
+});
+
+// Plan 24 Task 3 (plugins research, "Hard cases"): Codex's apply_patch is a patch, not old_string/new_string; a
+// plugin's hook (hookify's file rules) reads Claude's Edit and Write.
+describe("Codex's calls for a plugin's hook", () => {
+  const at = (payload: unknown) => codexClaudeCall(codexGateCall(payload)!, []);
+  it("are Bash for a command, unwrapped from Codex's shell", () => {
+    expect(at({ tool_name: "Bash", tool_input: { command: "rm -rf ./tmp" }, cwd: "/w" })).toEqual([
+      { tool_name: "Bash", tool_input: { command: "rm -rf ./tmp" } },
+    ]);
+    expect(at({ tool_name: "exec_command", tool_input: { cmd: "bash -lc 'ls -a'" } })).toEqual([
+      { tool_name: "Bash", tool_input: { command: "ls -a" } },
+    ]);
+    expect(at({ tool_name: "shell", tool_input: { command: ["bash", "-lc", "pwd"] } })).toEqual([
+      { tool_name: "Bash", tool_input: { command: "pwd" } },
+    ]);
+  });
+
+  it("are Write and Edit for a patch, one per file, by its full path", () => {
+    const patch = "*** Begin Patch\n*** Add File: a.txt\n+hi\n*** Update File: b.txt\n-x\n+y\n*** End Patch";
+    expect(at({ tool_name: "apply_patch", tool_input: { command: patch }, cwd: "/w" })).toEqual([
+      { tool_name: "Write", tool_input: { file_path: "/w/a.txt", content: "hi" } },
+      { tool_name: "Edit", tool_input: { file_path: "/w/b.txt", old_string: "x", new_string: "y" } },
+    ]);
+    // Its permission prompt names the files only.
+    const prompt = {
+      toolName: "apply_patch",
+      kind: "edit",
+      summary: "/w/a",
+      input: { file_path: "/w/a", locations: ["/w/a"] },
+    };
+    expect(codexClaudeCall(prompt, [])).toEqual([{ tool_name: "Edit", tool_input: { file_path: "/w/a" } }]);
+  });
+
+  it("keep an MCP tool's name, and name a web search and an image Claude's way", () => {
+    expect(at({ tool_name: "mcp__github__create_issue", tool_input: { title: "t" } })).toEqual([
+      { tool_name: "mcp__github__create_issue", tool_input: { title: "t" } },
+    ]);
+    expect(at({ tool_name: "web_search", tool_input: { query: "q" } })).toEqual([
+      { tool_name: "WebSearch", tool_input: { query: "q" } },
+    ]);
+    expect(at({ tool_name: "view_image", tool_input: { path: "a.png" }, cwd: "/w" })).toEqual([
+      { tool_name: "Read", tool_input: { file_path: "/w/a.png" } },
+    ]);
   });
 });

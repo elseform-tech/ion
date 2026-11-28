@@ -31,6 +31,8 @@ export type SandboxPaths = {
   noWrite: string[];
   /** Nothing written anywhere (`write` is ignored): ion's own reads of a chat's worktree (re-review, 2026-11-28). */
   readOnly?: boolean;
+  /** No network at all, this computer's own ports included: a plugin's hook its part isn't allowed it (Plan 24). */
+  noNetwork?: boolean;
 };
 
 /** How this computer sandboxes: macOS's Seatbelt (`sandbox-exec`), Linux's bubblewrap, or not at all. */
@@ -162,6 +164,7 @@ export function seatbeltProfile(p: SandboxPaths): string {
   if (write.length) lines.push(`(allow file-read* file-write* ${subpaths(write)})`);
   if (noWrite.length) lines.push(`(deny file-write* ${subpaths(noWrite)})`);
   if (p.readOnly) lines.push('(deny file-write* (subpath "/"))', '(allow file-write* (literal "/dev/null"))');
+  if (p.noNetwork) lines.push("(deny network*)");
   return `${lines.join("\n")}\n`;
 }
 
@@ -177,6 +180,7 @@ export function bwrapArgs(p: SandboxPaths, env: NodeJS.ProcessEnv = process.env)
   const args = [
     ...["--die-with-parent", "--new-session", "--unshare-pid", p.readOnly ? "--ro-bind" : "--bind", "/", "/"],
     ...["--dev", "/dev", "--proc", "/proc", "--tmpfs", "/dev/shm"],
+    ...(p.noNetwork ? ["--unshare-net"] : []),
   ];
   // Each path is its own argument (no shell reads them); one with a NUL or a line break is refused (CodeQL, PR #25).
   if (env.XDG_RUNTIME_DIR) args.push("--tmpfs", checked(join(env.XDG_RUNTIME_DIR, "bus")));
@@ -251,6 +255,7 @@ export function withPaths(sb: RunSandbox | undefined, more: Partial<SandboxPaths
     paths: {
       ...{ deny: add("deny"), read: add("read"), write: add("write"), noWrite: add("noWrite") },
       ...(sb.paths.readOnly ? { readOnly: true } : {}),
+      ...(sb.paths.noNetwork ? { noNetwork: true } : {}),
     },
     dataDir: sb.dataDir,
   };

@@ -3,6 +3,18 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  type CheckedCall,
+  claudeBash,
+  claudeByKind,
+  type ClaudeCall,
+  claudeEdit,
+  claudeMcp,
+  claudePatch,
+  claudeRead,
+  ownInput,
+  pick,
+} from "@ion/adapter-kit";
 import type { GateCall } from "@ion/adapter-kit";
 import { ION_ION_TOOLS, ION_RUN_TOOLS } from "@ion/schema";
 
@@ -122,4 +134,86 @@ export function opencodeToCall(payload: unknown): GateCall | null {
   )?.[1];
   if (ion) return call(`ion__${ion}`, "mcp", obj(p?.args) ?? {}, "ion");
   return call(tool, OPENCODE_KINDS[tool] ?? "other", obj(p?.args) ?? {});
+}
+
+// ---- Both: a call in Claude Code's names, for a plugin's hook (Plan 24; plugins research, "Hard cases") ----------
+
+type Obj = Record<string, unknown>;
+type Translate = (input: Obj) => ClaudeCall;
+
+/** Tools both name alike: searches and web. */
+const searchAndWeb = (names: { grep: string; glob: string; fetch: string; search: string }) => ({
+  [names.grep]: (i: Obj) => ({
+    tool_name: "Grep",
+    tool_input: some({ pattern: i.pattern, path: i.path, glob: i.include ?? i.glob }),
+  }),
+  [names.glob]: (i: Obj) => ({ tool_name: "Glob", tool_input: some({ pattern: i.pattern, path: i.path }) }),
+  [names.fetch]: (i: Obj) => ({ tool_name: "WebFetch", tool_input: some({ url: i.url, prompt: i.prompt }) }),
+  [names.search]: (i: Obj) => ({ tool_name: "WebSearch", tool_input: some({ query: i.query }) }),
+});
+
+const some = (o: Obj): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+const commandOf = (i: Obj) => claudeBash(pick(i, ["command"]) ?? "", i);
+const writeOf = (i: Obj) => ({
+  tool_name: "Write",
+  tool_input: some({
+    file_path: pick(i, ["file_path", "filePath", "path", "target_file"]),
+    content: pick(i, ["content", "contents", "text"]),
+  }),
+});
+
+const GROK_CLAUDE: Record<string, Translate> = {
+  run_terminal_command: commandOf,
+  read_file: claudeRead,
+  hashline_read: claudeRead,
+  search_replace: claudeEdit,
+  hashline_edit: claudeEdit,
+  write: writeOf,
+  write_file: writeOf,
+  ...searchAndWeb({ grep: "grep", glob: "glob", fetch: "web_fetch", search: "web_search" }),
+};
+
+/** Grok's call in Claude's names: its tools by the table, an MCP tool (`server__tool`) as `mcp__server__tool`. */
+export function grokClaudeCall(call: CheckedCall): ClaudeCall[] {
+  const input = ownInput(call);
+  const own = GROK_CLAUDE[call.toolName];
+  if (own) return [own(input)];
+  const cut = call.kind === "mcp" ? call.toolName.indexOf("__") : -1;
+  if (cut > 0) return [claudeMcp(call.toolName.slice(0, cut), call.toolName.slice(cut + 2), input)];
+  return [claudeByKind(call)];
+}
+
+const multiEditOf = (i: Obj): ClaudeCall => ({
+  tool_name: "MultiEdit",
+  tool_input: {
+    file_path: pick(i, ["filePath", "file_path"]),
+    edits: (Array.isArray(i.edits) ? i.edits : []).map((e: Obj) => claudeEdit(e).tool_input),
+  },
+});
+
+const OPENCODE_CLAUDE: Record<string, Translate> = {
+  bash: commandOf,
+  read: claudeRead,
+  edit: claudeEdit,
+  write: writeOf,
+  multiedit: multiEditOf,
+  ...searchAndWeb({ grep: "grep", glob: "glob", fetch: "webfetch", search: "websearch" }),
+};
+
+/**
+ * opencode's call in Claude's names: its tools by the table, a patch as one edit per file, ion's tools (`ion__tool`)
+ * and a tool of one of the run's servers (`server_tool`, when exactly one server fits) as `mcp__server__tool`.
+ */
+export function opencodeClaudeCall(call: CheckedCall, servers: string[]): ClaudeCall[] {
+  const input = ownInput(call);
+  const own = OPENCODE_CLAUDE[call.toolName];
+  if (own) return [own(input)];
+  if (call.toolName === "patch") {
+    const edits = claudePatch(pick(input, ["patchText", "patch"]) ?? "");
+    if (edits.length) return edits;
+  }
+  if (call.mcpServer === "ion") return [claudeMcp("ion", call.toolName.replace(/^ion__/, ""), input)];
+  const fits = servers.filter((s) => call.toolName.startsWith(`${s}_`));
+  if (fits.length === 1) return [claudeMcp(fits[0]!, call.toolName.slice(fits[0]!.length + 1), input)];
+  return [claudeByKind(call)];
 }

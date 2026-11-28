@@ -460,7 +460,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     /**
      * you (a need you answered), policy (inside the worktree), ion (Auto decided), full (Full access),
      * gate (the harness's own prompt for a call ion's gate had already allowed), hook (one of your "Before a tool
-     * runs" hooks said no).
+     * runs" hooks or a plugin's PreToolUse hook said no).
      */
     by: z.enum(["you", "policy", "ion", "full", "gate", "hook"]),
     reason: z.string().optional(),
@@ -468,6 +468,8 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     summary: z.string().optional(),
     /** What Auto's judge said when it didn't allow the call: no, or that it wasn't sure (missing information). */
     judge: z.enum(["deny", "unsure"]).optional(),
+    /** What the step shows besides: a plugin's hook cut at its time or failed, or its warning (Plan 24). */
+    note: z.string().max(1000).optional(),
   }),
   ...usageEventSchemas,
   "run.finished": z.object({

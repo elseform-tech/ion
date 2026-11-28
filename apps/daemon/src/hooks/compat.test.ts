@@ -1,0 +1,283 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { claudeByKind, type CheckedCall } from "@ion/adapter-kit";
+import { EV } from "@ion/schema";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { hookSandbox } from "../runs/sandbox.js";
+import { createSigner } from "../secrets/consent-key.js";
+import { memorySecrets } from "../secrets/index.js";
+import { type Db, EventStore, openDb } from "../store/index.js";
+import { allViews } from "../views/index.js";
+import { answerOf, type HookPart, limitOf, matches, payloadOf, runCompatHook } from "./compat.js";
+import { Hooks } from "./index.js";
+
+// Plan 24 Task 3 (docs/research/plugins-across-agents.md, "Hard cases", "Security"): a Claude-format plugin's
+// PreToolUse hook runs in ion's gate for every agent, through a Claude-compatible runner: the translated payload only,
+// no transcript, never ion's keys, in ion's hook sandbox, its own timeout capped at 60 s.
+
+let home: string;
+let db: Db;
+let store: EventStore;
+let configFile: string;
+let dataDir: string;
+let plugins: string;
+let source: string;
+
+const sign = createSigner(memorySecrets());
+const bash = (command: string): CheckedCall => ({
+  toolName: "Bash",
+  kind: "command",
+  summary: command,
+  input: { command },
+});
+
+/** A hook part of the plugin `kit` (in ion's plugins folder), running `command`. */
+const part = (command: string, more: Partial<HookPart> = {}): HookPart => ({
+  ...{ plugin: "kit", id: "hook:PreToolUse", folder: source, uses: [], event: "PreToolUse", command },
+  ...more,
+});
+
+let n = 0;
+/** A chat with its worktree where ion makes them; the run asking. */
+function chat(projectId = "app") {
+  const chatId = `c${++n}`;
+  store.append({
+    chatId,
+    runId: null,
+    origin: "daemon",
+    type: EV.chatCreated,
+    data: { title: "t", projectId },
+  });
+  const wt = join(dataDir, "worktrees", chatId);
+  mkdirSync(wt, { recursive: true });
+  return { chatId, runId: `r${n}`, projectId, cwd: wt, harness: "codex", access: "full" as const };
+}
+
+const boxed = () => {
+  const sandbox = hookSandbox({ dataDir, configFile });
+  return new Hooks({ store, db, configFile, sign, ...(sandbox ? { sandbox } : {}) });
+};
+const ask = (h: Hooks, r: ReturnType<typeof chat>, call: CheckedCall, parts: HookPart[]) =>
+  h.pluginsBefore(r, call, { parts, translate: (c) => [claudeByKind(c)] });
+
+beforeEach(() => {
+  home = realpathSync(mkdtempSync(join(tmpdir(), "ion-compat-")));
+  dataDir = join(home, "data");
+  configFile = join(home, "cfg", "config.toml");
+  plugins = join(home, "cfg", "plugins");
+  source = join(plugins, "kit", "source");
+  mkdirSync(join(source, "hooks"), { recursive: true });
+  db = openDb(join(home, "ion.db"));
+  store = new EventStore(db, allViews);
+});
+
+afterEach(() => db.close());
+
+describe("a plugin's PreToolUse hook's answer", () => {
+  it("refuses with permissionDecision deny, decision block, or exit 2", () => {
+    const ok = { code: 0, stderr: "", timedOut: false };
+    const deny = {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: "No rm",
+      },
+    };
+    expect(answerOf({ ...ok, stdout: JSON.stringify(deny) })).toEqual({ decision: "deny", reason: "No rm" });
+    // hookify's block: the reason is its systemMessage.
+    const hookify = {
+      ...deny,
+      hookSpecificOutput: { ...deny.hookSpecificOutput, permissionDecisionReason: undefined },
+      systemMessage: "Blocked rm",
+    };
+    expect(answerOf({ ...ok, stdout: JSON.stringify(hookify) })).toEqual({
+      decision: "deny",
+      reason: "Blocked rm",
+    });
+    expect(answerOf({ ...ok, stdout: '{"decision":"block","reason":"Nope"}' })).toEqual({
+      decision: "deny",
+      reason: "Nope",
+    });
+    expect(answerOf({ code: 2, stderr: "Not here\n", stdout: "", timedOut: false })).toEqual({
+      decision: "deny",
+      reason: "Not here",
+    });
+    // An allow (or ask) never allows past ion's rules: it only doesn't refuse.
+    const allow = { hookSpecificOutput: { permissionDecision: "allow" } };
+    expect(answerOf({ ...ok, stdout: JSON.stringify(allow) })).toEqual({ decision: "allow" });
+    expect(answerOf({ ...ok, stdout: "not json" })).toEqual({ decision: "allow" });
+    // A warning (hookify's warn) is a note on the step.
+    expect(answerOf({ ...ok, stdout: '{"systemMessage":"Careful"}' })).toEqual({
+      decision: "allow",
+      note: "Careful",
+    });
+  });
+
+  it("matches Claude's way: none, empty or * is every tool; else the whole name, as a pattern", () => {
+    for (const m of [undefined, "", "*"]) expect(matches(m, "Bash")).toBe(true);
+    expect(matches("Bash", "Bash")).toBe(true);
+    expect(matches("Bash", "BashOutput")).toBe(false);
+    expect(matches("Edit|Write", "Write")).toBe(true);
+    expect(matches("mcp__github__.*", "mcp__github__get")).toBe(true);
+    expect(matches("(", "(")).toBe(true);
+  });
+
+  it("has its own timeout, capped at 60 s; none is 60 s", () => {
+    expect(limitOf(part("x", { timeout: 10 }))).toBe(10_000);
+    expect(limitOf(part("x", { timeout: 600 }))).toBe(60_000);
+    expect(limitOf(part("x"))).toBe(60_000);
+  });
+
+  // Review Focus 5: Claude-only fields get honest values or null.
+  it("gets Claude's payload: no transcript (null), the run as session, the worktree as cwd", () => {
+    const r = { runId: "r1", chatId: "c1", cwd: "/w", agent: "codex", access: "auto" as const };
+    expect(payloadOf({ tool_name: "Bash", tool_input: { command: "ls" } }, r)).toEqual({
+      session_id: "r1",
+      transcript_path: null,
+      cwd: "/w",
+      permission_mode: "default",
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "ls" },
+    });
+    expect(payloadOf({ tool_name: "Bash", tool_input: {} }, { ...r, access: "full" }).permission_mode).toBe(
+      "bypassPermissions",
+    );
+  });
+});
+
+describe("a plugin's hook run in ion", () => {
+  it("runs once for each Claude call it matches (a patch: one per file), none for the rest", async () => {
+    const r = chat();
+    const at = { runId: r.runId, chatId: r.chatId, cwd: r.cwd, agent: "codex" };
+    const box = { plugins };
+    const edits = [
+      { tool_name: "Write", tool_input: { file_path: "/w/a", content: "x" } },
+      { tool_name: "Edit", tool_input: { file_path: "/w/b", old_string: "x", new_string: "y" } },
+    ];
+    const p = part("cat > /dev/null", { matcher: "Edit|Write" });
+    const both = await runCompatHook(p, edits, at, box);
+    expect(both).toMatchObject({ answer: { decision: "allow" }, ran: [{ code: 0 }, { code: 0 }] });
+    expect(await runCompatHook(p, [{ tool_name: "Bash", tool_input: { command: "ls" } }], at, box)).toEqual({
+      answer: null,
+      ran: [],
+    });
+    // Only PreToolUse runs here; other events come later (Task 4).
+    expect((await runCompatHook({ ...p, event: "Stop" }, edits, at, box)).ran).toEqual([]);
+  });
+
+  it("refuses a call with its reason, kept as the hook's run; a call it doesn't match isn't run", async () => {
+    writeFileSync(join(source, "hooks", "no.sh"), 'echo "No rm here" >&2; exit 2\n');
+    const h = boxed();
+    const r = chat();
+    const p = part('sh "${CLAUDE_PLUGIN_ROOT}/hooks/no.sh"', { matcher: "Bash" });
+    expect(await ask(h, r, bash("rm -rf x"), [p])).toEqual({ reason: "No rm here" });
+    const read = { toolName: "Read", kind: "read", summary: "a", input: { file_path: "a" } };
+    expect(await ask(h, r, read, [p])).toBeNull();
+    const ran = store.read({ chatId: "hooks", types: [EV.hookRan] }).map((e) => e.data);
+    expect(ran).toEqual([
+      { hookId: "kit:hook:PreToolUse", ok: true, code: 2, ms: expect.any(Number), tail: "No rm here\n" },
+    ]);
+  });
+
+  it("gets the worktree as cwd, CLAUDE_PLUGIN_ROOT, Claude's payload, and no ion keys", async () => {
+    const out = join(home, "seen.txt");
+    process.env.ION_RUN_KEY = ["k", "e", "y"].join("");
+    try {
+      const h = new Hooks({ store, db, configFile, sign });
+      const r = chat();
+      const env = `{ cat; echo; pwd; echo "$CLAUDE_PLUGIN_ROOT|$CLAUDE_PROJECT_DIR|$PYTHONDONTWRITEBYTECODE"; env | grep -c '^ION_' || true; } > "${out}"`;
+      expect(await ask(h, r, bash("ls"), [part(env)])).toBeNull();
+      const [json, cwd, line, ions] = readFileSync(out, "utf8").trim().split("\n");
+      expect(JSON.parse(json!)).toMatchObject({
+        tool_name: "Bash",
+        tool_input: { command: "ls" },
+        transcript_path: null,
+        cwd: r.cwd,
+      });
+      expect(cwd).toBe(r.cwd);
+      expect(line).toBe(`${source}|${r.cwd}|1`);
+      expect(ions).toBe("0");
+    } finally {
+      delete process.env.ION_RUN_KEY;
+    }
+  });
+
+  // Review Focus 2: a hook that hangs is cut at its cap, the call goes on, and the step says so.
+  it("a hung hook is cut at its own timeout and says so", async () => {
+    const h = new Hooks({ store, db, configFile, sign });
+    const started = Date.now();
+    const said = await ask(h, chat(), bash("ls"), [part("sleep 30", { timeout: 1 })]);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(said).toEqual({ failed: true, note: "kit hook:PreToolUse was stopped after 1 s" });
+  });
+
+  it("a crash is the hook's failure, said on the step, never a quiet allow", async () => {
+    const h = new Hooks({ store, db, configFile, sign });
+    expect(await ask(h, chat(), bash("ls"), [part("exit 3")])).toEqual({
+      failed: true,
+      note: "kit hook:PreToolUse failed (exit 3)",
+    });
+  });
+
+  it("runs only on a chat's runs, never on an ion's turn", async () => {
+    const out = join(home, "ran.txt");
+    const h = new Hooks({ store, db, configFile, sign });
+    const r = { ...chat(), chatId: "ion:chief" };
+    expect(await ask(h, r, bash("ls"), [part(`touch "${out}"`)])).toBeNull();
+    expect(existsSync(out)).toBe(false);
+  });
+});
+
+describe.runIf(process.platform === "darwin")("a plugin's hook in ion's hook sandbox", () => {
+  it("has no network unless its part is allowed it", async () => {
+    const server = createServer((c) => {
+      c.on("error", () => {});
+      c.end("hello\n");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const probe = `python3 -c "import socket; socket.create_connection(('127.0.0.1', ${port}), 3)" 2>/dev/null || { echo cut >&2; exit 2; }`;
+      const h = boxed();
+      expect(await ask(h, chat(), bash("ls"), [part(probe)])).toEqual({ reason: "cut" });
+      expect(await ask(h, chat(), bash("ls"), [part(probe, { uses: ["python", "network"] })])).toBeNull();
+    } finally {
+      server.close();
+    }
+  });
+
+  // Plan 24 progress, Task 1 note: hookify's Python hooks would write __pycache__ into source/ and turn the plugin
+  // off (its files changed). Nothing is written in ion's plugins folder.
+  it("writes nothing in the plugin's folder: no __pycache__, nothing else", async () => {
+    writeFileSync(join(source, "helper.py"), "X = 1\n");
+    writeFileSync(
+      join(source, "hooks", "pre.py"),
+      "import os, sys\nsys.path.insert(0, os.environ['CLAUDE_PLUGIN_ROOT'])\nimport helper\nprint('{}')\n",
+    );
+    const tryWrite = `python3 "\${CLAUDE_PLUGIN_ROOT}/hooks/pre.py" && { touch "\${CLAUDE_PLUGIN_ROOT}/x" 2>/dev/null; true; }`;
+    const h = boxed();
+    expect(await ask(h, chat(), bash("ls"), [part(tryWrite)])).toBeNull();
+    expect(readdirSync(source).sort()).toEqual(["helper.py", "hooks"]);
+    expect(readdirSync(join(source, "hooks"))).toEqual(["pre.py"]);
+  });
+
+  it("can read its own folder and the worktree, and write the worktree", async () => {
+    writeFileSync(join(source, "hooks", "rule.txt"), "rule\n");
+    const h = boxed();
+    const r = chat();
+    const run = `cat "\${CLAUDE_PLUGIN_ROOT}/hooks/rule.txt" > seen.txt`;
+    expect(await ask(h, r, bash("ls"), [part(run)])).toBeNull();
+    expect(readFileSync(join(r.cwd, "seen.txt"), "utf8")).toBe("rule\n");
+  });
+});

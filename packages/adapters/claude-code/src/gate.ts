@@ -1,4 +1,4 @@
-import type { GateCall } from "@ion/adapter-kit";
+import { type CheckedCall, type ClaudeCall, type GateCall, ownInput } from "@ion/adapter-kit";
 import { mcpServerOf, toolKind, toolSummary } from "./tools.js";
 
 type HookOutput = {
@@ -60,3 +60,8 @@ export function claudeGateCall(payload: unknown): GateCall | null {
     mcpServer: mcpServerOf(p.tool_name),
   };
 }
+
+/** A call for a plugin's hook (Plan 24): Claude Code's names are Claude's; only keys a prompt added are left out. */
+export const claudeCodeClaudeCall = (call: CheckedCall): ClaudeCall[] => [
+  { tool_name: call.toolName, tool_input: ownInput(call) },
+];

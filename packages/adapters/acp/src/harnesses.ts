@@ -2,9 +2,23 @@ import { closeSync, constants, mkdirSync, openSync, rmSync, writeFileSync } from
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
-import { agentEnv, type GateCall, type SandboxPaths } from "@ion/adapter-kit";
+import {
+  agentEnv,
+  type CheckedCall,
+  type ClaudeCall,
+  type GateCall,
+  type SandboxPaths,
+} from "@ion/adapter-kit";
 import type { Billing, EffortLevel } from "@ion/schema";
-import { type GateEnv, grokGateEnv, grokToCall, OPENCODE_PLUGIN, opencodeToCall } from "./gate.js";
+import {
+  type GateEnv,
+  grokClaudeCall,
+  grokGateEnv,
+  grokToCall,
+  OPENCODE_PLUGIN,
+  opencodeClaudeCall,
+  opencodeToCall,
+} from "./gate.js";
 import {
   carriedConfig,
   ownSkillPaths,
@@ -36,6 +50,8 @@ export type AcpHarness = {
   env?: (gate?: GateEnv, own?: boolean) => Record<string, string>;
   /** The agent's gate-hook payload as one tool call. */
   toCall?: (payload: unknown) => GateCall | null;
+  /** A call in Claude Code's names, for plugins' hooks (Plan 24). */
+  toClaude?: (call: CheckedCall, servers: string[]) => ClaudeCall[];
   /** `_meta` sent with `session/new` (agent-specific session options). */
   sessionMeta?: Record<string, unknown>;
   /** How long an agent may say nothing at all after a prompt before the run fails (default 2 minutes). */
@@ -144,6 +160,7 @@ export const GROK_BUILD: AcpHarness = {
   sessionMeta: { yoloMode: false, autoMode: false },
   env: (gate, own) => ({ ...grokAskEnv(), ...grokOwnToolsEnv(own), ...(gate ? grokGateEnv(gate) : {}) }),
   toCall: grokToCall,
+  toClaude: grokClaudeCall,
   // Its own config.toml servers, ~/.grok/hooks and plugins have no switch (GROK_CONFIG can't set them; GROK_HOME
   // moves its sign-in too). Checked on Grok 1.0.92: docs/research/acp-and-harnesses.md.
   ownTools: true,
@@ -367,6 +384,7 @@ export const OPENCODE: AcpHarness = {
   contextTokens: 128_000,
   env: opencodeAskEnv,
   toCall: opencodeToCall,
+  toClaude: opencodeClaudeCall,
   // ~/.opencode/plugin and the plugins listed in ~/.opencode's config still load: opencode has no switch for that
   // folder short of moving HOME (which moves its sign-in). Task review, 2026-11-21.
   ownTools: true,

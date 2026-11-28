@@ -56,6 +56,27 @@ describe("plugins in ion's home", () => {
     });
   });
 
+  // Plan 24 Review Focus 5: a hook that reads Claude's transcript gets null for it in ion, so its rule can't match;
+  // its part says so, never shown as fully working.
+  it("a hook needing transcript_path says it can't fully run", async () => {
+    const { plugins } = home();
+    const src = repo(".", (root) => {
+      put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "tx" }));
+      put(
+        join(root, "hooks", "check.py"),
+        "import json,sys\nd=json.load(sys.stdin)\nopen(d['transcript_path'])\n",
+      );
+      const hook = { type: "command", command: 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/check.py"' };
+      put(join(root, "hooks", "hooks.json"), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [hook] }] } }));
+    });
+    const p = await plugins.add(src.dir);
+    expect(part(p, "hook:PreToolUse")).toMatchObject({
+      runsIn: "ion",
+      why: "can't fully run outside Claude Code: it reads transcript_path, which ion gives as null",
+    });
+    expect(part(await plugins.add(repo().dir), "hook:PreToolUse").why).toBeUndefined();
+  });
+
   it("install pins the commit and hashes the folder", async () => {
     const src = repo("plugins/kit");
     put(join(src.dir, "plugins", "kit", "skills", "later", "SKILL.md"), "Later.");

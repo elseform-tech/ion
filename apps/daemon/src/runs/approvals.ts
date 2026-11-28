@@ -44,16 +44,19 @@ type Verdict = {
   wary?: true;
   /** What the judge said before you were asked (the user, 2026-11-21): no, or that it wasn't sure. */
   judge?: "deny" | "unsure";
+  /** What the step shows besides: a plugin's hook cut at its time, or its warning (Plan 24). */
+  note?: string;
 };
 
 /**
- * Your "Before a tool runs" hooks on a call: a refusal (one exited 2) with its reason; a check that didn't finish
- * (one line, for Auto-approval); or null to go on.
+ * Your "Before a tool runs" hooks and plugins' PreToolUse hooks on a call, checked at `at`: a refusal with its reason;
+ * a check that didn't finish (one line, for Auto-approval); or null to go on. `note`: what the step shows.
  */
 export type BeforeTool = (
   r: AskingRun,
-  call: Pick<ApprovalRequest, "toolName" | "kind" | "summary" | "input">,
-) => Promise<{ reason: string } | { failed: true } | null>;
+  call: Pick<ApprovalRequest, "toolName" | "kind" | "summary" | "input" | "mcpServer" | "added">,
+  at?: CheckPoint,
+) => Promise<{ reason: string; note?: string } | { failed: true; note?: string } | { note: string } | null>;
 
 /**
  * Asks you about a tool call ion stopped, holding it until you answer or 4 minutes pass; `allowed` says whether
@@ -208,7 +211,7 @@ export class Approvals {
 
   /** Records ion's or your decision on a reported call, and answers it. */
   private answer(r: AskingRun, req: ApprovalRequest, v: Verdict): GateAnswer {
-    if (v.by === "ion" || v.by === "you" || v.by === "hook")
+    if (v.by === "ion" || v.by === "you" || v.by === "hook" || v.note)
       this.record(r, { requestId: req.requestId, ...v, summary: req.summary });
     if (v.decision === "allow") return { decision: "allow" };
     // A hook's no is yours, said in its own words.
@@ -248,6 +251,7 @@ export class Approvals {
       ...(v.reason ? { reason: v.reason } : {}),
       ...(v.summary ? { summary: v.summary } : {}),
       ...(v.judge ? { judge: v.judge } : {}),
+      ...(v.note ? { note: v.note } : {}),
     };
     this.store.append({
       chatId: r.chatId,
@@ -313,15 +317,17 @@ export class Approvals {
     r: AskingRun,
     req: ApprovalRequest,
     at: CheckPoint,
-  ): Promise<Verdict | { checksFailed: true } | null> {
+  ): Promise<Verdict | { checksFailed: boolean; note?: string } | null> {
     const before = this.opts.beforeTool;
     if (!before) return null;
     const key = sameCallKey(req, at, r.viaIon);
     const said = await this.hooked.once(r, { key, at }, () =>
-      before(r, req).catch(() => ({ failed: true as const })),
+      before(r, req, at).catch(() => ({ failed: true as const })),
     );
     if (!said) return null;
-    return "reason" in said ? { decision: "deny", by: "hook", reason: said.reason } : { checksFailed: true };
+    const note = said.note ? { note: said.note } : {};
+    if ("reason" in said) return { decision: "deny", by: "hook", reason: said.reason, ...note };
+    return { checksFailed: "failed" in said, ...note };
   }
 
   private async verdict(
@@ -336,7 +342,20 @@ export class Approvals {
     if ("decision" in yours) return yours;
     const hooks = await this.hooksOn(r, req, at);
     if (hooks && "decision" in hooks) return hooks;
-    const how = { ...yours, checksFailed: !!hooks };
+    const v = await this.afterHooks(r, req, roots, {
+      own,
+      how: { ...yours, checksFailed: !!hooks?.checksFailed },
+    });
+    return hooks?.note ? { ...v, note: hooks.note } : v;
+  }
+
+  /** After your hooks and plugins' hooks: ion's guess, policy, then Full or Auto. */
+  private async afterHooks(
+    r: AskingRun,
+    req: ApprovalRequest,
+    roots: string[],
+    { own, how }: { own: Verdict | null; how: AutoHow },
+  ): Promise<Verdict> {
     // A guess: in Full (no judge) it asks you; in Auto the judge decides, shown what will run.
     if (own && r.access === "full") return this.wary(r, req, own);
     if (own) return this.auto(r, req, roots, { ...how, wary: own });

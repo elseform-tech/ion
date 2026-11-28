@@ -37,6 +37,19 @@ describe("running a hook", () => {
     expect(r.stderr).toBe("nope\n");
   });
 
+  // Plan 24 Task 3: a Claude-format plugin's hook answers in JSON on stdout (`permissionDecision: "deny"`), read whole
+  // apart from stderr; the tail mixes them.
+  it("keeps the start of stdout apart, up to 64 kB", async () => {
+    const r = await runHook({
+      ...base,
+      cwd: dir(),
+      run: 'echo out; echo err >&2; head -c 70000 /dev/zero | tr "\\0" x',
+    });
+    expect(r.stdout.startsWith("out\nxxx")).toBe(true);
+    expect(r.stdout).toHaveLength(64 * 1024);
+    expect(r.stdout).not.toContain("err");
+  });
+
   it("stops what the hook started too (its whole group)", async () => {
     const r = await runHook({ ...base, cwd: dir(), limitMs: 300, run: "(sleep 30; echo late) & wait" });
     expect(r.timedOut).toBe(true);

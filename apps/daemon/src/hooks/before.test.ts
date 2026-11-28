@@ -1,0 +1,116 @@
+import { mkdtempSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG, type HookEntry, saveUserConfig } from "@ion/config";
+import { EV } from "@ion/schema";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createSigner } from "../secrets/consent-key.js";
+import { memorySecrets } from "../secrets/index.js";
+import { type Db, EventStore, openDb } from "../store/index.js";
+import { home as pluginsHome, put, repo } from "../tools/plugins/test/repos.js";
+import { allViews } from "../views/index.js";
+import { beforeTools } from "./before.js";
+import { hookHasher } from "./consent.js";
+import { Hooks } from "./index.js";
+
+// Plan 24 Task 3: plugins' PreToolUse hooks join your "Before a tool runs" hooks in the same slot of the gate's order
+// (after ion's own files and your never, before policy and Full or the judge), for every agent, never on ion's turns.
+
+let home: string;
+let db: Db;
+let store: EventStore;
+let configFile: string;
+const sign = createSigner(memorySecrets());
+
+/** A plugin `guard` whose PreToolUse hook refuses any Bash command holding "rm -rf" (hookify's example rule). */
+function guard(root: string): void {
+  put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "guard" }));
+  put(
+    join(root, "hooks", "pre.sh"),
+    'grep -q \'"rm -rf\' && { echo \'{"hookSpecificOutput":{"permissionDecision":"deny"},"systemMessage":"No rm -rf"}\'; exit 0; }\necho "{}"\n',
+  );
+  const hook = { type: "command", command: 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/pre.sh"' };
+  put(
+    join(root, "hooks", "hooks.json"),
+    JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hook] }] } }),
+  );
+}
+
+async function yours(list: HookEntry[]) {
+  const hash = await hookHasher(sign, list);
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    tools: { ...DEFAULT_CONFIG.tools, hooks: list, hooksOn: list.map((h) => `${h.id}@${hash(h)}`) },
+  });
+}
+
+const r = (harness: string, chatId = "c1") => ({
+  ...{ chatId, runId: "r1", projectId: "p", request: "x", access: "full" as const, harness },
+});
+
+beforeEach(() => {
+  home = realpathSync(mkdtempSync(join(tmpdir(), "ion-before-")));
+  configFile = join(home, "config.toml");
+  db = openDb(join(home, "ion.db"));
+  store = new EventStore(db, allViews);
+});
+
+afterEach(() => db.close());
+
+describe("your hooks and plugins' hooks before a tool runs", () => {
+  it("a plugin's hook refuses on every agent, in its own names; your refusal comes first", async () => {
+    await yours([]);
+    const { plugins } = pluginsHome();
+    await plugins.add(repo(".", guard).dir);
+    await plugins.setPart("guard", "hook:PreToolUse", true);
+    const hooks = new Hooks({ store, db, configFile, sign });
+    const before = beforeTools(hooks, { plugins });
+    const calls: [string, Record<string, unknown>][] = [
+      ["codex", { toolName: "Bash", kind: "command", summary: "", input: { command: "rm -rf ./tmpdir" } }],
+      [
+        "grok-build",
+        {
+          toolName: "run_terminal_command",
+          kind: "command",
+          summary: "",
+          input: { command: "rm -rf ./tmpdir" },
+        },
+      ],
+      ["opencode", { toolName: "bash", kind: "command", summary: "", input: { command: "rm -rf ./tmpdir" } }],
+    ];
+    for (const [agent, call] of calls)
+      expect(await before(r(agent), call as never, "gate"), agent).toEqual({ reason: "No rm -rf" });
+    const ls = { toolName: "bash", kind: "command", summary: "", input: { command: "ls" } };
+    expect(await before(r("opencode"), ls, "gate")).toBeNull();
+    expect(store.read({ chatId: "hooks", types: [EV.hookRan] })).toHaveLength(4);
+
+    await yours([{ id: "y", name: "Mine", event: "tool.before", run: "echo mine >&2; exit 2", on: true }]);
+    expect(await before(r("codex"), calls[0]![1] as never, "gate")).toEqual({ reason: "mine" });
+    // Plugin hooks never ran for that call: yours refused first.
+    expect(
+      store
+        .read({ chatId: "hooks", types: [EV.hookRan] })
+        .filter((e) => (e.data as { hookId: string }).hookId !== "y"),
+    ).toHaveLength(4);
+  });
+
+  it("never runs a plugin's hook on an ion's turn", async () => {
+    await yours([]);
+    const { plugins } = pluginsHome();
+    await plugins.add(repo(".", guard).dir);
+    await plugins.setPart("guard", "hook:PreToolUse", true);
+    const before = beforeTools(new Hooks({ store, db, configFile, sign }), { plugins });
+    const call = { toolName: "Bash", kind: "command", summary: "", input: { command: "rm -rf x" } };
+    expect(await before(r("codex", "ion:chief"), call, "gate")).toBeNull();
+    expect(store.read({ chatId: "hooks", types: [EV.hookRan] })).toHaveLength(0);
+  });
+
+  it("a plugins list ion can't read is a check that didn't finish", async () => {
+    await yours([]);
+    const { plugins } = pluginsHome();
+    const broken = { ...plugins, forRun: () => Promise.reject(new Error("unreadable")) };
+    const before = beforeTools(new Hooks({ store, db, configFile, sign }), { plugins: broken });
+    const call = { toolName: "Bash", kind: "command", summary: "", input: { command: "ls" } };
+    expect(await before(r("codex"), call, "gate")).toEqual({ failed: true });
+  });
+});

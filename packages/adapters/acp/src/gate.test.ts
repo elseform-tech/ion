@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { grokToCall, OPENCODE_PLUGIN, opencodeToCall } from "./gate.js";
+import { grokClaudeCall, grokToCall, OPENCODE_PLUGIN, opencodeClaudeCall, opencodeToCall } from "./gate.js";
 import { GROK_BUILD, OPENCODE } from "./harnesses.js";
 
 const url = `http://127.0.0.1:1/gate/${"a".repeat(64)}`;
@@ -182,5 +182,66 @@ describe("an agent's own tool call is judged by ion", () => {
       toolName: "everything_echo",
       input: { message: "hi" },
     });
+  });
+});
+
+// Plan 24 Task 3 (plugins research, "Hard cases"): hookify loads its bash rules only for `tool_name == "Bash"`; Grok
+// says run_terminal_command, opencode bash. MCP names come as Grok `server__tool`, opencode `server_tool`.
+describe("Grok's and opencode's calls for a plugin's hook", () => {
+  const grok = (toolName: string, toolInput: Record<string, unknown>) =>
+    grokClaudeCall(grokToCall({ toolName, toolInput, toolInputTruncated: false })!, []);
+  it("are Claude's for Grok", () => {
+    expect(grok("run_terminal_command", { command: "rm -rf x" })).toEqual([
+      { tool_name: "Bash", tool_input: { command: "rm -rf x" } },
+    ]);
+    expect(grok("search_replace", { file_path: "a", old_string: "x", new_string: "y" })).toEqual([
+      { tool_name: "Edit", tool_input: { file_path: "a", old_string: "x", new_string: "y" } },
+    ]);
+    expect(grok("write", { path: "a", content: "z" })).toEqual([
+      { tool_name: "Write", tool_input: { file_path: "a", content: "z" } },
+    ]);
+    expect(grok("read_file", { target_file: "a" })).toEqual([
+      { tool_name: "Read", tool_input: { file_path: "a" } },
+    ]);
+    expect(grok("github__create_issue", { title: "t" })).toEqual([
+      { tool_name: "mcp__github__create_issue", tool_input: { title: "t" } },
+    ]);
+    // Its permission prompt names the kind only.
+    const prompt = {
+      toolName: "execute",
+      kind: "command",
+      summary: "",
+      input: { command: "ls", locations: [] },
+      added: ["locations"],
+    };
+    expect(grokClaudeCall(prompt, [])).toEqual([{ tool_name: "Bash", tool_input: { command: "ls" } }]);
+  });
+
+  it("are Claude's for opencode, an MCP tool by the run's server it names", () => {
+    const oc = (tool: string, args: Record<string, unknown>, servers: string[] = []) =>
+      opencodeClaudeCall(opencodeToCall({ tool, args })!, servers);
+    expect(oc("bash", { command: "rm -rf x", description: "d" })).toEqual([
+      { tool_name: "Bash", tool_input: { command: "rm -rf x", description: "d" } },
+    ]);
+    expect(oc("edit", { filePath: "a", oldString: "x", newString: "y" })).toEqual([
+      { tool_name: "Edit", tool_input: { file_path: "a", old_string: "x", new_string: "y" } },
+    ]);
+    expect(oc("write", { filePath: "a", content: "z" })).toEqual([
+      { tool_name: "Write", tool_input: { file_path: "a", content: "z" } },
+    ]);
+    expect(oc("multiedit", { filePath: "a", edits: [{ oldString: "x", newString: "y" }] })).toEqual([
+      {
+        tool_name: "MultiEdit",
+        tool_input: { file_path: "a", edits: [{ old_string: "x", new_string: "y" }] },
+      },
+    ]);
+    expect(oc("ion_memory_index", {})).toEqual([{ tool_name: "mcp__ion__memory_index", tool_input: {} }]);
+    expect(oc("github_create_issue", { title: "t" }, ["github"])).toEqual([
+      { tool_name: "mcp__github__create_issue", tool_input: { title: "t" } },
+    ]);
+    // No server of the run's fits: as it is.
+    expect(oc("github_create_issue", {}, [])).toEqual([{ tool_name: "github_create_issue", tool_input: {} }]);
+    // Two fit (`a` and `a_b`): it can't tell, so as it is (as ion's gateway matching, re-review N6).
+    expect(oc("a_b_t", {}, ["a", "a_b"])).toEqual([{ tool_name: "a_b_t", tool_input: {} }]);
   });
 });

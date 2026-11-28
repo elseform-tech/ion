@@ -1,5 +1,13 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  type CheckedCall,
+  claudeBash,
+  claudeByKind,
+  type ClaudeCall,
+  claudePatch,
+  ownInput,
+} from "@ion/adapter-kit";
 import type { GateCall } from "@ion/adapter-kit";
 
 type Kind = GateCall["kind"];
@@ -83,4 +91,46 @@ export function codexGateCall(payload: unknown): GateCall | null {
   const input = inputFor(toolName, raw, str(p?.cwd) ?? process.cwd());
   const summary = str(input.command) ?? str(input.file_path) ?? str(input.query) ?? toolName;
   return { toolName, kind, summary, input, ...(mcp ? { mcpServer: mcp } : {}) };
+}
+
+const COMMANDS = new Set(["Bash", "shell", "exec_command"]);
+
+/** A command as Codex gives it: a string (inside its shell, unwrapped), or argv (`["bash", "-lc", "…"]`). */
+function commandOf(input: Record<string, unknown>): string | null {
+  const c = input.command ?? input.cmd;
+  if (typeof c === "string") return unwrapShell(c);
+  if (!Array.isArray(c) || !c.every((x) => typeof x === "string")) return null;
+  const argv = c as string[];
+  return argv.length === 3 && /^-l?c$/.test(argv[1]!) ? argv[2]! : argv.join(" ");
+}
+
+/** A patch's edits, each file by the full path ion's gate read (`locations`); its prompt, which names files only. */
+function patchCalls(input: Record<string, unknown>): ClaudeCall[] {
+  const locations = Array.isArray(input.locations)
+    ? input.locations.filter((l) => typeof l === "string")
+    : [];
+  const full = (f: string) => (locations as string[]).find((l) => l === f || l.endsWith(`/${f}`)) ?? f;
+  const patch = str(input.patch);
+  const edits = patch ? claudePatch(patch, full) : [];
+  if (edits.length) return edits;
+  return (locations as string[]).map((file_path) => ({ tool_name: "Edit", tool_input: { file_path } }));
+}
+
+/**
+ * A Codex call in Claude Code's names, for a plugin's hook (Plan 24; plugins research, "Hard cases"): a command is
+ * Bash, a patch Write and Edit (one per file), a web search WebSearch, an image Read; MCP tools are named Claude's way
+ * already. Anything else by its kind.
+ */
+export function codexClaudeCall(call: CheckedCall): ClaudeCall[] {
+  const input = ownInput(call);
+  const command = COMMANDS.has(call.toolName) ? commandOf(input) : null;
+  if (command !== null) return [claudeBash(command)];
+  if (call.toolName === "apply_patch") {
+    const edits = patchCalls(input);
+    if (edits.length) return edits;
+  }
+  if (call.toolName === "web_search") return [{ tool_name: "WebSearch", tool_input: { query: input.query } }];
+  if (call.toolName === "view_image" && str(input.file_path))
+    return [{ tool_name: "Read", tool_input: { file_path: input.file_path } }];
+  return [claudeByKind(call)];
 }

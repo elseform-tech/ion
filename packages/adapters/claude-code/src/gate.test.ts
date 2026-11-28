@@ -90,3 +90,23 @@ describe("Claude Code's gate hook", () => {
     expect(claudeGateCall({ tool_name: "Bash" })).toBeNull();
   });
 });
+
+// Plan 24 Task 3: plugins' hooks run in ion and read calls in Claude's names; Claude Code's are Claude's already.
+describe("Claude Code's calls for a plugin's hook", () => {
+  it("are the call as it came, without keys a prompt added", () => {
+    const call = claudeGateCall({ tool_name: "Bash", tool_input: { command: "rm -rf x" } })!;
+    expect(createClaudeCodeAdapter().claudeCall!(call, [])).toEqual([
+      { tool_name: "Bash", tool_input: { command: "rm -rf x" } },
+    ]);
+    const mcp = {
+      toolName: "mcp__github__get",
+      kind: "mcp",
+      summary: "",
+      input: { a: 1, x: 2 },
+      added: ["x"],
+    };
+    expect(createClaudeCodeAdapter().claudeCall!(mcp, [])).toEqual([
+      { tool_name: "mcp__github__get", tool_input: { a: 1 } },
+    ]);
+  });
+});

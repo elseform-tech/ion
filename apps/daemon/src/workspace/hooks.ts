@@ -5,6 +5,8 @@ import { isStandardEnv, type RunSandbox, sandboxed } from "@ion/adapter-kit";
 export const TAIL = 2000;
 /** How much of its stderr is kept from the start (a refusal's reason is cut shorter still). */
 const ERR_HEAD = 4000;
+/** How much of its stdout is kept from the start (a plugin's hook answers in JSON there). */
+const OUT_HEAD = 64 * 1024;
 
 export type HookRun = {
   run: string;
@@ -18,7 +20,15 @@ export type HookRun = {
   sandbox?: RunSandbox;
 };
 /** `code` null: it was stopped (its time limit) or couldn't start. */
-export type HookResult = { code: number | null; ms: number; tail: string; stderr: string; timedOut: boolean };
+export type HookResult = {
+  code: number | null;
+  ms: number;
+  tail: string;
+  stderr: string;
+  /** The start of its stdout, apart from stderr. */
+  stdout: string;
+  timedOut: boolean;
+};
 
 /**
  * A hook's environment: the variables any command needs to run (its PATH, home, user, shell, locale, temp folder,
@@ -60,12 +70,13 @@ export function stopHooks(live: Set<number>): void {
 
 /**
  * Runs a hook's command with /bin/sh -c in its folder, the event on stdin, stopped (with all it started) at its time
- * limit. When it ends, anything it left running in the background is stopped too. Keeps the last 2,000 characters of its output (stdout and stderr as they came) and the start of its stderr.
+ * limit. When it ends, anything it left running in the background is stopped too. Keeps the last 2,000 characters of its output (stdout and stderr as they came) and the start of each.
  */
 export function runHook(o: HookRun): Promise<HookResult> {
   const started = Date.now();
   let tail = "";
   let stderr = "";
+  let stdout = "";
   return new Promise((resolve) => {
     // The command is exactly your hook's, as you configured it (a shell line, by design); nothing of ion's or of the
     // environment is added to it: values reach it only through its env (CodeQL, PR #25).
@@ -84,13 +95,16 @@ export function runHook(o: HookRun): Promise<HookResult> {
       clearTimeout(timer);
       stopGroup(child.pid);
       if (child.pid) o.live?.delete(child.pid);
-      resolve({ code, ms: Date.now() - started, tail, stderr, timedOut });
+      resolve({ code, ms: Date.now() - started, tail, stderr, stdout, timedOut });
     };
     const timer = setTimeout(() => finish(null, true), o.limitMs);
     const keep = (chunk: Buffer) => {
       tail = (tail + chunk.toString("utf8")).slice(-TAIL);
     };
-    child.stdout.on("data", keep);
+    child.stdout.on("data", (chunk: Buffer) => {
+      keep(chunk);
+      if (stdout.length < OUT_HEAD) stdout = (stdout + chunk.toString("utf8")).slice(0, OUT_HEAD);
+    });
     child.stderr.on("data", (chunk: Buffer) => {
       keep(chunk);
       if (stderr.length < ERR_HEAD) stderr = (stderr + chunk.toString("utf8")).slice(0, ERR_HEAD);

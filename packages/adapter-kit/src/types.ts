@@ -2,6 +2,7 @@ import type { Billing, Capabilities, Decision, EffortLevel, NewEvent } from "@io
 import type { PickStyle } from "./picks.js";
 import type { AgentLogin, AgentLogout } from "./login.js";
 import type { EnvDrop } from "./run-env.js";
+import type { CheckedCall, ClaudeCall } from "./claude-call.js";
 import type { RunSandbox } from "./sandbox.js";
 
 /** What an adapter emits. The daemon stamps chatId, runId and origin ("adapter") before storing. */
@@ -199,4 +200,10 @@ export interface HarnessAdapter {
   start(opts: StartOpts): Promise<Session>;
   /** The harness's hook payload as one tool call (null if it isn't one). Only harnesses that install a gate hook. */
   gateCall?(payload: unknown): GateCall | null;
+  /**
+   * A call ion checks (its gate's, its permission prompt's) in Claude Code's names and inputs, for plugins' hooks
+   * (Plan 24): one call each, or several (a patch, one per file). `servers`: the run's MCP servers, for an agent that
+   * names their tools without saying which server. Absent: by kind (`claudeByKind`).
+   */
+  claudeCall?(call: CheckedCall, servers: string[]): ClaudeCall[];
 }

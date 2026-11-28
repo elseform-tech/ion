@@ -12,7 +12,7 @@ import {
 } from "@ion/adapter-kit";
 import type { Billing, Capabilities } from "@ion/schema";
 import { connect, type Launch, probeModels } from "./connection.js";
-import { codexGateCall } from "./gate.js";
+import { codexClaudeCall, codexGateCall } from "./gate.js";
 import { startCodexSession } from "./session.js";
 
 /** Everything but the model list, which comes from Codex itself (`model/list`). */
@@ -144,6 +144,7 @@ export function createCodexAdapter(deps: CodexDeps = {}): HarnessAdapter {
     },
     auth: codexAuth(launch),
     gateCall: codexGateCall,
+    claudeCall: codexClaudeCall,
     capabilities: capabilitiesWith(CAPABILITIES, catalog),
     ...TAKES,
     // Task review, 2026-11-21: off turns off its servers and plugins; its own skills (~/.codex/skills, .agents/skills)

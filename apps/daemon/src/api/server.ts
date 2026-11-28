@@ -15,6 +15,7 @@ import { yourToolsOf } from "./tools.js";
 import { NeedsService } from "../needs/index.js";
 import { RunManager } from "../runs/manager.js";
 import { startSandbox } from "../runs/sandbox.js";
+import { beforeTools } from "../hooks/before.js";
 import { startHooks } from "../hooks/start.js";
 import { ionLauncher } from "../runs/ion-bin.js";
 import { createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
@@ -25,7 +26,7 @@ import { theirRulesOf } from "../access/agent-rules.js";
 import { UnsureLog } from "../access/unsure.js";
 import type { Decisions } from "../decisions/index.js";
 import type { Blocked } from "../decisions/blocked.js";
-import type { AskingRun } from "../runs/approvals.js";
+import type { AskingRun, BeforeTool } from "../runs/approvals.js";
 import { createGateHandler } from "../gate/index.js";
 import { agentChecking, checksBeside, checksGate } from "./agent-checks.js";
 import { createGrants, createMcpHandler, type Grants, type RunScope } from "../mcp/index.js";
@@ -54,7 +55,6 @@ import { serversFor } from "../tools/run-servers.js";
 import { setDropLookup } from "../tools/env-drop.js";
 import type { Net } from "../secrets/oauth-net.js";
 import { createVault } from "../secrets/vault.js";
-import { Hooks } from "../hooks/index.js";
 import { createSkills, ionSkillsDir, type Skills } from "../skills/index.js";
 import { runSkillsOf } from "../skills/run.js";
 import { type AskInChat, runOwnOf } from "../tools/own-run.js";
@@ -425,7 +425,7 @@ function runCtxOf(o: {
   base: () => string;
   late: { decisions?: Decisions };
   grants: Grants;
-  hooks: Hooks;
+  before: BeforeTool;
   picks: { tools: Tools; skills: Skills; ionServers: IonServers };
   memory: MemoryFiles;
 }) {
@@ -437,7 +437,7 @@ function runCtxOf(o: {
       const dir = loadUserConfig(opts.configFile).config.projects.find((p) => p.id === projectId)?.path;
       return pickSource({ ...o.picks, configFile: opts.configFile }, agent, dir ? [dir] : []);
     },
-    beforeTool: (r: AskingRun, c: Parameters<Hooks["beforeTool"]>[1]) => o.hooks.beforeTool(r, c),
+    beforeTool: o.before,
     theirs: theirRulesOf(opts.configFile, opts.home ?? agentsHome()),
     mcp: { grants: o.grants, url: () => `${base()}/mcp`, memory: o.memory },
     gate: { url: () => `${base()}/gate` },
@@ -481,7 +481,8 @@ function openState(
     if (note) console.warn(note);
   };
   const ionServers = new IonServers({ ...opts, servers, judge: judgeOn(own, quick), ownNames, onUnsure });
-  const runCtx = runCtxOf({ opts, base, late, grants, hooks, picks: { tools, skills, ionServers }, memory });
+  const picks = { tools, skills, ionServers };
+  const runCtx = runCtxOf({ opts, base, late, grants, before: beforeTools(hooks, cli), picks, memory });
   // Said once in the daemon's log when this computer can't sandbox chats' agents; ion's own git runs sandboxed too.
   const sandbox = startOwnAgents(opts, startSandbox(opts));
   const runs = new RunManager(store, { ...runCtx, access, ionBin, sandbox, servers, ...forRuns }, needs, db);

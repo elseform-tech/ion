@@ -22,6 +22,18 @@ export {
   runLogout,
   startLogin,
 } from "./login.js";
+export {
+  type CheckedCall,
+  claudeBash,
+  claudeByKind,
+  type ClaudeCall,
+  claudeEdit,
+  claudeMcp,
+  claudePatch,
+  claudeRead,
+  ownInput,
+  pick,
+} from "./claude-call.js";
 export { createDeltaCoalescer } from "./coalesce.js";
 export { usageWindow } from "./usage.js";
 export { type PickedSkill, type Picks, type PickStyle, withPicks } from "./picks.js";

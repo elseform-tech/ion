@@ -77,3 +77,12 @@ export function usesOfServer(server: Record<string, unknown>, root: string): Plu
   const args = Array.isArray(server.args) ? server.args.filter((a) => typeof a === "string") : [];
   return usesOfCommand([String(server.command ?? ""), ...args].join(" "), root);
 }
+
+/**
+ * Whether a hook reads Claude's transcript (`transcript_path`), in its command or the scripts it names inside the
+ * plugin: ion gives it null (plugins research, "Hard cases"), so a rule that needs it never matches.
+ */
+export function readsTranscript(line: string, root: string): boolean {
+  const texts = [line, ...[...line.matchAll(SCRIPT)].map((m) => scriptText(root, m[1] ?? ""))];
+  return texts.some((t) => t.includes("transcript_path"));
+}

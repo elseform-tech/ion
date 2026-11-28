@@ -1,0 +1,234 @@
+import { type ClaudeCall, isStandardEnv, type RunSandbox, withPaths } from "@ion/adapter-kit";
+import { type PluginUse, stripControl } from "@ion/schema";
+import { type HookResult, runHook } from "../workspace/hooks.js";
+
+/**
+ * A Claude-format plugin's hooks, run in ion's gate for every agent (Plan 24 Task 3; docs/research/
+ * plugins-across-agents.md, "Hard cases" and "Security"): each gets Claude's payload for the call (translated by the
+ * agent's adapter), with no transcript and no ion keys, in ion's hook sandbox with the plugin's folder read-only and,
+ * unless its part is allowed it, no network; its own timeout, capped at 60 s. It can refuse a call; it never allows
+ * one past ion's rules.
+ */
+
+/** A hook part as a run gets it (`Plugins.forRun().hooks`): what it runs and where its plugin is. */
+export type HookPart = {
+  plugin: string;
+  id: string;
+  /** The plugin as fetched, in ion's plugins folder: `CLAUDE_PLUGIN_ROOT`. */
+  folder: string;
+  uses: PluginUse[];
+  event: string;
+  matcher?: string;
+  command: string;
+  /** Seconds, as the plugin asks. */
+  timeout?: number;
+};
+
+/** The run asking: its id (the hook's `session_id`), its worktree (`cwd`), its agent and access. */
+export type CompatRun = {
+  runId: string;
+  chatId: string;
+  cwd: string;
+  agent: string;
+  access?: "auto" | "full";
+};
+
+/** Where it runs: ion's hook sandbox (the worktree writable), ion's plugins folder, ion's list of live hooks. */
+export type CompatBox = { sandbox?: RunSandbox; plugins: string; live?: Set<number> };
+
+export type CompatAnswer = { decision: "allow" | "deny"; reason?: string; note?: string; failed?: true };
+
+/** The most a plugin's hook may take, in seconds (Global Constraints), and what it gets when it asks for none. */
+const CAP_S = 60;
+const REASON_MAX = 300;
+/** How much of a step's note is kept (approval.resolved's limit). */
+const NOTE_MAX = 1000;
+
+/** How long the hook may run: its own timeout, capped at 60 s. */
+export const limitOf = (p: HookPart): number => Math.min(p.timeout ?? CAP_S, CAP_S) * 1000;
+
+/** Claude's matcher: none, "" or "*" is every tool; else the whole tool name, as a pattern (or as text if not one). */
+export function matches(matcher: string | undefined, tool: string): boolean {
+  if (!matcher || matcher === "*") return true;
+  try {
+    return new RegExp(`^(?:${matcher})$`).test(tool);
+  } catch {
+    return matcher === tool;
+  }
+}
+
+/**
+ * Claude's PreToolUse payload: honest values for what ion has (its run as the session, the worktree as `cwd`, the
+ * access as Claude's permission mode) and null for Claude's transcript, which ion doesn't have (Review Focus 5).
+ */
+export const payloadOf = (call: ClaudeCall, run: CompatRun) => ({
+  session_id: run.runId,
+  transcript_path: null,
+  cwd: run.cwd,
+  permission_mode: run.access === "full" ? "bypassPermissions" : "default",
+  hook_event_name: "PreToolUse",
+  tool_name: call.tool_name,
+  tool_input: call.tool_input,
+});
+
+const said = (s: unknown): string | undefined => {
+  if (typeof s !== "string") return undefined;
+  const t = stripControl(s).replace(/\s+/g, " ").trim().slice(0, REASON_MAX);
+  return t || undefined;
+};
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+
+function jsonOf(text: string): Record<string, unknown> | null {
+  try {
+    const v: unknown = JSON.parse(text);
+    return isObj(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a hook that ran said, in Claude's shapes (research, "Hook output shapes"): exit 2 refuses with its stderr;
+ * otherwise its JSON on stdout refuses with `permissionDecision: "deny"`, `decision: "block"` or `continue: false`.
+ * An allow or ask doesn't refuse (ion's rules still decide); a `systemMessage` that doesn't refuse is a note.
+ */
+export function answerOf(r: Pick<HookResult, "code" | "stdout" | "stderr" | "timedOut">): CompatAnswer {
+  if (r.code === 2) return { decision: "deny", ...some({ reason: said(r.stderr) }) };
+  const out = jsonOf(r.stdout.trim()) ?? {};
+  const specific = isObj(out.hookSpecificOutput) ? out.hookSpecificOutput : {};
+  const message = said(out.systemMessage);
+  if (specific.permissionDecision === "deny")
+    return { decision: "deny", ...some({ reason: said(specific.permissionDecisionReason) ?? message }) };
+  if (out.decision === "block") return { decision: "deny", ...some({ reason: said(out.reason) ?? message }) };
+  if (out.continue === false)
+    return { decision: "deny", ...some({ reason: said(out.stopReason) ?? message }) };
+  return { decision: "allow", ...some({ note: message }) };
+}
+
+const some = <T extends Record<string, string | undefined>>(o: T) =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: string };
+
+/**
+ * Its environment: the variables any command needs (PATH, home, locale, temp…), `CLAUDE_PLUGIN_ROOT` and
+ * `CLAUDE_PROJECT_DIR` (only Claude's: superpowers picks its output by which `*_PLUGIN_ROOT` is set), and no
+ * `.pyc` files. Nothing of ion's: no key, no gate, no ION_* at all.
+ */
+function envOf(
+  part: HookPart,
+  run: CompatRun,
+  base: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+  const std = Object.entries(base).filter(
+    (e): e is [string, string] =>
+      e[1] !== undefined && isStandardEnv(e[0]) && !e[0].startsWith("ION_") && !e[0].startsWith("__CF_"),
+  );
+  return {
+    ...Object.fromEntries(std),
+    CLAUDE_PLUGIN_ROOT: part.folder,
+    CLAUDE_PROJECT_DIR: run.cwd,
+    PYTHONDONTWRITEBYTECODE: "1",
+  };
+}
+
+/**
+ * ion's hook sandbox, and for a plugin's hook: its plugin's folder readable (it's in ion's folders), nothing in ion's
+ * plugins folder writable (a `__pycache__` there would turn the plugin off), and no network unless its part uses it.
+ */
+function sandboxOf(part: HookPart, box: CompatBox): RunSandbox | undefined {
+  const sb = withPaths(box.sandbox, { read: [part.folder], noWrite: [box.plugins] });
+  if (!sb || part.uses.includes("network")) return sb;
+  return { ...sb, paths: { ...sb.paths, noNetwork: true } };
+}
+
+/** The note for a hook that didn't finish: cut at its time, or failed. */
+function failedNote(part: HookPart, r: HookResult): string {
+  const name = `${part.plugin} ${part.id}`;
+  if (r.timedOut) return `${name} was stopped after ${limitOf(part) / 1000} s`;
+  return r.code === null ? `${name} couldn't start` : `${name} failed (exit ${r.code})`;
+}
+
+/** One run of the hook on one Claude call: what it said, or the note when it didn't finish. */
+async function runOnce(part: HookPart, call: ClaudeCall, run: CompatRun, box: CompatBox) {
+  const r = await runHook({
+    run: part.command,
+    stdin: JSON.stringify(payloadOf(call, run)),
+    env: envOf(part, run),
+    cwd: run.cwd,
+    limitMs: limitOf(part),
+    ...(box.live ? { live: box.live } : {}),
+    ...withSandbox(sandboxOf(part, box)),
+  });
+  const done = r.code === 0 || r.code === 2;
+  const answer: CompatAnswer = done
+    ? answerOf(r)
+    : { decision: "allow", note: failedNote(part, r), failed: true };
+  return { answer, result: r };
+}
+
+/**
+ * One plugin hook on a call (each of its Claude calls it matches; a patch is one per file): the first refusal stands.
+ * A hook that's cut or fails lets the call go on, said on the step (`failed`: Auto is told a check didn't finish).
+ * `ran`: each run of the hook, to keep.
+ */
+export async function runCompatHook(
+  part: HookPart,
+  calls: ClaudeCall[],
+  run: CompatRun,
+  box: CompatBox,
+): Promise<{ answer: CompatAnswer | null; ran: HookResult[] }> {
+  const ran: HookResult[] = [];
+  const said: CompatAnswer[] = [];
+  const matched = part.event === "PreToolUse" ? calls.filter((c) => matches(part.matcher, c.tool_name)) : [];
+  for (const call of matched) {
+    const { answer, result } = await runOnce(part, call, run, box);
+    ran.push(result);
+    if (answer.decision === "deny") return { answer: { ...answer, ...noteOf(said) }, ran };
+    said.push(answer);
+  }
+  if (!ran.length) return { answer: null, ran };
+  return { answer: { decision: "allow", ...noteOf(said), ...failedOf(said) }, ran };
+}
+
+/** Where plugins' hooks keep each run (`hook.ran`), and mask what's kept and told. */
+export type Keeper = {
+  keep(hookId: string, r: HookResult): Promise<unknown>;
+  mask(text: string): Promise<string>;
+};
+
+/** What the step shows besides: what the hooks noted, masked and cut to approval.resolved's limit. */
+async function notesOf(said: CompatAnswer[], k: Keeper): Promise<{ note?: string }> {
+  const n = noteOf(said).note;
+  return n ? { note: (await k.mask(n)).slice(0, NOTE_MAX) } : {};
+}
+
+/**
+ * The run's plugin hooks on a call, in turn: the first refusal stands, with its reason (masked); else a check that
+ * didn't finish, or a note, or nothing to say.
+ */
+export async function runPluginHooks(
+  parts: HookPart[],
+  calls: ClaudeCall[],
+  at: { run: CompatRun; box: CompatBox },
+  k: Keeper,
+): Promise<{ reason: string; note?: string } | { failed: true; note?: string } | { note: string } | null> {
+  const said: CompatAnswer[] = [];
+  for (const p of parts) {
+    const { answer, ran } = await runCompatHook(p, calls, at.run, at.box);
+    for (const r of ran) await k.keep(`${p.plugin}:${p.id}`.slice(0, 64), r);
+    if (answer?.decision === "deny") {
+      const reason = await k.mask(answer.reason ?? `${p.plugin} ${p.id} said no`);
+      return { reason, ...(await notesOf(said, k)) };
+    }
+    if (answer) said.push(answer);
+  }
+  const notes = await notesOf(said, k);
+  if (said.some((a) => a.failed)) return { failed: true, ...notes };
+  return notes.note ? { note: notes.note } : null;
+}
+
+const withSandbox = (sandbox: RunSandbox | undefined) => (sandbox ? { sandbox } : {});
+const noteOf = (said: CompatAnswer[]) => {
+  const notes = [...new Set(said.flatMap((a) => (a.note ? [a.note] : [])))];
+  return notes.length ? { note: notes.join("; ") } : {};
+};
+const failedOf = (said: CompatAnswer[]) => (said.some((a) => a.failed) ? { failed: true as const } : {});
