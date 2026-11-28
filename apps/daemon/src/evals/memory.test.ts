@@ -90,15 +90,18 @@ function homeFor(root: string, agent: string, c: MemoryCase): { home: string; se
   repo(join(home, "projects", "bank"), {
     "ledger.py": "def balance(rows):\n    return sum(rows)\n",
   });
+  // ion's own files beside the projects, never holding them (Plan 22 Task 4, 2026-11-28: since #45 ion refuses a
+  // project inside its config's folder, so every case failed at projects.add with "not one of ion's own").
+  mkdirSync(join(home, "ion"), { recursive: true });
   writeFileSync(
-    join(home, "config.toml"),
+    join(home, "ion", "config.toml"),
     `[access]\njudge = "${agent}"\n[ion]\nquick = "${agent}"\n[folders]\nprojects = "${join(home, "projects")}"\n`,
   );
   // The case's own files first (the oldest), then the filler (task review, 2026-11-22).
   const seeds = [...c.seeds, ...fillerSeeds(c.filler ?? 0)];
-  seedMemory(join(home, "data"), seeds);
+  seedMemory(join(home, "ion", "data"), seeds);
   if (c.filler) {
-    const index = upFrontOf(join(home, "data"), "chat" in c.to ? "chat" : "ion");
+    const index = upFrontOf(join(home, "ion", "data"), "chat" in c.to ? "chat" : "ion");
     if (c.seeds.some((x) => index.includes(x.path))) throw new Error("the answer is in the up-front index");
   }
   return { home, seeds };
@@ -261,10 +264,10 @@ function score(c: MemoryCase, s: Seen, reply: string, inTime: boolean): Score {
 
 async function runCase(root: string, a: (typeof AGENTS)[number], c: MemoryCase): Promise<Row> {
   const { home, seeds } = homeFor(root, a.id, c);
-  const dataDir = join(home, "data");
+  const dataDir = join(home, "ion", "data");
   const srv = await startServer({
     dataDir,
-    configFile: join(home, "config.toml"),
+    configFile: join(home, "ion", "config.toml"),
     port: 0,
   });
   const client = await connect({ port: srv.port, token: srv.token });
