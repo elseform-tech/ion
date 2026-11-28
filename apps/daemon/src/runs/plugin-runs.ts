@@ -84,13 +84,18 @@ async function afterTool(
 }
 
 /** A run's after-tool hook's payload: what plugins' hooks add for its agent; null when the run or the call isn't one. */
-export async function afterOf(
+export async function afterOf<
+  L extends Run & { harness?: string; viaIon?: string[]; h: { adapter: HarnessAdapter } },
+>(
   ev: PluginEvents | undefined,
-  l: (Run & { harness?: string; viaIon?: string[]; h: { adapter: HarnessAdapter } }) | undefined,
+  l: L | undefined,
   payload: unknown,
+  gate: { ranAllowed(r: NoInfer<L>, call: AfterCall): boolean },
 ): Promise<object | null> {
   const call = l?.h.adapter.afterCall?.(payload);
-  return l && call ? afterTool(ev, l, call) : null;
+  if (!l || !call) return null;
+  // Only a call ion's gate allowed in this run, once, within the run's rate (Task 5 review, Minor 3).
+  return gate.ranAllowed(l, call) ? afterTool(ev, l, call) : {};
 }
 
 /** A Stop hook's follow-up, with its place in the row. */

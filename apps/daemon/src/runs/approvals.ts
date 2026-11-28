@@ -7,6 +7,7 @@ import { type GateAnswer, GateAllows } from "../gate/index.js";
 import type { EventStore } from "../store/index.js";
 import { agentKey, gatewayKey, HANDOFF_MS, sameCallKey } from "./handoff.js";
 import { type CheckPoint, HookMemo } from "./hook-memo.js";
+import { AfterGate } from "./after-gate.js";
 import { decideByPolicy } from "./policy.js";
 
 /** What a permission decision needs to know about the run asking. */
@@ -147,6 +148,8 @@ const ASK_HINT = " — if it's needed, ask the user with ion's ask tool";
 export class Approvals {
   private readonly requested = new Map<string, () => void>();
   private readonly allows = new GateAllows();
+  /** Calls the gate allowed, for their after-tool reports (Plan 24 Task 5). */
+  private readonly ran = new AfterGate();
   private readonly holds = new Holding();
   /** Calls on your servers the agent's side just allowed: ion's gateway doesn't ask the judge (or you) again. */
   private readonly handoffs = new GateAllows(Date.now, HANDOFF_MS);
@@ -197,6 +200,7 @@ export class Approvals {
     if (!this.isOpen(r.runId)) return { decision: "deny", reason: "This run has ended" };
     this.handOff(r, req, v);
     if (v.decision === "allow") this.allows.add(r.runId, callKey(r, call, "gate"));
+    if (v.decision === "allow") this.ran.allowed(r.runId, callKey(r, call, "gate"));
     return this.answer(r, req, v);
   }
 
@@ -238,9 +242,15 @@ export class Approvals {
     else if (HANDED.has(v.by) && !this.handoffs.has(r.runId, key)) this.handoffs.add(r.runId, key);
   }
 
+  /** An after-tool report of this call counts: ion's gate allowed it in this run (once each), within its rate. */
+  ranAllowed(r: AskingRun, call: GateCall): boolean {
+    return this.ran.counts(r.runId, callKey(r, call, "gate"));
+  }
+
   /** The run ended: its gate allows go. */
   forget(runId: string): void {
     this.allows.drop(runId);
+    this.ran.drop(runId);
     this.handoffs.drop(runId);
     this.holds.drop(runId);
     this.hooked.drop(runId);

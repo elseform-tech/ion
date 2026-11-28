@@ -253,3 +253,29 @@ describe("a gate allow covers only exactly the call that was judged", () => {
     expect(n.judged).toBe(2);
   });
 });
+
+// Task 5 review, Minor 3: ion's after-tool endpoint ran plugins' hooks on any call posted to it. It runs them only for
+// a call ion's gate allowed in this run (once each), and at most so many a minute per run.
+describe("an after-tool report", () => {
+  const ls = { toolName: "Bash", kind: "command", summary: "ls", input: { command: "ls" } };
+  it("counts only for a call ion's gate allowed in this run, once", async () => {
+    const a = new Approvals(store, access, () => true, { own });
+    expect(a.ranAllowed(run("full"), ls)).toBe(false);
+    await a.gate(run("full"), ls, [wt]);
+    expect(a.ranAllowed({ ...run("full"), runId: "r2" }, ls)).toBe(false);
+    expect(a.ranAllowed(run("full"), ls)).toBe(true);
+    expect(a.ranAllowed(run("full"), ls)).toBe(false);
+    await a.gate(run("full"), cmd("rm /data/ion.db"), [wt]);
+    expect(a.ranAllowed(run("full"), cmd("rm /data/ion.db"))).toBe(false);
+  });
+
+  it("is limited per run", async () => {
+    const a = new Approvals(store, access, () => true, { own });
+    let ok = 0;
+    for (let i = 0; i < 70; i++) {
+      await a.gate(run("full"), ls, [wt]);
+      if (a.ranAllowed(run("full"), ls)) ok++;
+    }
+    expect(ok).toBe(60);
+  });
+});
