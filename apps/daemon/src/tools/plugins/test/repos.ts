@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { createPlugins, type Latest, type Plugins } from "../index.js";
+import { createPlugins, type Latest, type Plugins, type SandboxFor } from "../index.js";
 import type { Fetch } from "../install.js";
 
 /** For tests: plugins made up in local git repos (no network, no model). */
@@ -73,9 +73,12 @@ export function repo(sub = ".", make: (root: string) => void = kit): { dir: stri
   return { dir, sha: git(dir, "rev-parse", "HEAD") };
 }
 
-export function home(latest?: Latest, fetch?: Fetch) {
+export function home(latest?: Latest, fetch?: Fetch, sandboxFor?: SandboxFor) {
   const dir = join(mkdtempSync(join(tmpdir(), "ion-plugins-")), "plugins");
-  const bare = createPlugins({ dir, sign, ...(latest ? { latest } : {}), ...(fetch ? { fetch } : {}) });
+  const bare = createPlugins({
+    ...{ dir, sign, ...(latest ? { latest } : {}), ...(fetch ? { fetch } : {}) },
+    ...(sandboxFor ? { sandboxFor } : {}),
+  });
   // The tests' repos are local folders: `plugins` adds and reads them as --local does; `bare` as given.
   const plugins: Plugins = {
     ...bare,

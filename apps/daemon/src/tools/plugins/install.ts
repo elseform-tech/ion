@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
+import type { RunSandbox } from "@ion/adapter-kit";
 import { UserError } from "../../api/errors.js";
 import { fetchAt } from "../../workspace/index.js";
 import { copyWithoutHooks } from "../plugin-copy.js";
@@ -29,8 +30,11 @@ export type Fetch = (
   url: string,
   commit: string | undefined,
   dir: string,
-  o?: { local?: boolean },
+  o?: { local?: boolean; sandbox?: RunSandbox },
 ) => Promise<string>;
+
+/** The sandbox for one fetch: writable only in its own scratch folder (scan, 2026-11-28); none: ion's default. */
+export type SandboxFor = (dir: string) => RunSandbox | undefined;
 
 /** A folder or a file:// URL: git runs in that repo, which may not be pinned (it can be rewritten). */
 const isLocal = (url: string): boolean => url.startsWith("/") || url.startsWith("file://");
@@ -77,7 +81,7 @@ function checkCommit(commit: string | undefined): void {
 /** The source fetched at its commit into a scratch folder; `drop` removes it. */
 export async function fetched(
   fetch: Fetch,
-  src: { url: string; commit?: string; local?: boolean; plugins: string },
+  src: { url: string; commit?: string; local?: boolean; plugins: string; sandboxFor?: SandboxFor },
 ): Promise<{ dir: string; commit: string; drop: () => void }> {
   const { url, commit, local = false } = src;
   checkSource(url);
@@ -95,7 +99,8 @@ export async function fetched(
     }
   };
   try {
-    return { dir, commit: await fetch(url, commit, dir, { local }), drop };
+    const sandbox = src.sandboxFor?.(dir);
+    return { dir, commit: await fetch(url, commit, dir, { local, ...(sandbox ? { sandbox } : {}) }), drop };
   } catch (e) {
     drop();
     throw new UserError(e instanceof Error ? e.message : "ion couldn't fetch it");

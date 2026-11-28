@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { runEnv } from "./run-env.js";
 import {
   agentConfigs,
+  fetchSandbox,
   gitSandbox,
   ionDenied,
   launchSandbox,
@@ -120,12 +121,18 @@ describe("a run's sandbox", () => {
     expect(gitSandbox(o, "seatbelt", env)?.paths.noWrite).toEqual([...all, "/h/.cache/opencode"]);
   });
 
-  // Task 1 review, 2026-11-28 (Minor 6): a plugin's scratch checkout was in $TMPDIR, where a run could change it
-  // between fetch and copy. It's in ion's plugins folder now, which runs are denied and ion's git may write.
-  it("lets ion's git write a plugin's scratch folder, which runs can't reach", () => {
+  // Scan, 2026-11-28 (Medium): the shared git sandbox (also diffing worktrees agents write) could write the plugins'
+  // scratch folder, so planted git code in a worktree could change a fetch in progress. Each fetch has its own sandbox,
+  // writable only in its own folder; ion's other git never reaches it.
+  it("gives each plugin fetch a sandbox of its own folder alone", () => {
     const scratch = join(dirname(o.configFile), "plugins", ".fetch");
-    expect(gitSandbox(o, "seatbelt", {})?.paths.write).toContain(scratch);
-    expect(runSandbox("seatbelt", { ...o, cwd: "/p" })?.paths.write).not.toContain(scratch);
+    const one = join(scratch, "f-1");
+    expect(gitSandbox(o, "seatbelt", {})?.paths.write).toEqual([join(o.dataDir, "worktrees")]);
+    expect(fetchSandbox(o, one, "seatbelt", {})?.paths.write).toEqual([one]);
+    expect(fetchSandbox(o, one, "seatbelt", {})?.paths.deny).toEqual(
+      gitSandbox(o, "seatbelt", {})?.paths.deny,
+    );
+    expect(runSandbox("seatbelt", { ...o, cwd: "/p" })?.paths.write).not.toContain(one);
   });
 
   // The user, 2026-11-21: "Neither available: the run still starts", Settings says "Not sandboxed", logged once.

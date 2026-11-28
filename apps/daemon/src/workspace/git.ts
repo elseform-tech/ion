@@ -43,9 +43,10 @@ function gitEnv(yours = false): NodeJS.ProcessEnv {
 export function git(
   args: string[],
   cwd: string,
-  o: { yours?: boolean; input?: string } = {},
+  o: { yours?: boolean; input?: string; box?: RunSandbox } = {},
 ): Promise<GitResult> {
-  const run = sandboxed(box, resolveGit(), [
+  // `box`: a sandbox for this call alone (a plugin's fetch, writable only in its own folder), in place of ion's.
+  const run = sandboxed("box" in o ? o.box : box, resolveGit(), [
     "-c",
     "core.hooksPath=/dev/null",
     "-c",

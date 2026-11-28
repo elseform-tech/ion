@@ -7,7 +7,7 @@ import type { Net } from "../../secrets/oauth-net.js";
 import { latestVersion } from "../registry.js";
 import { readCatalog } from "./catalog.js";
 import { pluginsDirOf } from "./paths.js";
-import { type Fetch, fetched, gitFetch, writePlugin } from "./install.js";
+import { type Fetch, fetched, gitFetch, type SandboxFor, writePlugin } from "./install.js";
 import { pinned } from "./moving.js";
 import { type ReadPart, readParts } from "./parts.js";
 import {
@@ -26,6 +26,7 @@ import {
 import { hashTree } from "./tree.js";
 
 export type { Latest } from "./shelf.js";
+export type { SandboxFor } from "./install.js";
 import type { RunPlugins } from "./shelf.js";
 
 /**
@@ -50,7 +51,7 @@ export type Plugins = {
   forRun(agent: string, ionTurn: boolean): Promise<RunPlugins>;
 };
 
-type Opts = { dir: string; sign: Sign; latest?: Latest; fetch?: Fetch };
+type Opts = { dir: string; sign: Sign; latest?: Latest; fetch?: Fetch; sandboxFor?: SandboxFor };
 
 const view = async (s: Shelf, k: KeptPlugin): Promise<InstalledPlugin> => ({
   ...{
@@ -106,7 +107,12 @@ async function enter(s: Shelf, o: Opts, at: { name: string; notes: string[]; src
 type Source = { source: string; commit?: string; path?: string; local?: boolean };
 
 async function add(s: Shelf, o: Opts, src: Source) {
-  const got = await fetched(o.fetch ?? gitFetch, { url: src.source, ...src, plugins: o.dir });
+  const got = await fetched(o.fetch ?? gitFetch, {
+    url: src.source,
+    ...src,
+    plugins: o.dir,
+    sandboxFor: o.sandboxFor,
+  });
   try {
     mkdirSync(o.dir, { recursive: true, mode: 0o700 });
     const { name, notes } = await writePlugin(o.dir, got.dir, src.path);
@@ -192,7 +198,9 @@ export function createPlugins(o: Opts): Plugins {
     list: async () => Promise.all(s.read().map((k) => view(s, k))),
     add: (source, commit, a = {}) => add(s, o, { source, ...(commit ? { commit } : {}), ...a }),
     async catalog(source, commit, a = {}) {
-      const got = await fetched(o.fetch ?? gitFetch, { url: source, commit, local: a.local, plugins: o.dir });
+      const got = await fetched(o.fetch ?? gitFetch, {
+        ...{ url: source, commit, local: a.local, plugins: o.dir, sandboxFor: o.sandboxFor },
+      });
       try {
         return readCatalog(got.dir, source, got.commit);
       } finally {
@@ -210,9 +218,15 @@ export function createPlugins(o: Opts): Plugins {
 }
 
 /** ion's plugins: beside your skills in ion's home; a server at its newest version is pinned at install. */
-export const ionPlugins = (o: { configFile: string; sign: Sign; net: Net }): Plugins =>
+export const ionPlugins = (o: {
+  configFile: string;
+  sign: Sign;
+  net: Net;
+  sandboxFor?: SandboxFor;
+}): Plugins =>
   createPlugins({
     dir: pluginsDirOf(o.configFile),
     sign: o.sign,
     latest: (kind, name) => latestVersion(o.net, kind, name),
+    ...(o.sandboxFor ? { sandboxFor: o.sandboxFor } : {}),
   });

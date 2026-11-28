@@ -350,3 +350,28 @@ it("a manifest path ion doesn't take is said; every server file it names is read
     ]),
   );
 });
+
+// Scan, 2026-11-28 (Medium): each fetch gets a sandbox of its own scratch folder, made for it.
+it("fetches in a sandbox made for that fetch's folder alone", async () => {
+  const asked: string[] = [];
+  const given: unknown[] = [];
+  const box = {
+    kind: "seatbelt" as const,
+    paths: { deny: [], read: [], write: [], noWrite: [] },
+    dataDir: "/d",
+  };
+  const { plugins } = home(
+    undefined,
+    async (_url, _commit, at, o) => {
+      given.push(o?.sandbox);
+      throw new Error(`stub fetch in ${at}`);
+    },
+    (at) => {
+      asked.push(at);
+      return { ...box, paths: { ...box.paths, write: [at] } };
+    },
+  );
+  await expect(plugins.add("https://x.dev/r.git")).rejects.toThrow(/stub fetch/);
+  expect(asked).toHaveLength(1);
+  expect(given).toEqual([{ ...box, paths: { ...box.paths, write: [asked[0]] } }]);
+});

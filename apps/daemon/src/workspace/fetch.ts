@@ -1,3 +1,4 @@
+import type { RunSandbox } from "@ion/adapter-kit";
 import { git } from "./git.js";
 
 /** The most a plugin's fetch may bring (git's packs and loose objects), in KiB. */
@@ -17,7 +18,7 @@ export async function fetchAt(
   url: string,
   commit: string | undefined,
   dir: string,
-  o: { maxKiB?: number; local?: boolean } = {},
+  o: { maxKiB?: number; local?: boolean; sandbox?: RunSandbox } = {},
 ): Promise<string> {
   // Only https and ssh; a folder or file:// only when you said --local (Task 1 review, Minor 9; automated scan).
   const safe = [
@@ -26,7 +27,8 @@ export async function fetchAt(
     ...["-c", "protocol.ext.allow=never", "-c", "core.sshCommand=ssh -o BatchMode=yes"],
   ];
   const run = async (args: string[], what: string) => {
-    const r = await git([...safe, ...args], dir);
+    // In this fetch's own sandbox (writable only in `dir`), never the one ion's other git shares (scan, 2026-11-28).
+    const r = await git([...safe, ...args], dir, { box: o.sandbox });
     if (r.code !== 0) throw new Error(`${what}: ${r.stderr.trim().split("\n").at(-1) ?? ""}`.trim());
     return r.stdout.trim();
   };
