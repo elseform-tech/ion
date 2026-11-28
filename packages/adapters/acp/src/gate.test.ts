@@ -275,6 +275,8 @@ describe("Grok's and opencode's after-tool hooks", () => {
       expect(h.failClosed).toBeUndefined();
       expect(h.command).toMatch(/^\[ -z "\$ION_GATE_URL" \] && exit 0;/);
       expect(h.command).toContain('"$ION_GATE_URL/after"');
+      // Task 5 review, Minor 4: an error (a run that just ended, a revoked key) prints no body Grok could read.
+      expect(h.command).toContain("curl -sf ");
     } finally {
       delete process.env.GROK_HOME;
     }

@@ -97,7 +97,7 @@ export function grokGateEnv(g: GateEnv): Record<string, string> {
 
 /** ion's after-tool hook for Grok: in ion's runs only, the call and its result to ion; prints ion's answer. */
 const GROK_AFTER =
-  '[ -z "$ION_GATE_URL" ] && exit 0; curl -s --max-time 110 -H "content-type: application/json" --data-binary @- "$ION_GATE_URL/after" || true';
+  '[ -z "$ION_GATE_URL" ] && exit 0; curl -sf --max-time 110 -H "content-type: application/json" --data-binary @- "$ION_GATE_URL/after" || true';
 
 /** Grok's PostToolUse payload as one call that ran (its result as text). */
 export function grokAfterCall(payload: unknown): AfterCall | null {
