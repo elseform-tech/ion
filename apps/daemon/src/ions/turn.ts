@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
+  type AdapterEvent,
   type ApprovalRequest,
   type HarnessAdapter,
   ION_SERVER,
@@ -20,6 +21,7 @@ import type { GateAnswer } from "../gate/index.js";
 import type { Grants, IonScope } from "../mcp/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { allLimited, type IonBrain, ionBrain, limitedUntil, nextBrain, noneReady } from "./brain.js";
+import { ionSummary, SessionSizes, type TurnSize } from "./fresh.js";
 import { forgetSession, resumeOf, startSession } from "./sessions.js";
 import { errLine, type IonLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
 import { ionVerdict } from "./gate.js";
@@ -119,6 +121,8 @@ type Live = {
   /** The addresses this turn found (your message's, its searches' results): the only pages it may read. */
   web: WebFound;
   threads: Thread[];
+  /** What the turn read on its session, and whether it went on from the last turn's (Plan 22 Task 4). */
+  size?: TurnSize & { resumed: boolean };
   /** Ends the turn now: past its limit or ion stopping, or `stopped`: you stopped it. */
   halt?: (stopped?: true) => void;
 };
@@ -151,6 +155,8 @@ export class IonTurns {
   private readonly sentIndex = new Map<string, string>();
   /** Your servers for its turns (none when the daemon gives none). */
   private readonly servers: IonServers;
+  /** How far each ion's session has grown: a long one starts fresh with ion's summary. */
+  private readonly sizes = new SessionSizes();
 
   constructor(private readonly d: IonTurnsDeps) {
     this.servers = d.servers ?? new IonServers({ configFile: d.configFile, dataDir: d.dataDir });
@@ -302,6 +308,7 @@ export class IonTurns {
       const t = { ionId, turnId, text, cwd, rules, report: request === null, dream: o.dream };
       const { end, projects } = await this.session(t, brain, h.adapter);
       const said = this.stopping ? NONE : settle(this.d, ionId, { harness: brain.harness, projects }, end);
+      this.noteSize(ionId, live, end);
       return this.tried(said, end, { harness: brain.harness, turnId, threads: live.threads });
     } catch (e) {
       console.error(`ion's agent (${brain.harness}): ${errLine(e)}`);
@@ -317,6 +324,13 @@ export class IonTurns {
       this.d.grants.revoke(turnId);
       await this.servers.close(turnId);
     }
+  }
+
+  /** What a turn read on its session, for the next turn's choice: go on, or start fresh with a summary. */
+  private noteSize(ionId: string, live: Live, end: Ended): void {
+    if (!end.nativeId || !live.size || ionId === DREAM_ION) return;
+    const { resumed, input, chars } = live.size;
+    this.sizes.note(ionId, end.nativeId, { input, chars: chars + end.last.length }, resumed);
   }
 
   /** A try's result; `failed` when its agent said nothing (said once in ion's log, with why when it said). */
@@ -416,9 +430,12 @@ export class IonTurns {
     };
     // A session started with other memory (its instructions, its index) isn't resumed.
     const seen = sessionProjects(scope);
-    const resume = resumeOf(this.d.db, t.ionId, brain.harness, seen);
+    const last = resumeOf(this.d.db, t.ionId, brain.harness, seen);
+    // One whose history grew past its budget starts fresh, with ion's summary (Plan 22 Task 4).
+    const long = !!last && this.sizes.long(t.ionId, last);
+    const resume = long ? undefined : last;
     const end = await this.within(abort, t.turnId, (e, hold) =>
-      this.drive({ ...t, scope, adapter, opts, resume }, e, hold),
+      this.drive({ ...t, scope, adapter, opts, resume, long }, e, hold),
     );
     return { end, projects: seen };
   }
@@ -490,7 +507,14 @@ export class IonTurns {
 
   /** Starts (or resumes) the session, sends your message, and reads the session to its end. */
   private async drive(
-    t: TurnRef & { text: string; scope: IonScope; adapter: HarnessAdapter; opts: StartOpts; resume?: string },
+    t: TurnRef & {
+      text: string;
+      scope: IonScope;
+      adapter: HarnessAdapter;
+      opts: StartOpts;
+      resume?: string;
+      long: boolean;
+    },
     end: Ended,
     hold: (s: Session) => void,
   ): Promise<void> {
@@ -504,7 +528,11 @@ export class IonTurns {
       t.ionId === DREAM_ION || !caller
         ? ""
         : ionIndex(this.d.memory, caller, { resumed, sent: this.sentIndex });
-    await session.send({ text: index + t.text });
+    const summary = t.long ? ionSummary(this.d, t.scope, t.text) : "";
+    const text = summary + index + t.text;
+    const live = this.live.get(t.turnId);
+    if (live) live.size = { input: null, chars: text.length, resumed };
+    await session.send({ text });
     await this.pump(session, t, end);
   }
 
@@ -519,8 +547,16 @@ export class IonTurns {
       const purpose = t.ionId === DREAM_ION ? "dream" : "ions";
       const kept = ledgerEvent(t.adapter.id, e, { runId: t.turnId, startedAt: end.startedAt, purpose });
       if (kept) this.d.store.append(kept);
+      this.noteInput(t.turnId, e);
       note(e, end);
     }
+  }
+
+  /** A turn's largest input its agent reported: how much of its session it read. */
+  private noteInput(turnId: string, e: AdapterEvent): void {
+    const size = this.live.get(turnId)?.size;
+    const input = e.type === EV.usageReported ? (e.data as { inputTokens?: unknown }).inputTokens : undefined;
+    if (size && typeof input === "number") size.input = Math.max(size.input ?? 0, input);
   }
 }
 
