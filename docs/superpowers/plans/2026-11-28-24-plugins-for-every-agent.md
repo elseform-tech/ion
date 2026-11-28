@@ -33,6 +33,10 @@
   - `@latest` and moving refs are pinned at install, or the install asks first.
 - **Consent per part, not per plugin.** Each part shows where it runs, for example "ion, before every tool call" or "Claude Code only". It also shows what it uses: "runs Python", "uses the network", "uses your Claude account". New parts start off.
 - **No writes to any agent's real config.** Everything goes in per run: SDK `plugins`, Codex `skills/extraRoots/set` and `-c`, Grok `--plugin-dir`, opencode's `OPENCODE_CONFIG_CONTENT`.
+  - One exception, older than this plan: ion's Grok hook file, `~/.grok/hooks/ion-gate.json`. Grok takes hooks only from
+    its own folder. ion writes that one file. It holds ion's gate (`PreToolUse`) and, since Task 5, its after-tool hook
+    (`PostToolUse`). Both are inert outside ion's runs: each command exits first unless `ION_GATE_URL` is set, and only
+    ion's runs set it.
 - **ion's rules come first.** The gate's order stays: ion's own files and your "never", then plugin and your hooks, then policy, then Full or Auto's judge. A hook can refuse but never allow past ion's rules.
 - **Hooks get what they need and no more:**
   - the translated payload only, with no transcript by default (`transcript_path: null`);
