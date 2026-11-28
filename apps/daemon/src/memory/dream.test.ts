@@ -61,6 +61,17 @@ const once = (f: () => void) => {
 const done = (reply = "Tidied."): DreamTurn => ({ reply, status: "done" });
 const deps = (think: DreamDeps["think"]): DreamDeps => ({ store, db, memory, configFile, think });
 const dreamed = () => store.read({ types: [EV.memoryDreamed] });
+/** A night's dream `step` ms on (fake Date): the scopes its passes ran, sorted. */
+async function scopesAt(period: string, step = 1000): Promise<string[]> {
+  vi.setSystemTime(new Date(Date.now() + step));
+  const seen: string[] = [];
+  await runDream(
+    deps(async (_p, s) => (seen.push(s.pass.project ?? "you"), done())),
+    period,
+  );
+  vi.setSystemTime(new Date(Date.now() + 10));
+  return seen.sort();
+}
 
 function config(dream: "off" | "nightly" | "weekly", quietOn = true): UserConfig {
   return {
@@ -668,16 +679,7 @@ describe("ion's dream", () => {
     vi.setSystemTime(new Date());
     seed("Editor", { scope: "you", type: "preference", text: "Uses Helix.", by: "you" });
     seed("Node", { scope: { projectId: "shop" }, type: "fact", text: "Node 22." });
-    const night = async (period: string, step = 1000) => {
-      vi.setSystemTime(new Date(Date.now() + step));
-      const seen: string[] = [];
-      await runDream(
-        deps(async (_p, s) => (seen.push(s.pass.project ?? "you"), done())),
-        period,
-      );
-      vi.setSystemTime(new Date(Date.now() + 10));
-      return seen.sort();
-    };
+    const night = scopesAt;
     expect(await night("2026-11-20")).toEqual(["shop", "you"]);
     // The next night: your edit was under a day old at the last dream, so yours runs again; shop has nothing new.
     expect(await night("2026-11-21", 3_600_000)).toEqual(["you"]);
@@ -694,16 +696,7 @@ describe("ion's dream", () => {
     const inTwoDays = dayOf(new Date(Date.now() + 2 * 86_400_000));
     seed("Freeze", { scope: { projectId: "shop" }, type: "fact", text: `Code freeze until ${inTwoDays}.` });
     seed("Editor", { scope: "you", type: "preference", text: "Uses Helix." });
-    const night = async (period: string, step: number) => {
-      vi.setSystemTime(new Date(Date.now() + step));
-      const seen: string[] = [];
-      await runDream(
-        deps(async (_p, s) => (seen.push(s.pass.project ?? "you"), done())),
-        period,
-      );
-      vi.setSystemTime(new Date(Date.now() + 10));
-      return seen.sort();
-    };
+    const night = scopesAt;
     expect(await night("2026-11-20", 1000)).toEqual(["shop", "you"]);
     expect(await night("2026-11-21", 86_400_000)).toEqual([]);
     expect(await night("2026-11-22", 86_400_000)).toEqual(["shop"]);
