@@ -87,7 +87,7 @@ describe("plugins in ion's home", () => {
     await expect(b.plugins.add(src.dir, src.sha, { path: "plugins/kit" })).rejects.toThrow(/installed/);
   });
 
-  it("refuses a source git could run, or a commit that isn't a SHA", async () => {
+  it("refuses a source that isn't a git URL, or a commit that isn't a SHA, before git sees it", async () => {
     const { plugins } = home();
     await expect(plugins.add("--upload-pack=touch /tmp/x")).rejects.toThrow(/git URL/);
     await expect(plugins.add("ext::sh -c touch% /tmp/x")).rejects.toThrow(/git URL/);

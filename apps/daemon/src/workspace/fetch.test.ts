@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -38,5 +38,13 @@ describe("fetching a plugin's source at a commit", () => {
     const src = twoCommits();
     run(src.dir, "branch", "deadbeef");
     await expect(fetchAt(src.dir, "deadbeef", scratch())).rejects.toThrow(/deadbeef/);
+  });
+
+  // Task 1 review, 2026-11-28: the plugins test refused ext:: before git ever saw it. This one gives it to git itself,
+  // which must not run it (protocol.ext.allow=never; git's own default says the same, so this can't fail without it).
+  it("never runs an ext:: source, even past ion's own check", async () => {
+    const marker = join(scratch(), "ran");
+    await expect(fetchAt(`ext::sh -c touch% ${marker}`, undefined, scratch())).rejects.toThrow();
+    expect(existsSync(marker)).toBe(false);
   });
 });
