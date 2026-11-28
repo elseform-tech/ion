@@ -75,26 +75,38 @@ async function pin(latest: Latest | undefined, p: ReadPart): Promise<ReadPart> {
   return done;
 }
 
-async function add(s: Shelf, o: Opts, src: { source: string; commit?: string; path?: string }) {
+/** Its parts read and pinned, and its entry written; an install that fails here leaves no folder (Minor 3). */
+async function enter(s: Shelf, o: Opts, at: { name: string; notes: string[]; src: Source; commit: string }) {
+  const folder = s.folderOf(at.name);
+  try {
+    const parts = await Promise.all(
+      readParts(join(folder, "source"), join(folder, "copy")).map((p) => pin(o.latest, p)),
+    );
+    const kept: KeptPlugin = {
+      ...{
+        name: at.name,
+        source: at.src.source,
+        ...(at.src.path ? { path: at.src.path } : {}),
+        commit: at.commit,
+      },
+      ...{ hash: hashTree(folder), notes: at.notes, parts: parts.map(keptOf), on: {} },
+    };
+    s.write([...s.read().filter((p) => p.name !== at.name), kept]);
+    return kept;
+  } catch (e) {
+    rmSync(folder, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+type Source = { source: string; commit?: string; path?: string };
+
+async function add(s: Shelf, o: Opts, src: Source) {
   const got = await fetched(o.fetch ?? gitFetch, src.source, src.commit);
   try {
     mkdirSync(o.dir, { recursive: true, mode: 0o700 });
     const { name, notes } = await writePlugin(o.dir, got.dir, src.path);
-    const at = s.folderOf(name);
-    const parts = await Promise.all(
-      readParts(join(at, "source"), join(at, "copy")).map((p) => pin(o.latest, p)),
-    );
-    const kept: KeptPlugin = {
-      ...{
-        name,
-        source: src.source,
-        ...(src.path ? { path: src.path } : {}),
-        commit: got.commit,
-      },
-      ...{ hash: hashTree(at), notes, parts: parts.map(keptOf), on: {} },
-    };
-    s.write([...s.read().filter((p) => p.name !== name), kept]);
-    return await view(s, kept);
+    return await view(s, await enter(s, o, { name, notes, src, commit: got.commit }));
   } finally {
     got.drop();
   }

@@ -219,3 +219,14 @@ describe("a plugin's name", () => {
     expect((await plugins.list()).map((p) => p.name)).toEqual(["kit"]);
   });
 });
+
+// Task 1 review, 2026-11-28 (Minor 3): an install that failed after its folder was written left it behind, with no
+// entry: adding it again said "installed", and removing it said "No plugin".
+it("an install that fails halfway leaves nothing behind", async () => {
+  const { dir, plugins } = home(() => {
+    throw new Error("the registry broke");
+  });
+  await expect(plugins.add(repo().dir)).rejects.toThrow(/registry broke/);
+  expect(existsSync(join(dir, "kit"))).toBe(false);
+  expect(await plugins.list()).toEqual([]);
+});
