@@ -236,9 +236,15 @@ function onlyPluginPackage(path: string): void {
  * or dependency left there would load in every later chat): its config, and only what opencode keeps for its plugin
  * package. A folder that isn't ion's own is refused plainly. Returns the folder (opencode's XDG_CONFIG_HOME).
  */
-export function writeIonConfig(config: Record<string, unknown>, own = false, noWeb = false): string {
-  // No web (ion's dream): a folder of its own, so a chat starting at the same time keeps its web.
-  const home = noWeb ? `${ionConfigHome(own)}-noweb` : ionConfigHome(own);
+export function writeIonConfig(
+  config: Record<string, unknown>,
+  own = false,
+  noWeb: boolean | "bare" = false,
+): string {
+  // No web (ion's dream), or no tools at all (ion's judge): a folder of its own, so a chat starting at the same time
+  // keeps its own.
+  const suffix = noWeb === "bare" ? "-bare" : "-noweb";
+  const home = noWeb ? `${ionConfigHome(own)}${suffix}` : ionConfigHome(own);
   const cache = ionCache();
   mkdirSync(dirname(cache), { recursive: true, mode: 0o700 });
   for (const p of [cache, dirname(home), home, join(home, "opencode")]) ownFolder(p);

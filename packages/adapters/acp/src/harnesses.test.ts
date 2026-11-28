@@ -546,6 +546,24 @@ describe("ion's judge on ACP agents", () => {
     expect(OPENCODE.forgetArgs?.("ses_1")).toEqual(["session", "delete", "ses_1"]);
     expect(OPENCODE.bare?.effort).toBe("low");
   });
+
+  // Plan 22 Task 3 (2026-11-28, `opencode run` on deepseek-v4.1-flash): its tool list was most of a judge call (~7.5k
+  // tokens; ~2.2k with every tool off). The judge only answers, so it starts with none, in a folder of its own.
+  it("starts opencode's judge with every tool off, in a config folder of its own", () => {
+    const h = opencodeHome();
+    const env = withEnv(
+      { HOME: h.home, XDG_CONFIG_HOME: h.xdg, XDG_CACHE_HOME: h.cache, ION_HOME: undefined },
+      () => OPENCODE.bare?.env?.("/unused"),
+    );
+    const home = env?.XDG_CONFIG_HOME ?? "";
+    expect(home).toBe(join(h.cache, "ion", "opencode", "default-bare"));
+    const config = JSON.parse(readFileSync(join(home, "opencode", "opencode.json"), "utf8")) as Loose;
+    expect(config.tools).toEqual({ "*": false });
+    expect((config.agent as Loose).build).toMatchObject({ tools: { "*": false } });
+    expect((config.agent as Loose).plan).toMatchObject({ tools: { "*": false } });
+    // A chat's config keeps its tools.
+    expect(started(h).config.tools).toBeUndefined();
+  });
 });
 
 // The user, 2026-11-21: how an agent bills comes from its sign-in. Grok's sign-in is a Grok plan ("Sign in with

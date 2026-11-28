@@ -184,6 +184,8 @@ function wanted(h: AcpHarness, opts: StartOpts): { model: string | null; effort:
  * refused (final review, 2026-11-22), in the judge's folder and sandbox.
  */
 function bareOpts(h: AcpHarness, opts: StartOpts, timeoutMs?: number): ConnectOpts {
+  const dir = opts.bareHome ?? opts.cwd;
+  const own = h.bare?.paths?.(dir) ?? {};
   return {
     cwd: opts.cwd,
     gate: { url: REFUSE_ALL },
@@ -191,9 +193,15 @@ function bareOpts(h: AcpHarness, opts: StartOpts, timeoutMs?: number): ConnectOp
     ...(opts.envDrop ? { envDrop: opts.envDrop } : {}),
     // The agent's own files (Grok's profile) in the daemon's folder for them, which it may only read.
     ...(opts.sandbox
-      ? { sandbox: withPaths(opts.sandbox, { read: opts.bareHome ? [opts.bareHome] : [] }) }
+      ? {
+          sandbox: withPaths(opts.sandbox, {
+            ...own,
+            read: [...(own.read ?? []), ...(opts.bareHome ? [opts.bareHome] : [])],
+          }),
+        }
       : {}),
-    ...(h.bare?.args ? { args: h.bare.args(opts.bareHome ?? opts.cwd) } : {}),
+    ...(h.bare?.args ? { args: h.bare.args(dir) } : {}),
+    ...(h.bare?.env ? { lastEnv: h.bare.env(dir) } : {}),
     ...(timeoutMs ? { timeoutMs } : {}),
   };
 }
