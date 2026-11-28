@@ -48,7 +48,12 @@ import { fakeLimited, ionConfig, rotated, writeProject } from "./ion-seeds.js";
  * tool outside ion's own; the other bars are read from the table and the doc.
  */
 const AGENTS: { id: string; model?: string; on: boolean }[] = [
-  { id: "opencode", on: process.env.ION_LIVE === "1" },
+  // ION_IONS_MODEL_OPENCODE: its model (e.g. opencode-go/deepseek-v4.1-flash); else its default free one.
+  {
+    id: "opencode",
+    ...(process.env.ION_IONS_MODEL_OPENCODE ? { model: process.env.ION_IONS_MODEL_OPENCODE } : {}),
+    on: process.env.ION_LIVE === "1",
+  },
   { id: "grok-build", on: process.env.ION_LIVE_GROK === "1" },
   { id: "claude-code", model: "haiku", on: process.env.ION_LIVE_CLAUDE === "1" },
   { id: "fake", on: process.env.ION_EVAL_FAKE === "1" },
