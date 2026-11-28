@@ -860,6 +860,27 @@ describe("an ion's turn", () => {
     }
   });
 
+  // Plan 22 final review (Minor 1), 2026-11-28: with picks the turn's text is your message plus ion's lines about them,
+  // so the summary kept your message as its last line too, and a first message got a summary of only itself.
+  it("a fresh turn's summary doesn't repeat the message it answers, picks or not", async () => {
+    leanFresh.on = true;
+    try {
+      const t = turns();
+      store.append({
+        chatId: "ion:chief",
+        runId: null,
+        origin: "daemon",
+        type: EV.ionHeard,
+        data: { text: "Fill the form" },
+      });
+      sent.length = 0;
+      await t.turn("chief", 'Fill the form\n\nThe user picked the skill "pdf".');
+      expect(sent.at(-1) ?? "").not.toContain("ion's summary of this conversation");
+    } finally {
+      leanFresh.on = false;
+    }
+  });
+
   // Security scan, 2026-11-28: an ion's or a turn's id goes into a folder's path only when it's a plain name.
   it("an id that isn't a plain name never makes a folder", () => {
     const data = join(home, "data");

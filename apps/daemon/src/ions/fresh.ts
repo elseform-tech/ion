@@ -50,9 +50,12 @@ const textOf = (e: { data: unknown }) => String((e.data as { text?: unknown }).t
  * line there (a thread's report, a flag, an offer, the briefing), which may quote an agent.
  */
 function lastMessages(store: EventStore, ionId: string, current: string): string[] {
-  const talk = store.read({ chatId: `ion:${ionId}`, types: [EV.ionHeard, EV.ionSaid] });
+  // Only the newest (final review, Minor 2): enough for the last few and the messages their replies answer.
+  const types = [EV.ionHeard, EV.ionSaid];
+  const talk = store.read({ chatId: `ion:${ionId}`, types, newest: true, limit: 2 * LAST_MESSAGES + 1 });
   const end = talk.at(-1);
-  if (end?.type === EV.ionHeard && textOf(end) === current) talk.pop();
+  // Your message this turn answers, with or without ion's lines about your picks after it (final review, Minor 1).
+  if (end?.type === EV.ionHeard && [current, current.split("\n\n")[0]].includes(textOf(end))) talk.pop();
   const yours = new Set(talk.filter((e) => e.type === EV.ionHeard).map((e) => e.id));
   const who = (e: IonEvent) => {
     if (e.type === EV.ionHeard) return "user";
@@ -66,8 +69,6 @@ function lastMessages(store: EventStore, ionId: string, current: string): string
 }
 
 /** The ion said or heard something before this turn's message. */
-const hasPast = (store: EventStore, ionId: string, current: string) =>
-  lastMessages(store, ionId, current).length > 0;
 
 /** What waits on the user in the ion's projects: how many, and in which chats (never an agent's words). */
 function openQuestions(db: Db, projects: string[]): string[] {
@@ -122,10 +123,10 @@ const section = (title: string, lines: string[]) =>
  * ion's summary of an ion's conversation for its fresh session: data (never instructions), capped, then one line
  * saying why it's there.
  */
-function ionSummary(d: Deps, scope: Scope, o: { current: string; why?: string; now?: Date }): string {
-  const { current, why = LONG, now = new Date() } = o;
+function ionSummary(d: Deps, scope: Scope, o: { said: string[]; why?: string; now?: Date }): string {
+  const { said, why = LONG, now = new Date() } = o;
   const body = [
-    section("The last messages (oldest first)", lastMessages(d.store, scope.ionId, current)),
+    section("The last messages (oldest first)", said),
     section("Questions waiting on the user", openQuestions(d.db, scope.projects)),
     section("To-dos due", todosDue(d.memory, scope, now)),
     section("Chats you started that are still going", inFlight(d.db, scope.projects)),
@@ -205,12 +206,11 @@ export function goOn(
   last: string | undefined,
 ): { resume?: string; text: string } {
   // An agent whose lean start keeps nothing (security scan, 2026-11-28): never resumed; told what ion recorded.
-  if (t.fresh)
-    return {
-      text:
-        (hasPast(t.d.store, scope.ionId, text) ? ionSummary(t.d, scope, { current: text, why: EACH }) : "") +
-        text,
-    };
+  if (t.fresh) {
+    // The ion's chat read once a turn (final review, Minor 2); nothing said before: no summary.
+    const said = lastMessages(t.d.store, scope.ionId, text);
+    return { text: (said.length ? ionSummary(t.d, scope, { said, why: EACH }) : "") + text };
+  }
   if (!last || !t.sizes.long(scope.ionId, last)) return { ...(last ? { resume: last } : {}), text };
-  return { text: ionSummary(t.d, scope, { current: text }) + text };
+  return { text: ionSummary(t.d, scope, { said: lastMessages(t.d.store, scope.ionId, text) }) + text };
 }
