@@ -269,6 +269,15 @@ describe("an after-tool report", () => {
     expect(a.ranAllowed(run("full"), cmd("rm /data/ion.db"))).toBe(false);
   });
 
+  it("says a result too big to read once per run", () => {
+    const a = new Approvals(store, access, () => true, { own });
+    expect([
+      a.skippedOnce(run("full")),
+      a.skippedOnce(run("full")),
+      a.skippedOnce({ ...run("full"), runId: "r2" }),
+    ]).toEqual([true, false, true]);
+  });
+
   it("is limited per run", async () => {
     const a = new Approvals(store, access, () => true, { own });
     let ok = 0;

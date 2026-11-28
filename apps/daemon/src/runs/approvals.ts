@@ -247,6 +247,11 @@ export class Approvals {
     return this.ran.counts(r.runId, callKey(r, call, "gate"));
   }
 
+  /** Whether a run's "result too big" note for after-tool hooks is said now: once per run. */
+  skippedOnce(r: AskingRun): boolean {
+    return this.ran.skippedOnce(r.runId);
+  }
+
   /** The run ended: its gate allows go. */
   forget(runId: string): void {
     this.allows.drop(runId);

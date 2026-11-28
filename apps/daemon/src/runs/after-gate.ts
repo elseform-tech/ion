@@ -13,6 +13,7 @@ const PER_MINUTE = 60;
 export class AfterGate {
   private readonly ran: GateAllows;
   private readonly recent = new Map<string, number[]>();
+  private readonly skipped = new Set<string>();
 
   constructor(private readonly now: () => number = Date.now) {
     this.ran = new GateAllows(now, RAN_MS);
@@ -33,7 +34,15 @@ export class AfterGate {
     return true;
   }
 
+  /** Whether a run's "result too big" note is said now: once per run (scan, 2026-11-28). */
+  skippedOnce(runId: string): boolean {
+    if (this.skipped.has(runId)) return false;
+    this.skipped.add(runId);
+    return true;
+  }
+
   drop(runId: string): void {
+    this.skipped.delete(runId);
     this.ran.drop(runId);
     this.recent.delete(runId);
   }
