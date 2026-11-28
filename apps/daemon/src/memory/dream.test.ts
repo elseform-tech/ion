@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, saveUserConfig, type UserConfig } from "@ion/config";
@@ -6,10 +6,18 @@ import { EV, type MemoryBy, type MemoryScope, type MemoryType } from "@ion/schem
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Ctx } from "../api/commands.js";
 import { memoryHandlers } from "../api/memory.js";
+import { dayOf } from "../notify/clock.js";
 import { Dreams } from "../scheduler/dreams.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
-import { type DreamDeps, type DreamTurn, dreamDue, restoreForgotten, runDream } from "./dream.js";
+import {
+  type DreamDeps,
+  type DreamTurn,
+  dreamDue,
+  restoreForgotten,
+  runDream,
+  servedPeriods,
+} from "./dream.js";
 import { MemoryFiles } from "./index.js";
 import { ScopedMemory } from "./scoped.js";
 
@@ -576,5 +584,94 @@ describe("ion's dream", () => {
     );
     expect(prompts.join("\n")).toContain("switched the shop to pnpm");
     expect(prompts.join("\n")).not.toContain("MAGPIE");
+  });
+  // Plan 22 Task 4 (2026-11-28, Review Focus 4): every night's dream ran a turn per pass even when nothing had
+  // changed. A night's dream now skips a scope with nothing new since the last dream: no memory written, no file
+  // changed on disk (an edit by hand counts, indexed or not), no chat in it. A dream you ask for always runs.
+  it("Dream skips a scope with nothing new and runs when a file changed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    const shopFile = seed("Node", { scope: { projectId: "shop" }, type: "fact", text: "Node 22." });
+    seed("Editor", { scope: "you", type: "preference", text: "Uses Helix." });
+    const night = async (period?: string) => {
+      vi.setSystemTime(new Date(Date.now() + 1000));
+      const seen: string[] = [];
+      await runDream(
+        deps(async (_p, step) => {
+          seen.push(`${step.pass.see}:${step.pass.project ?? "you"}`);
+          return done();
+        }),
+        period,
+      );
+      vi.setSystemTime(new Date(Date.now() + 10));
+      return seen.sort();
+    };
+    expect(await night("2026-11-20")).toEqual(["chats:shop", "chats:you"]);
+    // Nothing new: no turn at all, and the night is still served.
+    expect(await night("2026-11-21")).toEqual([]);
+    expect(servedPeriods(store).has("2026-11-21")).toBe(true);
+    // A file edited by hand, before the watch syncs it: its scope runs, and only it.
+    const onDisk = join(memory.root, shopFile.path);
+    writeFileSync(onDisk, readFileSync(onDisk, "utf8").replace("Node 22.", "Node 24."));
+    const later = new Date(Date.now() + 500);
+    utimesSync(onDisk, later, later);
+    expect(await night("2026-11-22")).toEqual(["chats:shop"]);
+    expect(await night("2026-11-23")).toEqual([]);
+    // A chat in shop since the last dream: shop runs.
+    store.append({
+      chatId: "c9",
+      runId: null,
+      origin: "daemon",
+      type: EV.chatCreated,
+      data: { title: "Tooling", projectId: "shop" },
+    });
+    store.append({
+      chatId: "c9",
+      runId: null,
+      origin: "daemon",
+      type: EV.messageSent,
+      data: { text: "We use pnpm now." },
+    });
+    expect(await night("2026-11-24")).toEqual(["chats:shop"]);
+    // A file ion chief wrote: its scope runs.
+    seed("Shell", { scope: "you", type: "preference", text: "Uses fish." });
+    expect(await night("2026-11-25")).toEqual(["chats:you"]);
+    // A dream you ask for always runs.
+    expect(await night()).toEqual(["chats:shop", "chats:you"]);
+    expect(await night("2026-11-26")).toEqual([]);
+    // A week since a scope last ran: it runs once anyway (a date in it may have passed).
+    vi.setSystemTime(new Date(Date.now() + 8 * 86_400_000));
+    expect(await night("2026-12-04")).toEqual(["chats:shop", "chats:you"]);
+  });
+
+  // Plan 22 Task 4: the dream may not touch a file you changed in the last day, so a night skipped after it would never
+  // tidy it. Your change in the day before the last dream still counts as new; so does a date in a file that passed.
+  it("Dream runs again for your recent edit it had to leave, and for a date that passed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    seed("Editor", { scope: "you", type: "preference", text: "Uses Helix.", by: "you" });
+    seed("Node", { scope: { projectId: "shop" }, type: "fact", text: "Node 22." });
+    const night = async (period: string, step = 1000) => {
+      vi.setSystemTime(new Date(Date.now() + step));
+      const seen: string[] = [];
+      await runDream(
+        deps(async (_p, s) => (seen.push(s.pass.project ?? "you"), done())),
+        period,
+      );
+      vi.setSystemTime(new Date(Date.now() + 10));
+      return seen.sort();
+    };
+    expect(await night("2026-11-20")).toEqual(["shop", "you"]);
+    // The next night: your edit was under a day old at the last dream, so yours runs again; shop has nothing new.
+    expect(await night("2026-11-21", 3_600_000)).toEqual(["you"]);
+    // A day on, the edit is over a day old: yours runs once more (now it may change it), then not again.
+    expect(await night("2026-11-22", 86_400_000)).toEqual(["you"]);
+    expect(await night("2026-11-23", 1000)).toEqual([]);
+    // A file holding a date that has passed since the last dream.
+    const tomorrow = dayOf(new Date(Date.now() + 86_400_000));
+    seed("Freeze", { scope: { projectId: "shop" }, type: "fact", text: `Code freeze until ${tomorrow}.` });
+    expect(await night("2026-11-24", 1000)).toEqual(["shop"]);
+    expect(await night("2026-11-25", 1000)).toEqual([]);
+    expect(await night("2026-11-26", 86_400_000 + 1000)).toEqual(["shop"]);
   });
 });

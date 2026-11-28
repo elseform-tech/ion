@@ -12,6 +12,7 @@ import { dayOf, onDay, quietNow } from "../notify/clock.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { messagesView } from "../views/messages.js";
+import { newsIn, scopeOf } from "./dream-news.js";
 import { DREAM_ION, type DreamPass } from "./dream-rules.js";
 import type { MemoryFile, MemoryFiles } from "./index.js";
 import { type Caller, lineOf, ScopedMemory } from "./scoped.js";
@@ -38,6 +39,7 @@ type Dreamed = Omit<DreamInfo, "at" | "forgotten"> & {
   changed: string[];
   status: DreamTurn["status"] | "started";
   period?: string;
+  ran?: string[];
 };
 
 /** A dream starts at 3:00 local (until 6:00), or in quiet hours when that night's was missed. */
@@ -236,10 +238,15 @@ export async function runDream(d: DreamDeps, period?: string): Promise<DreamInfo
   const now = new Date();
   const since = now.toISOString();
   const at = { ...(period ? { period } : {}) };
+  // A night skips a scope with nothing new since the last dream (Plan 22 Task 4); one you ask for runs them all.
+  const all = passesOf(d, c);
+  const news = period ? newsIn(d, [...new Set(all.map((p) => scopeOf(p.project)))], now) : null;
+  const todo = news ? all.filter((p) => news.has(scopeOf(p.project))) : all;
   // Recorded first: a restart mid-dream never dreams that night again.
   d.store.append({ ...NO_CHAT, type: EV.memoryDreamed, data: { ...NOTHING, status: "started", ...at } });
-  const turn = await passes(d, c, since);
-  const data = { ...summarize(d.store, since, turn), ...at };
+  const turn = await passes(d, c, since, todo);
+  const ran = [...new Set(todo.map((p) => scopeOf(p.project)))];
+  const data = { ...summarize(d.store, since, turn), ...at, ran };
   return infoOf(d.memory, d.store.append({ ...NO_CHAT, type: EV.memoryDreamed, data }));
 }
 
@@ -248,10 +255,10 @@ export async function runDream(d: DreamDeps, period?: string): Promise<DreamInfo
  * projects): per project, its chats files then its ions files; then yours, likewise, with no chats; all within 30
  * changes and 10 minutes.
  */
-async function passes(d: DreamDeps, c: UserConfig, since: string): Promise<DreamTurn> {
+async function passes(d: DreamDeps, c: UserConfig, since: string, todo: DreamPass[]): Promise<DreamTurn> {
   const start = Date.now();
   const turns: DreamTurn[] = [];
-  for (const pass of passesOf(d, c)) {
+  for (const pass of todo) {
     const step = {
       pass,
       max: DREAM_CHANGES - changesSince(d.store, since),
