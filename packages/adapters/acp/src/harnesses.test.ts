@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -564,17 +565,17 @@ describe("ion's judge on ACP agents", () => {
     expect((config.agent as Loose).plan).toMatchObject({ tools: { "*": false } });
     // A chat's config keeps its tools.
     expect(started(h).config.tools).toBeUndefined();
-    // Task 3 review, 2026-11-28 (M6): not rewritten at each judge start: another start writing there at the same time
-    // (its file not yet in place) keeps its file.
+    // Task 3 re-review, 2026-11-28 (M6, R4): an unchanged config isn't rewritten at each judge start, but the folder is
+    // still kept as ion's: anything else left there goes.
     const file = join(home, "opencode", "opencode.json");
     utimesSync(file, 1000, 1000);
-    const writing = join(home, "opencode", ".ion.1.x.tmp");
-    writeFileSync(writing, "{}");
+    const stray = join(home, "opencode", "stray.js");
+    writeFileSync(stray, "{}");
     withEnv({ HOME: h.home, XDG_CONFIG_HOME: h.xdg, XDG_CACHE_HOME: h.cache, ION_HOME: undefined }, () =>
       OPENCODE.bare?.env?.("/unused"),
     );
     expect(statSync(file).mtimeMs).toBe(1_000_000);
-    expect(readFileSync(writing, "utf8")).toBe("{}");
+    expect(existsSync(stray)).toBe(false);
   });
 });
 

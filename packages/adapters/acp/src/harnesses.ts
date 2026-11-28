@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -439,22 +439,10 @@ function opencodeBare(): { env: Record<string, string> } {
   const base = opencodeConfig(false, { webfetch: "deny", websearch: "deny" });
   const agents = base.agent as Record<string, Record<string, unknown>>;
   const agent = Object.fromEntries(Object.entries(agents).map(([k, v]) => [k, { ...v, tools: none }]));
-  const config = { ...base, agent, tools: none };
-  // Written only when it changed (Task 3 review, 2026-11-28): two judge starts at once raced on the folder.
-  const home = `${ionConfigHome(false)}-bare`;
-  if (!sameConfig(home, config)) writeIonConfig(config, false, "bare");
+  // Kept as ion's at each start (anything else there goes; ion's plugin package refreshed); the config itself is
+  // rewritten only when it changed (writeIonConfig).
+  const home = writeIonConfig({ ...base, agent, tools: none }, false, "bare");
   return { env: { XDG_CONFIG_HOME: home } };
-}
-
-/** Whether the config folder already holds exactly this config. */
-function sameConfig(home: string, config: Record<string, unknown>): boolean {
-  try {
-    return (
-      readFileSync(join(home, "opencode", "opencode.json"), "utf8") === `${JSON.stringify(config, null, 2)}\n`
-    );
-  } catch {
-    return false;
-  }
 }
 
 /** ion's opencode config: edits and shell ask, `web` as given, your plugins (with your own tools) then ion's. */
