@@ -177,7 +177,7 @@ export class Approvals {
     if (!this.isOpen(r.runId)) return "deny";
     // ion's own files hold on a call the gate allowed too (security review, 2026-11-28).
     const v: Verdict =
-      !this.ownFiles(r, req, roots) && this.takeAllow(r, req)
+      !this.ownFiles(r, req, roots) && this.allows.take(r.runId, callKey(r, req, "prompt"))
         ? { decision: "allow", by: "gate" }
         : await this.verdict(r, req, roots, "prompt");
     if (!this.isOpen(r.runId)) return v.decision;
@@ -196,26 +196,8 @@ export class Approvals {
     const v = await this.holds.during(r.runId, this.verdict(r, req, roots, "gate"));
     if (!this.isOpen(r.runId)) return { decision: "deny", reason: "This run has ended" };
     this.handOff(r, req, v);
-    if (v.decision === "allow") for (const k of this.allowKeys(r, req, "gate")) this.allows.add(r.runId, k);
+    if (v.decision === "allow") this.allows.add(r.runId, callKey(r, call, "gate"));
     return this.answer(r, req, v);
-  }
-
-  /**
-   * What a gate allow and the prompt after it are matched by: ion's own key, and the call in Claude's names when the
-   * hooks give one (re-review, 2026-11-28: opencode's gate says `bash`, its prompt `execute`, so a hook's ask you'd
-   * answered was asked again).
-   */
-  private allowKeys(r: AskingRun, req: ApprovalRequest, side: "gate" | "prompt") {
-    const before = this.opts.beforeTool;
-    const own = callKey(r, req, side);
-    return before?.key
-      ? [own, { kind: "claude", id: JSON.stringify([r.chatId, this.hookKey(before, r, req, side)]) }]
-      : [own];
-  }
-
-  /** The gate's allow of this call, taken (each key it was kept by goes). */
-  private takeAllow(r: AskingRun, req: ApprovalRequest): boolean {
-    return this.allowKeys(r, req, "prompt").filter((k) => this.allows.take(r.runId, k)).length > 0;
   }
 
   /**
