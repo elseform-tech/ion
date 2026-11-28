@@ -244,8 +244,11 @@ export async function runDream(d: DreamDeps, period?: string): Promise<DreamInfo
   const todo = news ? all.filter((p) => news.has(scopeOf(p.project))) : all;
   // Recorded first: a restart mid-dream never dreams that night again.
   d.store.append({ ...NO_CHAT, type: EV.memoryDreamed, data: { ...NOTHING, status: "started", ...at } });
-  const turn = await passes(d, c, since, todo);
-  const ran = [...new Set(todo.map((p) => scopeOf(p.project)))];
+  const { turn, done } = await passes(d, c, since, todo);
+  // Only the scopes all of whose passes ran (Task 4 review, I1): one the night's limits cut off runs the next night.
+  const ran = [...new Set(todo.map((p) => scopeOf(p.project)))].filter((s) =>
+    todo.every((p) => scopeOf(p.project) !== s || done.includes(p)),
+  );
   const data = { ...summarize(d.store, since, turn), ...at, ran };
   return infoOf(d.memory, d.store.append({ ...NO_CHAT, type: EV.memoryDreamed, data }));
 }
@@ -255,9 +258,15 @@ export async function runDream(d: DreamDeps, period?: string): Promise<DreamInfo
  * projects): per project, its chats files then its ions files; then yours, likewise, with no chats; all within 30
  * changes and 10 minutes.
  */
-async function passes(d: DreamDeps, c: UserConfig, since: string, todo: DreamPass[]): Promise<DreamTurn> {
+async function passes(
+  d: DreamDeps,
+  c: UserConfig,
+  since: string,
+  todo: DreamPass[],
+): Promise<{ turn: DreamTurn; done: DreamPass[] }> {
   const start = Date.now();
   const turns: DreamTurn[] = [];
+  const done: DreamPass[] = [];
   for (const pass of todo) {
     const step = {
       pass,
@@ -268,9 +277,10 @@ async function passes(d: DreamDeps, c: UserConfig, since: string, todo: DreamPas
     const turn = await d.think(dreamPrompt(d, c, new Date(), pass), step);
     turns.push(turn);
     if (turn.status === "failed") break;
+    done.push(pass);
   }
   const worst = turns.find((t) => t.status === "failed") ?? turns.find((t) => t.status === "late");
-  return { reply: turns.map((t) => t.reply).join("\n"), status: worst?.status ?? "done" };
+  return { turn: { reply: turns.map((t) => t.reply).join("\n"), status: worst?.status ?? "done" }, done };
 }
 
 /** Which passes a night has: only those with files to tidy. */

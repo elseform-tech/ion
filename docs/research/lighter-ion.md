@@ -473,7 +473,8 @@ briefing makes no model call, and one answers call is small, so neither was cut.
 ### What changed
 
 1. **Dream skips a scope with nothing new** (`memory/dream-news.ts`). A night's dream runs a scope (yours, or a
-   project's) only when, since the last dream that ended well:
+   project's) only when, since the start of the last dream that ran it and ended well (files on disk: since it
+   ended, as the dream's own writes change them):
    - a memory file in it was written or forgotten by anyone but the dream (your edit in an editor is logged as yours);
    - a file in it changed on disk, even one the index hasn't caught (its modified time);
    - a chat in it (one the dream may read) had a message or a run;
@@ -481,7 +482,8 @@ briefing makes no model call, and one answers call is small, so neither was cut.
    - you changed a file there in the day before the last dream (the dream may not touch it then, so it waits);
    - or a week has passed since that scope's last dream (a date in words ion can't read may have passed).
    A dream you ask for (Memory → Tidy now) runs every scope, as before. Each `memory.dreamed` now says which scopes
-   it ran (`ran`).
+   it ran (`ran`): only those all of whose passes ran, so a scope the night's 30 changes or 10 minutes cut off runs
+   the next night (Task 4 review).
 2. **The briefing** already made no model call; a test now holds that.
 3. **A long ion session starts fresh with a summary** (`ions/fresh.ts`). ion keeps how far each ion's session has
    grown: its turns' reported input past its first turn's, or, for an agent that reports no tokens, what ion sent

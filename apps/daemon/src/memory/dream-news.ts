@@ -25,12 +25,17 @@ export const scopeOf = (project?: string | null): string => project ?? "you";
 const folderOf = (scope: string) => (scope === "you" ? "you/" : `projects/${scope}/`);
 const byDream = (by: MemoryBy) => by !== "you" && "ion" in by && by.ion === DREAM_ION;
 
-/** The dreams that ended well, oldest first: when, and the scopes they ran (none said: every scope, from before). */
-function doneDreams(store: EventStore): { at: string; ran: string[] | null }[] {
-  return store
-    .read({ types: [EV.memoryDreamed] })
-    .filter((e) => (e.data as Dreamed).status === "done")
-    .map((e) => ({ at: e.ts, ran: (e.data as Dreamed).ran ?? null }));
+/** The dreams that ended well, oldest first: when each started and ended, and the scopes it ran (none: every scope). */
+function doneDreams(store: EventStore): { at: string; end: string; ran: string[] | null }[] {
+  const out: { at: string; end: string; ran: string[] | null }[] = [];
+  let started: string | null = null;
+  for (const e of store.read({ types: [EV.memoryDreamed] })) {
+    const d = e.data as Dreamed;
+    if (d.status === "started") started = e.ts;
+    // From when it started (Task 4 review, M4): what happened while it ran is still news.
+    else if (d.status === "done") out.push({ at: started ?? e.ts, end: e.ts, ran: d.ran ?? null });
+  }
+  return out;
 }
 
 /** A memory file in the scope was changed since `since` by anyone but the dream, or by you in the day before it. */
@@ -80,24 +85,25 @@ function chatted(db: Db, scope: string, since: string): boolean {
 }
 
 /**
- * The scopes with something new since the last dream that ended well: a memory file written or forgotten (not by the
- * dream), a file changed on disk, a chat in it, a day named in it that came, or a week since its last dream. With no
- * dream before, every scope.
+ * The scopes with something new since the last dream that ran them and ended well (from when it started): a memory
+ * file written or forgotten (not by the dream), a file changed on disk, a chat in it, a day named in it that came, or
+ * a week since. A scope no dream ran yet always runs.
  */
 export function newsIn(d: Deps, scopes: string[], now: Date): Set<string> {
   const done = doneDreams(d.store);
-  const last = done.at(-1)?.at;
-  if (!last) return new Set(scopes);
   const weekAgo = new Date(now.getTime() - WEEK_MS).toISOString();
-  const ranAt = (s: string) => done.findLast((x) => x.ran === null || x.ran.includes(s))?.at;
-  return new Set(
-    scopes.filter(
-      (s) =>
-        (ranAt(s) ?? "") <= weekAgo ||
-        written(d.store, s, last) ||
-        touched(d.memory, s, last) ||
-        chatted(d.db, s, last) ||
-        datePassed(d.memory, s, last, now),
-    ),
-  );
+  const news = (s: string) => {
+    // The last dream that ran this scope (Task 4 review, I1: not one that planned it and never reached it).
+    const last = done.findLast((x) => x.ran === null || x.ran.includes(s));
+    const since = last?.at;
+    if (!last || !since || since <= weekAgo) return true;
+    return (
+      written(d.store, s, since) ||
+      // Files on disk from when it ended: the dream's own writes change them too (a hand edit meanwhile is an event).
+      touched(d.memory, s, last.end) ||
+      chatted(d.db, s, since) ||
+      datePassed(d.memory, s, since, now)
+    );
+  };
+  return new Set(scopes.filter(news));
 }
