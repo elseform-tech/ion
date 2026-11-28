@@ -29,6 +29,8 @@ export type HookResult = {
   stdout: string;
   /** Its stdout went past what's kept (`stdout` is cut). */
   stdoutCut?: boolean;
+  /** What it started wasn't confirmed gone after a second: its temp folder is only moved aside. */
+  lingering?: true;
   timedOut: boolean;
 };
 
@@ -65,17 +67,28 @@ function stopGroup(pid: number | undefined): void {
   }
 }
 
-/** Resolves once no process of the group is left (or after a second, whatever is left). */
-async function groupGone(pid: number | undefined): Promise<void> {
-  if (!pid) return;
-  for (let i = 0; i < 50; i++) {
+/** Whether no process of the group is left, checked `tries` times 20 ms apart (a second by default). */
+export async function groupGone(pid: number | undefined, tries = 50): Promise<boolean> {
+  if (!pid) return true;
+  for (let i = 0; i < tries; i++) {
     try {
       process.kill(-pid, 0);
     } catch {
-      return;
+      return true;
     }
     await new Promise((ok) => setTimeout(ok, 20));
   }
+  return false;
+}
+
+/** After a hook's group was stopped: whether it's gone; if not, it's kept with the live hooks and killed again. */
+async function stoppedFor(pid: number | undefined, live: Set<number> | undefined): Promise<boolean> {
+  const gone = await groupGone(pid);
+  if (!gone && pid) {
+    live?.add(pid);
+    stopGroup(pid);
+  }
+  return gone;
 }
 
 /** Stops every hook still running, with all each started. */
@@ -113,9 +126,11 @@ export function runHook(o: HookRun): Promise<HookResult> {
       stopGroup(child.pid);
       if (child.pid) o.live?.delete(child.pid);
       // Once all it started is gone (scan, 2026-11-28: its temp folder went while a child still wrote there).
-      void groupGone(child.pid).then(() =>
-        resolve({ code, ms: Date.now() - started, tail, stderr, stdout, stdoutCut, timedOut }),
-      );
+      // Not confirmed gone: kept with the live hooks (stopped again when ion stops), killed again, said (`lingering`).
+      void stoppedFor(child.pid, o.live).then((gone) => {
+        const r = { code, ms: Date.now() - started, tail, stderr, stdout, stdoutCut, timedOut };
+        resolve(gone ? r : { ...r, lingering: true });
+      });
     };
     const timer = setTimeout(() => finish(null, true), o.limitMs);
     const keep = (chunk: Buffer) => {

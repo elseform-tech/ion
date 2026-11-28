@@ -70,7 +70,11 @@ export function pluginEvents(
     const failed: EventSay = closed
       ? { block: "plugins' hooks couldn't run" }
       : { failed: true, note: "plugins' hooks couldn't run" };
-    const s = parts.length ? await Promise.resolve(hooks.pluginsOn(r, input, parts)).catch(() => failed) : {};
+    const s = parts.length
+      ? await Promise.resolve()
+          .then(() => hooks.pluginsOn(r, input, parts))
+          .catch(() => failed)
+      : {};
     if (s.note) hooks.noteOn(r, s.note);
     return s;
   };

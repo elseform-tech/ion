@@ -1,6 +1,7 @@
 import { hookSandbox } from "../runs/sandbox.js";
 import type { Sign } from "../secrets/consent-key.js";
 import type { Db, EventStore } from "../store/index.js";
+import { sweepHookTemp } from "./folder.js";
 import { Hooks } from "./index.js";
 import type { HookIon } from "./reach.js";
 
@@ -13,6 +14,8 @@ export function startHooks(
   o: Omit<HookIon, "port"> & { base: () => string },
 ): Hooks {
   const sandbox = hookSandbox(d.opts, o.bin);
+  // What hooks left in their temp folder before this start (moved aside, or a crash) goes.
+  sweepHookTemp(d.opts.dataDir);
   const ion = { ...o, port: () => Number(new URL(o.base()).port) };
   const hooks = new Hooks({
     ...{ store: d.store, db: d.db, configFile: d.opts.configFile, sign: d.tools.sign },

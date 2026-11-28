@@ -433,6 +433,23 @@ describe.runIf(process.platform === "darwin")("a plugin's hook in ion's hook san
     });
   });
 
+  // Scan, 2026-11-28: with no part sandbox to be had and no write-nothing one given, the part ran in the broad one.
+  it("never falls back to the broad sandbox: with neither its own nor a write-nothing one, it doesn't run", async () => {
+    const r = chat();
+    const sandbox = hookSandbox({ dataDir, configFile })!;
+    const failing = () => {
+      throw new Error("no temp folder");
+    };
+    const box = { plugins, sandbox, perPart: failing };
+    const at = { run: { runId: r.runId, chatId: r.chatId, cwd: r.cwd, agent: "codex" }, box };
+    const said = await runPluginHooks([part("touch here.txt")], [{ tool_name: "Bash", tool_input: {} }], at, {
+      keep: async () => {},
+      mask: async (t) => t,
+    });
+    expect(said).toEqual({ failed: true, note: "kit hook:PreToolUse couldn't start" });
+    expect(existsSync(join(r.cwd, "here.txt"))).toBe(false);
+  });
+
   it("can read its own folder and the worktree, and write the worktree", async () => {
     writeFileSync(join(source, "hooks", "rule.txt"), "rule\n");
     const h = boxed();

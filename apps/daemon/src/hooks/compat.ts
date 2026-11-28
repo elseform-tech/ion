@@ -48,7 +48,7 @@ export type CompatBox = {
   budgetMs?: number;
   deadline?: number;
   /** Each part's own sandbox and temp folder (#58's worktree sandbox; its TMPDIR), removed when the part ends. */
-  perPart?: () => { sandbox: RunSandbox; tmp: string; done: () => void };
+  perPart?: () => { sandbox: RunSandbox; tmp: string; done: (lingering?: boolean) => void };
   /** A sandbox that writes nothing, for a part whose own can't be made. */
   nothing?: RunSandbox;
 };
@@ -240,6 +240,7 @@ export async function runPart(part: HookPart, payload: object, run: CompatRun, b
   const own = ownBox(part, box);
   if (!own) return { result: NOT_STARTED, outOfTime: false };
   const limitMs = Math.min(limitOf(part), left);
+  let lingering = false;
   try {
     const result = await runHook({
       run: part.command,
@@ -250,9 +251,10 @@ export async function runPart(part: HookPart, payload: object, run: CompatRun, b
       ...(box.live ? { live: box.live } : {}),
       ...withSandbox(sandboxOf(part, { ...box, ...withSandbox(own.sandbox) })),
     });
+    lingering = !!result.lingering;
     return { result, outOfTime: result.timedOut && limitMs < limitOf(part) };
   } finally {
-    own.done();
+    own.done(lingering);
   }
 }
 
@@ -266,13 +268,14 @@ const NOT_STARTED: HookResult = { code: null, ms: 0, tail: "", stderr: "", stdou
 function ownBox(
   part: HookPart,
   box: CompatBox,
-): { sandbox?: RunSandbox; tmp?: string; done: () => void } | null {
+): { sandbox?: RunSandbox; tmp?: string; done: (lingering?: boolean) => void } | null {
   if (!box.perPart) return { ...withSandbox(box.sandbox), done: () => {} };
   try {
     return box.perPart();
   } catch {
-    if (part.failClosed) return null;
-    return { ...withSandbox(box.nothing), done: () => {} };
+    // Never the broad sandbox: a write-nothing one, else the part doesn't run (scan, 2026-11-28).
+    if (part.failClosed || !box.nothing) return null;
+    return { sandbox: box.nothing, done: () => {} };
   }
 }
 

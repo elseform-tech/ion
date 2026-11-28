@@ -169,7 +169,15 @@ describe("plugins' hooks on a message, a session's start and a turn's end", () =
     });
     const ev = pluginEvents(hooks, { plugins });
     expect(await ev.prompt(run(), "x")).toEqual({});
+    // A synchronous throw too (scan, 2026-11-28).
+    const sync = Object.assign(Object.create(real) as Hooks, {
+      pluginsOn: () => {
+        throw new Error("boom");
+      },
+    });
+    expect(await pluginEvents(sync, { plugins }).prompt(run(), "x")).toEqual({});
     expect(store.read({ chatId: "c1", types: [EV.hookNoted] }).map((e) => e.data)).toEqual([
+      { text: "plugins' hooks couldn't run" },
       { text: "plugins' hooks couldn't run" },
     ]);
   });
