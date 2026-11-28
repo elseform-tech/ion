@@ -119,23 +119,26 @@ function jsonOf(text: string): Record<string, unknown> | null {
  */
 export function answerOf(
   r: Pick<HookResult, "code" | "stdout" | "stderr" | "timedOut" | "stdoutCut">,
+  strict = false,
 ): CompatAnswer {
   if (r.code === 2) return { decision: "deny", ...some({ reason: said(r.stderr) }) };
-  const out = readOut(r);
+  const out = readOut(r, strict);
   return "decision" in out ? out : jsonAnswer(out.json);
 }
 
 /**
  * Its JSON on stdout; an answer ion can't read whole (cut, or `{` but not JSON) is a check that didn't finish, never
- * a plain allow (Task 3 review, Important 1).
+ * a plain allow (Task 3 review, Important 1). `strict` (a part set to refuse when it fails): any output not JSON.
  */
 function readOut(
   r: Pick<HookResult, "stdout" | "stdoutCut">,
+  strict: boolean,
 ): CompatAnswer | { json: Record<string, unknown> } {
   if (r.stdoutCut) return { decision: "allow", failed: true, note: "it answered more than ion reads" };
   const text = r.stdout.trim();
   const json = jsonOf(text);
-  if (!json && text.startsWith("{"))
+  // Plain text is an allow (Claude's rule), but not from a part set to refuse when it fails (scan, 2026-11-28).
+  if (!json && (text.startsWith("{") || (strict && text)))
     return { decision: "allow", failed: true, note: "its answer isn't JSON ion can read" };
   return { json: json ?? {} };
 }
@@ -234,7 +237,7 @@ const closed = (part: HookPart, a: CompatAnswer): CompatAnswer =>
 /** What a run of the hook said, with its name where something went wrong or it asks. */
 function answerFor(part: HookPart, r: HookResult): CompatAnswer {
   if (r.code !== 0 && r.code !== 2) return { decision: "allow", note: failedNote(part, r), failed: true };
-  const a = answerOf(r);
+  const a = answerOf(r, !!part.failClosed);
   const name = `${part.plugin} ${part.id}`;
   if (a.failed && a.note) return { ...a, note: `${name}: ${a.note}` };
   if (a.ask !== undefined) return { ...a, ask: a.ask ? `${name} asks: ${a.ask}` : `${name} asks first` };

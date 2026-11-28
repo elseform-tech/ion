@@ -312,6 +312,16 @@ describe("a plugin's hook run in ion", () => {
     });
   });
 
+  // Scan, 2026-11-28: a fail-closed part whose output wasn't an answer at all (a garbled line) was a plain allow.
+  it("set to refuse when it fails, output that isn't an answer refuses; an ordinary part's plain text doesn't", async () => {
+    const h = new Hooks({ store, db, configFile, sign });
+    expect(await ask(h, chat(), bash("ls"), [part("echo garbled", { failClosed: true })])).toEqual({
+      reason: "kit hook:PreToolUse: its answer isn't JSON ion can read",
+    });
+    expect(await ask(h, chat(), bash("ls"), [part("echo garbled")])).toBeNull();
+    expect(await ask(h, chat(), bash("ls"), [part("true", { failClosed: true })])).toBeNull();
+  });
+
   it("runs only on a chat's runs, never on an ion's turn", async () => {
     const out = join(home, "ran.txt");
     const h = new Hooks({ store, db, configFile, sign });
