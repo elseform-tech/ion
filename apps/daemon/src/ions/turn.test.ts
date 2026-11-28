@@ -305,7 +305,7 @@ describe("an ion's turn", () => {
     await turns().turn("_dream", "Tidy memory.", { noThreads: true, dream });
     const o = starts.at(-1)!;
     expect(o.noWeb).toBe(true);
-    expect(o.bareHome).toBe(join(home, "data", "ions", "_own"));
+    expect(o.bareHome).toBe(join(home, "data", "ions", "_own", "_dream"));
     expect(o.mcpServers?.map((m) => m.name)).toEqual(["ion"]);
     process.env.ION_FAKE_HAS_WEB = "1";
     try {
@@ -687,10 +687,19 @@ describe("an ion's turn", () => {
       noThreads: true,
       dream: { pass: { see: "ions" }, max: 30, ms: 60_000 },
     });
-    const own = join(home, "data", "ions", "_own");
-    expect(starts.slice(-3).map((s) => s.lean)).toEqual([own, own, own]);
-    expect(existsSync(own)).toBe(true);
+    // A folder per ion (security scan, 2026-11-28): no two ions share an agent's home.
+    const own = (id: string) => join(home, "data", "ions", "_own", id);
+    expect(starts.slice(-3).map((s) => s.lean)).toEqual([own("chief"), own("storefront"), own("_dream")]);
+    expect(existsSync(own("chief"))).toBe(true);
     expect(starts.at(-3)?.mcpServers?.map((m) => m.name)).toEqual(["ion"]);
+  });
+
+  // Security scan, 2026-11-28: every ion's turn shared one folder for its agent's own home, so two at once raced on it.
+  it("two ions' turns at once use different folders", async () => {
+    const t = turns();
+    await Promise.all([t.turn("chief", "hello"), t.turn("storefront", "hello")]);
+    const leans = starts.slice(-2).map((s) => s.lean);
+    expect(new Set(leans).size).toBe(2);
   });
 
   // Review Focus 3: two messages at once never run two sessions resuming the same native id.

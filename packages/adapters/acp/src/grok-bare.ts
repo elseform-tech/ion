@@ -1,4 +1,13 @@
-import { closeSync, constants, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { SandboxPaths } from "@ion/adapter-kit";
@@ -56,16 +65,28 @@ function grokOwnHome(home: string, config: string): Record<string, string> {
   };
 }
 
+/** What Grok loads from its home besides its config, which a turn may not write. */
+const LOADED = ["hooks", "skills", "agents", "plugins"];
+
 /**
- * Grok for ion's own turns (Plan 22 Task 4; the user, 2026-11-28: "Start lean"), in a home of their own under `dir`:
- * none of your ~/.grok skills, plugins, servers or hooks, nor what it reads from Claude Code, Cursor and Codex; its own
- * bundled skills and subagents stay. ion's gate hook is written in that home, which the turn may not change.
+ * Grok for ion's own turns (Plan 22 Task 4; the user, 2026-11-28: "Start lean"), in a home of their own under `dir`
+ * (one per ion): none of your ~/.grok skills, plugins, servers or hooks, nor what it reads from Claude Code, Cursor and
+ * Codex, and hardened like the judge's. That home is made anew at every start but for its sessions (security scan,
+ * 2026-11-28: a turn could plant a skill, AGENTS.md or a dotfile the next one loaded), so the ion's session goes on;
+ * what Grok loads from it can't be written by the turn. ion's gate hook is written there afresh.
  */
-export function grokLean(dir: string, gate?: GateEnv): { env: Record<string, string>; paths: Partial<SandboxPaths> } {
+export function grokLean(
+  dir: string,
+  gate?: GateEnv,
+): { env: Record<string, string>; paths: Partial<SandboxPaths> } {
   const home = join(dir, "home");
-  const env = grokOwnHome(home, "");
+  // Made anew but for its sessions: nothing a turn left there (a skill, AGENTS.md, a dotfile) reaches the next.
+  if (existsSync(home))
+    for (const f of readdirSync(home))
+      if (f !== "sessions") rmSync(join(home, f), { recursive: true, force: true });
+  const env = grokBareEnv(dir);
   if (gate) grokGateEnv(gate, home);
-  return { env, paths: { write: [home], noWrite: [join(home, "config.toml"), join(home, "hooks")] } };
+  return { env, paths: { write: [home], noWrite: ["config.toml", ...LOADED].map((f) => join(home, f)) } };
 }
 
 /** The judge's Grok home may be written (its sessions, logs, bundled files); its config there may not. */

@@ -68,8 +68,9 @@ export function keepSession(d: Deps, ionId: string, k: Kept): void {
  * A daemon-only folder for the agent's own files in ion's own turns (Grok's home of its own and Dream's profile),
  * which the turn may not change where it matters (Plan 22 Task 4).
  */
-export function ownFolder(dataDir: string): string {
-  const dir = join(dataDir, "ions", "_own");
+export function ownFolder(dataDir: string, ionId: string): string {
+  // One per ion (security scan, 2026-11-28): two ions' turns at once never share an agent's home.
+  const dir = join(dataDir, "ions", "_own", ionId);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }

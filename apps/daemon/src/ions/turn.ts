@@ -408,8 +408,8 @@ export class IonTurns {
       // ion's own agents don't inherit your keys either, and start in a run's sandbox (final review, 2026-11-22).
       ...(await ownAgentStart(this.d, t.cwd, brain.harness)),
       // Without your agents' personal setup, in ion's folder for its own turns (Plan 22 Task 4); Dream's web off too.
-      lean: ownFolder(this.d.dataDir),
-      ...(t.dream ? { noWeb: true, bareHome: ownFolder(this.d.dataDir) } : {}),
+      lean: ownFolder(this.d.dataDir, t.ionId),
+      ...(t.dream ? { noWeb: true, bareHome: ownFolder(this.d.dataDir, t.ionId) } : {}),
       signal: abort.signal,
       decide: async (req: ApprovalRequest) => {
         const live = this.live.get(t.turnId);
