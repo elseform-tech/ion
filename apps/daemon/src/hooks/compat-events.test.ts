@@ -162,4 +162,27 @@ describe("plugins' hooks on an event, run in ion", () => {
       note: "kit hook:Stop blocked the turn's end without saying why",
     });
   });
+
+  // Scan, 2026-11-28: a patch's files each had their own 60 s. One tool call, one budget, however many files.
+  it("runs every file of one call within one budget", async () => {
+    const cwd = home();
+    const slow = part("PostToolUse", "sleep 30", { timeout: 1 });
+    const file = (f: string) => ({
+      fields: { tool_name: "Write", tool_input: { file_path: f }, tool_response: {} },
+      target: "Write",
+    });
+    const input = { event: "PostToolUse" as const, ...file("/w/a"), more: [file("/w/b"), file("/w/c")] };
+    const started = Date.now();
+    const said = await runEventHooks(
+      [slow],
+      input,
+      { ...at(cwd), box: { ...at(cwd).box, budgetMs: 1500 } },
+      keep,
+    );
+    expect(Date.now() - started).toBeLessThan(3500);
+    expect(said).toEqual({
+      failed: true,
+      note: "kit hook:PostToolUse was stopped after 1 s; plugin hooks were stopped after 1.5 s in all",
+    });
+  });
 });

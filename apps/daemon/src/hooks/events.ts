@@ -34,9 +34,9 @@ export type PluginEvents = {
   /** The run's turn ended done: a follow-up message from a hook that blocked the stop, or nothing. */
   stop(r: EventRun, active: boolean): Promise<{ text: string; shown: string; plugin: string } | undefined>;
   /** A tool ran (Plan 24 Task 5): context for the agent (marked), or nothing. In Claude's names. */
-  after(r: EventRun, call: ClaudeCall, output: string): Promise<string | undefined>;
+  after(r: EventRun, calls: ClaudeCall[], output: string): Promise<string | undefined>;
   /** This event's hooks didn't run (`why`): said in the chat when some are on (Task 5 review, Minor 7). */
-  skipped(r: EventRun, event: "PostToolUse", why: string): Promise<void>;
+  skipped(r: EventRun, event: "PostToolUse", text: string): Promise<void>;
 };
 
 /** A plugin's name as an attribute: no quote or angle bracket. */
@@ -63,7 +63,27 @@ function marked(c: HookContext): string {
   ].join("\n");
 }
 
-const contextOf = (cs: HookContext[] | undefined) => (cs?.length ? cs.map(marked).join("\n\n") : undefined);
+/** The most blocks, and the most of their text in all (one context's limit, as Claude's), one answer carries. */
+const BLOCKS_MAX = 10;
+const CONTEXT_MAX = 10_000;
+
+/**
+ * The hooks' context, each block marked; at most 10 blocks and 10,000 characters of their text in all (scan,
+ * 2026-11-28: a patch's many files could add context past one's limit), and how many were left out.
+ */
+function contextOf(cs: HookContext[] | undefined): string | undefined {
+  if (!cs?.length) return undefined;
+  const kept: HookContext[] = [];
+  let size = 0;
+  for (const c of cs) {
+    if (kept.length >= BLOCKS_MAX || size + c.text.length > CONTEXT_MAX) break;
+    kept.push(c);
+    size += c.text.length;
+  }
+  const left = cs.length - kept.length;
+  const more = left ? [`(${left} more plugin notes left out: too long)`] : [];
+  return [...kept.map(marked), ...more].join("\n\n") || undefined;
+}
 
 /**
  * How an event's hooks are asked: the run's hook parts as Task 3 checks them (once, again when their files or the list
@@ -117,15 +137,17 @@ export function pluginEvents(
         plugin: who,
       };
     },
-    async after(r, call, output) {
-      const fields = postToolFields(call, output);
-      const s = await say(r, { event: "PostToolUse", fields, target: call.tool_name });
+    async after(r, calls, output) {
+      const [first, ...rest] = calls.map((c) => ({ fields: postToolFields(c, output), target: c.tool_name }));
+      if (!first) return undefined;
+      // One tool call, one budget: a patch's files run together (scan, 2026-11-28).
+      const s = await say(r, { event: "PostToolUse", ...first, ...(rest.length ? { more: rest } : {}) });
       return contextOf("context" in s ? s.context : undefined);
     },
-    async skipped(r, event, why) {
+    async skipped(r, event, text) {
       if (r.chatId.startsWith("ion:")) return;
       const parts = (await cache.of(r).catch(() => [])).filter((p) => p.event === event);
-      if (parts.length) hooks.noteOn(r, `Plugins' after-tool hooks didn't run: ${why}`);
+      if (parts.length) hooks.noteOn(r, text);
     },
   };
 }

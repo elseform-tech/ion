@@ -71,6 +71,9 @@ export class FollowUps {
  * A call that ran, from the run's after-tool hook (Plan 24 Task 5): what plugins' PostToolUse hooks add, as Claude's
  * hook output (`additionalContext`, each block fenced and marked as the plugin's); `{}` when nothing.
  */
+/** The most files of one patch plugins' after-tool hooks hear about. */
+const FILES_MAX = 50;
+
 async function afterTool(
   ev: PluginEvents | undefined,
   l: Run & { harness?: string; viaIon?: string[] },
@@ -78,13 +81,18 @@ async function afterTool(
 ): Promise<object> {
   if (!ev) return {};
   const servers = [...(l.viaIon ?? []), "ion"];
-  // Each of its Claude calls: a patch, one per file, as before it ran (Task 5 review, Minor 8).
-  const said: string[] = [];
-  for (const claude of claudeCalls(l.harness ?? "", call, { servers })) {
-    const context = await ev.after(l, claude, call.output).catch(() => undefined);
-    if (context) said.push(context);
+  // Each of its Claude calls (a patch, one per file, as before it ran; Task 5 review, Minor 8), in one ask: one budget
+  // and one charge per tool call, at most 50 files (scan, 2026-11-28).
+  const calls = claudeCalls(l.harness ?? "", call, { servers });
+  if (calls.length > FILES_MAX) {
+    const left = `${calls.length - FILES_MAX} of the patch's ${calls.length} files`;
+    await ev.skipped(
+      l,
+      "PostToolUse",
+      `Plugins' after-tool hooks didn't run for ${left}: it touched too many`,
+    );
   }
-  const context = said.join("\n\n");
+  const context = await ev.after(l, calls.slice(0, FILES_MAX), call.output).catch(() => undefined);
   return context ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: context } } : {};
 }
 
@@ -104,7 +112,8 @@ export async function afterOf<
   // A result too big to read: said on the step, never skipped quietly (Task 5 review, Minor 7).
   // Said once per run, within the same limits as the reports (scan, 2026-11-28).
   if (l && o.tooLarge) {
-    if (gate.skippedOnce(l)) await ev?.skipped(l, "PostToolUse", "the tool's result was over 1 MB");
+    const text = "Plugins' after-tool hooks didn't run: the tool's result was over 1 MB";
+    if (gate.skippedOnce(l)) await ev?.skipped(l, "PostToolUse", text);
     return {};
   }
   const call = l?.h.adapter.afterCall?.(payload);

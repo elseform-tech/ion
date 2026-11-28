@@ -6,35 +6,58 @@ import { afterOf } from "./plugin-runs.js";
 // Task 5 review, Minor 8: a patch touching several files told plugins' after-tool hooks about its first file only;
 // before a tool runs they hear about each file. After it, too: one call per file, their context together.
 describe("a multi-file patch after it ran", () => {
-  it("tells plugins' after-tool hooks about every file", async () => {
-    const seen: string[] = [];
+  const l = {
+    chatId: "c1",
+    runId: "r1",
+    projectId: "p",
+    request: "x",
+    harness: "codex",
+    h: getHarness("codex")!,
+  };
+  const patchOf = (n: number) =>
+    [
+      "*** Begin Patch",
+      ...Array.from({ length: n }, (_, i) => `*** Add File: f${i}.txt\n+x`),
+      "*** End Patch",
+    ].join("\n");
+  const payload = (n: number) => ({
+    tool_name: "apply_patch",
+    tool_input: { command: patchOf(n) },
+    tool_response: "Done",
+    cwd: "/w",
+  });
+
+  it("tells plugins' after-tool hooks about every file, in one ask (one budget, one charge)", async () => {
+    const asked: string[][] = [];
     const ev = {
-      after: async (_r: unknown, call: { tool_input: { file_path?: unknown } }) => {
-        seen.push(String(call.tool_input.file_path));
-        return `ctx ${String(call.tool_input.file_path)}`;
+      after: async (_r: unknown, calls: { tool_input: { file_path?: unknown } }[]) => {
+        asked.push(calls.map((c) => String(c.tool_input.file_path)));
+        return "ctx";
       },
       skipped: async () => {},
     } as unknown as PluginEvents;
-    const l = {
-      chatId: "c1",
-      runId: "r1",
-      projectId: "p",
-      request: "x",
-      harness: "codex",
-      h: getHarness("codex")!,
-    };
-    const patch = "*** Begin Patch\n*** Add File: a.txt\n+hi\n*** Update File: b.txt\n-x\n+y\n*** End Patch";
-    const payload = {
-      tool_name: "apply_patch",
-      tool_input: { command: patch },
-      tool_response: "Done",
-      cwd: "/w",
-    };
-    const said = await afterOf(ev, l, payload, { gate: { ranAllowed: () => true, skippedOnce: () => true } });
-    expect(seen).toEqual(["/w/a.txt", "/w/b.txt"]);
-    expect(said).toEqual({
-      hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "ctx /w/a.txt\n\nctx /w/b.txt" },
-    });
+    let charged = 0;
+    const gate = { ranAllowed: () => (charged++, true), skippedOnce: () => true };
+    const said = await afterOf(ev, l, payload(2), { gate });
+    expect(asked).toEqual([["/w/f0.txt", "/w/f1.txt"]]);
+    expect(charged).toBe(1);
+    expect(said).toEqual({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "ctx" } });
+  });
+
+  it("past 50 files, hears about the first 50 and says the rest were left out", async () => {
+    const asked: number[] = [];
+    const notes: string[] = [];
+    const ev = {
+      after: async (_r: unknown, calls: unknown[]) => (asked.push(calls.length), undefined),
+      skipped: async (_r: unknown, _e: unknown, text: string) => {
+        notes.push(text);
+      },
+    } as unknown as PluginEvents;
+    await afterOf(ev, l, payload(60), { gate: { ranAllowed: () => true, skippedOnce: () => true } });
+    expect(asked).toEqual([50]);
+    expect(notes).toEqual([
+      "Plugins' after-tool hooks didn't run for 10 of the patch's 60 files: it touched too many",
+    ]);
   });
 });
 

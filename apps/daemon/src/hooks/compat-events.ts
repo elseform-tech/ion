@@ -23,7 +23,14 @@ import {
 export type HookEvent = "UserPromptSubmit" | "SessionStart" | "Stop" | "PostToolUse";
 /** The event, its own payload fields, and what a matcher is matched against (SessionStart's source). */
 /** `named`: only hooks whose matcher is given and fits (SessionStart's "resume": Claude's rule). */
-export type EventInput = { event: HookEvent; fields: Record<string, unknown>; target?: string; named?: true };
+export type EventInput = {
+  event: HookEvent;
+  fields: Record<string, unknown>;
+  target?: string;
+  named?: true;
+  /** More of the same event within the same budget: a patch's other files, after one tool call (scan, 2026-11-28). */
+  more?: { fields: Record<string, unknown>; target?: string }[];
+};
 /** One hook's context: its plugin, its part and its text. */
 export type HookContext = { plugin: string; id: string; text: string };
 /**
@@ -120,11 +127,12 @@ export async function runEventHooks(
 ): Promise<EventSay> {
   const box = { ...at.box, deadline: Date.now() + (at.box.budgetMs ?? BUDGET_MS) };
   const said: (One & { part: HookPart })[] = [];
-  for (const p of forEvent(parts, input)) {
-    const { one, result } = await onePart(p, input, { run: at.run, box });
+  const each = [input, ...(input.more ?? []).map((m) => ({ ...input, ...m, more: undefined }))];
+  for (const [p, one_] of each.flatMap((i) => forEvent(parts, i).map((p) => [p, i] as const))) {
+    const { one, result } = await onePart(p, one_, { run: at.run, box });
     if (result) await k.keep(`${p.plugin}:${p.id}`.slice(0, 64), result);
     // A turn's end blocked without a word: nothing to follow up with, a note (Task 4 review, Minor 3).
-    if (one.block === "" && input.event === "Stop")
+    if (one.block === "" && one_.event === "Stop")
       one.note = `${p.plugin} ${p.id} blocked the turn's end without saying why`;
     else if (one.block !== undefined)
       return { block: await k.mask(one.block || `${p.plugin} ${p.id} said no`), by: p.plugin };
