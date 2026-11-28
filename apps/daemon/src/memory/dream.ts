@@ -277,7 +277,8 @@ async function passes(
     const turn = await d.think(dreamPrompt(d, c, new Date(), pass), step);
     turns.push(turn);
     if (turn.status === "failed") break;
-    done.push(pass);
+    // Cut off at the night's changes, it may not have finished: its scope isn't counted (final review, Minor 3).
+    if (changesSince(d.store, since) < DREAM_CHANGES) done.push(pass);
   }
   const worst = turns.find((t) => t.status === "failed") ?? turns.find((t) => t.status === "late");
   return { turn: { reply: turns.map((t) => t.reply).join("\n"), status: worst?.status ?? "done" }, done };

@@ -737,11 +737,37 @@ describe("ion's dream", () => {
     });
     expect(seen).toEqual(["shop"]);
     const last = dreamed().at(-1)!.data as { ran?: string[] };
-    expect(last.ran).toEqual(["shop"]);
+    // Shop's pass hit the cap, so it isn't counted either (final review, Minor 3).
+    expect(last.ran).toEqual([]);
     seen.length = 0;
     await night("2026-11-22", watch);
-    expect(seen).toEqual(["you"]);
+    expect(seen).toEqual(["shop", "you"]);
     expect(node.path).toContain("shop");
+  });
+
+  // Plan 22 final review (Minor 3), 2026-11-28: a pass that reached the night's 30 changes partway still counted its
+  // scope as tidied, and the dream's own writes aren't news, so the rest waited for the weekly run. It doesn't count.
+  it("a scope whose pass hit the night's 30 changes runs the next night", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    seed("Node", { scope: { projectId: "shop" }, type: "fact", text: "Node 22." });
+    vi.setSystemTime(new Date(Date.now() + 1000));
+    await runDream(
+      deps(async () => {
+        vi.setSystemTime(new Date(Date.now() + 1000));
+        for (let i = 0; i < 30; i++)
+          memory.write({
+            scope: { projectId: "shop" },
+            header: { name: `Fact ${i}`, description: "x", type: "fact" },
+            text: `Fact ${i}.`,
+            by: { ion: "_dream" },
+          });
+        return done();
+      }),
+      "2026-11-20",
+    );
+    expect((dreamed().at(-1)!.data as { ran?: string[] }).ran).toEqual([]);
+    expect(await scopesAt("2026-11-21", 86_400_000)).toEqual(["shop"]);
   });
 
   // Task 4 review (M4), 2026-11-28: news was counted from when the last dream ended, so a chat in shop during the
