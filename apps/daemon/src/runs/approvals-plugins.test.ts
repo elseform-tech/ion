@@ -203,3 +203,27 @@ describe("a memo key that can't be worked out", () => {
     expect(ran).toBe(1);
   });
 });
+
+// Re-review, 2026-11-28: a hook's ask you'd answered at opencode's gate (`bash`) was asked again at its permission
+// prompt (`execute`): the gate's allow was matched by ion's own key, which names the call two ways.
+describe("the gate's allow, carried to the prompt by the call in Claude's names", () => {
+  it("asks you once for a hook's ask on opencode's bash/execute pair", async () => {
+    const asked: string[] = [];
+    const askBlocked = {
+      ask: async (_r: unknown, b: { reason: string }) => (asked.push(b.reason), "allow" as const),
+      allowed: () => false,
+    };
+    const beforeTool = Object.assign(async () => ({ ask: "guard asks: sure?" }), { key: claudeHookKey });
+    const a = new Approvals(store, access, () => true, { own, beforeTool, askBlocked });
+    const r = { ...run("auto"), harness: "opencode" };
+    const gate = { toolName: "bash", kind: "command", summary: "git push", input: { command: "git push" } };
+    expect((await a.gate(r, gate, [wt])).decision).toBe("allow");
+    a.noteStored({ type: "approval.requested", data: { requestId: "p1" } } as never);
+    const prompt: ApprovalRequest = {
+      ...{ requestId: "p1", toolId: "t1", toolName: "execute", kind: "command", summary: "git push" },
+      ...{ input: { command: "git push", locations: [] }, added: ["locations"] },
+    };
+    expect(await a.decide(r, prompt, [wt])).toBe("allow");
+    expect(asked).toEqual(["guard asks: sure?"]);
+  });
+});
