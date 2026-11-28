@@ -326,7 +326,7 @@ export class Approvals {
   ): Promise<Verdict | { checksFailed: boolean; note?: string; ask?: string } | null> {
     const before = this.opts.beforeTool;
     if (!before) return null;
-    const key = before.key?.(r, req, at) ?? sameCallKey(req, at, r.viaIon);
+    const key = this.hookKey(before, r, req, at);
     const said = await this.hooked.once(r, { key, at }, () =>
       before(r, req, at).catch(() => ({ failed: true as const })),
     );
@@ -334,6 +334,21 @@ export class Approvals {
     const note = said.note ? { note: said.note } : {};
     if ("reason" in said) return { decision: "deny", by: "hook", reason: said.reason, ...note };
     return { checksFailed: !!said.failed, ...note, ...(said.ask ? { ask: said.ask } : {}) };
+  }
+
+  /**
+   * The key the hooks' memo keeps a call by: theirs (the call in Claude's names), else ion's own. Theirs reads what the
+   * agent sent, so one that throws is ion's own key (Task 3 review, Minor 4): the hooks still run, and a translation
+   * that throws there too is a check that didn't finish.
+   */
+  private hookKey(before: BeforeTool, r: AskingRun, req: ApprovalRequest, at: CheckPoint): string {
+    try {
+      const k = before.key?.(r, req, at);
+      if (k !== undefined) return k;
+    } catch {
+      // ion's own key, below.
+    }
+    return sameCallKey(req, at, r.viaIon);
   }
 
   private async verdict(

@@ -171,3 +171,20 @@ describe("a plugin hook that asks", () => {
     expect(recorded).toEqual([expect.objectContaining({ decision: "allow", note: said })]);
   });
 });
+
+// Task 3 review, Minor 4: the memo key was worked out outside the error handling; a translation that threw on crafted
+// input (opencode multiedit with `edits: [null]`) escaped the gate instead of counting as a failed check.
+describe("a memo key that can't be worked out", () => {
+  it("is ion's own key: the gate still answers and your hooks still run", async () => {
+    let ran = 0;
+    const count = async () => (ran++, null);
+    const beforeTool = Object.assign(count, {
+      key: () => {
+        throw new TypeError("null[k]");
+      },
+    });
+    const a = new Approvals(store, access, () => true, { own, beforeTool });
+    expect((await a.gate(run("full"), cmd("ls"), [wt])).decision).toBe("allow");
+    expect(ran).toBe(1);
+  });
+});

@@ -187,7 +187,10 @@ const multiEditOf = (i: Obj): ClaudeCall => ({
   tool_name: "MultiEdit",
   tool_input: {
     file_path: pick(i, ["filePath", "file_path"]),
-    edits: (Array.isArray(i.edits) ? i.edits : []).map((e: Obj) => claudeEdit(e).tool_input),
+    // Only edits that are objects: an agent's crafted input never throws here (Task 3 review, Minor 4).
+    edits: (Array.isArray(i.edits) ? i.edits : [])
+      .filter((e): e is Obj => !!e && typeof e === "object" && !Array.isArray(e))
+      .map((e) => claudeEdit(e).tool_input),
   },
 });
 

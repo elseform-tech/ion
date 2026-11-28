@@ -239,6 +239,13 @@ describe("Grok's and opencode's calls for a plugin's hook", () => {
     expect(oc("github_create_issue", { title: "t" }, ["github"])).toEqual([
       { tool_name: "mcp__github__create_issue", tool_input: { title: "t" } },
     ]);
+    // Task 3 review, Minor 4: crafted edits don't throw.
+    expect(oc("multiedit", { filePath: "a", edits: [null, 1, { oldString: "x", newString: "y" }] })).toEqual([
+      {
+        tool_name: "MultiEdit",
+        tool_input: { file_path: "a", edits: [{ old_string: "x", new_string: "y" }] },
+      },
+    ]);
     // No server of the run's fits: as it is.
     expect(oc("github_create_issue", {}, [])).toEqual([{ tool_name: "github_create_issue", tool_input: {} }]);
     // Two fit (`a` and `a_b`): it can't tell, so as it is (as ion's gateway matching, re-review N6).
