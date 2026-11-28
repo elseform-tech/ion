@@ -208,7 +208,7 @@ export class Hooks {
     if (this.stopped) return { failed: true };
     const p = this.pluginPlace(run);
     const at = { run: { ...p.run, ...(o.split ? { split: true } : {}) }, box: p.box };
-    return runPluginHooks(o.parts, o.translate(call), at, p.keeper).finally(p.done);
+    return runPluginHooks(o.parts, o.translate(call), at, p.keeper);
   }
 
   /**
@@ -218,7 +218,7 @@ export class Hooks {
   pluginsOn(run: PluginRun, input: EventInput, parts: HookPart[]): Promise<EventSay> {
     if (run.chatId.startsWith("ion:") || !parts.length || this.stopped) return Promise.resolve({});
     const p = this.pluginPlace(run);
-    return this.track(runEventHooks(parts, input, { run: p.run, box: p.box }, p.keeper).finally(p.done));
+    return this.track(runEventHooks(parts, input, { run: p.run, box: p.box }, p.keeper));
   }
 
   /** A line in the run's chat: what a plugin's hook on an event noted, or that it didn't finish. */
@@ -236,13 +236,18 @@ export class Hooks {
     const w = { projectId: run.projectId, project: null, chatId: run.chatId, chat: null, ...cwdOf(run) };
     const folder = this.folderOf(w);
     const sb = this.o.sandbox;
-    const wt =
-      sb && (folder.worktree || folder.unchecked) ? worktreeSandbox(sb, folder.worktree ?? null) : null;
-    const sandbox = wt?.sandbox ?? sb;
+    // Each part its own worktree sandbox and temp folder (scan, 2026-11-28); none to be had: it writes nothing.
+    const own =
+      sb && (folder.worktree || folder.unchecked)
+        ? {
+            perPart: () => worktreeSandbox(sb, folder.worktree ?? null),
+            nothing: { ...sb, paths: { ...sb.paths, write: [], writeOnly: true } },
+          }
+        : {};
     const box = {
       ...{ plugins: pluginsDirOf(this.o.configFile), live: this.live },
-      ...(sandbox ? { sandbox } : {}),
-      ...(wt ? { tmp: wt.tmp } : {}),
+      ...(sb ? { sandbox: sb } : {}),
+      ...own,
     };
     const keeper = {
       keep: (id: string, r: HookResult) => this.keep(id, r, true, folder.unchecked),
@@ -255,7 +260,7 @@ export class Hooks {
       agent: run.harness ?? "",
       ...accessOf(run),
     };
-    return { run: at, box, keeper, done: () => wt?.done() };
+    return { run: at, box, keeper };
   }
 
   private heard(e: IonEvent): void {

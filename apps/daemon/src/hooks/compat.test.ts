@@ -405,6 +405,34 @@ describe.runIf(process.platform === "darwin")("a plugin's hook in ion's hook san
     expect(existsSync(tmp)).toBe(false);
   });
 
+  // Scan, 2026-11-28 (b6b53b3): the temp folder went before what the hook left running was gone, and one temp folder
+  // was shared by every part of a call.
+  it("removes its temp folder only once all it started is gone; each part has its own", async () => {
+    const h = boxed();
+    const r = chat();
+    const writer = `echo "$TMPDIR" >> tmps.txt; ( while :; do touch "$TMPDIR/x$RANDOM" 2>/dev/null; done ) & sleep 0.2; exit 0`;
+    const parts = [part(writer), part(writer, { id: "hook:PreToolUse-2" })];
+    expect(await ask(h, r, bash("ls"), parts)).toBeNull();
+    const tmps = readFileSync(join(r.cwd, "tmps.txt"), "utf8").trim().split("\n");
+    expect(new Set(tmps).size).toBe(2);
+    await new Promise((ok) => setTimeout(ok, 300));
+    for (const t of tmps) expect(existsSync(t)).toBe(false);
+    expect(readdirSync(join(dataDir, "hook-tmp"))).toEqual([]);
+  });
+
+  // Scan, 2026-11-28 (b6b53b3): making the temp folder could throw out of the gate.
+  it("with no temp folder to be had, runs writing nothing; a fail-closed part refuses", async () => {
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(join(dataDir, "hook-tmp"), "not a folder");
+    const h = boxed();
+    const r = chat();
+    expect(await ask(h, r, bash("ls"), [part("touch here.txt; true")])).toBeNull();
+    expect(existsSync(join(r.cwd, "here.txt"))).toBe(false);
+    expect(await ask(h, r, bash("ls"), [part("true", { failClosed: true })])).toEqual({
+      reason: "kit hook:PreToolUse couldn't start",
+    });
+  });
+
   it("can read its own folder and the worktree, and write the worktree", async () => {
     writeFileSync(join(source, "hooks", "rule.txt"), "rule\n");
     const h = boxed();

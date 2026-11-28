@@ -47,8 +47,10 @@ export type CompatBox = {
   live?: Set<number>;
   budgetMs?: number;
   deadline?: number;
-  /** Its own temp folder (#58's worktree sandbox): its TMPDIR. */
-  tmp?: string;
+  /** Each part's own sandbox and temp folder (#58's worktree sandbox; its TMPDIR), removed when the part ends. */
+  perPart?: () => { sandbox: RunSandbox; tmp: string; done: () => void };
+  /** A sandbox that writes nothing, for a part whose own can't be made. */
+  nothing?: RunSandbox;
 };
 
 /** `ask`: the hook asks before the call runs (`permissionDecision: "ask"`), with its reason. */
@@ -235,17 +237,43 @@ async function runOnce(part: HookPart, call: ClaudeCall, run: CompatRun, box: Co
 export async function runPart(part: HookPart, payload: object, run: CompatRun, box: CompatBox) {
   const left = (box.deadline ?? Number.POSITIVE_INFINITY) - Date.now();
   if (left <= 0) return null;
+  const own = ownBox(part, box);
+  if (!own) return { result: NOT_STARTED, outOfTime: false };
   const limitMs = Math.min(limitOf(part), left);
-  const result = await runHook({
-    run: part.command,
-    stdin: JSON.stringify(payload),
-    env: { ...envOf(part, run), ...(box.tmp ? { TMPDIR: box.tmp, TMP: box.tmp, TEMP: box.tmp } : {}) },
-    cwd: run.cwd,
-    limitMs,
-    ...(box.live ? { live: box.live } : {}),
-    ...withSandbox(sandboxOf(part, box)),
-  });
-  return { result, outOfTime: result.timedOut && limitMs < limitOf(part) };
+  try {
+    const result = await runHook({
+      run: part.command,
+      stdin: JSON.stringify(payload),
+      env: { ...envOf(part, run), ...(own.tmp ? { TMPDIR: own.tmp, TMP: own.tmp, TEMP: own.tmp } : {}) },
+      cwd: run.cwd,
+      limitMs,
+      ...(box.live ? { live: box.live } : {}),
+      ...withSandbox(sandboxOf(part, { ...box, ...withSandbox(own.sandbox) })),
+    });
+    return { result, outOfTime: result.timedOut && limitMs < limitOf(part) };
+  } finally {
+    own.done();
+  }
+}
+
+/** A run that couldn't start (no sandbox to be had for a part that refuses when it fails). */
+const NOT_STARTED: HookResult = { code: null, ms: 0, tail: "", stderr: "", stdout: "", timedOut: false };
+
+/**
+ * The part's own sandbox and temp folder (scan, 2026-11-28: one per part, never shared), removed when it ends. With
+ * none to be had (its temp folder can't be made), it writes nothing; a part that refuses when it fails doesn't run.
+ */
+function ownBox(
+  part: HookPart,
+  box: CompatBox,
+): { sandbox?: RunSandbox; tmp?: string; done: () => void } | null {
+  if (!box.perPart) return { ...withSandbox(box.sandbox), done: () => {} };
+  try {
+    return box.perPart();
+  } catch {
+    if (part.failClosed) return null;
+    return { ...withSandbox(box.nothing), done: () => {} };
+  }
 }
 
 /** A failure of a hook set to refuse when it fails is its refusal, with the note as its reason (Minor 8). */

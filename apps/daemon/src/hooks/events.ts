@@ -65,7 +65,12 @@ export function pluginEvents(
   const say = async (r: EventRun, input: EventInput): Promise<EventSay> => {
     if (r.chatId.startsWith("ion:")) return {};
     const parts = (await cache.of(r).catch(() => [])).filter((p) => p.event === input.event);
-    const s = parts.length ? await hooks.pluginsOn(r, input, parts) : {};
+    // An exception from the runner is a check that didn't finish, never one out of the run (scan, 2026-11-28).
+    const closed = input.event === "UserPromptSubmit" && parts.some((p) => p.failClosed);
+    const failed: EventSay = closed
+      ? { block: "plugins' hooks couldn't run" }
+      : { failed: true, note: "plugins' hooks couldn't run" };
+    const s = parts.length ? await Promise.resolve(hooks.pluginsOn(r, input, parts)).catch(() => failed) : {};
     if (s.note) hooks.noteOn(r, s.note);
     return s;
   };

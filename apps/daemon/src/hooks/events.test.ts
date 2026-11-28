@@ -158,6 +158,22 @@ describe("plugins' hooks on a message, a session's start and a turn's end", () =
     expect(read).toBe(1);
   });
 
+  // Scan, 2026-11-28: an exception from the runner escaped the event; it's a check that didn't finish, said in the chat.
+  it("a runner that throws is a check that didn't finish, not an exception", async () => {
+    const { plugins } = pluginsHome();
+    await plugins.add(repo(".", notes({ UserPromptSubmit: "echo A" })).dir);
+    await plugins.setPart("notes", "hook:UserPromptSubmit", true);
+    const real = new Hooks({ store, db, configFile, sign });
+    const hooks = Object.assign(Object.create(real) as Hooks, {
+      pluginsOn: () => Promise.reject(new Error("boom")),
+    });
+    const ev = pluginEvents(hooks, { plugins });
+    expect(await ev.prompt(run(), "x")).toEqual({});
+    expect(store.read({ chatId: "c1", types: [EV.hookNoted] }).map((e) => e.data)).toEqual([
+      { text: "plugins' hooks couldn't run" },
+    ]);
+  });
+
   it("none of these run on an ion's turn", async () => {
     const ev = await installed({ UserPromptSubmit: "echo A", SessionStart: "echo B", Stop: "echo C" });
     expect(await ev.prompt(run("ion:chief"), "x")).toEqual({});

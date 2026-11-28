@@ -98,7 +98,15 @@ export function beforeTools(
     const split =
       call.toolName === "write_stdin" && typeof call.input.chars === "string" && !!call.input.chars;
     const o = { parts: list, translate: () => calls, ...(split ? { split } : {}) };
-    return both(yours, await hooks.pluginsBefore(r, call, o));
+    // An exception from the runner is a check that didn't finish (scan, 2026-11-28).
+    const said = await Promise.resolve()
+      .then(() => hooks.pluginsBefore(r, call, o))
+      .catch(() =>
+        list.some((p) => p.failClosed)
+          ? { reason: "plugins' hooks couldn't run" }
+          : { failed: true as const },
+      );
+    return both(yours, said);
   };
   return Object.assign(before, { key: claudeHookKey, forget: parts.forget });
 }

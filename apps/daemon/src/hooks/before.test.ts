@@ -199,6 +199,27 @@ describe("your hooks and plugins' hooks before a tool runs", () => {
     expect(store.read({ chatId: "hooks", types: [EV.hookRan] })).toHaveLength(1);
   });
 
+  // Scan, 2026-11-28: an exception from the plugin runner escaped the gate; it's a check that didn't finish.
+  it("a plugin runner that throws is a check that didn't finish", async () => {
+    await yours([]);
+    const { plugins } = pluginsHome();
+    await plugins.add(repo(".", guard).dir);
+    await plugins.setPart("guard", "hook:PreToolUse", true);
+    const real = new Hooks({ store, db, configFile, sign });
+    const hooks = Object.assign(Object.create(real) as Hooks, {
+      pluginsBefore: () => {
+        throw new Error("boom");
+      },
+    });
+    const call = { toolName: "Bash", kind: "command", summary: "", input: { command: "ls" } };
+    expect(await beforeTools(hooks, { plugins })(r("codex"), call, "gate")).toEqual({ failed: true });
+    // A part that refuses when it fails refuses.
+    await plugins.setFailClosed("guard", "hook:PreToolUse", true);
+    expect(await beforeTools(hooks, { plugins })(r("codex"), call, "gate")).toEqual({
+      reason: "plugins' hooks couldn't run",
+    });
+  });
+
   it("never runs a plugin's hook on an ion's turn", async () => {
     await yours([]);
     const { plugins } = pluginsHome();
