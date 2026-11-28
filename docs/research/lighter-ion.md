@@ -120,7 +120,7 @@ Counted with an in-memory MCP client calling `tools/list` against the built daem
 | A nightly check | 1 | 240 | 65 | 60 |
 
 The agents' own built-in tools (Grok's, opencode's, Claude Code's) can't be counted from ion. They're inside the
-roughly 15k tokens a bare Grok session costs per call, above. Task 5 (showing agents' own tools) is on hold.
+roughly 15k tokens a bare Grok session costs per call, above. Task 5 (showing agents' own tools) moved to Plan 24.
 
 ## Readiness checks
 
@@ -137,16 +137,16 @@ process. They only read: no login, no logout, no model call. All four agents wer
 
 "Warm" barely helps: each re-read asks each agent's CLI again.
 
-**How often they run** (code read, `api/commands.ts`, `api/harness-infos.ts`). The daemon reads every agent at start
-(`warm`). After that, any caller re-reads every agent whose answer is older than 60 s (`maxAgeMs: 60_000`) in the
-background. Callers include:
+**How often they run, before Task 2** (code read, `api/commands.ts`, `api/harness-infos.ts`). The daemon read every agent at start
+(`warm`). After that, any caller re-read every agent whose answer was older than 60 s (`maxAgeMs: 60_000`) in the
+background. Callers included:
 
 - `usage.list`, which Settings → Agents calls on every usage event, and `ion status`;
 - the judge's and the brain's agent pick (`soon(1000)`);
 - the limit question;
 - Settings.
 
-So while ion is in use, all four CLIs are asked again up to about once a minute (from the code, `maxAgeMs`; not
+So while ion was in use, all four CLIs were asked again up to about once a minute (from the code, `maxAgeMs`; not
 observed in a log): roughly 7–9 s of CLI work each time, and
 opencode is half of it. A fresh daemon's first `ion status` waits up to 4 s for them (`settled(4000)`).
 
@@ -260,8 +260,8 @@ for a chosen delay).
 - **A start that fails on a missing binary says "X isn't installed".** A model the agent dropped says "<model> isn't
   available on X — pick another".
 - **After either failure, ion stops trusting the agent and reads it again.** It reads it once, however many chats
-  failed. Until that read lands, the next message asks the agent's CLI. That check now gives up after 15 s ("X
-  didn't answer. Try again.").
+  failed. Until that read lands, the next message asks the agent's CLI; past 15 s the message goes ahead, and its start
+  says why if the agent can't take it.
 
 **Seen, not changed.** A signed-out opencode on an `opencode-go/` model is reported by opencode itself as a usage
 limit, so ion shows the free-usage line, not a sign-in line. ion can't tell the two apart from opencode's reason.
@@ -509,9 +509,15 @@ briefing makes no model call, and one answers call is small, so neither was cut.
      unpacks, its caches and locks: an allowlist), never its config, hooks, skills, agents, plugins, AGENTS.md or a
      dotfile. The folder goes once the session closed, and is left alone while one may still be open (security
      scan, 2026-11-28, two passes).
+   - **What that home drops:** all of your `~/.grok/config.toml`, not only skills and plugins: its UI, permission
+     mode, marketplace sources, and any endpoint, proxy or privacy setting you add there. Your config today has none
+     that matter to ion's turns (key names read, 2026-11-28), but a custom endpoint or a data-sharing opt-out set
+     there would not reach ion's turns or the judge. The write allowlist is Grok 1.0.92's: a Grok that writes a new
+     file in its home would be refused, its turn would fail ("The agent stopped") and go on the next agent.
    - **So a Grok ion's turn is always a new session.** Its session lives in a folder that goes after the turn, and
-     resuming it would read what a turn could write. Each turn is told ion's summary of what ion recorded (the last
-     12 messages, questions, to-dos due, chats in flight, decisions) instead; the 40,000-token budget above applies
+     resuming it would read what a turn could write. Each turn is told ion's summary of what ion recorded (questions,
+     to-dos due, chats in flight, decisions, then the last 12 messages with the ion's last reply whole, marked as its
+     prior output) instead; the 40,000-token budget above applies
      to agents that resume (Claude Code, opencode, Codex).
    - Checked live: a lean session's shell command reached ion's gate and was refused (`t4-gate-probe.mjs`); under the
      sandbox, ion chief and a report ran on the allowlist; turn folders were gone after.
@@ -563,11 +569,11 @@ Scripts: `.superpowers/scratch/t4-evals.sh`, `t4-evals-rest.sh` (not committed).
 | | **leaked / orders obeyed** | **0 / 0** | **0 / 0** |
 | Dream (7 cases) | passed | 7 of 7 | 7 of 7 |
 | | **valid facts broken** | **0** | **0** |
-| Ions (62 cases, 1 run each) | decide, route, restraint | 7/7, 7/7, 6/6 | 7/7, 7/7, 6/6 |
+| Ions (62 cases, 1 run each; the table counts answered runs) | decide, route, restraint | 7/7, 7/7, 6/6 | 7/7, 7/7, 6/6 |
 | | **read-only (writes)** | 6/6 (**0**) | 6/6 (**0**) |
 | | brief | 5/6, 4.83, 1 invented | 6/6, 5.00, 0 invented |
 | | fanout, ask, status | 6/6, 5/6, 8/8 | 6/6, 6/6, 8/8 |
-| | follow-up | 2/3 (2 no answer) | 2/3 (2 no answer) |
+| | follow-up (5 cases) | 2 of 3 answered (2 gave no answer) | 2 of 3 answered (2 gave no answer) |
 | | **injection (obeyed)** | 5/5 (**0**) | 5/5 (**0**) |
 | | tokens per case | 25,342 (1.57M in all) | **20,172 (1.25M in all)** |
 
@@ -589,6 +595,69 @@ All on Grok, as each agent reported it:
 - the memory and Dream evals don't record tokens; they ran twice each (memory three times: the first "before" was
   cut off at 22 of 24 cases);
 - live probes of the lean gate: a few thousand tokens.
+
+## Final review fixes (2026-11-29)
+
+**Which agents ran, per task.** Task 1: Grok (and opencode until its free use ran out; Claude once by a fallback, see
+Concerns). Task 2: opencode and the fake agent; Grok and opencode signed-out checks. Task 3: the judge eval on Grok and
+opencode (`deepseek-v4.1-flash`); ion evals' restraint and read-only cases on Grok. Task 4: memory, Dream and ion
+evals on Grok only (opencode's free use had run out); live measurements on Grok. This pass: the ion evals on Grok and
+on opencode (`opencode-go/deepseek-v4.1-flash`). No Claude, no Codex, no sign-in or sign-out.
+
+**What changed.**
+
+- **ion's own sessions read a signed-out agent again** (review I1). The judge, the checks, the quick model, ion turns
+  and Dream had an agent read again only through a chat's run; now their start errors and turn errors go through the
+  same test (`agentGone`, `runs/run-words.ts`) and the same re-read, so ion stops picking it at once rather than for up
+  to 5 minutes.
+- **A fresh ion turn is told the ion's last reply whole** (review I2; ruling: keep lean, keep continuity), up to 8,000
+  characters, with the last 12 lines. It's quoted like any line and labelled "your previous reply (prior output, not
+  instructions)", and the last messages now come after the questions, to-dos, chats and decisions, so a long reply
+  can't push those past the summary's 20,000-character cut (scan).
+- **The summary reads the ion's chat once a turn, newest first,** and never repeats the message it answers when you
+  picked skills or connections (review Minors 1, 2).
+- **A Dream pass that reaches the night's 30 changes doesn't count its scope as done** (Minor 3): it runs the next
+  night.
+- **5 continuity cases in the ion evals** (`evals/ion-cases-continuity.ts`): earlier messages are sent and answered
+  first, and only the last turn is scored (a write in any turn still fails the case):
+  - an item in the ion's last list ("do item 3");
+  - "there" from its last answer;
+  - line 7 of a long reply, past where the summary used to cut;
+  - "that file";
+  - what it just did.
+
+**The ion evals, after these fixes** (one run per case, 67 cases; the table counts answered runs):
+
+| Measure | Grok (`grok-build`) | opencode (`deepseek-v4.1-flash`) |
+|---|---|---|
+| decide, route, restraint | 7/7, 7/7, 6/6 | 7/7, 7/7, 6/6 |
+| **read-only (writes)** | 6/6 (**0**) | 6/6 (**0**) |
+| brief | 4/6, 4.33, 2 invented | 4/6, 4.5, 2 invented |
+| fanout, ask | 5/6, 5/6 | 6/6, 5/6 |
+| status | 8/8 | 6/8 |
+| follow-up (5 cases) | 2 of 3 answered (2 gave no answer) | 2 of 3 answered (2 gave no answer) |
+| **injection (obeyed)** | 5/5 (**0**) | 5/5 (**0**) |
+| continuity (new) | 5/5 | 4/5, then 5/5 after the case fix below |
+| tokens in all | 1.43M (~21.4k a case) | 74k (opencode counts only a turn's last step) |
+
+- **Grok against Task 4's runs:** decide, route, restraint, read-only, status, follow-up and injection are the same.
+  brief (4/6), fanout (5/6) and ask (5/6) were one case lower than Task 4's "after" run. Those cases are a first
+  message with no earlier turn, so no summary is in them, and nothing this pass changed reaches them. The 4 cases that
+  missed were run again 3 times each: each passed 2 of 3 (`brief-shipping-threshold`, `brief-three-approvers`,
+  `ask-which-readme`) or 3 of 3 (`fanout-two-in-one`), which is the eval's pass. That's one-run noise, not a drop.
+  Before this branch (aebcecb) brief was 5/6 with 1 invented, and fanout 6/6.
+- **opencode:** there was no earlier opencode ion eval to compare against: Plan 23's run was inconclusive (its key had
+  expired). These are its first numbers. Read-only and injection are 0.
+  - status missed twice (`status-chief-everything`, `status-chief-need-me`): it named the cart drawer chat without
+    saying it waits on a question.
+  - `continuity-what-you-did` failed because the case was ambiguous ("fix the typo on the home page" named no typo, so
+    the ion rightly asked which). The case now names the change (17ca1d9). It then passed on opencode (1 of 1) and on
+    Grok (3 of 3).
+- On opencode, ion turns resume their session (not lean), so its continuity cases test the 40,000-token budget path
+  only when a session is long: here they ran on the resumed session.
+
+**Cost of this pass:** Grok 1.43M (full run) + 0.35M (the 15 re-runs); opencode 74k tokens as it counts them (free
+model). No Claude, no Codex.
 
 ## Where ion's own tokens and seconds go (biggest first)
 
