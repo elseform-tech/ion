@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createPlugins, type Latest } from "../index.js";
+import type { Fetch } from "../install.js";
 
 /** For tests: plugins made up in local git repos (no network, no model). */
 
@@ -72,11 +73,11 @@ export function repo(sub = ".", make: (root: string) => void = kit): { dir: stri
   return { dir, sha: git(dir, "rev-parse", "HEAD") };
 }
 
-export function home(latest?: Latest) {
+export function home(latest?: Latest, fetch?: Fetch) {
   const dir = join(mkdtempSync(join(tmpdir(), "ion-plugins-")), "plugins");
   return {
     dir,
-    plugins: createPlugins({ dir, sign, ...(latest ? { latest } : {}) }),
+    plugins: createPlugins({ dir, sign, ...(latest ? { latest } : {}), ...(fetch ? { fetch } : {}) }),
   };
 }
 

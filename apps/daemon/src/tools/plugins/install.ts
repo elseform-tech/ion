@@ -35,9 +35,27 @@ export function parseSource(arg: string): { url: string; commit?: string } {
 
 /** A git source ion fetches: https, ssh (`git@host:…`, `ssh://`), `file://` or a folder; nothing git could run. */
 function checkSource(url: string): void {
-  const ok = /^(https:\/\/|ssh:\/\/|file:\/\/|git@[\w.-]+:|\/)/.test(url);
-  if (!ok || url.includes("::") || /[\s\0-\x08\x0e-\x1f]/.test(url))
+  if (url.includes("::") || /[\s\0-\x08\x0e-\x1f]/.test(url) || !wellFormed(url))
     throw new UserError("Give a git URL (https://…, git@host:…) or a folder");
+}
+
+/** A host git and ssh take as a host, never as an option (automated scan: `ssh://-oProxyCommand=…`). */
+const HOST = /^[A-Za-z0-9][\w.-]*$/;
+
+/** https, ssh and file URLs parsed, with a plain host and no user starting with `-`; `git@host:…`; a folder. */
+function wellFormed(url: string): boolean {
+  if (url.startsWith("/")) return true;
+  const scp = /^git@([^:/]+):/.exec(url);
+  if (scp) return HOST.test(scp[1] ?? "");
+  if (!/^(https|ssh|file):\/\//.test(url)) return false;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (decodeURIComponent(u.username).startsWith("-")) return false;
+  return u.protocol === "file:" ? u.hostname === "" || u.hostname === "localhost" : HOST.test(u.hostname);
 }
 
 /** A commit as git takes it: 7 to 40 hex characters. */

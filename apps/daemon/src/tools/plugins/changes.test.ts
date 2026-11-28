@@ -246,3 +246,32 @@ it("a folder too deep is said, and one added later turns the parts off", async (
   put(join(dir, "kit", "source", "lib", ...deep, "planted.py"), "print(1)");
   expect(part((await plugins.list())[0]!, "skill:rules").on).toBe(false);
 });
+
+// Automated scan, 2026-11-28: ssh:// and file:// were taken by their prefix, so a host like `-oProxyCommand=…` could
+// reach ssh as an option.
+describe("a git URL's host", () => {
+  const reached: string[] = [];
+  const stub = async (url: string) => {
+    reached.push(url);
+    throw new Error("stub fetch");
+  };
+
+  it.each([
+    "ssh://-oProxyCommand=touch%20/tmp/x/r.git",
+    "ssh://-oProxyCommand=x@host/r.git",
+    "ssh://git@-host/r.git",
+    "git@-oProxyCommand=x:r.git",
+    "https://-x/r.git",
+  ])("refuses %s", async (url) => {
+    await expect(home(undefined, stub).plugins.add(url)).rejects.toThrow(/git URL/);
+    expect(reached).not.toContain(url);
+  });
+
+  it.each(["https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git"])(
+    "takes %s",
+    async (url) => {
+      await expect(home(undefined, stub).plugins.add(url)).rejects.toThrow(/stub fetch/);
+      expect(reached).toContain(url);
+    },
+  );
+});
