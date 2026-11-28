@@ -352,9 +352,10 @@ function connectionsOf(
   // Your keys, as filling reads them (keychain, then ion's environment), for what no agent may inherit.
   setDropLookup(tools.lookup);
   const skills = skillsOf(opts, tools);
-  // What a chat's run gets besides your servers: your skills, and its agent's own tools.
+  const cli = cliOf({ ...opts, sign: tools.sign });
+  // What a chat's run gets besides your servers: your skills and plugin skills, and its agent's own tools.
   const forRuns = {
-    skills: runSkillsOf(skills, opts.configFile),
+    skills: runSkillsOf(skills, opts.configFile, cli.plugins),
     own: runOwnOf({
       home: skills.home,
       dataDir: opts.dataDir,
@@ -364,7 +365,6 @@ function connectionsOf(
     }),
   };
   const ionBin = ionLauncher(opts.dataDir);
-  const cli = cliOf({ ...opts, sign: tools.sign });
   return { tools, oauth: oauthOf(tools, store, opts.net), skills, forRuns, cli, ionBin };
 }
 

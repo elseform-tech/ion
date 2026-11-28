@@ -1,3 +1,5 @@
+import type { SkillWhose } from "./tools.js";
+
 /**
  * Plugins installed into ion (Plan 24): a Claude-format plugin folder, copied into ion's home at a pinned commit with a
  * hash, split into parts. Each part has its own switch and one place it runs.
@@ -24,6 +26,13 @@ export type PluginPart = {
   hash: string;
   changed?: true;
   why?: string;
+  /**
+   * A skill of the same name already in an agent's own folders (Review Focus 3): installed twice. ion gives its own
+   * copy; the agent's copy is the agent's own.
+   */
+  twice?: { whose: SkillWhose; where: string }[];
+  /** A skill of the same name a project's repo brings (Review Focus 4): the repo's, never this plugin's or on by it. */
+  repo?: { project: string; where: string }[];
 };
 
 /**
@@ -40,6 +49,8 @@ export type InstalledPlugin = {
   hash: string;
   notes?: string[];
   parts: PluginPart[];
+  /** The agents that have a plugin of this name installed themselves (Review Focus 3): installed twice. */
+  twice?: string[];
 };
 
 /** One plugin a marketplace lists: where it comes from, as `plugins.add` takes it. */

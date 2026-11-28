@@ -201,7 +201,8 @@ describe("plugins in ion's home", () => {
     expect(part(r, "mcp:browser").on).toBe(true);
   });
 
-  it("forRun on an ion's turn has no hooks and no native parts", async () => {
+  // Plan 24 Task 2 ruling, 2026-11-28: an ion's turn gets no plugin skills either (and so no --plugin-dir on Grok).
+  it("forRun on an ion's turn has no hooks, no native parts and no skills", async () => {
     const { dir, plugins } = home();
     await plugins.add(repo().dir);
     for (const id of ["skill:rules", "hook:PreToolUse", "command:kit", "mcp:docs"])
@@ -209,7 +210,7 @@ describe("plugins in ion's home", () => {
     const ions = await plugins.forRun("claude-code", true);
     expect(ions.hooks).toEqual([]);
     expect(ions.native).toEqual([]);
-    expect(ions.skillRoots).toEqual([join(dir, "kit", "copy", "skills", "rules")]);
+    expect(ions.skillRoots).toEqual([]);
     expect(ions.mcp.map((m) => m.id)).toEqual(["mcp:docs"]);
 
     const chat = await plugins.forRun("claude-code", false);
@@ -222,6 +223,7 @@ describe("plugins in ion's home", () => {
       },
     ]);
     expect(chat.native.map((n) => n.id)).toEqual(["command:kit"]);
+    expect(chat.skillRoots).toEqual([join(dir, "kit", "copy", "skills", "rules")]);
     expect((await plugins.forRun("codex", false)).native).toEqual([]);
   });
 

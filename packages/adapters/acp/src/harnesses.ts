@@ -74,6 +74,11 @@ export type AcpHarness = {
    * ion opens it once outside the sandbox first, with no prompt, so it sets itself up there.
    */
   prepare?: (own?: boolean) => boolean;
+  /**
+   * How it loads the run's plugin folder of skills (`StartOpts.pluginDir`, Plan 24) for its process only: its command
+   * line, and environment set after its own. Absent: it gets none.
+   */
+  skills?: (dir: string, own: boolean) => { args?: string[]; env?: Record<string, string> };
   /** Its own paths in a run's sandbox: what of ion's it reads, and its config, which a run can't write. */
   sandboxPaths?: (own?: boolean) => Partial<SandboxPaths>;
   /**
@@ -118,6 +123,9 @@ export const GROK_BUILD: AcpHarness = {
   bin: "grok",
   // The command line outranks the user's config.toml (where permission_mode may be "always-approve").
   args: ["--permission-mode", "default", "agent", "stdio"],
+  // The run's plugin folder for this process only (`grok agent --help`, Grok 1.0.92): only its manifest and skills, so
+  // Grok never sees a hook, command or subagent ion didn't give it.
+  skills: (dir) => ({ args: ["--permission-mode", "default", "agent", "--plugin-dir", dir, "stdio"] }),
   versionArgs: ["--version"],
   // Asked for by name: a device page and code, whatever Grok picks by default (review of #35, 2026-11-23).
   loginArgs: ["login", "--device-auth"],
@@ -365,6 +373,7 @@ export const OPENCODE: AcpHarness = {
   // `prepare`) is only read by a run; your own config folders aren't written. The sandbox can't tell opencode from the
   // commands it runs: they can read that config too (docs/research/sandbox.md).
   prepare: (own) => !settingUp(own),
+  skills: opencodeSkills,
   sandboxPaths: (own) => ({
     read: [ionConfigHome(own)],
     noWrite: [join(userConfigHome(), "opencode"), join(homedir(), ".opencode")],
@@ -410,6 +419,15 @@ function opencodeAskEnv(gate?: GateEnv, own = false): Record<string, string> {
     OPENCODE_CONFIG: "",
     OPENCODE_CONFIG_DIR: "",
   };
+}
+
+/**
+ * The run's skills folder in opencode's inline config (Plan 24), for this process only: an inline `skills.paths`
+ * replaces the file's (opencode 1.18.8, checked), so its own folders come along when it brings its own. Only paths.
+ */
+function opencodeSkills(dir: string, own: boolean): { env: Record<string, string> } {
+  const paths = [join(dir, "skills"), ...(own ? ownSkillPaths(carriedConfig(true)) : [])];
+  return { env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ skills: { paths } }) } };
 }
 
 /**

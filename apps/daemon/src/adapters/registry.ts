@@ -195,6 +195,15 @@ export const pickStyle = (id: string): PickStyle => getHarness(id)?.adapter.pick
 /** Whether an agent reads MCP resources (its adapter says): "@" lists them only for one that does. */
 export const takesResources = (id: string): boolean => getHarness(id)?.adapter.mcpResources === true;
 
+/**
+ * Which agents load plugin skills from ion natively (Plan 24 Task 2), from the run's plugin folder: Claude Code (SDK
+ * plugins), Codex (`skills/extraRoots/set`), Grok (`--plugin-dir`), opencode (`skills.paths`).
+ */
+const PLUGIN_SKILLS = new Set(["claude-code", "codex", "grok-build", "opencode"]);
+
+/** Whether ion gives this agent the plugin skills you turned on. */
+export const takesPluginSkills = (id: string): boolean => PLUGIN_SKILLS.has(id);
+
 /** Whether ion passes skills to this agent (a plugin folder per run). */
 export const takesSkills = (id: string): boolean => SKILLS.has(id);
 

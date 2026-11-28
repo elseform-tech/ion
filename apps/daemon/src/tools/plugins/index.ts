@@ -48,7 +48,7 @@ export type Plugins = {
     o?: { confirm?: boolean; hash?: string },
   ): Promise<InstalledPlugin>;
   remove(name: string): Promise<void>;
-  /** What a run gets: on ion's own turns, no hooks and nothing native (Global Constraints). */
+  /** What a run gets: on ion's own turns, no hooks, no skills and nothing native (Global Constraints). */
   forRun(agent: string, ionTurn: boolean): Promise<RunPlugins>;
 };
 
@@ -184,7 +184,8 @@ async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlu
   const hooks = all.filter((p) => p.kind === "hook" && p.runsIn === "ion" && p.hook);
   const native = all.filter((p) => p.kind !== "skill" && p.kind !== "mcp" && p.runsIn !== "ion" && here(p));
   return {
-    skillRoots: all.filter((p) => p.kind === "skill" && here(p)).map((p) => p.folder),
+    // No plugin skills on an ion's turn either (Task 2 ruling): ion's own turns stay plain.
+    skillRoots: ionTurn ? [] : all.filter((p) => p.kind === "skill" && here(p)).map((p) => p.folder),
     mcp: all
       .filter((p) => p.kind === "mcp" && p.server)
       .map((p) => ({ ...place(p), kind: "mcp", server: p.server! })),

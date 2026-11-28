@@ -147,7 +147,10 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
   // session of a warm agent with no tools, on the harness's fast model and low effort.
   const c = opts.bare
     ? await bareConnect(h, path, bareOpts(h, opts, deps.startTimeoutMs))
-    : await connect(h, path, { ...opts, ...noWebOpts(h, opts), timeoutMs: deps.startTimeoutMs });
+    : await connect(h, path, {
+        ...{ ...opts, ...skillsOpts(h, opts), ...noWebOpts(h, opts) },
+        timeoutMs: deps.startTimeoutMs,
+      });
   const want = wanted(h, opts);
   const model = (await setOption(c, "model", want.model)) ?? h.defaultModel ?? "default";
   await setOption(c, "thought_level", want.effort === "max" ? "high" : want.effort);
@@ -159,6 +162,13 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
       ...(h.fullTokens ? { fullTokens: true } : {}),
     },
   );
+}
+
+/** The run's plugin folder of skills, the harness's way (a chat's run; ion's own turns get none). */
+function skillsOpts(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
+  if (!opts.pluginDir || !h.skills) return {};
+  const s = h.skills(opts.pluginDir, !!opts.ownTools);
+  return { ...(s.args ? { args: s.args } : {}), ...(s.env ? { lastEnv: s.env } : {}) };
 }
 
 /** A start with no web (ion's dream): the harness's way to turn its web off, or an error when it has none. */

@@ -600,3 +600,33 @@ describe("Grok's sign-in", () => {
     expect(GROK_BUILD.loginHint).toBe("grok login");
   });
 });
+
+// Plan 24 Task 2: plugin skills load natively, from the run's plugin folder ion made (only a manifest and skills/),
+// passed for that process only: Grok's --plugin-dir, opencode's skills.paths in its inline config.
+describe("each agent's start options carry ion's skill roots", () => {
+  it("Grok gets the run's plugin folder with --plugin-dir, before stdio", () => {
+    expect(GROK_BUILD.skills?.("/d/skills/r1", false)).toEqual({
+      args: ["--permission-mode", "default", "agent", "--plugin-dir", "/d/skills/r1", "stdio"],
+    });
+  });
+
+  it("opencode gets the run's skills in its inline config, beside its own folders when it brings its own", () => {
+    const h = opencodeHome();
+    const vars = {
+      HOME: h.home,
+      XDG_CONFIG_HOME: h.xdg,
+      XDG_CACHE_HOME: h.cache,
+      OPENCODE_CONFIG_CONTENT: undefined,
+    };
+    const paths = (own: boolean) => {
+      const env = withEnv(vars, () => OPENCODE.skills?.("/d/skills/r1", own).env ?? {});
+      return (JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}") as { skills?: { paths?: string[] } }).skills
+        ?.paths;
+    };
+    expect(paths(false)).toEqual(["/d/skills/r1/skills"]);
+    // An inline config's list replaces the file's (opencode 1.18.8, checked): its own folders come along.
+    expect(paths(true)).toEqual(
+      expect.arrayContaining(["/d/skills/r1/skills", join(h.home, ".claude", "skills")]),
+    );
+  });
+});

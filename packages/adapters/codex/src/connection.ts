@@ -1,4 +1,5 @@
 import { type ChildProcessByStdio, spawn } from "node:child_process";
+import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import {
   agentEnv,
@@ -332,6 +333,15 @@ async function openThread(rpc: Rpc, opts: StartOpts): Promise<{ threadId: string
   };
 }
 
+/**
+ * The run's plugin folder's skills as an extra skill root, for this app-server only (Plan 24; `skills/extraRoots/set`,
+ * Codex 0.153.2): nothing is written to Codex's config. Set before the thread opens; ion's own turns pass none.
+ */
+async function skillRoots(rpc: Rpc, opts: StartOpts): Promise<void> {
+  if (!opts.pluginDir || opts.bare) return;
+  await rpc.request("skills/extraRoots/set", { extraRoots: [join(opts.pluginDir, "skills")] });
+}
+
 /** Starts Codex's app-server in the chat's folder (with ion's gate when the run has one) and opens a thread. */
 export async function connect(l0: Launch, opts: StartOpts): Promise<Connection> {
   const l: Launch = {
@@ -344,6 +354,7 @@ export async function connect(l0: Launch, opts: StartOpts): Promise<Connection> 
   const io = opts.gate ? await withGate(l, opts.cwd, env) : spawnAppServer(l, [], env);
   return within(l, io, async () => {
     if (!opts.gate) await initialize(io.rpc);
+    await skillRoots(io.rpc, opts);
     const method = await authMethod(io.rpc);
     return { ...io, ...(await openThread(io.rpc, opts)), authMethod: method };
   });

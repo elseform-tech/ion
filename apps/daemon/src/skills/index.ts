@@ -138,7 +138,18 @@ function bodyFrom(found: FoundSkill[], s: Listed): string | null {
 export const ionSkillsDir = (configFile: string): string => join(dirname(configFile), "skills");
 
 /** A chat run's skills: yours that are on, and (`own`) Claude Code's own as they are. */
-type SkillsForRun = { runId: string; on: string[]; projectDir: string | null; own?: boolean };
+/**
+ * A run's skills: `fromIon` false, none of yours or its agent's (an agent ion passes only plugin skills to); `plugins`,
+ * the plugin skills you turned on (Plan 24), read from ion's copy.
+ */
+type SkillsForRun = {
+  runId: string;
+  on: string[];
+  projectDir: string | null;
+  own?: boolean;
+  fromIon?: boolean;
+  plugins?: FoundSkill[];
+};
 
 /** Your records with a skill turned on (consent to it as it is now, signed) or off; an agent's own has no switch. */
 async function turnSkill(
@@ -194,17 +205,21 @@ export function createSkills(o: {
     /** Your records with this skill turned on (as it is now) or off; an agent's own has no switch. */
     turn: (on: string[], id: string, turnOn: boolean, at: { projects: string[]; own?: OwnSwitches }) =>
       turnSkill({ on, id, turnOn, own: at.own ?? BY_CONSENT }, find(at.projects), mark),
-    /** A Claude Code run's plugin of the skills on (yours, its project's, its own), made afresh; null when none is on. */
+    /**
+     * A run's plugin of the skills on (a Claude Code run's: yours, its project's, its own; any agent's: plugin skills),
+     * made afresh; null when none is on.
+     */
     async forRun(r: SkillsForRun): Promise<string | null> {
       const dir = pluginDirOf(o.dataDir, r.runId);
-      const found = find(r.projectDir ? [r.projectDir] : []);
+      const projects = r.projectDir ? [r.projectDir] : [];
+      const found = r.fromIon === false ? [] : find(projects);
       // Claude Code's own skills come as they are while it brings its own (its settings files never load).
       const own = r.own ? found.filter((s) => ownerOf(s, { "claude-code": true }) === "claude-code") : [];
       const yours = await turnedOn(
         found.filter((s) => !own.includes(s) && FOR_CLAUDE.includes(s.whose)),
         r.on,
       );
-      const given = [...own, ...yours];
+      const given = [...own, ...yours, ...(r.plugins ?? [])];
       if (!given.length) {
         await rm(dir, { recursive: true, force: true });
         return null;

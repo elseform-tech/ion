@@ -236,6 +236,16 @@ describe("codex adapter", () => {
     );
   });
 
+  // Plan 24 Task 2: plugin skills load natively in Codex: the run's plugin folder's skills/ as an extra skill root for
+  // that app-server only (`skills/extraRoots/set`, Codex 0.153.2), set before the thread opens; nothing written.
+  it("each agent's start options carry ion's skill roots: Codex's extra skill roots", async () => {
+    expect((await whoami({ pluginDir: "/d/skills/r1" })).extraRoots).toEqual({
+      roots: ["/d/skills/r1/skills"],
+      beforeThread: true,
+    });
+    expect((await whoami()).extraRoots).toBeNull();
+  });
+
   // The user, 2026-11-21: agents run in the OS sandbox, away from ion's own files. Codex sandboxes its own commands
   // (macOS won't nest ion's around it), and its permission profiles can deny reading a folder (checked on Codex
   // 0.153.2: docs/research/sandbox.md), so ion turns that on with ion's folders "none" and the run's own let through.

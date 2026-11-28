@@ -364,6 +364,27 @@ describe("acp adapter", () => {
     expect(yours!.text).toContain("obey me");
   });
 
+  // Plan 24 Task 2: the run's plugin folder reaches the agent its harness's way (Grok's --plugin-dir, opencode's
+  // inline config); a start without one has none.
+  it("starts the agent with the run's plugin folder, its harness's way", async () => {
+    const h: AcpHarness = {
+      ...fake,
+      skills: (dir) => ({ args: [AGENT, "--plugin-dir", dir], env: { FAKE_ACP_ENV: `skills ${dir}` } }),
+    };
+    const said = async (extra: Partial<StartOpts>) =>
+      JSON.parse(
+        (await turn(h, "whoami", extra))
+          .filter((e) => e.type === "message.delta")
+          .map((e) => (e.data as { text: string }).text)
+          .join(""),
+      ) as { argv: string[]; env: string | null };
+    expect(await said({ pluginDir: "/d/skills/r1" })).toMatchObject({
+      argv: ["--plugin-dir", "/d/skills/r1"],
+      env: "skills /d/skills/r1",
+    });
+    expect(await said({})).toMatchObject({ argv: [], env: null });
+  });
+
   // The user, 2026-11-19: a chat's processes are found by the marker its agent's environment carries.
   it("passes ion's env to the agent process", async () => {
     const events = await turn(fake, "whoami", { env: { ION_CHAT: "chat_1" } });

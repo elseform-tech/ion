@@ -301,7 +301,7 @@ const SCRIPTS = {
   async whoami() {
     const turn = { ...turnParams, input: undefined };
     const env = { gate: process.env.ION_GATE_URL ?? null, chat: process.env.ION_CHAT ?? null };
-    say(JSON.stringify({ overrides, thread, turn, ...env }));
+    say(JSON.stringify({ overrides, thread, turn, extraRoots, ...env }));
     end("completed");
   },
 };
@@ -331,6 +331,8 @@ let full = false;
 /** The windows read never answers (the app-server exits first). */
 let slowLimits = false;
 const NO_ANSWER = Symbol("no answer");
+/** What skills/extraRoots/set was given, if anything. */
+let extraRoots = null;
 const at = (iso) => Date.parse(iso) / 1000;
 const rateLimits = () => ({
   rateLimits: {
@@ -373,6 +375,11 @@ const METHODS = {
   },
   "hooks/list": (p) => ({ data: [{ cwd: p.cwds?.[0] ?? "", hooks: hooks(), warnings: [], errors: [] }] }),
   "model/list": (p) => ({ data: MODELS.filter((m) => p.includeHidden || !m.hidden), nextCursor: null }),
+  // The run's plugin skills (Plan 24): kept with whether they came before the thread.
+  "skills/extraRoots/set": (p) => {
+    extraRoots = { roots: p.extraRoots, beforeThread: thread === null };
+    return {};
+  },
   "thread/start": (p) => {
     thread = p;
     return threadOf("thread-1", p);
