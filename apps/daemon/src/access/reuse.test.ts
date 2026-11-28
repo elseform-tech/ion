@@ -27,6 +27,7 @@ describe("the judge's answer, reused", () => {
     const access = createAccess({ judge, home, ionDirs });
     // A harness's hook and its permission prompt for one call arrive together.
     const both = [access.decide(at, cmd("npm install lodash")), access.decide(at, cmd("npm install lodash"))];
+    await vi.waitFor(() => expect(judge).toHaveBeenCalled());
     done({ verdict: "allow", reason: "Asked for" });
     expect(await Promise.all(both)).toEqual([
       { decision: "allow", reason: "Asked for", source: "judge" },
