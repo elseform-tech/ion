@@ -81,4 +81,16 @@ describe("ion plugins", () => {
     const p = { name: "kit", source: "/r", local: true as const, commit: FULL, hash: "h", parts: [] };
     expect(pluginLines(p).split("\n")[0]).toBe("kit  abcdef0  /r  local, not pinned");
   });
+
+  it("says which marketplace entries were left out", () => {
+    const c = {
+      name: "shop",
+      commit: FULL,
+      plugins: [],
+      notes: ["short left out: its pin abc1234 isn't a commit's full SHA"],
+    };
+    expect(catalogLines(c)).toBe(
+      "shop: no plugins\n  short left out: its pin abc1234 isn't a commit's full SHA",
+    );
+  });
 });

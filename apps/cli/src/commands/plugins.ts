@@ -44,14 +44,19 @@ export function pluginLines(p: InstalledPlugin): string {
 
 /** A marketplace: a line per plugin, with where `ion plugins add` takes it from. */
 export function catalogLines(c: PluginCatalog): string {
-  if (!c.plugins.length) return `${clean(c.name)}: no plugins`;
+  const notes = (c.notes ?? []).map((n) => `  ${clean(n)}`);
+  if (!c.plugins.length) return [`${clean(c.name)}: no plugins`, ...notes].join("\n");
   const entries = c.plugins.map((p) => [
     p.name,
     p.commit ? `${p.source}@${p.commit}` : p.source,
     p.path ? `--path ${p.path}` : "",
     p.description ?? "",
   ]);
-  return [`${clean(c.name)} at ${c.commit.slice(0, 7)}`, rows(entries.map((r) => r.map(clean)))].join("\n");
+  return [
+    `${clean(c.name)} at ${c.commit.slice(0, 7)}`,
+    rows(entries.map((r) => r.map(clean))),
+    ...notes,
+  ].join("\n");
 }
 
 /**

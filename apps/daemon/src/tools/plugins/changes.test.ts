@@ -286,3 +286,27 @@ it("a local source needs --local, and says it isn't pinned", async () => {
   const p = await bare.add(src.dir, undefined, { local: true });
   expect(p.local).toBe(true);
 });
+
+// Automated scan, 2026-11-28 (High): an entry whose declared pin wasn't a full SHA was listed with no commit, so it
+// would install unpinned at its tip. It's left out, and said.
+it("a marketplace entry with a pin that isn't a full SHA is left out, and said", async () => {
+  const src = repo(".", (root) =>
+    put(
+      join(root, ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "shop",
+        plugins: [
+          { name: "short", source: { source: "github", repo: "o/short", sha: "abc1234" } },
+          { name: "branch", source: { source: "url", url: "https://x.dev/b.git", commit: "main" } },
+          { name: "good", source: { source: "github", repo: "o/good", sha: "b".repeat(40) } },
+        ],
+      }),
+    ),
+  );
+  const c = await home().plugins.catalog(src.dir);
+  expect(c.plugins.map((p) => p.name)).toEqual(["good"]);
+  expect(c.notes).toEqual([
+    "short left out: its pin abc1234 isn't a commit's full SHA",
+    "branch left out: its pin main isn't a commit's full SHA",
+  ]);
+});

@@ -172,6 +172,7 @@ describe("plugins in ion's home", () => {
           commit: "a".repeat(40),
         },
       ],
+      notes: ["out left out: its folder is outside the repo"],
     });
     expect(await plugins.list()).toEqual([]);
     expect(existsSync(dir) ? readdirSync(dir) : []).toEqual([]);

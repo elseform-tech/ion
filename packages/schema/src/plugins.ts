@@ -51,11 +51,15 @@ export type CatalogEntry = {
   commit?: string;
 };
 
-/** A marketplace (`.claude-plugin/marketplace.json`) read at a commit: only a list, nothing is installed. */
+/**
+ * A marketplace (`.claude-plugin/marketplace.json`) read at a commit: only a list, nothing is installed. `notes`: each
+ * entry left out and why (a pin that isn't a full SHA, a folder outside the repo).
+ */
 export type PluginCatalog = {
   name: string;
   commit: string;
   plugins: CatalogEntry[];
+  notes?: string[];
 };
 
 /** The plugin commands, in the contract's order. */
