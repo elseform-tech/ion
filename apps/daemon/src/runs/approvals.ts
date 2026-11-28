@@ -61,6 +61,8 @@ export type BeforeTool = ((
 >) & {
   /** What their once-per-call memo keys a call on (the call in Claude's names: hooks/before.ts); else ion's own. */
   key?: (r: AskingRun, call: ApprovalRequest, at: CheckPoint) => string;
+  /** The run ended: what's kept for it goes. */
+  forget?: (runId: string) => void;
 };
 
 /**
@@ -241,6 +243,7 @@ export class Approvals {
     this.handoffs.drop(runId);
     this.holds.drop(runId);
     this.hooked.drop(runId);
+    this.opts.beforeTool?.forget?.(runId);
   }
 
   /** Told when ion starts and stops holding one of this run's gate calls (its agent's silence check waits). */

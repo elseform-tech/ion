@@ -4,6 +4,7 @@ import { canon } from "../runs/handoff.js";
 import type { AskingRun, BeforeTool } from "../runs/approvals.js";
 import type { CheckPoint } from "../runs/hook-memo.js";
 import type { Plugins } from "../tools/plugins/index.js";
+import type { HookPart } from "./compat.js";
 import type { BeforeAnswer, Hooks } from "./index.js";
 
 type Said = Awaited<ReturnType<BeforeTool>>;
@@ -28,6 +29,30 @@ const callsOf = (r: AskingRun, call: CheckedCall, at?: CheckPoint) =>
 export const claudeHookKey = (r: AskingRun, call: CheckedCall, at: CheckPoint): string =>
   claudeKey(callsOf(r, call, at));
 
+/** How many runs' hook parts are kept at most (the oldest go first), should a run's end go unheard. */
+const RUNS_KEPT = 200;
+
+/**
+ * Each run's plugin hook parts, checked once, at its first tool call (Task 3 review, Important 2: every plugin was
+ * hashed on every tool call): none at all, unchecked, when no hook part is on. A check that fails isn't kept.
+ */
+function runParts(plugins: Plugins | undefined) {
+  const runs = new Map<string, Promise<HookPart[]>>();
+  return {
+    of(r: AskingRun): Promise<HookPart[]> {
+      if (!plugins?.hooksOn()) return Promise.resolve([]);
+      const was = runs.get(r.runId);
+      if (was) return was;
+      const got = plugins.forRun(r.harness ?? "", false).then((p) => p.hooks);
+      runs.set(r.runId, got);
+      got.catch(() => runs.delete(r.runId));
+      if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value!);
+      return got;
+    },
+    forget: (runId: string) => void runs.delete(runId),
+  };
+}
+
 /** Two answers on one call: a refusal stands; a check that didn't finish is said; notes are kept. */
 function both(yours: BeforeAnswer, theirs: Said): Said {
   if (theirs && "reason" in theirs) return theirs;
@@ -44,19 +69,20 @@ function both(yours: BeforeAnswer, theirs: Said): Said {
  */
 export function beforeTools(hooks: Hooks, from: { plugins?: Plugins }): BeforeTool {
   const { plugins } = from;
+  const parts = runParts(plugins);
   const before: BeforeTool = async (r, call, at) => {
     const yours = await hooks.beforeTool(r, call);
     if (yours && "reason" in yours) return yours;
     if (!plugins || r.chatId.startsWith("ion:")) return yours;
-    const harness = r.harness ?? "";
-    let parts;
+    let list: HookPart[];
     try {
-      parts = (await plugins.forRun(harness, false)).hooks;
+      list = await parts.of(r);
     } catch {
       return both(yours, { failed: true });
     }
+    if (!list.length) return yours;
     const calls = callsOf(r, call, at);
-    return both(yours, await hooks.pluginsBefore(r, call, { parts, translate: () => calls }));
+    return both(yours, await hooks.pluginsBefore(r, call, { parts: list, translate: () => calls }));
   };
-  return Object.assign(before, { key: claudeHookKey });
+  return Object.assign(before, { key: claudeHookKey, forget: parts.forget });
 }

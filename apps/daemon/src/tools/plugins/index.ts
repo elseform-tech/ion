@@ -48,6 +48,8 @@ export type Plugins = {
     o?: { confirm?: boolean; hash?: string },
   ): Promise<InstalledPlugin>;
   remove(name: string): Promise<void>;
+  /** Whether any hook part ion runs is turned on (its record, not checked: `forRun` checks it). */
+  hooksOn(): boolean;
   /** What a run gets: on ion's own turns, no hooks, no skills and nothing native (Global Constraints). */
   forRun(agent: string, ionTurn: boolean): Promise<RunPlugins>;
 };
@@ -222,6 +224,8 @@ export function createPlugins(o: Opts): Plugins {
       s.write(s.read().filter((p) => p.name !== name));
     },
     forRun: (agent, ionTurn) => forRun(s, agent, ionTurn),
+    hooksOn: () =>
+      s.read().some((k) => k.parts.some((p) => p.kind === "hook" && p.runsIn === "ion" && k.on[p.id])),
   };
 }
 

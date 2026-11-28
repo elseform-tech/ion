@@ -121,6 +121,31 @@ describe("your hooks and plugins' hooks before a tool runs", () => {
     expect(store.read({ chatId: "hooks", types: [EV.hookRan] })).toHaveLength(1);
   });
 
+  // Task 3 review, Important 2: the gate hashed every plugin on every tool call any agent made, hook parts on or not.
+  // A run's hook parts are checked once (its first call), and not at all with no hook part on.
+  it("checks the plugins once per run, and not at all with no hook part on", async () => {
+    await yours([]);
+    const { plugins } = pluginsHome();
+    await plugins.add(repo(".", guard).dir);
+    let read = 0;
+    const counted = { ...plugins, forRun: (a: string, i: boolean) => (read++, plugins.forRun(a, i)) };
+    const hooks = new Hooks({ store, db, configFile, sign });
+    const ls = { toolName: "Bash", kind: "command", summary: "", input: { command: "ls" } };
+    await beforeTools(hooks, { plugins: counted })(r("codex"), ls, "gate");
+    expect(read).toBe(0);
+    await plugins.setPart("guard", "hook:PreToolUse", true);
+    const before = beforeTools(hooks, { plugins: counted });
+    await before(r("codex"), ls, "gate");
+    await before(r("codex"), { ...ls, input: { command: "pwd" } }, "gate");
+    expect(read).toBe(1);
+    await before({ ...r("codex"), runId: "r2" }, ls, "gate");
+    expect(read).toBe(2);
+    // The run ended (Approvals.forget): what was kept for it goes.
+    before.forget?.("r1");
+    await before(r("codex"), ls, "gate");
+    expect(read).toBe(3);
+  });
+
   it("never runs a plugin's hook on an ion's turn", async () => {
     await yours([]);
     const { plugins } = pluginsHome();
@@ -135,7 +160,7 @@ describe("your hooks and plugins' hooks before a tool runs", () => {
   it("a plugins list ion can't read is a check that didn't finish", async () => {
     await yours([]);
     const { plugins } = pluginsHome();
-    const broken = { ...plugins, forRun: () => Promise.reject(new Error("unreadable")) };
+    const broken = { ...plugins, hooksOn: () => true, forRun: () => Promise.reject(new Error("unreadable")) };
     const before = beforeTools(new Hooks({ store, db, configFile, sign }), { plugins: broken });
     const call = { toolName: "Bash", kind: "command", summary: "", input: { command: "ls" } };
     expect(await before(r("codex"), call, "gate")).toEqual({ failed: true });
