@@ -26,4 +26,14 @@ describe("what your hooks said of a call", () => {
     await memo.once(run, { key: "k2", at: "prompt" }, ask);
     expect(asked).toBe(3);
   });
+
+  // Plan 24 Task 3: a memo kept for the daemon's life (plugins' hooks) forgets runs whose answers all expired.
+  it("forgets runs whose answers all expired", async () => {
+    let t = 0;
+    const memo = new HookMemo<string>(() => t);
+    await memo.once(run, call("gate"), async () => "said");
+    t += 31_000;
+    await memo.once({ chatId: "c", runId: "r2" }, call("gate"), async () => "said");
+    expect(memo.runCount()).toBe(1);
+  });
 });

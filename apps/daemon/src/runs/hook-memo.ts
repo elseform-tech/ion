@@ -31,6 +31,7 @@ export class HookMemo<T> {
   once(run: { chatId: string; runId: string }, call: { key: string; at: CheckPoint }, ask: () => Promise<T>) {
     const id = `${run.chatId}\n${run.runId}`;
     const now = this.now();
+    this.sweep(now, id);
     const list = (this.runs.get(id) ?? []).filter((e) => e.at === null || now - e.at < MEMO_MS);
     // The newest: a prompt follows its own hook's check.
     const earlier = list.findLast((e) => e.key === call.key && !e.seen.has(call.at));
@@ -48,6 +49,17 @@ export class HookMemo<T> {
     list.push(entry);
     this.runs.set(id, list.slice(-PER_RUN));
     return said;
+  }
+
+  /** Other runs whose answers have all expired go (a memo kept for the daemon's life never ends a run). */
+  private sweep(now: number, keep: string): void {
+    for (const [id, list] of this.runs)
+      if (id !== keep && list.every((e) => e.at !== null && now - e.at >= MEMO_MS)) this.runs.delete(id);
+  }
+
+  /** How many runs have answers kept (tests). */
+  runCount(): number {
+    return this.runs.size;
   }
 
   /** The run ended: what its hooks said goes. */

@@ -94,6 +94,32 @@ describe("your hooks and plugins' hooks before a tool runs", () => {
     ).toHaveLength(4);
   });
 
+  // Live check, 2026-11-28 (opencode): one bash call ran hookify twice, at ion's gate plugin (`bash`) and at the ACP
+  // permission prompt (`execute`, ACP's locations added). Named Claude's way, both are the same call: it runs once.
+  it("runs a plugin's hook once for a call checked at its hook and its prompt under other names", async () => {
+    await yours([]);
+    const { plugins } = pluginsHome();
+    await plugins.add(repo(".", guard).dir);
+    await plugins.setPart("guard", "hook:PreToolUse", true);
+    const before = beforeTools(new Hooks({ store, db, configFile, sign }), { plugins });
+    const gate = {
+      toolName: "bash",
+      kind: "command",
+      summary: "",
+      input: { command: "ls", description: "List" },
+    };
+    const prompt = {
+      ...{ toolName: "execute", kind: "command", summary: "ls" },
+      ...{ input: { command: "ls", description: "List", locations: [] }, added: ["locations"] },
+    };
+    expect(await before(r("opencode"), gate, "gate")).toBeNull();
+    expect(await before(r("opencode"), prompt, "prompt")).toBeNull();
+    expect(store.read({ chatId: "hooks", types: [EV.hookRan] })).toHaveLength(1);
+    // The same command again later, at its hook: a new call.
+    expect(await before(r("opencode"), gate, "gate")).toBeNull();
+    expect(store.read({ chatId: "hooks", types: [EV.hookRan] })).toHaveLength(2);
+  });
+
   it("never runs a plugin's hook on an ion's turn", async () => {
     await yours([]);
     const { plugins } = pluginsHome();

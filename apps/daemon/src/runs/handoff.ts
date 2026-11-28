@@ -9,7 +9,7 @@ import type { CallKey } from "../gate/queue.js";
 export const HANDOFF_MS = 10_000;
 
 /** JSON with its keys sorted, so the same arguments match however an agent ordered them. */
-const canon = (v: unknown): string =>
+export const canon = (v: unknown): string =>
   JSON.stringify(v, (_k, x: unknown) =>
     x && typeof x === "object" && !Array.isArray(x)
       ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)))
