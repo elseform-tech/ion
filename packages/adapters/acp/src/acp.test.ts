@@ -369,7 +369,11 @@ describe("acp adapter", () => {
   it("starts the agent with the run's plugin folder, its harness's way", async () => {
     const h: AcpHarness = {
       ...fake,
-      skills: (dir) => ({ args: [AGENT, "--plugin-dir", dir], env: { FAKE_ACP_ENV: `skills ${dir}` } }),
+      skills: (dir, _own, args) => ({
+        args: [...args, "--plugin-dir", dir],
+        env: { FAKE_ACP_ENV: `skills ${dir}` },
+      }),
+      noWeb: () => ({ args: [AGENT, "--no-web"], env: { ION_CHAT: "no-web" } }),
     };
     const said = async (extra: Partial<StartOpts>) =>
       JSON.parse(
@@ -377,12 +381,18 @@ describe("acp adapter", () => {
           .filter((e) => e.type === "message.delta")
           .map((e) => (e.data as { text: string }).text)
           .join(""),
-      ) as { argv: string[]; env: string | null };
+      ) as { argv: string[]; env: string | null; chat: string | null };
     expect(await said({ pluginDir: "/d/skills/r1" })).toMatchObject({
       argv: ["--plugin-dir", "/d/skills/r1"],
       env: "skills /d/skills/r1",
     });
     expect(await said({})).toMatchObject({ argv: [], env: null });
+    // Task 2 review, Minor 7: a start with no web kept its own command line and dropped the plugin folder. Both stay.
+    expect(await said({ noWeb: true, pluginDir: "/d/skills/r1" })).toMatchObject({
+      argv: ["--no-web", "--plugin-dir", "/d/skills/r1"],
+      env: "skills /d/skills/r1",
+      chat: "no-web",
+    });
   });
 
   // The user, 2026-11-19: a chat's processes are found by the marker its agent's environment carries.

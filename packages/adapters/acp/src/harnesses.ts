@@ -75,10 +75,11 @@ export type AcpHarness = {
    */
   prepare?: (own?: boolean) => boolean;
   /**
-   * How it loads the run's plugin folder of skills (`StartOpts.pluginDir`, Plan 24) for its process only: its command
-   * line, and environment set after its own. Absent: it gets none.
+   * How it loads the run's plugin folder of skills (`StartOpts.pluginDir`, Plan 24) for its process only, given the
+   * command line it would start with otherwise (its own, or a start with no web's): its command line, and environment
+   * set after its own. Absent: it gets none.
    */
-  skills?: (dir: string, own: boolean) => { args?: string[]; env?: Record<string, string> };
+  skills?: (dir: string, own: boolean, args: string[]) => { args?: string[]; env?: Record<string, string> };
   /** Its own paths in a run's sandbox: what of ion's it reads, and its config, which a run can't write. */
   sandboxPaths?: (own?: boolean) => Partial<SandboxPaths>;
   /**
@@ -125,7 +126,7 @@ export const GROK_BUILD: AcpHarness = {
   args: ["--permission-mode", "default", "agent", "stdio"],
   // The run's plugin folder for this process only (`grok agent --help`, Grok 1.0.92): only its manifest and skills, so
   // Grok never sees a hook, command or subagent ion didn't give it.
-  skills: (dir) => ({ args: ["--permission-mode", "default", "agent", "--plugin-dir", dir, "stdio"] }),
+  skills: (dir, _own, args) => ({ args: withPluginDir(args, dir) }),
   versionArgs: ["--version"],
   // Asked for by name: a device page and code, whatever Grok picks by default (review of #35, 2026-11-23).
   loginArgs: ["login", "--device-auth"],
@@ -171,6 +172,13 @@ export const GROK_BUILD: AcpHarness = {
   // "Sign in with Grok" (its ACP auth method grok.com): a Grok plan, with its plan's usage limit (`grok usage`).
   billing: "subscription",
 };
+
+/** Grok's command line with `--plugin-dir <dir>` just before its `stdio` (an `agent` option). */
+function withPluginDir(args: string[], dir: string): string[] {
+  const at = args.lastIndexOf("stdio");
+  if (at < 0) throw new Error("Grok's command line has no stdio");
+  return [...args.slice(0, at), "--plugin-dir", dir, ...args.slice(at)];
+}
 
 /**
  * Grok for ion's judge: an agent profile in ion's folder for it (`dir`, daemon-only, outside the session's folder) whose only tool is its todo list (a profile needs one;

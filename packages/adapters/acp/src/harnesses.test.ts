@@ -605,9 +605,18 @@ describe("Grok's sign-in", () => {
 // passed for that process only: Grok's --plugin-dir, opencode's skills.paths in its inline config.
 describe("each agent's start options carry ion's skill roots", () => {
   it("Grok gets the run's plugin folder with --plugin-dir, before stdio", () => {
-    expect(GROK_BUILD.skills?.("/d/skills/r1", false)).toEqual({
+    expect(GROK_BUILD.skills?.("/d/skills/r1", false, GROK_BUILD.args)).toEqual({
       args: ["--permission-mode", "default", "agent", "--plugin-dir", "/d/skills/r1", "stdio"],
     });
+    // Task 2 review, Minor 6: built from the command line it's given (its own, or a profile's), never a copy of it.
+    expect(GROK_BUILD.skills?.("/d", false, ["agent", "--agent-profile", "/p.md", "stdio"])?.args).toEqual([
+      "agent",
+      "--agent-profile",
+      "/p.md",
+      "--plugin-dir",
+      "/d",
+      "stdio",
+    ]);
   });
 
   it("opencode gets the run's skills in its inline config, beside its own folders when it brings its own", () => {
