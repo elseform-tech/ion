@@ -5,6 +5,7 @@ import { AskFirst, UserError } from "../../api/errors.js";
 import type { Sign } from "../../secrets/consent-key.js";
 import type { Net } from "../../secrets/oauth-net.js";
 import { latestVersion } from "../registry.js";
+import { fetchSandbox } from "../../runs/sandbox.js";
 import { readCatalog } from "./catalog.js";
 import { pluginsDirOf } from "./paths.js";
 import { type Fetch, fetched, gitFetch, type SandboxFor, writePlugin } from "./install.js";
@@ -219,15 +220,11 @@ export function createPlugins(o: Opts): Plugins {
 }
 
 /** ion's plugins: beside your skills in ion's home; a server at its newest version is pinned at install. */
-export const ionPlugins = (o: {
-  configFile: string;
-  sign: Sign;
-  net: Net;
-  sandboxFor?: SandboxFor;
-}): Plugins =>
+export const ionPlugins = (o: { configFile: string; dataDir: string; sign: Sign; net: Net }): Plugins =>
   createPlugins({
     dir: pluginsDirOf(o.configFile),
     sign: o.sign,
     latest: (kind, name) => latestVersion(o.net, kind, name),
-    ...(o.sandboxFor ? { sandboxFor: o.sandboxFor } : {}),
+    // Each fetch in a sandbox of its own scratch folder, always (scan, 2026-11-28): nothing has to pass one in.
+    sandboxFor: (dir) => fetchSandbox({ dataDir: o.dataDir, configFile: o.configFile }, dir),
   });

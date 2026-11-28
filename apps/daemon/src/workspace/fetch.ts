@@ -28,7 +28,7 @@ export async function fetchAt(
   ];
   const run = async (args: string[], what: string) => {
     // In this fetch's own sandbox (writable only in `dir`), never the one ion's other git shares (scan, 2026-11-28).
-    const r = await git([...safe, ...args], dir, { box: o.sandbox });
+    const r = await git([...safe, ...args], dir, o.sandbox ? { box: o.sandbox } : {});
     if (r.code !== 0) throw new Error(`${what}: ${r.stderr.trim().split("\n").at(-1) ?? ""}`.trim());
     return r.stdout.trim();
   };
@@ -61,7 +61,7 @@ export async function checkedTree(
   o: { sandbox?: RunSandbox } = {},
 ): Promise<Map<string, TreeEntry>> {
   const run = async (args: string[]) => {
-    const r = await git(["-c", "core.quotePath=false", ...args], dir, { box: o.sandbox });
+    const r = await git(["-c", "core.quotePath=false", ...args], dir, o.sandbox ? { box: o.sandbox } : {});
     if (r.code !== 0) throw new Error("The plugin's files changed after it was fetched");
     return r.stdout;
   };
