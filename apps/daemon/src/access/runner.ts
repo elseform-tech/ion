@@ -6,6 +6,7 @@ import type { EffortLevel, OwnPurpose } from "@ion/schema";
 import { loadUserConfig, type UserConfig } from "@ion/config";
 import { EV } from "@ion/schema";
 import { getHarness, placeProbes } from "../adapters/registry.js";
+import { agentGone } from "../runs/run-words.js";
 import { ownAgentSandbox, runSandbox } from "../runs/sandbox.js";
 import { envDropOf } from "../tools/env-drop.js";
 import { brainEffort } from "../ions/brain.js";
@@ -48,6 +49,8 @@ export type RunnerOpts = {
    * 2026-11-23: it was Claude Code), as "<agent>[:<model>]"; undefined when none is ready.
    */
   firstOwn?: (which: Which) => Promise<string | undefined>;
+  /** Reads an agent again: its session found it signed out or gone (Plan 22 final review, I1). */
+  recheck?: (id: string) => void;
 };
 
 /**
@@ -101,6 +104,10 @@ export function harnessRunner(
     if (!h) throw new Error(`Unknown harness: ${id}`);
     const f = foldersOf(o.dataDir, which, id);
     const dir = realpathSync(mkdtempSync(join(f.base, "s-")));
+    // Signed out or gone since ion read it: read again, so ion stops picking it (Plan 22 final review, I1).
+    const gone = (e: unknown) => {
+      if (e && typeof e === "object" && agentGone(e)) o.recheck?.(id);
+    };
     try {
       const session = await h.adapter.start({
         cwd: dir,
@@ -114,7 +121,13 @@ export function harnessRunner(
         decide: async () => "deny",
       });
       const startedAt = new Date().toISOString();
-      return await lastMessage(session, prompt, signal, (e) => o.record?.(id, e, startedAt, purpose));
+      return await lastMessage(session, prompt, signal, (e) => {
+        if (e.type === EV.error) gone(e.data);
+        o.record?.(id, e, startedAt, purpose);
+      });
+    } catch (e) {
+      gone(e);
+      throw e;
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

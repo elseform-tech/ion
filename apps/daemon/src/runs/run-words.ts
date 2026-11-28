@@ -24,6 +24,16 @@ const SIGN_IN_CODES = new Set(["auth", "authentication_failed"]);
 const SIGNED_OUT_START = /isn't signed in/;
 
 /**
+ * Whether a session's start error, or an error event in its turn, is its agent's own sign-in (or its binary gone):
+ * then ion reads that agent again (Plan 22 final review, I1: ion's own sessions too, not only chats).
+ */
+export function agentGone(e: { code?: unknown; message?: unknown; syscall?: unknown }): boolean {
+  if (typeof e.code === "string" && SIGN_IN_CODES.has(e.code)) return true;
+  if (e.code === "ENOENT" && String(e.syscall).startsWith("spawn")) return true;
+  return SIGNED_OUT_START.test(String(e.message ?? ""));
+}
+
+/**
  * A session's events, with an error ion can say better in its words, and its agent read again so ion doesn't go on
  * showing it ready (Plan 22 Review Focus 1): its own sign-in, or the model it dropped (Task 2 review I1).
  */

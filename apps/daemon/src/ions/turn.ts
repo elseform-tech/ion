@@ -1,18 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   type ApprovalRequest,
   type HarnessAdapter,
   ION_SERVER,
-  projectRoots,
   type Session,
   type StartOpts,
 } from "@ion/adapter-kit";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
 import { EV, type HarnessInfo } from "@ion/schema";
-import { ionDirsOf } from "../access/index.js";
 import type { RuleCtx } from "../access/rules.js";
 import { getHarness } from "../adapters/registry.js";
 import { UserError } from "../api/errors.js";
@@ -23,7 +20,8 @@ import { type IonBrain, ionBrain, limitedUntil, nextBrain, noAgentLeft } from ".
 import { goOn, SessionSizes } from "./fresh.js";
 import { clearOwnFolders, forgetSession, ownFolder, ownStart, resumeOf, startSession } from "./sessions.js";
 import { errLine, type IonLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
-import { ionVerdict } from "./gate.js";
+import { ionRules, ionVerdict } from "./gate.js";
+export { ionRules } from "./gate.js";
 import { ionInstructions } from "./instructions.js";
 import { ionIndex, type MemoryFiles } from "../memory/index.js";
 import { ionCaller, ionMemory, sessionProjects } from "../memory/switch.js";
@@ -36,6 +34,7 @@ import { DREAM_SKIPPED, dreamVerdict } from "./dream.js";
 import type { DreamPass } from "../memory/dream-rules.js";
 import { CLOSE_MS, closeTurn, type Ended, NONE, note, type Said, settle } from "./turn-end.js";
 import { ledgerEvent } from "../views/usage.js";
+import { agentGone } from "../runs/run-words.js";
 import type { Verdict } from "./web.js";
 
 /** A turn's hard limit: past it the agent is stopped and the ion says it couldn't finish. */
@@ -106,6 +105,8 @@ export type IonTurnsDeps = {
   servers?: IonServers;
   /** ion's memory: each turn starts with the index of what that ion may see. */
   memory?: MemoryFiles;
+  /** Reads an agent again: a turn found it signed out or gone (Plan 22 final review, I1). */
+  recheck?: (id: string) => void;
 };
 
 /** A turn while it runs: what its tools and its gate need, and how to stop it (set once its session starts). */
@@ -312,6 +313,7 @@ export class IonTurns {
       return this.tried(said, end, { harness: brain.harness, turnId, threads: live.threads });
     } catch (e) {
       console.error(`ion's agent (${brain.harness}): ${errLine(e)}`);
+      this.gone(brain.harness, e);
       if (!this.stopping) forgetSession(this.d, ionId);
       return {
         ...NONE,
@@ -324,6 +326,12 @@ export class IonTurns {
       this.d.grants.revoke(turnId);
       await this.servers.close(turnId);
     }
+  }
+
+  /** Its agent signed out or gone since ion read it (its start's error, or an error in its turn): read again. */
+  private gone(id: string, x: unknown): void {
+    const e = (x as { type?: unknown } | null)?.type === EV.error ? (x as { data: unknown }).data : x;
+    if (e && typeof e === "object" && agentGone(e)) this.d.recheck?.(id);
   }
 
   /** A try's result; `failed` when its agent said nothing (said once in ion's log, with why when it said). */
@@ -523,16 +531,8 @@ export class IonTurns {
       const kept = ledgerEvent(t.adapter.id, e, { runId: t.turnId, startedAt: end.startedAt, purpose });
       if (kept) this.d.store.append(kept);
       this.sizes.read(t.ionId, e);
+      this.gone(t.adapter.id, e);
       note(e, end);
     }
   }
-}
-
-/** What an ion may read: its folder (a project's repo), never your secrets or ion's own files. */
-export function ionRules(d: { dataDir: string; configFile: string; home?: string }, cwd: string): RuleCtx {
-  return {
-    roots: projectRoots(cwd),
-    home: d.home ?? homedir(),
-    ionDirs: ionDirsOf(d),
-  };
 }

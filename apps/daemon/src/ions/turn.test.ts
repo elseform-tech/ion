@@ -30,7 +30,7 @@ const spoil = vi.hoisted(() => ({ on: false }));
 /** What the next fake sessions say instead of their own reply (none: their own). */
 const sayInstead = vi.hoisted(() => ({ text: null as string | null }));
 /** The next fake starts throw, as an agent that stops at once does. */
-const startFails = vi.hoisted(() => ({ on: false }));
+const startFails = vi.hoisted(() => ({ on: false, why: "The agent stopped" }));
 /** The next fake starts take this long. */
 const startMs = vi.hoisted(() => ({ ms: 0 }));
 /** The fake agent's lean start keeps nothing between turns, as Grok's does. */
@@ -47,7 +47,7 @@ vi.mock("@ion/adapter-fake", async (real) => {
       const start = adapter.start.bind(adapter);
       adapter.start = async (o) => {
         starts.push(o);
-        if (startFails.on) throw new Error("The agent stopped");
+        if (startFails.on) throw new Error(startFails.why);
         if (startMs.ms) await new Promise((r) => setTimeout(r, startMs.ms));
         const session = await start(o);
         const send = session.send.bind(session);
@@ -785,6 +785,37 @@ describe("an ion's turn", () => {
     mkdirSync(left, { recursive: true });
     clearOwnFolders(join(home, "data"));
     expect(existsSync(join(home, "data", "ions", "_own"))).toBe(false);
+  });
+
+  // Plan 22 final review (I1), 2026-11-28: an ion's turn (or Dream's) on an agent signed out since ion read it failed,
+  // but only a chat's run had the agent read again, so every ion message picked it for minutes. Its turns do too.
+  it("an ion's turn that finds its agent signed out has it read again", async () => {
+    const recheck = vi.fn();
+    const t = turns(undefined, { recheck });
+    startFails.on = true;
+    startFails.why = "Fake isn't signed in. Run: fake login";
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await t.turn("storefront", "hello");
+      expect(recheck).toHaveBeenCalledWith("fake");
+      recheck.mockClear();
+      startFails.on = false;
+      inject.events = [
+        { type: EV.error, data: { code: "auth", retryable: false, message: "Not logged in" } },
+      ];
+      await t.turn("storefront", "hello");
+      expect(recheck).toHaveBeenCalledWith("fake");
+      recheck.mockClear();
+      inject.events = [];
+      startFails.on = true;
+      startFails.why = "The agent stopped";
+      await t.turn("storefront", "hello");
+      expect(recheck).not.toHaveBeenCalled();
+    } finally {
+      startFails.on = false;
+      startFails.why = "The agent stopped";
+      log.mockRestore();
+    }
   });
 
   // Security scan, 2026-11-28: an ion's or a turn's id goes into a folder's path only when it's a plain name.
