@@ -22,7 +22,8 @@ import {
 
 export type HookEvent = "UserPromptSubmit" | "SessionStart" | "Stop";
 /** The event, its own payload fields, and what a matcher is matched against (SessionStart's source). */
-export type EventInput = { event: HookEvent; fields: Record<string, unknown>; target?: string };
+/** `named`: only hooks whose matcher is given and fits (SessionStart's "resume": Claude's rule). */
+export type EventInput = { event: HookEvent; fields: Record<string, unknown>; target?: string; named?: true };
 /** One hook's context: its plugin, its part and its text. */
 export type HookContext = { plugin: string; id: string; text: string };
 /**
@@ -88,7 +89,10 @@ async function onePart(part: HookPart, input: EventInput, at: { run: CompatRun; 
 /** The parts for this event whose matcher fits (only SessionStart's is matched, against its source). */
 const forEvent = (parts: HookPart[], input: EventInput) =>
   parts.filter(
-    (p) => p.event === input.event && (input.target === undefined || matches(p.matcher, input.target)),
+    (p) =>
+      p.event === input.event &&
+      (!input.named || !!p.matcher) &&
+      (input.target === undefined || matches(p.matcher, input.target)),
   );
 
 /**

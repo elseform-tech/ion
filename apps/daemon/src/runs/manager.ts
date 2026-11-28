@@ -26,7 +26,7 @@ import { createWorktree, removeWorktree, stillOurs } from "../workspace/index.js
 import { summarize } from "./brief.js";
 import type { GateAnswer } from "../gate/index.js";
 import { Approvals } from "./approvals.js";
-import { contextFor, FollowUps, promptHooks, sessionHooks, withContext } from "./plugin-runs.js";
+import { FollowUps, promptHooks, tryContext, withContext } from "./plugin-runs.js";
 import type { RunCtx } from "./run-ctx.js";
 import type { Between } from "./retry.js";
 import { keep, pause, planRetry, type RetryState, type RunError, type TryEnd } from "./retry.js";
@@ -329,11 +329,12 @@ export class RunManager {
     const brief = () => summarize({ store: this.store, configFile: this.ctx.configFile }, l, b);
     const fresh = async () => {
       const first = freshText(await brief(), this.ctx.mcp?.memory);
-      const pluginContext = contextFor(b, await sessionHooks(this.ctx.pluginEvents, l, b));
+      const pluginContext = await tryContext(this.ctx.pluginEvents, l, b, true);
       return { ...l, resume: null, index: first.index, args: { ...l.args, text: first.text }, pluginContext };
     };
     if (!resume) return this.tryOnce(await fresh(), b);
-    const end = await this.tryOnce({ ...l, resume, pluginContext: contextFor(b) }, b);
+    const pluginContext = await tryContext(this.ctx.pluginEvents, l, b, false);
+    const end = await this.tryOnce({ ...l, resume, pluginContext }, b);
     if (end.error?.code !== "resume_failed") {
       // A resumed session that fails for real (e.g. its context is too long) isn't resumed again.
       if (end.status === "failed" && end.error && !end.error.retryable) b.noResume = true;

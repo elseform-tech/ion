@@ -42,16 +42,16 @@ let db: ReturnType<typeof openDb>;
 
 /** Plugin events that say what `o` says, and keep what they were asked. */
 function events(o: { block?: string; prompt?: string; session?: string; stop?: string } = {}) {
-  const asked = { prompt: [] as string[], session: [] as EventRun[], stop: [] as boolean[] };
+  const asked = { prompt: [] as string[], session: [] as string[], stop: [] as boolean[] };
   const ev: PluginEvents = {
     async prompt(_r, text) {
       asked.prompt.push(text);
       if (o.block) return { block: o.block };
       return o.prompt ? { context: o.prompt } : {};
     },
-    async session(r) {
-      asked.session.push(r);
-      return o.session;
+    async session(_r: EventRun, source) {
+      asked.session.push(source);
+      return o.session ? `${o.session}-${source}` : undefined;
     },
     async stop(_r, active) {
       asked.stop.push(active);
@@ -134,21 +134,45 @@ describe("plugins' hooks on a message, a session's start and a turn's end", () =
     expect(told.at(-1)).toContain("MARK-SS");
   });
 
-  it("SessionStart runs once per new agent session, not per run or retry, and its context goes in once", async () => {
+  it("SessionStart runs once per new agent session, not per run or a retry that resumes; its context goes in once", async () => {
     const { ev, asked } = events({ session: "MARK-SS" });
     const runs = manager(ev);
     const first = await ask(runs, "flaky");
     const tries = await finished(first.runId);
     expect(tries.filter((e) => e.type === EV.runStarted)).toHaveLength(3);
-    expect(asked.session).toHaveLength(1);
-    expect(told.filter((t) => t?.includes("MARK-SS"))).toHaveLength(1);
-    // The chat's next run resumes the session: no new session, no SessionStart.
+    expect(asked.session).toEqual(["startup"]);
+    expect(told.filter((t) => t?.includes("MARK-SS-startup"))).toHaveLength(1);
+    // The chat's next run resumes the session: SessionStart with source "resume", never startup's context again.
+    told.length = 0;
     await finished((await ask(runs, "echo again", first.chatId)).runId);
-    expect(asked.session).toHaveLength(1);
+    expect(asked.session).toEqual(["startup", "resume"]);
+    expect(told.some((t) => t?.includes("MARK-SS-startup"))).toBe(false);
+    expect(told.at(-1)).toContain("MARK-SS-resume");
     // A session that can't be resumed: a new one, so SessionStart runs again.
     process.env.ION_FAKE_RESUME_FAIL = "1";
     await finished((await ask(runs, "echo fresh", first.chatId)).runId);
-    expect(asked.session).toHaveLength(2);
+    expect(asked.session.at(-1)).toBe("startup");
+  });
+
+  // Coordinator, 2026-11-28: a retry that starts a new agent session is a new session (SessionStart, and the
+  // message's context); a retry that resumes already has both.
+  it("a retry that starts a new session runs SessionStart and gets both contexts; one that resumes gets neither", async () => {
+    const { ev, asked } = events({ session: "MARK-SS", prompt: "MARK-UPS" });
+    const runs = manager(ev);
+    await finished((await ask(runs, "flaky")).runId);
+    // Three tries: the first new, two resuming it.
+    expect(asked.session).toEqual(["startup"]);
+    expect(told.filter((t) => t?.includes("MARK-UPS"))).toHaveLength(1);
+    expect(told.filter((t) => t?.includes("MARK-SS"))).toHaveLength(1);
+    told.length = 0;
+    asked.session.length = 0;
+    process.env.ION_FAKE_RESUME_FAIL = "1";
+    await finished((await ask(runs, "flaky")).runId);
+    // Each retry's resume is refused, so each try starts a new session.
+    expect(asked.session).toEqual(["startup", "startup", "startup"]);
+    const fresh = told.filter((t) => t?.includes("MARK-SS-startup"));
+    expect(fresh).toHaveLength(3);
+    expect(fresh.every((t) => t?.includes("MARK-UPS"))).toBe(true);
   });
 
   it("Stop's block becomes one follow-up message, at most 3 in a row", async () => {

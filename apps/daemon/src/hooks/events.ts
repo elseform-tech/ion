@@ -22,8 +22,11 @@ export type EventRun = {
 export type PluginEvents = {
   /** Before the run's message is sent: a block with its reason, or context for the agent (marked), or nothing. */
   prompt(r: EventRun, prompt: string): Promise<{ block: string } | { context?: string }>;
-  /** A new agent session: context for its instructions (marked), or nothing. */
-  session(r: EventRun): Promise<string | undefined>;
+  /**
+   * An agent session starting: a new one ("startup"), or one a later message resumes ("resume", only hooks whose
+   * matcher names it: Claude's rule). Context for its instructions (marked), or nothing.
+   */
+  session(r: EventRun, source: "startup" | "resume"): Promise<string | undefined>;
   /** The run's turn ended done: a follow-up message from a hook that blocked the stop, or nothing. */
   stop(r: EventRun, active: boolean): Promise<{ text: string; shown: string } | undefined>;
 };
@@ -61,8 +64,9 @@ export function pluginEvents(hooks: Hooks, from: { plugins?: Plugins }): PluginE
       const context = contextOf("context" in s ? s.context : undefined);
       return context ? { context } : {};
     },
-    async session(r) {
-      const s = await say(r, { event: "SessionStart", fields: { source: "startup" }, target: "startup" });
+    async session(r, source) {
+      const named = source === "resume" ? { named: true as const } : {};
+      const s = await say(r, { event: "SessionStart", fields: { source }, target: source, ...named });
       return contextOf("context" in s ? s.context : undefined);
     },
     async stop(r, active) {

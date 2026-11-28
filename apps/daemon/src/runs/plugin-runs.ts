@@ -7,8 +7,8 @@ import type { Between } from "./retry.js";
  * one, nor a retry); Stop when its turn ends done, its block one follow-up message, at most 3 in a row.
  */
 
-/** What a run keeps of them: the message's context (each try that sends the message gets it), and the session's. */
-export type PluginRunState = { prompt?: string; session?: true };
+/** What a run keeps of them: the message's context, and whether a try has started (a session may hold it then). */
+export type PluginRunState = { prompt?: string; tried?: true };
 
 /** A run as they see it: its chat, run and project, agent, access, folder, and what you asked. */
 type Run = EventRun & { request: string };
@@ -22,20 +22,25 @@ export async function promptHooks(ev: PluginEvents | undefined, l: Run, b: Betwe
   return null;
 }
 
-/** SessionStart, for the run's first new agent session only: its context, or none. */
-export async function sessionHooks(
+/**
+ * The plugins' context for a try's session (coordinator, 2026-11-28): a new session (the run's first, or a retry's)
+ * runs SessionStart ("startup") and gets the message's context too; the run's first try resuming the chat's session
+ * runs SessionStart ("resume") and gets the message's context; a retry resuming a session this run started has both
+ * already, so nothing.
+ */
+export async function tryContext(
   ev: PluginEvents | undefined,
   l: Run,
   b: Between,
+  fresh: boolean,
 ): Promise<string | undefined> {
-  if (!ev || b.plugins?.session) return undefined;
-  b.plugins = { ...b.plugins, session: true };
-  return ev.session(l).catch(() => undefined);
+  const first = !b.plugins?.tried;
+  b.plugins = { ...b.plugins, tried: true };
+  if (!fresh && !first) return undefined;
+  const source = fresh ? "startup" : "resume";
+  const session = ev ? await ev.session(l, source).catch(() => undefined) : undefined;
+  return [session, b.plugins.prompt].filter(Boolean).join("\n\n") || undefined;
 }
-
-/** The plugins' context for a try: its new session's, then the message's. */
-export const contextFor = (b: Between, session?: string): string | undefined =>
-  [session, b.plugins?.prompt].filter(Boolean).join("\n\n") || undefined;
 
 /** A start's instructions with the plugins' context after ion's own. */
 export function withContext<T extends { instructions?: string }>(o: T, context?: string): T {
