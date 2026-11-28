@@ -21,7 +21,7 @@ import type { Grants, IonScope } from "../mcp/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { allLimited, type IonBrain, ionBrain, limitedUntil, nextBrain, noneReady } from "./brain.js";
 import { goOn, SessionSizes } from "./fresh.js";
-import { forgetSession, resumeOf, startSession } from "./sessions.js";
+import { forgetSession, ownFolder, resumeOf, startSession } from "./sessions.js";
 import { errLine, type IonLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
 import { ionVerdict } from "./gate.js";
 import { ionInstructions } from "./instructions.js";
@@ -407,7 +407,9 @@ export class IonTurns {
       ...(gateKey ? { gate: { url: `${this.d.gateUrl()}/${gateKey}` } } : {}),
       // ion's own agents don't inherit your keys either, and start in a run's sandbox (final review, 2026-11-22).
       ...(await ownAgentStart(this.d, t.cwd, brain.harness)),
-      ...(t.dream ? { noWeb: true, bareHome: this.ownFolder() } : {}),
+      // Without your agents' personal setup, in ion's folder for its own turns (Plan 22 Task 4); Dream's web off too.
+      lean: ownFolder(this.d.dataDir),
+      ...(t.dream ? { noWeb: true, bareHome: ownFolder(this.d.dataDir) } : {}),
       signal: abort.signal,
       decide: async (req: ApprovalRequest) => {
         const live = this.live.get(t.turnId);
@@ -481,13 +483,6 @@ export class IonTurns {
   /** A turn's hard limit: a dream's pass has what's left of its 10 minutes. */
   private limitOf(turnId: string): number {
     return this.live.get(turnId)?.dream?.ms ?? ION_TURN_MS;
-  }
-
-  /** A daemon-only folder for the dream's agent's own files (Grok's profile), which it may only read. */
-  private ownFolder(): string {
-    const dir = join(this.d.dataDir, "ions", `${DREAM_ION}-own`);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    return dir;
   }
 
   /** Starts (or resumes) the session, sends your message, and reads the session to its end. */

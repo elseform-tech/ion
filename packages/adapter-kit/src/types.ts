@@ -77,6 +77,11 @@ export type StartOpts = {
    * by the agent (PR #25 review, 2026-11-22).
    */
   bareHome?: string;
+  /**
+   * ion's own turn (an ion's, a report's, Dream's): the agent starts without your personal setup (its skills, plugins,
+   * servers and hooks of its own) where it can, its own files in this daemon-only folder (Plan 22 Task 4).
+   */
+  lean?: string;
   /** ion's gate for this run: the harness's pre-tool hook sends every tool call here before it runs. */
   gate?: { url: string };
   /**

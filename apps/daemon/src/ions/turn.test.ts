@@ -305,7 +305,7 @@ describe("an ion's turn", () => {
     await turns().turn("_dream", "Tidy memory.", { noThreads: true, dream });
     const o = starts.at(-1)!;
     expect(o.noWeb).toBe(true);
-    expect(o.bareHome).toBe(join(home, "data", "ions", "_dream-own"));
+    expect(o.bareHome).toBe(join(home, "data", "ions", "_own"));
     expect(o.mcpServers?.map((m) => m.name)).toEqual(["ion"]);
     process.env.ION_FAKE_HAS_WEB = "1";
     try {
@@ -671,6 +671,26 @@ describe("an ion's turn", () => {
     // The fresh session is resumed after, until it too grows long.
     await ask("fifth", 21_500);
     expect(starts.at(-1)?.resume).toBeTruthy();
+  });
+
+  // Plan 22 Task 4 (the user, 2026-11-28, "Start lean"): ion's own turns started with your agents' personal setup
+  // (Grok's ~/.grok skills, plugins, servers and hooks). Each starts lean, in a folder of ion's that only the daemon
+  // has: an ion's, a report's and Dream's; its own tools and servers stay as they were.
+  it("ion's own turns start lean, in ion's folder for them", async () => {
+    const configFile = join(home, "config.toml");
+    const c = loadUserConfig(configFile).config;
+    saveUserConfig(configFile, { ...c, memory: { ...c.memory, dreamAgent: "fake" } });
+    const t = turns();
+    await t.turn("chief", "hello");
+    await t.turn("storefront", "hello", { noThreads: true });
+    await t.turn("_dream", "Tidy memory.", {
+      noThreads: true,
+      dream: { pass: { see: "ions" }, max: 30, ms: 60_000 },
+    });
+    const own = join(home, "data", "ions", "_own");
+    expect(starts.slice(-3).map((s) => s.lean)).toEqual([own, own, own]);
+    expect(existsSync(own)).toBe(true);
+    expect(starts.at(-3)?.mcpServers?.map((m) => m.name)).toEqual(["ion"]);
   });
 
   // Review Focus 3: two messages at once never run two sessions resuming the same native id.

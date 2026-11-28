@@ -147,7 +147,7 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
   // session of a warm agent with no tools, on the harness's fast model and low effort.
   const c = opts.bare
     ? await bareConnect(h, path, bareOpts(h, opts, deps.startTimeoutMs))
-    : await connect(h, path, { ...opts, ...noWebOpts(h, opts), timeoutMs: deps.startTimeoutMs });
+    : await connect(h, path, { ...opts, ...ownStart(h, opts), timeoutMs: deps.startTimeoutMs });
   const want = wanted(h, opts);
   const model = (await setOption(c, "model", want.model)) ?? h.defaultModel ?? "default";
   await setOption(c, "thought_level", want.effort === "max" ? "high" : want.effort);
@@ -170,6 +170,23 @@ function noWebOpts(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
     ...(nw.args ? { args: nw.args } : {}),
     ...(nw.env ? { lastEnv: nw.env } : {}),
     ...(opts.sandbox && nw.read ? { sandbox: withPaths(opts.sandbox, { read: nw.read }) } : {}),
+  };
+}
+
+/**
+ * What ion's own turn starts with (Plan 22 Task 4): its web off (Dream), and without your personal setup where the
+ * harness can (`lean`), both in ion's folder for it.
+ */
+function ownStart(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
+  const nw = noWebOpts(h, opts);
+  const gate = opts.gate ? { url: opts.gate.url, cwd: opts.cwd } : undefined;
+  const lean = opts.lean ? h.lean?.(opts.lean, gate) : undefined;
+  if (!lean) return nw;
+  const sandbox = nw.sandbox ?? opts.sandbox;
+  return {
+    ...nw,
+    lastEnv: { ...nw.lastEnv, ...lean.env },
+    ...(sandbox ? { sandbox: withPaths(sandbox, lean.paths) } : {}),
   };
 }
 

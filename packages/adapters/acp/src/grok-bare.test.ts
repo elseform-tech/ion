@@ -59,3 +59,33 @@ describe("Grok's judge in a home of its own", () => {
     expect(readFileSync(file, "utf8")).toContain("[skills]");
   });
 });
+
+// Plan 22 Task 4 (the user, 2026-11-28, "Start lean"): ion's own turns on Grok start like the judge, in a home of their
+// own with only your sign-in file, but keep Grok's own skills and subagents, and ion's gate: its hook is written in
+// that home, which the turn may not change.
+describe("Grok's ion turns in a home of their own", () => {
+  it("start with nothing of yours but the sign-in file, and ion's gate", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ion-lean-grok-"));
+    const lean = GROK_BUILD.lean?.(dir, { url: "http://127.0.0.1:1/gate/k" });
+    const home = join(dir, "home");
+    expect(lean?.env.GROK_HOME).toBe(home);
+    expect(lean?.env.HOME).toBe(home);
+    expect(lean?.env.GROK_AUTH_PATH).toBe(
+      join(process.env.GROK_HOME ?? join(process.env.HOME!, ".grok"), "auth.json"),
+    );
+    for (const k of ["CLAUDE", "CURSOR", "CODEX"])
+      for (const t of ["SKILLS", "RULES", "AGENTS", "MCPS", "HOOKS"])
+        expect(lean?.env[`GROK_${k}_${t}_ENABLED`], `${k} ${t}`).toBe("false");
+    // Grok's own bundled skills and subagents stay: only your setup goes.
+    expect(lean?.env.GROK_SUBAGENTS).toBeUndefined();
+    expect(readFileSync(join(home, "config.toml"), "utf8")).not.toContain("[skills]");
+    // ion's gate, in the home Grok reads.
+    const hook = JSON.parse(readFileSync(join(home, "hooks", "ion-gate.json"), "utf8"));
+    expect(JSON.stringify(hook)).toContain("PreToolUse");
+    expect(lean?.paths).toEqual({
+      write: [home],
+      noWrite: [join(home, "config.toml"), join(home, "hooks")],
+    });
+  });
+});
+

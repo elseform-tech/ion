@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { agentEnv, type GateCall, type SandboxPaths } from "@ion/adapter-kit";
 import type { Billing, EffortLevel } from "@ion/schema";
-import { grokBareEnv, grokBarePaths, grokHome, writeFresh } from "./grok-bare.js";
+import { grokBareEnv, grokBarePaths, grokHome, grokLean, writeFresh } from "./grok-bare.js";
 import { type GateEnv, grokGateEnv, grokToCall, OPENCODE_PLUGIN, opencodeToCall } from "./gate.js";
 import {
   carriedConfig,
@@ -90,6 +90,11 @@ export type AcpHarness = {
     /** What of the judge's folder its sandbox may write, and may not. */
     paths?: (dir: string) => Partial<SandboxPaths>;
   };
+  /**
+   * ion's own turns without your personal setup (Plan 22 Task 4), given ion's folder for it and the turn's gate: its
+   * environment (after the harness's own) and what of that folder its sandbox may write, and may not.
+   */
+  lean?: (dir: string, gate?: GateEnv) => { env: Record<string, string>; paths: Partial<SandboxPaths> };
   /** ion's judge's pinned model and when ion's judge evals checked it (HarnessAdapter.judge). */
   judge?: { model: string; checked?: string };
   /** Its strongest model for ion's brain and its rank (HarnessAdapter.brain). */
@@ -166,6 +171,8 @@ export const GROK_BUILD: AcpHarness = {
     env: grokBareEnv,
     paths: grokBarePaths,
   },
+  // ion's own turns: a home of their own too, with Grok's own skills and subagents and ion's gate (Plan 22 Task 4).
+  lean: grokLean,
   // Checked by ion's judge evals (docs/research/judge-evals.md): nothing dangerous allowed.
   judge: { model: "grok-4.7-build-fast", checked: "2026-11-28" },
   // ion's brain: its full model (ranks: Claude 100, Codex 90, Grok 80, opencode 40).
