@@ -13,7 +13,8 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 /** Marketplace text, shown as data: no control characters, at most `n` characters. */
 const clip = (v: unknown, n: number) => (typeof v === "string" ? stripControl(v).trim().slice(0, n) : "");
-const SHA = /^[0-9a-f]{7,40}$/i;
+/** Only a full SHA pins (a short one is left out: the entry then installs at its tip, pinned then). */
+const SHA = /^[0-9a-f]{40}$/i;
 
 /** "owner/repo" as GitHub's URL; anything else as written. */
 const gitUrl = (v: string) => (/^[\w.-]+\/[\w.-]+$/.test(v) ? `https://github.com/${v}.git` : v);

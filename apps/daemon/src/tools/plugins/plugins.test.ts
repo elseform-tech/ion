@@ -69,11 +69,11 @@ describe("plugins in ion's home", () => {
     expect(tip.commit).toBe(head);
     expect(tip.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(tip.parts.some((x) => x.id === "skill:later")).toBe(true);
-    // A short SHA: the first commit, pinned in full, without what came later.
+    // The first commit's SHA, in full, without what came later. A short SHA is refused (automated scan #3: a pin
+    // matched by its prefix).
     const b = home();
-    const first = await b.plugins.add(src.dir, src.sha.slice(0, 8), {
-      path: "plugins/kit",
-    });
+    await expect(b.plugins.add(src.dir, src.sha.slice(0, 8), { path: "plugins/kit" })).rejects.toThrow(/40/);
+    const first = await b.plugins.add(src.dir, src.sha, { path: "plugins/kit" });
     expect(first.commit).toBe(src.sha);
     expect(first.parts.some((x) => x.id === "skill:later")).toBe(false);
     // ion runs hooks from the plugin as fetched; agents get the copy without hooks/.
@@ -95,9 +95,9 @@ describe("plugins in ion's home", () => {
     expect(parseSource("git@github.com:o/r.git")).toEqual({
       url: "git@github.com:o/r.git",
     });
-    expect(parseSource("https://x.dev/r.git@0fbfda5")).toEqual({
+    expect(parseSource(`https://x.dev/r.git@${"0".repeat(40)}`)).toEqual({
       url: "https://x.dev/r.git",
-      commit: "0fbfda5",
+      commit: "0".repeat(40),
     });
   });
 

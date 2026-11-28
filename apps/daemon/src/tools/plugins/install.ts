@@ -42,8 +42,8 @@ function checkSource(url: string): void {
 
 /** A commit as git takes it: 7 to 40 hex characters. */
 function checkCommit(commit: string | undefined): void {
-  if (commit !== undefined && !/^[0-9a-f]{7,40}$/i.test(commit))
-    throw new UserError("A commit is its SHA (7 to 40 hex characters)");
+  if (commit !== undefined && !/^[0-9a-f]{40}$/i.test(commit))
+    throw new UserError("A commit is its full SHA (40 hex characters)");
 }
 
 /** The source fetched at its commit into a scratch folder; `drop` removes it. */

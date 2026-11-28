@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { catalogLines, pluginLines } from "./plugins.js";
 
 // Plan 24 Task 1: `ion plugins` shows each part, where it runs, what it uses and why it's off.
+/** A full SHA: the catalog prints it whole, as `ion plugins add` takes only that (automated scan #3). */
+const FULL = `abcdef0123${"4".repeat(30)}`;
+
 describe("ion plugins", () => {
   it("lists a plugin's parts with where each runs", () => {
     const text = pluginLines({
@@ -60,16 +63,16 @@ describe("ion plugins", () => {
   it("lists a marketplace with where each plugin comes from", () => {
     const c = {
       name: "shop",
-      commit: "abcdef0123",
+      commit: FULL,
       plugins: [
         {
           name: "kit",
           source: "/r",
-          commit: "abcdef0123",
+          commit: FULL,
           path: "plugins/kit",
         },
       ],
     };
-    expect(catalogLines(c)).toBe("shop at abcdef0\nkit  /r@abcdef0123  --path plugins/kit");
+    expect(catalogLines(c)).toBe(`shop at abcdef0\nkit  /r@${FULL}  --path plugins/kit`);
   });
 });

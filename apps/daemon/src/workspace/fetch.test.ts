@@ -28,16 +28,15 @@ function twoCommits(): { dir: string; first: string } {
 const scratch = () => mkdtempSync(join(tmpdir(), "ion-fetch-to-"));
 
 describe("fetching a plugin's source at a commit", () => {
-  it("checks out the commit asked for, in full", async () => {
+  it("checks out the commit asked for", async () => {
     const src = twoCommits();
-    expect(await fetchAt(src.dir, src.first.slice(0, 8), scratch())).toBe(src.first);
+    expect(await fetchAt(src.dir, src.first, scratch())).toBe(src.first);
   });
 
-  // A branch named like a short SHA never answers for it (the branches are fetched under their own namespace).
-  it("refuses a short SHA that only a branch's name matches", async () => {
+  // Automated scan #3, 2026-11-28: a short pin was matched by its prefix; only the full SHA pins a plugin.
+  it("refuses a short SHA", async () => {
     const src = twoCommits();
-    run(src.dir, "branch", "deadbeef");
-    await expect(fetchAt(src.dir, "deadbeef", scratch())).rejects.toThrow(/deadbeef/);
+    await expect(fetchAt(src.dir, src.first.slice(0, 8), scratch())).rejects.toThrow(/40/);
   });
 
   // Task 1 review, 2026-11-28: the plugins test refused ext:: before git ever saw it. This one gives it to git itself,

@@ -46,7 +46,7 @@ export function catalogLines(c: PluginCatalog): string {
   if (!c.plugins.length) return `${clean(c.name)}: no plugins`;
   const entries = c.plugins.map((p) => [
     p.name,
-    p.commit ? `${p.source}@${p.commit.slice(0, 12)}` : p.source,
+    p.commit ? `${p.source}@${p.commit}` : p.source,
     p.path ? `--path ${p.path}` : "",
     p.description ?? "",
   ]);

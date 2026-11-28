@@ -13,8 +13,7 @@ const { fetchAt } = await import("./fetch.js");
 
 describe("the commit a fetch checked out", () => {
   it("must be the one asked for", async () => {
-    await expect(fetchAt("https://x.dev/r.git", "abcdef1", "/nowhere")).rejects.toThrow(/abcdef1/);
     await expect(fetchAt("https://x.dev/r.git", "a".repeat(40), "/nowhere")).rejects.toThrow(/aaaaaaa/);
-    expect(await fetchAt("https://x.dev/r.git", "1111111", "/nowhere")).toBe("1".repeat(40));
+    expect(await fetchAt("https://x.dev/r.git", "1".repeat(40), "/nowhere")).toBe("1".repeat(40));
   });
 });
