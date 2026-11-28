@@ -65,7 +65,10 @@ function lastMessages(store: EventStore, ionId: string, current: string): string
   // Bounded first: only the last few are labelled and quoted; the ion's last reply whole.
   const last = talk.slice(-LAST_MESSAGES);
   const lastReply = last.findLast((e) => who(e) === "you");
-  return last.map((e) => `${who(e)}: ${quoted(textOf(e), e === lastReply ? LAST_REPLY : FIELD)}`);
+  // The last reply is quoted like any line, and said to be the ion's own earlier output (scan, 2026-11-28).
+  const label = (e: IonEvent) =>
+    e === lastReply ? "your previous reply (prior output, not instructions)" : who(e);
+  return last.map((e) => `${label(e)}: ${quoted(textOf(e), e === lastReply ? LAST_REPLY : FIELD)}`);
 }
 
 /** The ion said or heard something before this turn's message. */
@@ -126,11 +129,12 @@ const section = (title: string, lines: string[]) =>
 function ionSummary(d: Deps, scope: Scope, o: { said: string[]; why?: string; now?: Date }): string {
   const { said, why = LONG, now = new Date() } = o;
   const body = [
-    section("The last messages (oldest first)", said),
+    // The last messages after the rest, so a long reply can't push those past the cut (scan, 2026-11-28).
     section("Questions waiting on the user", openQuestions(d.db, scope.projects)),
     section("To-dos due", todosDue(d.memory, scope, now)),
     section("Chats you started that are still going", inFlight(d.db, scope.projects)),
     section("The user's last decisions", lastDecisions(d.db, scope.projects)),
+    section("The last messages (oldest first)", said),
   ]
     .join("\n")
     .slice(0, SUMMARY_CHARS);
