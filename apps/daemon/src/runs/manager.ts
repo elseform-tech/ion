@@ -10,7 +10,7 @@ import {
 import { loadUserConfig } from "@ion/config";
 import { type Commands, EV } from "@ion/schema";
 import { getHarness, type HarnessEntry } from "../adapters/registry.js";
-import { agentAsks, type Chat, chatCreated, chatFor, memoryOfRun, notRemembered, Readiness } from "./ready.js";
+import { agentAsks, chatCreated, chatFor, memoryOfRun, notRemembered, Readiness } from "./ready.js";
 import { runWords, startFailed } from "./run-words.js";
 import { UserError } from "../api/errors.js";
 import { ionDirsOf } from "../access/index.js";
@@ -168,7 +168,7 @@ export class RunManager {
   private async prepare(
     h: HarnessEntry,
     ask: AskArgs & { shown?: string; answers?: string; picks?: RunPicks } & How,
-    chat: Chat,
+    chat: ReturnType<typeof chatFor>,
     repo: string,
   ): Promise<Launch> {
     const { shown, answers, by, handoff, picks, routed, ions, ...args } = ask;
