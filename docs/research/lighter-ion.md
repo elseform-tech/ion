@@ -202,7 +202,8 @@ Reading it:
 
 Seen while measuring:
 
-- **When opencode's first read hasn't finished, a message falls back to its CLI check, as before.** On a later run of
+- **When opencode's first read hasn't finished, a message falls back to its CLI check, as before.** (Fixed since:
+  see "A message during a first read" below.) On a later run of
   the final build the machine was slower (`opencode auth list` alone took 7.5 s), and opencode's first read finished
   between 6 and 15 s after start. One of three messages sent 15 s after start then took 4.05 s; the other two took
   0.19 and 0.34 s.
@@ -210,6 +211,29 @@ Seen while measuring:
   first message. The after build refused it: "opencode isn't signed in", from its own CLI check, since the first read
   had said the same. Both come from opencode's first start in a new folder. Neither is from this change's logic,
   since both builds asked the CLI there.
+
+### A message during a first read (Task 2 review, 2026-11-28)
+
+**What changed.** When ion knows nothing yet about an agent, a message (or any caller of one agent's answer) waits on
+that agent's first read still going, 8 s at most, instead of asking its CLI a second time. This can happen at any
+time, not only in the first few seconds. If the read takes longer than that, the CLI is asked, as before.
+
+**How it was measured.** The same scripts and homes as above, on the final build (`measure2.mjs`, and `measure3.mjs`
+for a chosen delay).
+
+| When the message was sent | Before | After |
+|---|---|---|
+| 15 s after a cold start | 2.73, 2.73, 2.73 s (earlier run) | 0.14, 0.12, 0.14 s; then 0.16, 0.19 s |
+| 9 s after a cold start | — | 0.14, 0.32 s |
+| 9 s after a cold start, every core busy (8 × `yes`) | 13.8, 10.0 s | 5.8, 32.3, 4.7, 6.3 s |
+
+- **The machine was quick this time.** `opencode auth list` took 0.6 s alone, so opencode's first read had usually
+  finished by 9 s. The unloaded rows mostly show the cache answering.
+- **The loaded rows are what make a first read still be going.** They're dominated by the load itself: git worktree
+  creation and every CLI were slow.
+- **One loaded run took 32.3 s.** That's within the worst case this design allows: 8 s waiting on the first read, then
+  the CLI check that follows, both under full load. It wasn't instrumented, so it isn't attributed further. The other
+  three loaded runs took 4.7–6.3 s, against 10.0–13.8 s before.
 
 ## Where ion's own tokens and seconds go (biggest first)
 

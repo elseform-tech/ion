@@ -75,11 +75,7 @@ export class HarnessInfos {
     const left = this.since + maxMs - this.now();
     const going = ids.flatMap((id) => this.first.get(id) ?? []);
     if (left <= 0 || !going.length) return null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<void>((r) => {
-      timer = setTimeout(r, left);
-    });
-    return Promise.race([Promise.allSettled(going), late]).then(() => clearTimeout(timer));
+    return bounded(Promise.allSettled(going), left);
   }
 
   /**
@@ -91,11 +87,16 @@ export class HarnessInfos {
     return this.settled(maxMs);
   }
 
-  /** One agent, as ion knows it (as `list` waits, on its own first read only), or undefined. */
+  /**
+   * One agent, as ion knows it, or undefined. Nothing known yet: it waits on that agent's own first read still going,
+   * at any time but FIRST_WAIT_MS at most, so a caller doesn't ask its CLI a second time (Plan 22 Task 2 review: a
+   * message 15 s after start started a second opencode check while the first was still going).
+   */
   async one(id: string): Promise<HarnessInfo | undefined> {
     if (!this.idList().includes(id)) return undefined;
     this.cached();
-    await this.firstReads(this.o.firstWaitMs ?? FIRST_WAIT_MS, [id]);
+    const going = this.known.has(id) ? undefined : this.first.get(id);
+    if (going) await bounded(going, this.o.firstWaitMs ?? FIRST_WAIT_MS);
     return this.known.get(id)?.info;
   }
 
@@ -150,4 +151,14 @@ export class HarnessInfos {
       );
     return reading;
   }
+}
+
+/** Waits for `p` (settled either way), `maxMs` at most. */
+async function bounded(p: Promise<unknown>, maxMs: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((r) => {
+    timer = setTimeout(r, maxMs);
+  });
+  await Promise.race([p.then(() => {}, () => {}), late]);
+  clearTimeout(timer);
 }
