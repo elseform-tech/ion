@@ -40,14 +40,20 @@ const quoted = (s: string, max = FIELD) => {
 
 const textOf = (e: { data: unknown }) => String((e.data as { text?: unknown }).text ?? "");
 
-/** The ion's last messages, yours and its own, oldest first; not the one this turn answers (it follows). */
+/**
+ * The ion's last messages, oldest first; not the one this turn answers (it follows). "user": your message; "you": the
+ * ion's reply to it; "ion": ion's other lines there (a thread's report, a flag, an offer, the briefing), which may
+ * quote an agent (Task 4 review, M1).
+ */
 function lastMessages(store: EventStore, ionId: string, current: string): string[] {
   const talk = store.read({ chatId: `ion:${ionId}`, types: [EV.ionHeard, EV.ionSaid] });
   const end = talk.at(-1);
   if (end?.type === EV.ionHeard && textOf(end) === current) talk.pop();
-  return talk
-    .slice(-LAST_MESSAGES)
-    .map((e) => `${e.type === EV.ionHeard ? "user" : "you"}: ${quoted(textOf(e))}`);
+  const who = (i: number) => {
+    if (talk[i]!.type === EV.ionHeard) return "user";
+    return talk[i]!.runId && talk[i - 1]?.type === EV.ionHeard ? "you" : "ion";
+  };
+  return talk.map((e, i) => `${who(i)}: ${quoted(textOf(e))}`).slice(-LAST_MESSAGES);
 }
 
 /** The ion said or heard something before this turn's message. */
@@ -87,11 +93,17 @@ function inFlight(db: Db, projects: string[]): string[] {
 
 /** The user's newest decisions in the ion's projects. */
 function lastDecisions(db: Db, projects: string[]): string[] {
-  return projects
-    .flatMap((p) => decisionsView.list(db, p).filter((x) => x.projectId === p))
-    .sort((a, b) => b.decidedAt.localeCompare(a.decidedAt))
-    .slice(0, DECISIONS)
-    .map((x) => `${x.projectId}: ${quoted(x.question, 200)} → ${quoted(x.choice, 120)}`);
+  return (
+    projects
+      .flatMap((p) => decisionsView.list(db, p).filter((x) => x.projectId === p))
+      .sort((a, b) => b.decidedAt.localeCompare(a.decidedAt))
+      .slice(0, DECISIONS)
+      // The question is an agent's words; only the choice is yours (Task 4 review, M1).
+      .map(
+        (x) =>
+          `${x.projectId}: an agent asked ${quoted(x.question, 200)}; the user chose ${quoted(x.choice, 120)}`,
+      )
+  );
 }
 
 const section = (title: string, lines: string[]) =>
@@ -178,13 +190,13 @@ export class SessionSizes {
  * ion's summary first.
  */
 export function goOn(
-  t: { sizes: SessionSizes; d: Deps },
+  t: { sizes: SessionSizes; d: Deps; fresh: boolean },
   scope: Scope,
-  o: { last: string | undefined; text: string; fresh: boolean },
+  text: string,
+  last: string | undefined,
 ): { resume?: string; text: string } {
-  const { last, text, fresh } = o;
   // An agent whose lean start keeps nothing (security scan, 2026-11-28): never resumed; told what ion recorded.
-  if (fresh)
+  if (t.fresh)
     return {
       text:
         (hasPast(t.d.store, scope.ionId, text) ? ionSummary(t.d, scope, { current: text, why: EACH }) : "") +

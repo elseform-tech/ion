@@ -487,11 +487,12 @@ briefing makes no model call, and one answers call is small, so neither was cut.
    grown: its turns' reported input past its first turn's, or, for an agent that reports no tokens, what ion sent
    and heard (÷ 4). Past 40,000 tokens (`ION_HISTORY_TOKENS`), the next turn starts a new session told ion's summary
    first, built from events and memory (no model call), like a long chat's (Plan 20). It carries:
-   - the last 12 messages, yours and the ion's;
+   - the last 12 messages: yours, the ion's replies, and ion's other lines there (a thread's report, a flag, an
+     offer, the briefing), each labelled, since those can quote an agent;
    - questions waiting on you, by project and chat title (never the agent's words);
    - to-dos due today or overdue that the ion may see;
    - chats ion started that are still going;
-   - your last 5 decisions in its projects.
+   - your last 5 decisions in its projects, as "an agent asked …; the user chose …" (the question is an agent's words).
    40,000 tokens is about 20 short turns on Grok, where a turn would read about 2.2× a fresh one. What's kept is lost
    on a restart (the session then counts from its next turn).
 4. **A report turn gets only the tools that read** (`mcp/ion-tools.ts`): `projects`, `search_chats`,

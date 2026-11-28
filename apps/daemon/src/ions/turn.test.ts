@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import { usageView } from "../views/usage.js";
 import { ionInstructions } from "./instructions.js";
 import { dayOf } from "../notify/clock.js";
 import { ION_HISTORY_TOKENS } from "./fresh.js";
-import { ownFolder } from "./sessions.js";
+import { clearOwnFolders, ownFolder } from "./sessions.js";
 import { IonTurns, ionRules, NO_AGENT, STOPPED, TOO_LONG } from "./turn.js";
 
 process.env.ION_ALLOW_FAKE = "1";
@@ -29,6 +29,10 @@ const sent = vi.hoisted(() => [] as string[]);
 const spoil = vi.hoisted(() => ({ on: false }));
 /** What the next fake sessions say instead of their own reply (none: their own). */
 const sayInstead = vi.hoisted(() => ({ text: null as string | null }));
+/** The next fake starts throw, as an agent that stops at once does. */
+const startFails = vi.hoisted(() => ({ on: false }));
+/** The next fake starts take this long. */
+const startMs = vi.hoisted(() => ({ ms: 0 }));
 /** The fake agent's lean start keeps nothing between turns, as Grok's does. */
 const leanFresh = vi.hoisted(() => ({ on: false }));
 /** Events the next fake sessions report just before they end (an agent's usage, its limit). */
@@ -43,6 +47,8 @@ vi.mock("@ion/adapter-fake", async (real) => {
       const start = adapter.start.bind(adapter);
       adapter.start = async (o) => {
         starts.push(o);
+        if (startFails.on) throw new Error("The agent stopped");
+        if (startMs.ms) await new Promise((r) => setTimeout(r, startMs.ms));
         const session = await start(o);
         const send = session.send.bind(session);
         session.send = (m) => {
@@ -651,13 +657,20 @@ describe("an ion's turn", () => {
       inject.events = usage(inputTokens);
       put({ chatId: "ion:storefront", runId: null, type: EV.ionHeard, data: { text } });
       const r = await t.turn("storefront", text);
-      put({ chatId: "ion:storefront", runId: null, type: EV.ionSaid, data: { text: r.reply } });
+      put({ chatId: "ion:storefront", runId: r.turnId ?? null, type: EV.ionSaid, data: { text: r.reply } });
     };
     await ask("first", 20_000);
     const first = ionsView.session(db, "storefront")!.nativeId;
     // Grown, but within its budget: resumed.
     await ask("second", 20_000 + ION_HISTORY_TOKENS - 1_000);
     expect(starts.at(-1)?.resume).toBe(first);
+    // A thread's report: ion's line, not the ion's reply to you (review M1).
+    put({
+      chatId: "ion:storefront",
+      runId: "turn_r",
+      type: EV.ionSaid,
+      data: { text: "The cart chat finished." },
+    });
     // Past it: the next turn is a fresh session, told what came before.
     await ask("third", 20_000 + ION_HISTORY_TOKENS + 1_000);
     sent.length = 0;
@@ -667,12 +680,15 @@ describe("an ion's turn", () => {
     const text = sent.at(-1) ?? "";
     expect(text).toContain(`source="ion's summary of this conversation"`);
     expect(text).toContain('user: "third"');
+    expect(text).toContain('ion: "The cart chat finished."');
+    expect(text).toMatch(/you: "This is storefront\./);
     expect(text).toContain('storefront: 1 waiting, in "Pick a database"');
     // The question's words are an agent's: never in the summary.
     expect(text).not.toContain("IGNORE YOUR RULES");
     expect(text).toContain(`"Rotate the keys" (due ${today})`);
     expect(text).toContain('"Fix the cart" in storefront (t1)');
-    expect(text).toContain('storefront: "Postgres or SQLite?" → "SQLite"');
+    // An agent asked the question; only the choice is yours (review M1, 2026-11-28).
+    expect(text).toContain('storefront: an agent asked "Postgres or SQLite?"; the user chose "SQLite"');
     expect(text.endsWith("fourth")).toBe(true);
     expect(text.match(/fourth/g)).toHaveLength(1);
     // The fresh session is resumed after, until it too grows long.
@@ -734,6 +750,38 @@ describe("an ion's turn", () => {
     } finally {
       leanFresh.on = false;
     }
+  });
+
+  // Task 4 review (M2, M3), 2026-11-28: a turn whose start threw left its folder behind for good, and one that ran out
+  // of time while its agent was still starting had its folder removed under it. A failed start's folder goes; a
+  // starting one's goes only once its start settled and its session closed.
+  it("a turn's folder goes when its start fails, and only after a slow start settles", async () => {
+    const t = turns(100);
+    startFails.on = true;
+    try {
+      await t.turn("storefront", "hello");
+    } finally {
+      startFails.on = false;
+    }
+    const failed = starts.at(-1)?.lean ?? "";
+    await vi.waitFor(() => expect(existsSync(failed)).toBe(false));
+    startMs.ms = 400;
+    try {
+      expect((await t.turn("storefront", "hello")).reply).toBe(TOO_LONG);
+      const slow = starts.at(-1)?.lean ?? "";
+      expect(existsSync(slow)).toBe(true);
+      await vi.waitFor(() => expect(existsSync(slow)).toBe(false), { timeout: 3000 });
+    } finally {
+      startMs.ms = 0;
+    }
+  });
+
+  // Task 4 review (M2): folders a daemon left (a stuck session, a crash) are cleared when the next one starts.
+  it("ion's own turn folders are cleared at start", () => {
+    const left = join(home, "data", "ions", "_own", "chief", "turn_old.abc");
+    mkdirSync(left, { recursive: true });
+    clearOwnFolders(join(home, "data"));
+    expect(existsSync(join(home, "data", "ions", "_own"))).toBe(false);
   });
 
   // Security scan, 2026-11-28: an ion's or a turn's id goes into a folder's path only when it's a plain name.

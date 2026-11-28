@@ -21,7 +21,7 @@ import type { Grants, IonScope } from "../mcp/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { allLimited, type IonBrain, ionBrain, limitedUntil, nextBrain, noneReady } from "./brain.js";
 import { goOn, SessionSizes } from "./fresh.js";
-import { dropOwnFolder, forgetSession, ownFolder, ownStart, resumeOf, startSession } from "./sessions.js";
+import { clearOwnFolders, forgetSession, ownFolder, ownStart, resumeOf, startSession } from "./sessions.js";
 import { errLine, type IonLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
 import { ionVerdict } from "./gate.js";
 import { ionInstructions } from "./instructions.js";
@@ -34,7 +34,7 @@ import { type IonGateCall as GateCall, IonServers } from "./servers.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { DREAM_SKIPPED, dreamVerdict } from "./dream.js";
 import type { DreamPass } from "../memory/dream-rules.js";
-import { CLOSE_MS, closing, type Ended, NONE, note, type Said, settle } from "./turn-end.js";
+import { CLOSE_MS, closeTurn, type Ended, NONE, note, type Said, settle } from "./turn-end.js";
 import { ledgerEvent } from "../views/usage.js";
 import type { Verdict } from "./web.js";
 
@@ -157,6 +157,8 @@ export class IonTurns {
 
   constructor(private readonly d: IonTurnsDeps) {
     this.servers = d.servers ?? new IonServers({ configFile: d.configFile, dataDir: d.dataDir });
+    // What ion's own turns left in their folders before (a stuck session, a crash) goes (Task 4 review, M2).
+    clearOwnFolders(d.dataDir);
   }
 
   /** Your message to an ion: waits for its turn before (one session per ion at a time), then thinks. */
@@ -420,15 +422,11 @@ export class IonTurns {
     // A session started with other memory (its instructions, its index) isn't resumed.
     const seen = sessionProjects(scope);
     // One whose history grew past its budget starts fresh, told ion's summary of what came before.
-    const go = goOn({ sizes: this.sizes, d: this.d }, scope, {
-      last: resumeOf(this.d.db, t.ionId, brain.harness, seen),
-      text: t.text,
-      fresh: !!adapter.leanFresh,
-    });
-    const end = await this.within(abort, t.turnId, (e, hold) =>
+    const last = resumeOf(this.d.db, t.ionId, brain.harness, seen);
+    const go = goOn({ sizes: this.sizes, d: this.d, fresh: !!adapter.leanFresh }, scope, t.text, last);
+    const end = await this.within(abort, t.turnId, own, (e, hold) =>
       this.drive({ ...t, ...go, scope, adapter, opts }, e, hold),
     );
-    dropOwnFolder(own, end.stuck);
     return { end, projects: seen };
   }
 
@@ -439,6 +437,7 @@ export class IonTurns {
   private async within(
     abort: AbortController,
     turnId: string,
+    own: string,
     work: (end: Ended, hold: (s: Session) => void) => Promise<void>,
   ): Promise<Ended> {
     const end: Ended = {
@@ -481,7 +480,7 @@ export class IonTurns {
       return end;
     } finally {
       clearTimeout(timer);
-      if (session && !(await closing(session))) end.stuck = true;
+      if (await closeTurn(own, done, () => session)) end.stuck = true;
     }
   }
 

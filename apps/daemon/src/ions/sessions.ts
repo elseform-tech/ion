@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync } from "node:fs";
-import { dirname, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { type HarnessAdapter, ResumeFailed, type Session, type StartOpts } from "@ion/adapter-kit";
 import { EV } from "@ion/schema";
 import { DREAM_ION } from "../memory/dream-rules.js";
@@ -89,7 +89,26 @@ export const ownStart = (dir: string, dream: boolean) => ({
   ...(dream ? { noWeb: true, bareHome: dir } : {}),
 });
 
-/** A turn's folder goes once its session closed; one whose session may still be open is left alone. */
-export function dropOwnFolder(dir: string, stuck: boolean | undefined): void {
-  if (!stuck) rmSync(dir, { recursive: true, force: true });
+/** Removes a turn's folder. */
+export function dropOwnFolder(dir: string): void {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+/**
+ * A turn's folder once its session is over (Task 4 review, M2/M3): it goes when its session closed, or when its start
+ * failed; while a session may still be open (it didn't close) it's left alone; while the agent is still starting, it
+ * goes once that start settled and what it started closed.
+ */
+export function settleOwnFolder(
+  dir: string,
+  o: { closed: boolean | null; started: Promise<unknown>; close: () => Promise<boolean> },
+): void {
+  if (o.closed === false) return;
+  if (o.closed) return dropOwnFolder(dir);
+  void o.started.then(o.close, () => true).then((gone) => gone && dropOwnFolder(dir));
+}
+
+/** Clears every turn's folder (the daemon's start: no turn is live; a stuck session's or a crash's go too). */
+export function clearOwnFolders(dataDir: string): void {
+  rmSync(join(dataDir, "ions", "_own"), { recursive: true, force: true });
 }
