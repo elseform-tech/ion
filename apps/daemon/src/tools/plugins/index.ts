@@ -128,11 +128,9 @@ async function setPart(s: Shelf, a: { name: string; partId: string; on: boolean;
   const part = approved(s, a.name, k.parts[i]!);
   if (part.moving && !a.confirm) throw new AskFirst(`${a.partId} ${movingWhy(part.moving)}. Turn it on?`);
   const parts = k.parts.map((p, j) => (j === i ? part : p));
-  return save({
-    ...k,
-    parts,
-    on: { ...k.on, [a.partId]: await s.markOf(a.name, part) },
-  });
+  const tree = hashTree(s.folderOf(a.name));
+  const rec = { mark: await s.markOf(a.name, part, tree), tree };
+  return save({ ...k, parts, on: { ...k.on, [a.partId]: rec } });
 }
 
 async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlugins> {

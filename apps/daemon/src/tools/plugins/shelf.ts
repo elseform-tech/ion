@@ -4,12 +4,17 @@ import type { PluginPart } from "@ion/schema";
 import { type Sign, sameMark } from "../../secrets/consent-key.js";
 import type { Moving } from "./moving.js";
 import { type HookSpec, type Obj, type ReadPart, readParts } from "./parts.js";
+import { hashTree } from "./tree.js";
 
 /**
  * Where installed plugins are kept (`<plugins>/plugins.json`, beside each plugin's folder) and how a part counts as on:
  * its record is signed with ion's consent key over the part's hash and what it runs (as servers and hooks are), so a
- * record written by hand never verifies, and a changed file turns the part off until you turn it on again.
+ * record written by hand never verifies, and a changed file turns the part off until you turn it on again. The record
+ * also holds the hash of the plugin's whole folder then: a file changed or added anywhere turns every part off.
  */
+
+/** A part you turned on: its consent mark, and the hash of the plugin's whole folder when you did. */
+type OnRecord = { mark: string; tree: string };
 
 /** A part as kept: what was read at install (or when you last turned it on), with any pin. */
 export type Kept = Omit<ReadPart, "folder">;
@@ -21,8 +26,8 @@ export type KeptPlugin = {
   hash: string;
   notes: string[];
   parts: Kept[];
-  /** Each part turned on, by id: its consent mark. */
-  on: Record<string, string>;
+  /** Each part turned on, by id. */
+  on: Record<string, OnRecord>;
 };
 
 /** A part as a run gets it: its place in ion's home. */
@@ -46,7 +51,7 @@ export type Now = Placed & Kept & { changed: boolean };
 export type Shelf = {
   read(): KeptPlugin[];
   write(plugins: KeptPlugin[]): void;
-  markOf(name: string, p: Kept): Promise<string>;
+  markOf(name: string, p: Kept, tree: string): Promise<string>;
   folderOf(name: string): string;
 };
 
@@ -72,8 +77,8 @@ export function shelfOf(dir: string, sign: Sign): Shelf {
       writeFileSync(tmp, JSON.stringify({ plugins }, null, 2), { mode: 0o600 });
       renameSync(tmp, file);
     },
-    markOf: (name, p) =>
-      sign(`plugin:${JSON.stringify([name, p.id, p.hash, p.server ?? null, p.hook ?? null])}`),
+    markOf: (name, p, tree) =>
+      sign(`plugin:${JSON.stringify([name, p.id, p.hash, p.server ?? null, p.hook ?? null, tree])}`),
     folderOf: (name) => join(dir, name),
   };
 }
@@ -85,35 +90,47 @@ export function keptOf(p: ReadPart): Kept {
   return k;
 }
 
+type Seen = { changed: boolean; treeChanged: boolean; wasOn: boolean };
+
 /** Why a part is off or where it can't run, in a line. */
-function whyOf(p: Kept, changed: boolean, wasOn: boolean): string | undefined {
-  const since = wasOn ? "you turned it on" : "install";
-  const whys = [
-    changed ? `its files changed since ${since}` : null,
-    p.moving ? movingWhy(p.moving) : null,
-    p.why ?? null,
-  ].filter((w): w is string => w !== null);
+function whyOf(p: Kept, seen: Seen): string | undefined {
+  const since = seen.wasOn ? "you turned it on" : "install";
+  let change: string | null = null;
+  if (seen.changed) change = `its files changed since ${since}`;
+  else if (seen.treeChanged) change = `the plugin's files changed since ${since}`;
+  const whys = [change, p.moving ? movingWhy(p.moving) : null, p.why ?? null].filter(
+    (w): w is string => w !== null,
+  );
   return whys.length ? whys.join("; ") : undefined;
 }
 
-/** Each kept part as it is now: its files read again; on only while its mark verifies and nothing changed. */
+/** Whether a part you turned on still verifies: its record is ion's, over what's there now. */
+async function verifies(s: Shelf, k: KeptPlugin, p: Kept, tree: string): Promise<boolean> {
+  const rec = k.on[p.id];
+  if (!rec || typeof rec.mark !== "string" || rec.tree !== tree) return false;
+  return sameMark(rec.mark, await s.markOf(k.name, p, tree).catch(() => ""));
+}
+
+/**
+ * Each kept part as it is now: its files read again, and the plugin's whole folder hashed again; on only while its
+ * record verifies and nothing changed.
+ */
 export async function partsNow(s: Shelf, k: KeptPlugin): Promise<Now[]> {
   const at = s.folderOf(k.name);
+  const tree = hashTree(at);
   const here = new Map(readParts(join(at, "source"), join(at, "copy")).map((p) => [p.id, p]));
   return Promise.all(
     k.parts.map(async (p): Promise<Now> => {
       const cur = here.get(p.id);
       const changed = cur?.hash !== p.hash;
-      const mark = k.on[p.id];
-      const on = !changed && mark !== undefined && sameMark(mark, await s.markOf(k.name, p).catch(() => ""));
-      const why = whyOf(p, changed, mark !== undefined);
-      const now: Now = {
-        ...p,
-        plugin: k.name,
-        folder: cur?.folder ?? at,
-        on,
+      const rec = k.on[p.id];
+      const on = !changed && (await verifies(s, k, p, tree));
+      const why = whyOf(p, {
         changed,
-      };
+        treeChanged: tree !== (rec?.tree ?? k.hash),
+        wasOn: rec !== undefined,
+      });
+      const now: Now = { ...p, plugin: k.name, folder: cur?.folder ?? at, on, changed };
       delete now.why;
       return why ? { ...now, why } : now;
     }),
