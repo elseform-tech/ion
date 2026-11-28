@@ -1,6 +1,15 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { home, part, put, repo } from "./test/repos.js";
 
@@ -96,5 +105,30 @@ describe("a plugin's files changing after install", () => {
     const { dir, plugins } = home();
     const p = await plugins.add(repo(".", powers).dir);
     expect(p.hash).toBe(treeHash(join(dir, "powers")));
+  });
+});
+
+// Task 1 review, 2026-11-28 (Important 2, automated scan b): `--path` through a link copied a folder outside the
+// repo into ion's home as the plugin.
+describe("a plugin's folder that's a link", () => {
+  const outside = () => {
+    const dir = mkdtempSync(join(tmpdir(), "ion-outside-"));
+    put(join(dir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "outside" }));
+    put(join(dir, "skills", "secret", "SKILL.md"), "A file from outside the repo.");
+    return dir;
+  };
+
+  it("is refused, whether it's the folder or one above it", async () => {
+    const far = outside();
+    const src = repo(".", (root) => {
+      mkdirSync(join(root, "plugins"), { recursive: true });
+      symlinkSync(far, join(root, "plugins", "kit"));
+      symlinkSync(join(far, ".."), join(root, "up"));
+      put(join(root, "README.md"), "x");
+    });
+    const { dir, plugins } = home();
+    await expect(plugins.add(src.dir, undefined, { path: "plugins/kit" })).rejects.toThrow(/link/);
+    await expect(plugins.add(src.dir, undefined, { path: `up/${basename(far)}` })).rejects.toThrow(/link/);
+    expect(existsSync(join(dir, "outside"))).toBe(false);
   });
 });

@@ -30,6 +30,8 @@ export function filesUnder(dir: string, skipped: string[] = []): string[] {
 
 /** Copies a plugin's folder as it is (hooks too: ion runs them), without `.git` or links, within the caps. */
 export function copyTree(from: string, to: string, notes: string[]): void {
+  // The folder itself, never a link to one (its parents were checked where it was found).
+  if (lstatSync(from).isSymbolicLink()) throw new UserError("The plugin's folder is a link");
   let total = 0;
   for (const rel of filesUnder(from, notes)) {
     const src = join(from, rel);

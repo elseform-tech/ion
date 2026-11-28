@@ -1,6 +1,6 @@
-import { existsSync, mkdtempSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 import { UserError } from "../../api/errors.js";
 import { fetchAt } from "../../workspace/index.js";
@@ -55,12 +55,25 @@ export async function fetched(
   }
 }
 
-/** The plugin's folder inside the fetched repo. */
+/**
+ * The plugin's folder inside the fetched repo (Task 1 review: `--path` through a link copied a folder from outside
+ * it): no part of the path may be a link, and its real place must be inside the repo's.
+ */
 function folderIn(dir: string, path: string | undefined): string {
-  const p = resolve(dir, path ?? ".");
-  const inside = p === resolve(dir) || p.startsWith(`${resolve(dir)}${sep}`);
-  if (!inside || !existsSync(p) || !statSync(p).isDirectory()) throw new UserError(`No folder ${path} there`);
-  return p;
+  const repo = realpathSync(dir);
+  const p = resolve(repo, path ?? ".");
+  if (p !== repo && !p.startsWith(`${repo}${sep}`)) throw new UserError(`No folder ${path} there`);
+  let at = repo;
+  for (const part of relative(repo, p).split(sep).filter(Boolean)) {
+    at = join(at, part);
+    if (!existsSync(at)) throw new UserError(`No folder ${path} there`);
+    if (lstatSync(at).isSymbolicLink())
+      throw new UserError(`${path} is a link: ion installs only a real folder`);
+  }
+  const real = realpathSync(p);
+  if ((real !== repo && !real.startsWith(`${repo}${sep}`)) || !statSync(real).isDirectory())
+    throw new UserError(`No folder ${path} there`);
+  return real;
 }
 
 /** Its name: the manifest's, else its folder's. */
