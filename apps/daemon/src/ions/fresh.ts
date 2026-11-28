@@ -18,11 +18,11 @@ import { needsView } from "../views/needs.js";
  */
 
 /** How many of the ion's last messages the summary carries verbatim. */
-const LAST_MESSAGES = 6;
+const LAST_MESSAGES = 12;
 const FIELD = 600;
 const DECISIONS = 5;
 /** The whole summary's most, in characters. */
-const SUMMARY_CHARS = 8000;
+const SUMMARY_CHARS = 12_000;
 /** Why a session is told the summary: it grew long, or (a lean start that keeps nothing) every turn is a new one. */
 const LONG =
   "This conversation grew long, so it goes on in a new session: the summary above is what came before.";
