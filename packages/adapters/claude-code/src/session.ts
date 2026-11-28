@@ -275,6 +275,8 @@ function projectInstructions(cwd: string): string | null {
 function appendFor(opts: StartOpts): { append?: string } {
   const parts: string[] = [];
   if (opts.instructions) parts.push(opts.instructions);
+  // Plugins' context after ion's own (Plan 24), each block fenced and marked as the plugin's.
+  if (opts.context) parts.push(opts.context);
   const project = projectInstructions(opts.cwd);
   if (project) {
     // The repo can't close the block early: neutralize the marker inside its text.

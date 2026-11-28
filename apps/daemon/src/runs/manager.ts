@@ -26,7 +26,7 @@ import { createWorktree, removeWorktree, stillOurs } from "../workspace/index.js
 import { summarize } from "./brief.js";
 import type { GateAnswer } from "../gate/index.js";
 import { Approvals } from "./approvals.js";
-import { FollowUps, promptHooks, tryContext, withContext } from "./plugin-runs.js";
+import { FollowUps, promptHooks, tryContext } from "./plugin-runs.js";
 import type { RunCtx } from "./run-ctx.js";
 import type { Between } from "./retry.js";
 import { keep, pause, planRetry, type RetryState, type RunError, type TryEnd } from "./retry.js";
@@ -448,7 +448,8 @@ export class RunManager {
       env: runEnv(l, this.ctx.ionBin, this.ctx.port?.()),
       ...(l.sandbox ? { sandbox: l.sandbox } : {}),
       ...(this.ctx.gate && l.gateKey ? { gate: { url: `${this.ctx.gate.url()}/${l.gateKey}` } } : {}),
-      ...withContext(runMcp(this.ionServer(l), l.servers, l.envDrop), l.pluginContext),
+      ...runMcp(this.ionServer(l), l.servers, l.envDrop),
+      ...(l.pluginContext ? { context: l.pluginContext } : {}),
       ...(l.pluginDir ? { pluginDir: l.pluginDir } : {}),
       ...ownOpts(l.own),
       signal: new AbortController().signal,

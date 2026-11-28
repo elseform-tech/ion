@@ -236,6 +236,17 @@ describe("codex adapter", () => {
     );
   });
 
+  // Plan 24 Task 4: plugins' context goes after ion's instructions.
+  it("gives plugins' context after ion's instructions", async () => {
+    const { thread } = await whoami({
+      instructions: "Ask with ion's ask tool.",
+      context: "<plugin-context>x</plugin-context>",
+    });
+    expect(thread).toMatchObject({
+      developerInstructions: "Ask with ion's ask tool.\n\n<plugin-context>x</plugin-context>",
+    });
+  });
+
   // Plan 24 Task 2: plugin skills load natively in Codex: the run's plugin folder's skills/ as an extra skill root for
   // that app-server only (`skills/extraRoots/set`, Codex 0.153.2), set before the thread opens; nothing written.
   it("each agent's start options carry ion's skill roots: Codex's extra skill roots", async () => {

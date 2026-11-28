@@ -70,15 +70,24 @@ function batchingEmitter(
   };
 }
 
-/** A turn's prompt: ion's instructions as their own marked block first (ACP has no system prompt), then yours. */
-export function promptOf(text: string, instructions?: string): { type: "text"; text: string }[] {
+/**
+ * A turn's prompt: ion's instructions as their own marked block first (ACP has no system prompt), then plugins'
+ * context outside it (Plan 24: never as ion's own), then yours.
+ */
+export function promptOf(
+  text: string,
+  instructions?: string,
+  context?: string,
+): { type: "text"; text: string }[] {
   // Your text (or a brief ion chief's model wrote) can't open or close ion's block and pose as ion.
   const yours = { type: "text" as const, text: text.replace(/<\/?ion-instructions/gi, "‹ion-instructions") };
-  if (!instructions) return [yours];
+  const plugins = context ? [{ type: "text" as const, text: context }] : [];
+  if (!instructions) return [...plugins, yours];
   // A random id per turn fences ion's block (as ion's data blocks are): no text can guess its closing line.
   const id = randomBytes(8).toString("hex");
   return [
     { type: "text", text: `<ion-instructions id="${id}">\n${instructions}\n</ion-instructions id="${id}">` },
+    ...plugins,
     yours,
   ];
 }
@@ -272,7 +281,10 @@ export function startAcpSession(
       // this), so say why.
       quiet.heard();
       c.rpc
-        .request("session/prompt", { sessionId: c.sessionId, prompt: promptOf(t, opts.instructions) })
+        .request("session/prompt", {
+          sessionId: c.sessionId,
+          prompt: promptOf(t, opts.instructions, opts.context),
+        })
         .then((r) => {
           const reason = String((r as { stopReason?: unknown }).stopReason);
           const status = statusOf(reason, interrupted);

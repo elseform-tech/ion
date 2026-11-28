@@ -25,7 +25,8 @@ vi.mock("@ion/adapter-fake", async (real) => {
       const adapter = m.createFakeAdapter(...a);
       const start = adapter.start.bind(adapter);
       adapter.start = (opts: StartOpts) => {
-        told.push(opts.instructions);
+        // ion's instructions, then plugins' context outside them (Task 4 review, Minor 1).
+        told.push([opts.instructions, opts.context].filter(Boolean).join("\n\n") || undefined);
         return start(opts);
       };
       return adapter;

@@ -419,6 +419,19 @@ describe("acp adapter", () => {
     );
   });
 
+  // Task 4 review, Minor 1: plugins' context goes after ion's fenced block, outside it, never as ion's own.
+  it("puts plugins' context after ion's block, outside its fence, before your text", () => {
+    const [told, plugins, yours] = promptOf(
+      "hi",
+      "Ask with ion's ask tool.",
+      '<plugin-context id="a">x</plugin-context id="a">',
+    );
+    expect(told!.text).not.toContain("plugin-context");
+    expect(plugins!.text).toBe('<plugin-context id="a">x</plugin-context id="a">');
+    expect(yours!.text).toBe("hi");
+    expect(promptOf("hi", undefined, "ctx").map((p) => p.text)).toEqual(["ctx", "hi"]);
+  });
+
   // Security review, 2026-11-19: a turn's text can't close or open ion's instructions block and pose as ion.
   it("keeps a turn's text from posing as ion's instructions", () => {
     const [told, yours] = promptOf(

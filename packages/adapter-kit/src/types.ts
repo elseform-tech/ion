@@ -102,6 +102,11 @@ export type StartOpts = {
   ownTools?: boolean;
   /** With `ownTools`, Claude Code's own enabled plugins: folders (a plugin with hooks is ion's copy without them). */
   ownPlugins?: string[];
+  /**
+   * Plugins' context for this session (their SessionStart and UserPromptSubmit hooks, Plan 24): the plugins' text,
+   * each block fenced and marked as theirs. It goes after ion's instructions, outside ion's own block.
+   */
+  context?: string;
   /** Added to the agent process's environment (a chat's run: `ION_CHAT`, which its tool calls' processes inherit). */
   env?: Record<string, string>;
   /** What the agent's process may not inherit from ion's environment (your keys: mcp.json's names and values). */

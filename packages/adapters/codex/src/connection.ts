@@ -289,6 +289,12 @@ async function modelFor(rpc: Rpc, opts: StartOpts, config: CodexConfig | null): 
  * go through the gate), its approvals come to ion ("user", not Codex's auto-reviewer), and writes stay in the
  * worktree. ion's judge (bare) gets a throwaway, read-only thread.
  */
+/** ion's instructions, then plugins' context after them (Plan 24). */
+function developer(opts: StartOpts): { developerInstructions?: string } {
+  const text = [opts.instructions, opts.context].filter(Boolean).join("\n\n");
+  return text ? { developerInstructions: text } : {};
+}
+
 function threadParams(opts: StartOpts, own: string[]): Record<string, unknown> {
   return {
     cwd: opts.cwd,
@@ -307,7 +313,7 @@ function threadParams(opts: StartOpts, own: string[]): Record<string, unknown> {
       // No web (ion's dream): its own web search off, by the newer key and the older one.
       ...(opts.noWeb ? { web_search: "disabled", tools: { web_search: false } } : {}),
     },
-    ...(opts.instructions ? { developerInstructions: opts.instructions } : {}),
+    ...developer(opts),
     ...(opts.bare ? { ephemeral: true } : {}),
   };
 }

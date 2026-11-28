@@ -42,12 +42,6 @@ export async function tryContext(
   return [session, b.plugins.prompt].filter(Boolean).join("\n\n") || undefined;
 }
 
-/** A start's instructions with the plugins' context after ion's own. */
-export function withContext<T extends { instructions?: string }>(o: T, context?: string): T {
-  if (!context) return o;
-  return { ...o, instructions: o.instructions ? `${o.instructions}\n\n${context}` : context };
-}
-
 /** How many Stop follow-ups may come in a row. */
 const FOLLOW_MAX = 3;
 
