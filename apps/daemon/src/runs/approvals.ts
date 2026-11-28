@@ -52,11 +52,16 @@ type Verdict = {
  * Your "Before a tool runs" hooks and plugins' PreToolUse hooks on a call, checked at `at`: a refusal with its reason;
  * a check that didn't finish (one line, for Auto-approval); or null to go on. `note`: what the step shows.
  */
-export type BeforeTool = (
+export type BeforeTool = ((
   r: AskingRun,
   call: Pick<ApprovalRequest, "toolName" | "kind" | "summary" | "input" | "mcpServer" | "added">,
   at?: CheckPoint,
-) => Promise<{ reason: string; note?: string } | { failed: true; note?: string } | { note: string } | null>;
+) => Promise<
+  { reason: string; note?: string } | { failed: true; note?: string } | { note: string } | null
+>) & {
+  /** What their once-per-call memo keys a call on (the call in Claude's names: hooks/before.ts); else ion's own. */
+  key?: (r: AskingRun, call: ApprovalRequest, at: CheckPoint) => string;
+};
 
 /**
  * Asks you about a tool call ion stopped, holding it until you answer or 4 minutes pass; `allowed` says whether
@@ -320,7 +325,7 @@ export class Approvals {
   ): Promise<Verdict | { checksFailed: boolean; note?: string } | null> {
     const before = this.opts.beforeTool;
     if (!before) return null;
-    const key = sameCallKey(req, at, r.viaIon);
+    const key = before.key?.(r, req, at) ?? sameCallKey(req, at, r.viaIon);
     const said = await this.hooked.once(r, { key, at }, () =>
       before(r, req, at).catch(() => ({ failed: true as const })),
     );

@@ -9,6 +9,7 @@ import { memorySecrets } from "../secrets/index.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { home as pluginsHome, put, repo } from "../tools/plugins/test/repos.js";
 import { allViews } from "../views/index.js";
+import { Approvals } from "../runs/approvals.js";
 import { beforeTools } from "./before.js";
 import { hookHasher } from "./consent.js";
 import { Hooks } from "./index.js";
@@ -101,23 +102,23 @@ describe("your hooks and plugins' hooks before a tool runs", () => {
     const { plugins } = pluginsHome();
     await plugins.add(repo(".", guard).dir);
     await plugins.setPart("guard", "hook:PreToolUse", true);
-    const before = beforeTools(new Hooks({ store, db, configFile, sign }), { plugins });
+    const beforeTool = beforeTools(new Hooks({ store, db, configFile, sign }), { plugins });
+    const own = { home: "/nowhere", ionDirs: ["/nowhere/ion"] };
+    const a = new Approvals(store, undefined, () => true, { own, beforeTool });
     const gate = {
       toolName: "bash",
       kind: "command",
-      summary: "",
+      summary: "ls",
       input: { command: "ls", description: "List" },
     };
     const prompt = {
-      ...{ toolName: "execute", kind: "command", summary: "ls" },
+      ...{ requestId: "p1", toolId: "t1", toolName: "execute", kind: "command", summary: "ls" },
       ...{ input: { command: "ls", description: "List", locations: [] }, added: ["locations"] },
     };
-    expect(await before(r("opencode"), gate, "gate")).toBeNull();
-    expect(await before(r("opencode"), prompt, "prompt")).toBeNull();
+    expect((await a.gate(r("opencode"), gate, ["/w"])).decision).toBe("allow");
+    a.noteStored({ type: EV.approvalRequested, data: { requestId: "p1" } } as never);
+    expect(await a.decide(r("opencode"), prompt, ["/w"])).toBe("allow");
     expect(store.read({ chatId: "hooks", types: [EV.hookRan] })).toHaveLength(1);
-    // The same command again later, at its hook: a new call.
-    expect(await before(r("opencode"), gate, "gate")).toBeNull();
-    expect(store.read({ chatId: "hooks", types: [EV.hookRan] })).toHaveLength(2);
   });
 
   it("never runs a plugin's hook on an ion's turn", async () => {

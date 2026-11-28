@@ -2,6 +2,7 @@ import type { ApprovalRequest } from "@ion/adapter-kit";
 import { describe, expect, it } from "vitest";
 import { createAccess } from "../access/index.js";
 import type { EventStore } from "../store/index.js";
+import { claudeHookKey } from "../hooks/before.js";
 import { Approvals, type AskingRun } from "./approvals.js";
 
 const home = "/Users/me";
@@ -73,5 +74,76 @@ describe("plugins' hooks in the gate's order", () => {
     expect(recorded.map((e) => e.data)).toEqual([
       { requestId: expect.any(String), decision: "allow", by: "full", summary: "ls", note },
     ]);
+  });
+});
+
+// Plan 24 Task 3 live check, 2026-11-28: on opencode one bash call reached ion's gate plugin as `bash` and the ACP
+// permission prompt as `execute`; #56's memo keyed them apart, so your hooks ran twice. Keyed on the call in Claude's
+// names, they're one call: your hooks run once, never across runs or chats.
+describe("your hooks run once for a call its agent names two ways", () => {
+  const counted = () => {
+    const n = { ran: 0 };
+    const count = async () => {
+      n.ran++;
+      return null;
+    };
+    const beforeTool = Object.assign(count, { key: claudeHookKey });
+    return { n, a: new Approvals(store, access, () => true, { own, beforeTool }) };
+  };
+  const asked = (a: Approvals, requestId: string) =>
+    a.noteStored({ type: "approval.requested", data: { requestId } } as never);
+  const prompt = (requestId: string, command: string): ApprovalRequest => ({
+    ...{ requestId, toolId: "t1", toolName: "execute", kind: "command", summary: command },
+    ...{ input: { command, locations: [] }, added: ["locations"] },
+  });
+
+  it("opencode: its plugin's `bash`, then its prompt's `execute`", async () => {
+    const { n, a } = counted();
+    const r = { ...run("full"), harness: "opencode" };
+    const gate = {
+      toolName: "bash",
+      kind: "command",
+      summary: "ls",
+      input: { command: "ls", description: "List" },
+    };
+    expect((await a.gate(r, gate, [wt])).decision).toBe("allow");
+    asked(a, "p1");
+    expect(
+      await a.decide(
+        r,
+        { ...prompt("p1", "ls"), input: { command: "ls", description: "List", locations: [] } },
+        [wt],
+      ),
+    ).toBe("allow");
+    expect(n.ran).toBe(1);
+  });
+
+  it("Grok: its hook's `run_terminal_command`, then its prompt's `execute`", async () => {
+    const { n, a } = counted();
+    const r = { ...run("full"), harness: "grok-build" };
+    const gate = {
+      toolName: "run_terminal_command",
+      kind: "command",
+      summary: "ls",
+      input: { command: "ls" },
+    };
+    expect((await a.gate(r, gate, [wt])).decision).toBe("allow");
+    asked(a, "p1");
+    expect(await a.decide(r, prompt("p1", "ls"), [wt])).toBe("allow");
+    expect(n.ran).toBe(1);
+  });
+
+  it("never across runs or chats, and another command is another call", async () => {
+    const { n, a } = counted();
+    const r = { ...run("full"), harness: "opencode" };
+    const gate = { toolName: "bash", kind: "command", summary: "ls", input: { command: "ls" } };
+    await a.gate(r, gate, [wt]);
+    asked(a, "p1");
+    await a.decide({ ...r, runId: "r2" }, prompt("p1", "ls"), [wt]);
+    asked(a, "p2");
+    await a.decide({ ...r, chatId: "c2" }, prompt("p2", "ls"), [wt]);
+    asked(a, "p3");
+    await a.decide(r, prompt("p3", "pwd"), [wt]);
+    expect(n.ran).toBe(4);
   });
 });

@@ -1,24 +1,32 @@
-import type { ClaudeCall } from "@ion/adapter-kit";
+import type { CheckedCall, ClaudeCall } from "@ion/adapter-kit";
 import { claudeCalls } from "../adapters/registry.js";
 import { canon } from "../runs/handoff.js";
-import { HookMemo } from "../runs/hook-memo.js";
-import type { BeforeTool } from "../runs/approvals.js";
+import type { AskingRun, BeforeTool } from "../runs/approvals.js";
+import type { CheckPoint } from "../runs/hook-memo.js";
 import type { Plugins } from "../tools/plugins/index.js";
 import type { BeforeAnswer, Hooks } from "./index.js";
 
 type Said = Awaited<ReturnType<BeforeTool>>;
 
-/**
- * A call as plugins' hooks see it, named Claude's way: a command by its command alone (an agent's hook and its
- * permission prompt add other fields), anything else by its whole input. Plugins' hooks run once for it, wherever ion
- * checks it (live check, 2026-11-28: opencode's hook says `bash`, its prompt `execute`, so the gate's own key differs).
- */
+/** A call named Claude's way: a command by its command alone (a hook and a prompt add other fields), else whole. */
 const claudeKey = (calls: ClaudeCall[]) =>
   canon(
     calls.map((c) =>
       c.tool_name === "Bash" ? [c.tool_name, c.tool_input.command] : [c.tool_name, c.tool_input],
     ),
   );
+
+/** A call in Claude's names, by its agent's adapter (`servers`: the run's, ion's own too). */
+const callsOf = (r: AskingRun, call: CheckedCall, at?: CheckPoint) =>
+  claudeCalls(r.harness ?? "", call, { servers: [...(r.viaIon ?? []), "ion"], ...(at ? { at } : {}) });
+
+/**
+ * What #56's once-per-call memo keys your hooks and plugins' hooks on: the call in Claude's names, so one call its agent
+ * names two ways is one call (live check, 2026-11-28: opencode's gate plugin says `bash`, its permission prompt
+ * `execute`, and both kinds of hooks ran twice). The memo keeps it per chat and run.
+ */
+export const claudeHookKey = (r: AskingRun, call: CheckedCall, at: CheckPoint): string =>
+  claudeKey(callsOf(r, call, at));
 
 /** Two answers on one call: a refusal stands; a check that didn't finish is said; notes are kept. */
 function both(yours: BeforeAnswer, theirs: Said): Said {
@@ -36,8 +44,7 @@ function both(yours: BeforeAnswer, theirs: Said): Said {
  */
 export function beforeTools(hooks: Hooks, from: { plugins?: Plugins }): BeforeTool {
   const { plugins } = from;
-  const memo = new HookMemo<Said>();
-  return async (r, call, at) => {
+  const before: BeforeTool = async (r, call, at) => {
     const yours = await hooks.beforeTool(r, call);
     if (yours && "reason" in yours) return yours;
     if (!plugins || r.chatId.startsWith("ion:")) return yours;
@@ -48,9 +55,8 @@ export function beforeTools(hooks: Hooks, from: { plugins?: Plugins }): BeforeTo
     } catch {
       return both(yours, { failed: true });
     }
-    const servers = [...(r.viaIon ?? []), "ion"];
-    const calls = claudeCalls(harness, call, { servers, ...(at ? { at } : {}) });
-    const ask = () => hooks.pluginsBefore(r, call, { parts, translate: () => calls });
-    return both(yours, await memo.once(r, { key: claudeKey(calls), at: at ?? "gate" }, ask));
+    const calls = callsOf(r, call, at);
+    return both(yours, await hooks.pluginsBefore(r, call, { parts, translate: () => calls }));
   };
+  return Object.assign(before, { key: claudeHookKey });
 }
