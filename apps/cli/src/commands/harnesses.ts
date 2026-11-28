@@ -41,7 +41,7 @@ async function asked(question: string): Promise<boolean> {
  * A call that ion may first answer with a question (sign out: it signs the agent out on this Mac): asked here, then
  * made again with your yes. With --yes, made with it at once.
  */
-async function withYes<T>(yes: boolean, call: (confirm: boolean) => Promise<T>): Promise<T | null> {
+export async function withYes<T>(yes: boolean, call: (confirm: boolean) => Promise<T>): Promise<T | null> {
   try {
     return await call(yes);
   } catch (e) {

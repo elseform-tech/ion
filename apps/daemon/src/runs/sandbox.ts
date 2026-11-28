@@ -77,7 +77,9 @@ export function ionDenied(o: { dataDir: string; configFile: string; cacheDir?: s
     // no config yet: nothing of yours in it
   }
   const shared = projects.some((p) => within(resolve(p), resolve(dir)));
-  const config = shared ? [o.configFile, mcpFileOf(o.configFile), join(dir, "skills")] : [dir];
+  const config = shared
+    ? [o.configFile, mcpFileOf(o.configFile), join(dir, "skills"), join(dir, "plugins")]
+    : [dir];
   return [data, ...config, cache];
 }
 

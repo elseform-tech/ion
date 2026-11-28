@@ -91,6 +91,7 @@ describe("a run's sandbox", () => {
 
   // Task review, 2026-11-21: with ION_HOME holding your projects (the tour, tests), denying the whole folder hid the
   // projects from git and the agents. ion's own files there are denied; the projects aren't.
+  // Plan 24 Task 1: plugins live beside skills in ion's home; a run can't edit one to change what ion's hooks run.
   it("denies ion's own files in a config folder that holds projects, and the whole folder otherwise", () => {
     const home = mkdtempSync(join(tmpdir(), "ion-denied-"));
     const configFile = join(home, "config.toml");
@@ -105,6 +106,7 @@ describe("a run's sandbox", () => {
       configFile,
       join(home, "mcp.json"),
       join(home, "skills"),
+      join(home, "plugins"),
       "/c/ion",
     ]);
   });

@@ -1,0 +1,275 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+import type { PluginPart } from "@ion/schema";
+import { filesUnder, hashFiles } from "./tree.js";
+import { usesOfCommand, usesOfFiles, usesOfServer } from "./uses.js";
+import { movingOf, type Moving } from "./moving.js";
+
+/**
+ * A Claude-format plugin read into parts (research, 2026-11-28, "An ion plugin"): skills, commands and subagents from
+ * ion's copy (what agents get, without `hooks/`); hooks, MCP servers, output styles and anything else from the plugin
+ * as fetched. Each part has one place it runs, what it uses, and a hash of the files it's made of.
+ */
+
+/** The agents ion runs (their harness ids). */
+const AGENT_IDS = ["claude-code", "codex", "grok-build", "opencode"];
+/** Commands and subagents: Claude Code natively, and Grok, which reads a plugin's (research, live). */
+const CLAUDE_GROK = ["claude-code", "grok-build"];
+/** The hook events ion runs for every agent (research: Recommendation). */
+const ION_EVENTS = new Set(["PreToolUse", "PostToolUse", "UserPromptSubmit", "SessionStart", "Stop"]);
+/** Hook fields only Claude Code knows (security-guidance's). */
+const CLAUDE_FIELDS = ["if", "asyncRewake", "rewakeMessage"];
+/** Manifest keys ion reads, or that are only about the plugin. */
+const KNOWN = new Set(
+  [
+    "$schema",
+    "name",
+    "version",
+    "description",
+    "author",
+    "homepage",
+    "repository",
+    "license",
+    "keywords",
+    "category",
+    "tags",
+    "commands",
+    "agents",
+    "skills",
+    "hooks",
+    "mcpServers",
+    "outputStyles",
+  ].map((k) => k.toLowerCase()),
+);
+/** Folders whose files belong to one part each; every other file may be run by a hook or a server. */
+const OWN_FOLDERS = ["skills/", "commands/", "agents/", "output-styles/", ".claude-plugin/"];
+
+export type Obj = Record<string, unknown>;
+export type HookSpec = {
+  event: string;
+  matcher?: string;
+  command: string;
+  timeout?: number;
+};
+
+/** A part as read from disk: `folder` is its place in ion's home; `hash` covers the files it's made of. */
+export type ReadPart = Omit<PluginPart, "on"> & {
+  hash: string;
+  folder: string;
+  hook?: HookSpec;
+  server?: Obj;
+  moving?: Moving;
+};
+
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const strings = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string");
+
+function readJson(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A path the plugin names, only when it stays inside the plugin. */
+function within(root: string, rel: string): string | null {
+  const p = resolve(root, rel);
+  return p === resolve(root) || p.startsWith(`${resolve(root)}${sep}`) ? p : null;
+}
+
+export function manifestOf(root: string): Obj {
+  const m = readJson(join(root, ".claude-plugin", "plugin.json"));
+  return isObj(m) ? m : {};
+}
+
+/** Files under `dir` (inside `root`), relative to `root`. */
+const filesIn = (root: string, dir: string): string[] =>
+  existsSync(dir) ? filesUnder(dir).map((f) => relative(root, join(dir, f)).split(sep).join("/")) : [];
+
+/** Every file a hook or a server could run: all but the files that belong to one skill, command or subagent. */
+function supportFiles(source: string): string[] {
+  return filesUnder(source).filter((f) => !OWN_FOLDERS.some((d) => f.toLowerCase().startsWith(d)));
+}
+
+/** Skills in ion's copy: each folder with a SKILL.md, for every agent natively. */
+function skillParts(copy: string): ReadPart[] {
+  const dir = join(copy, "skills");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .sort()
+    .filter((d) => existsSync(join(dir, d, "SKILL.md")))
+    .map((d) => {
+      const files = filesIn(copy, join(dir, d));
+      return {
+        ...{
+          id: `skill:${d}`,
+          kind: "skill" as const,
+          runsIn: AGENT_IDS,
+          uses: usesOfFiles(files),
+        },
+        ...{ hash: hashFiles(copy, files), folder: join(dir, d) },
+      };
+    });
+}
+
+/** Commands or subagents in ion's copy: each markdown file, native to Claude Code and Grok. */
+function markdownParts(copy: string, kind: "command" | "agent"): ReadPart[] {
+  const dir = join(copy, `${kind}s`);
+  return filesIn(copy, dir)
+    .filter((f) => /\.md$/i.test(f))
+    .map((f) => ({
+      id: `${kind}:${f
+        .slice(kind.length + 2)
+        .replace(/\.md$/i, "")
+        .replaceAll("/", ":")}`,
+      ...{ kind, runsIn: CLAUDE_GROK, uses: [] },
+      ...{ hash: hashFiles(copy, [f]), folder: join(copy, f) },
+    }));
+}
+
+/** Where a hook can run: ion for the events it hosts; Claude Code alone for other events or Claude-only fields. */
+function hookPlace(event: string, item: Obj): Pick<ReadPart, "runsIn" | "why"> {
+  if (!ION_EVENTS.has(event))
+    return {
+      runsIn: ["claude-code"],
+      why: `Claude Code only: ion doesn't run ${event}`,
+    };
+  const fields = CLAUDE_FIELDS.filter((k) => k in item);
+  if ((item.type ?? "command") !== "command") fields.push(`a ${String(item.type)} hook`);
+  if (typeof item.shell === "string" && item.shell !== "bash") fields.push(`shell ${item.shell}`);
+  return fields.length
+    ? {
+        runsIn: ["claude-code"],
+        why: `Claude Code only: uses ${fields.join(", ")}`,
+      }
+    : { runsIn: "ion" };
+}
+
+/** The plugin's hook settings: hooks/hooks.json and any the manifest names (a file or written in), as event maps. */
+function hookMaps(source: string, manifest: Obj): Obj[] {
+  const named = Array.isArray(manifest.hooks) ? manifest.hooks : [manifest.hooks];
+  const files = [...new Set(["hooks/hooks.json", ...strings(named)].map((f) => within(source, f)))];
+  const read = [...files.map((f) => (f ? readJson(f) : undefined)), ...named.filter(isObj)];
+  return read.filter(isObj).map((h) => (isObj(h.hooks) ? h.hooks : h));
+}
+
+/** Each hook command in the settings, with its event and its group's matcher. */
+function hookItems(maps: Obj[]): { event: string; group: Obj; item: Obj }[] {
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter(isObj) : []);
+  const groups = maps.flatMap((map) =>
+    Object.entries(map).flatMap(([event, gs]) => list(gs).map((group) => ({ event, group }))),
+  );
+  return groups.flatMap(({ event, group }) => list(group.hooks).map((item) => ({ event, group, item })));
+}
+
+/** What a hook runs, as ion's runner will need it. */
+function specOf(event: string, group: Obj, item: Obj): HookSpec {
+  const command = typeof item.command === "string" ? item.command : "";
+  const matcher = typeof group.matcher === "string" ? group.matcher : undefined;
+  const timeout = typeof item.timeout === "number" ? item.timeout : undefined;
+  return {
+    event,
+    command,
+    ...(matcher ? { matcher } : {}),
+    ...(timeout ? { timeout } : {}),
+  };
+}
+
+/** Each command a hook runs, one part each: `hook:<event>`, then `hook:<event>-2`… */
+function hookParts(source: string, manifest: Obj, support: string[]): ReadPart[] {
+  const count = new Map<string, number>();
+  return hookItems(hookMaps(source, manifest)).map(({ event, group, item }) => {
+    const n = (count.get(event) ?? 0) + 1;
+    count.set(event, n);
+    const hook = specOf(event, group, item);
+    return {
+      ...{
+        id: n === 1 ? `hook:${event}` : `hook:${event}-${n}`,
+        kind: "hook" as const,
+        ...hookPlace(event, item),
+      },
+      ...{ uses: usesOfCommand(hook.command, source), hook, folder: source },
+      hash: hashFiles(source, support, JSON.stringify([event, group.matcher ?? null, item])),
+    };
+  });
+}
+
+/** The plugin's MCP servers (the manifest's, else `.mcp.json`), each run in ion's gateway for every agent. */
+function mcpParts(source: string, manifest: Obj, support: string[]): ReadPart[] {
+  const file = isObj(manifest.mcpServers)
+    ? manifest.mcpServers
+    : readJson(within(source, strings(manifest.mcpServers)[0] ?? ".mcp.json") ?? "");
+  const servers = isObj(file) && isObj(file.mcpServers) ? file.mcpServers : file;
+  if (!isObj(servers)) return [];
+  return Object.entries(servers)
+    .filter((e): e is [string, Obj] => isObj(e[1]))
+    .map(([name, server]) => {
+      const moving = movingOf(server);
+      return {
+        ...{
+          id: `mcp:${name}`,
+          kind: "mcp" as const,
+          runsIn: "ion" as const,
+          uses: usesOfServer(server, source),
+        },
+        ...{
+          server,
+          folder: source,
+          hash: hashFiles(source, support, JSON.stringify([name, server])),
+        },
+        ...(moving ? { moving } : {}),
+      };
+    });
+}
+
+/** Output styles: Claude Code's own (the manifest's folders or files, else `output-styles/`). */
+function outputStyleParts(source: string, manifest: Obj): ReadPart[] {
+  const named = strings(manifest.outputStyles);
+  const places = (named.length ? named : ["output-styles"]).map((p) => within(source, p));
+  const files = places.flatMap((p) => {
+    if (!p || !existsSync(p)) return [];
+    return /\.md$/i.test(p) ? [relative(source, p).split(sep).join("/")] : filesIn(source, p);
+  });
+  return [...new Set(files)]
+    .filter((f) => /\.md$/i.test(f))
+    .map((f) => ({
+      id: `output-style:${f.replace(/^.*\//, "").replace(/\.md$/i, "")}`,
+      ...{ kind: "output-style" as const, runsIn: ["claude-code"], uses: [] },
+      ...{
+        why: "Claude Code only",
+        hash: hashFiles(source, [f]),
+        folder: join(source, f),
+      },
+    }));
+}
+
+/** What ion doesn't read (an LSP server, a key it doesn't know): listed with the reason, never dropped. */
+function otherParts(source: string, manifest: Obj): ReadPart[] {
+  const keys = Object.keys(manifest).filter((k) => !KNOWN.has(k.toLowerCase()));
+  const lsp = existsSync(join(source, ".lsp.json")) ? [".lsp.json"] : [];
+  return [...keys, ...lsp].map((k) => ({
+    ...{ id: `other:${k}`, kind: "other" as const, runsIn: [], uses: [] },
+    ...{
+      why: `ion doesn't read ${k}`,
+      folder: source,
+      hash: hashFiles(source, [], JSON.stringify(manifest[k] ?? k)),
+    },
+  }));
+}
+
+/** Every part of the plugin fetched to `source`, whose copy for agents is `copy`. */
+export function readParts(source: string, copy: string): ReadPart[] {
+  const manifest = manifestOf(source);
+  const support = supportFiles(source);
+  return [
+    ...mcpParts(source, manifest, support),
+    ...skillParts(copy),
+    ...hookParts(source, manifest, support),
+    ...markdownParts(copy, "command"),
+    ...markdownParts(copy, "agent"),
+    ...outputStyleParts(source, manifest),
+    ...otherParts(source, manifest),
+  ];
+}

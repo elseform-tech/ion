@@ -364,7 +364,8 @@ function connectionsOf(
     }),
   };
   const ionBin = ionLauncher(opts.dataDir);
-  return { tools, oauth: oauthOf(tools, store, opts.net), skills, forRuns, cli: cliOf(opts), ionBin };
+  const cli = cliOf({ ...opts, sign: tools.sign });
+  return { tools, oauth: oauthOf(tools, store, opts.net), skills, forRuns, cli, ionBin };
 }
 
 /**

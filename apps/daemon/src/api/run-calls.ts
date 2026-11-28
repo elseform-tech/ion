@@ -3,7 +3,9 @@ import { join } from "node:path";
 import type { Command } from "@ion/schema";
 import type { Grants, RunScope } from "../mcp/index.js";
 import { type Net, systemNet } from "../secrets/oauth-net.js";
-import { type Added, createAdded, createSeen, type Seen } from "../tools/added.js";
+import { createAdded, createSeen } from "../tools/added.js";
+import { ionPlugins } from "../tools/plugins/index.js";
+import type { Sign } from "../secrets/consent-key.js";
 
 const RUN_PREFIX = "ion.run.";
 
@@ -63,9 +65,16 @@ function runCallerOf(req: IncomingMessage, grants: Grants): RunCaller | null {
   return null;
 }
 
-/** What ion's commands for tools need: the network (the MCP Registry, a package's registry) and who added what. */
-export const cliOf = (o: { dataDir: string; net?: Net }): { net: Net; added: Added; seen: Seen } => ({
-  net: o.net ?? systemNet,
-  added: createAdded(join(o.dataDir, "added.json")),
-  seen: createSeen(join(o.dataDir, "seen.json")),
-});
+/**
+ * What ion's commands for tools need: the network (the MCP Registry, a package's registry), who added what, and the
+ * plugins in ion's home (Plan 24).
+ */
+export const cliOf = (o: { dataDir: string; configFile: string; net?: Net; sign: Sign }) => {
+  const net = o.net ?? systemNet;
+  return {
+    net,
+    added: createAdded(join(o.dataDir, "added.json")),
+    seen: createSeen(join(o.dataDir, "seen.json")),
+    plugins: ionPlugins({ configFile: o.configFile, sign: o.sign, net }),
+  };
+};

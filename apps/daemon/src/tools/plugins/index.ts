@@ -1,0 +1,188 @@
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { InstalledPlugin, PluginCatalog } from "@ion/schema";
+import { AskFirst, UserError } from "../../api/errors.js";
+import type { Sign } from "../../secrets/consent-key.js";
+import type { Net } from "../../secrets/oauth-net.js";
+import { latestVersion } from "../registry.js";
+import { readCatalog } from "./catalog.js";
+import { type Fetch, fetched, gitFetch, writePlugin } from "./install.js";
+import { pinned } from "./moving.js";
+import { type ReadPart, readParts } from "./parts.js";
+import {
+  type Kept,
+  type KeptPlugin,
+  keptOf,
+  type Latest,
+  movingWhy,
+  type Now,
+  type Placed,
+  partsNow,
+  shown,
+  type Shelf,
+  shelfOf,
+} from "./shelf.js";
+import { hashTree } from "./tree.js";
+
+export type { Latest } from "./shelf.js";
+import type { RunPlugins } from "./shelf.js";
+
+/**
+ * Plugins in ion's home (Plan 24 Task 1): installed from a pinned git source, split into parts, each off until you turn
+ * it on. A part is on while its files are what you turned on (shelf.ts): a changed file turns it off, with the reason,
+ * until you turn it on again.
+ */
+export type Plugins = {
+  dir: string;
+  list(): Promise<InstalledPlugin[]>;
+  add(source: string, commit?: string, o?: { path?: string }): Promise<InstalledPlugin>;
+  catalog(source: string, commit?: string): Promise<PluginCatalog>;
+  setPart(name: string, partId: string, on: boolean, o?: { confirm?: boolean }): Promise<InstalledPlugin>;
+  remove(name: string): Promise<void>;
+  /** What a run gets: on ion's own turns, no hooks and nothing native (Global Constraints). */
+  forRun(agent: string, ionTurn: boolean): Promise<RunPlugins>;
+};
+
+type Opts = { dir: string; sign: Sign; latest?: Latest; fetch?: Fetch };
+
+const view = async (s: Shelf, k: KeptPlugin): Promise<InstalledPlugin> => ({
+  ...{
+    name: k.name,
+    source: k.source,
+    ...(k.path ? { path: k.path } : {}),
+    commit: k.commit,
+    hash: k.hash,
+  },
+  ...(k.notes.length ? { notes: k.notes } : {}),
+  parts: (await partsNow(s, k)).map(shown),
+});
+
+/** A moving server pinned to its newest version now, when ion can find it. */
+async function pin(latest: Latest | undefined, p: ReadPart): Promise<ReadPart> {
+  if (!p.moving || !p.server || !latest) return p;
+  const v = await latest(p.moving.kind, p.moving.name).catch(() => null);
+  if (!v || !/^[\w.+-]{1,64}$/.test(v)) return p;
+  const done: ReadPart = { ...p, server: pinned(p.server, p.moving, v) };
+  delete done.moving;
+  return done;
+}
+
+async function add(s: Shelf, o: Opts, src: { source: string; commit?: string; path?: string }) {
+  const got = await fetched(o.fetch ?? gitFetch, src.source, src.commit);
+  try {
+    mkdirSync(o.dir, { recursive: true, mode: 0o700 });
+    const { name, notes } = await writePlugin(o.dir, got.dir, src.path);
+    const at = s.folderOf(name);
+    const parts = await Promise.all(
+      readParts(join(at, "source"), join(at, "copy")).map((p) => pin(o.latest, p)),
+    );
+    const kept: KeptPlugin = {
+      ...{
+        name,
+        source: src.source,
+        ...(src.path ? { path: src.path } : {}),
+        commit: got.commit,
+      },
+      ...{ hash: hashTree(at), notes, parts: parts.map(keptOf), on: {} },
+    };
+    s.write([...s.read().filter((p) => p.name !== name), kept]);
+    return await view(s, kept);
+  } finally {
+    got.drop();
+  }
+}
+
+const find = (s: Shelf, name: string): KeptPlugin => {
+  const k = s.read().find((p) => p.name === name);
+  if (!k) throw new UserError(`No plugin ${name}`);
+  return k;
+};
+
+/** A part as you approve it now: its files read again, any pin it had kept. */
+function approved(s: Shelf, name: string, was: Kept): Kept {
+  const at = s.folderOf(name);
+  const cur = readParts(join(at, "source"), join(at, "copy")).find((p) => p.id === was.id);
+  if (!cur) throw new UserError(`${was.id} is gone from ${name}'s files`);
+  if (Array.isArray(cur.runsIn) && !cur.runsIn.length) throw new UserError(`${was.id} can't run anywhere`);
+  const fresh = keptOf(cur);
+  if (was.moving || !was.server || !fresh.server) return fresh;
+  // Its pin is kept: what it ran when you turned it on before.
+  delete fresh.moving;
+  return { ...fresh, server: was.server };
+}
+
+async function setPart(s: Shelf, a: { name: string; partId: string; on: boolean; confirm?: boolean }) {
+  const k = find(s, a.name);
+  const i = k.parts.findIndex((p) => p.id === a.partId);
+  if (i < 0) throw new UserError(`${a.name} has no part ${a.partId}`);
+  const save = async (next: KeptPlugin) => {
+    s.write(s.read().map((p) => (p.name === next.name ? next : p)));
+    return view(s, next);
+  };
+  if (!a.on) {
+    return save({
+      ...k,
+      on: Object.fromEntries(Object.entries(k.on).filter(([id]) => id !== a.partId)),
+    });
+  }
+  const part = approved(s, a.name, k.parts[i]!);
+  if (part.moving && !a.confirm) throw new AskFirst(`${a.partId} ${movingWhy(part.moving)}. Turn it on?`);
+  const parts = k.parts.map((p, j) => (j === i ? part : p));
+  return save({
+    ...k,
+    parts,
+    on: { ...k.on, [a.partId]: await s.markOf(a.name, part) },
+  });
+}
+
+async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlugins> {
+  const all = (await Promise.all(s.read().map((k) => partsNow(s, k)))).flat().filter((p) => p.on);
+  const here = (p: Now) => p.runsIn === "ion" || p.runsIn.includes(agent);
+  const place = (p: Now): Placed => ({
+    ...shown(p),
+    plugin: p.plugin,
+    folder: p.folder,
+  });
+  const hooks = all.filter((p) => p.kind === "hook" && p.runsIn === "ion" && p.hook);
+  const native = all.filter((p) => p.kind !== "skill" && p.kind !== "mcp" && p.runsIn !== "ion" && here(p));
+  return {
+    skillRoots: all.filter((p) => p.kind === "skill" && here(p)).map((p) => p.folder),
+    mcp: all
+      .filter((p) => p.kind === "mcp" && p.server)
+      .map((p) => ({ ...place(p), kind: "mcp", server: p.server! })),
+    hooks: ionTurn ? [] : hooks.map((p) => ({ ...place(p), kind: "hook", ...p.hook! })),
+    native: ionTurn ? [] : native.map(place),
+  };
+}
+
+export function createPlugins(o: Opts): Plugins {
+  const s = shelfOf(o.dir, o.sign);
+  return {
+    dir: o.dir,
+    list: async () => Promise.all(s.read().map((k) => view(s, k))),
+    add: (source, commit, a = {}) => add(s, o, { source, ...(commit ? { commit } : {}), ...a }),
+    async catalog(source, commit) {
+      const got = await fetched(o.fetch ?? gitFetch, source, commit);
+      try {
+        return readCatalog(got.dir, source, got.commit);
+      } finally {
+        got.drop();
+      }
+    },
+    setPart: (name, partId, on, a = {}) => setPart(s, { name, partId, on, ...a }),
+    async remove(name) {
+      find(s, name);
+      rmSync(s.folderOf(name), { recursive: true, force: true });
+      s.write(s.read().filter((p) => p.name !== name));
+    },
+    forRun: (agent, ionTurn) => forRun(s, agent, ionTurn),
+  };
+}
+
+/** ion's plugins: beside your skills in ion's home; a server at its newest version is pinned at install. */
+export const ionPlugins = (o: { configFile: string; sign: Sign; net: Net }): Plugins =>
+  createPlugins({
+    dir: join(dirname(o.configFile), "plugins"),
+    sign: o.sign,
+    latest: (kind, name) => latestVersion(o.net, kind, name),
+  });

@@ -149,6 +149,11 @@
     "tools.dismissImport",
     "tools.picks",
     "tools.serverTools",
-    "tools.setIonUse"
+    "tools.setIonUse",
+    "plugins.list",
+    "plugins.add",
+    "plugins.catalog",
+    "plugins.setPart",
+    "plugins.remove"
   ]
 }

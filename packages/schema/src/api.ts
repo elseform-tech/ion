@@ -2,6 +2,7 @@ import type { EffortLevel } from "./capabilities.js";
 import type { ActivityInfo } from "./activity.js";
 import type { IonEvent } from "./events.js";
 import type { ToolsCommands } from "./tools-api.js";
+import { PLUGIN_COMMANDS, type PluginCommands } from "./plugins.js";
 import type { DreamInfo, DreamMode, MemoryChangeInfo, MemoryFileInfo, MemoryInfo } from "./memory.js";
 import type { MemorySee, MemoryType } from "./memory.js";
 import {
@@ -199,7 +200,7 @@ export type StatusResult = {
 };
 
 /** Every command the daemon accepts: its arguments and its result. */
-export interface Commands extends ToolsCommands, AgentCommands {
+export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   status: { args: Record<string, never>; result: StatusResult };
   "projects.list": { args: Record<string, never>; result: ProjectInfo[] };
   /**
@@ -544,6 +545,7 @@ export const COMMANDS = [
   "tools.picks",
   "tools.serverTools",
   "tools.setIonUse",
+  ...PLUGIN_COMMANDS,
 ] as const;
 
 /** `confirm`: ion asks you first (the message is its question); the same call with `confirm: true` goes ahead. */

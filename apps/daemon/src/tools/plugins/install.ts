@@ -1,0 +1,99 @@
+import { existsSync, mkdtempSync, renameSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve, sep } from "node:path";
+import { randomBytes } from "node:crypto";
+import { UserError } from "../../api/errors.js";
+import { fetchAt } from "../../workspace/index.js";
+import { copyWithoutHooks } from "../plugin-copy.js";
+import { manifestOf } from "./parts.js";
+import { copyTree } from "./tree.js";
+
+/**
+ * Installing a plugin into ion's home (Plan 24, research "Pin everything"): its git source fetched at one commit into a
+ * scratch folder outside ion's, then written to `<plugins>/<name>/` as two folders: `source` (the plugin as it is,
+ * which ion's hooks and servers run from) and `copy` (ion's copy without `hooks/`, which agents get).
+ */
+
+export type Fetch = (url: string, commit: string | undefined, dir: string) => Promise<string>;
+
+const NAME = /^[A-Za-z0-9][\w.-]{0,63}$/;
+
+/** `<url>@<sha>` split; an `@` that isn't followed by a SHA stays in the URL (`git@github.com:…`). */
+export function parseSource(arg: string): { url: string; commit?: string } {
+  const m = /^(.+)@([0-9a-f]{7,40})$/i.exec(arg.trim());
+  return m?.[1] && m[2] ? { url: m[1], commit: m[2] } : { url: arg.trim() };
+}
+
+/** A git source ion fetches: https, ssh (`git@host:…`, `ssh://`), `file://` or a folder; nothing git could run. */
+function checkSource(url: string): void {
+  const ok = /^(https:\/\/|ssh:\/\/|file:\/\/|git@[\w.-]+:|\/)/.test(url);
+  if (!ok || url.includes("::") || /[\s\0-\x08\x0e-\x1f]/.test(url))
+    throw new UserError("Give a git URL (https://…, git@host:…) or a folder");
+}
+
+/** A commit as git takes it: 7 to 40 hex characters. */
+function checkCommit(commit: string | undefined): void {
+  if (commit !== undefined && !/^[0-9a-f]{7,40}$/i.test(commit))
+    throw new UserError("A commit is its SHA (7 to 40 hex characters)");
+}
+
+/** The source fetched at its commit into a scratch folder; `drop` removes it. */
+export async function fetched(
+  fetch: Fetch,
+  url: string,
+  commit: string | undefined,
+): Promise<{ dir: string; commit: string; drop: () => void }> {
+  checkSource(url);
+  checkCommit(commit);
+  const dir = mkdtempSync(join(tmpdir(), "ion-plugin-"));
+  const drop = () => rmSync(dir, { recursive: true, force: true });
+  try {
+    return { dir, commit: await fetch(url, commit, dir), drop };
+  } catch (e) {
+    drop();
+    throw new UserError(e instanceof Error ? e.message : "ion couldn't fetch it");
+  }
+}
+
+/** The plugin's folder inside the fetched repo. */
+function folderIn(dir: string, path: string | undefined): string {
+  const p = resolve(dir, path ?? ".");
+  const inside = p === resolve(dir) || p.startsWith(`${resolve(dir)}${sep}`);
+  if (!inside || !existsSync(p) || !statSync(p).isDirectory()) throw new UserError(`No folder ${path} there`);
+  return p;
+}
+
+/** Its name: the manifest's, else its folder's. */
+function nameOf(root: string): string {
+  const named = manifestOf(root).name;
+  const name = typeof named === "string" ? named : (root.split(sep).at(-1) ?? "");
+  if (!NAME.test(name)) throw new UserError("The plugin's name can't be a folder name");
+  return name;
+}
+
+/**
+ * Writes the plugin from the fetched repo into `<plugins>/<name>/` (refused when one of that name is installed: ion
+ * never updates one in place). Each file left out is a line in `notes`.
+ */
+export async function writePlugin(
+  plugins: string,
+  repo: string,
+  path: string | undefined,
+): Promise<{ name: string; notes: string[] }> {
+  const root = folderIn(repo, path);
+  const name = nameOf(root);
+  const to = join(plugins, name);
+  if (existsSync(to)) throw new UserError(`${name} is installed: remove it first`);
+  const staged = join(plugins, `.new-${randomBytes(6).toString("hex")}`);
+  const notes: string[] = [];
+  try {
+    copyTree(root, join(staged, "source"), notes);
+    await copyWithoutHooks(join(staged, "source"), join(staged, "copy"), name, notes);
+    renameSync(staged, to);
+  } finally {
+    rmSync(staged, { recursive: true, force: true });
+  }
+  return { name, notes };
+}
+
+export { fetchAt as gitFetch };

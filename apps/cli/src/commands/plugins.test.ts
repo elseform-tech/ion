@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { catalogLines, pluginLines } from "./plugins.js";
+
+// Plan 24 Task 1: `ion plugins` shows each part, where it runs, what it uses and why it's off.
+describe("ion plugins", () => {
+  it("lists a plugin's parts with where each runs", () => {
+    const text = pluginLines({
+      name: "kit",
+      source: "https://x.dev/r.git",
+      path: "plugins/kit",
+      commit: "0fbfda5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      hash: "h",
+      notes: ["kit: x left out (a link)"],
+      parts: [
+        {
+          id: "skill:rules",
+          kind: "skill",
+          runsIn: ["claude-code", "codex", "grok-build", "opencode"],
+          on: true,
+          uses: [],
+        },
+        {
+          id: "hook:PreToolUse",
+          kind: "hook",
+          runsIn: "ion",
+          on: false,
+          uses: ["python"],
+        },
+        {
+          id: "command:kit",
+          kind: "command",
+          runsIn: ["claude-code", "grok-build"],
+          on: false,
+          uses: [],
+        },
+        {
+          id: "other:lspServers",
+          kind: "other",
+          runsIn: [],
+          on: false,
+          uses: [],
+          why: "ion doesn't read lspServers",
+        },
+      ],
+    });
+    expect(text.split("\n")).toEqual([
+      "kit  0fbfda5  https://x.dev/r.git plugins/kit",
+      "  skill:rules       on   every agent",
+      "  hook:PreToolUse   off  ion                      python",
+      "  command:kit       off  Claude Code, Grok Build",
+      "  other:lspServers  off  nowhere                          ion doesn't read lspServers",
+      "  kit: x left out (a link)",
+    ]);
+  });
+
+  it("lists a marketplace with where each plugin comes from", () => {
+    const c = {
+      name: "shop",
+      commit: "abcdef0123",
+      plugins: [
+        {
+          name: "kit",
+          source: "/r",
+          commit: "abcdef0123",
+          path: "plugins/kit",
+        },
+      ],
+    };
+    expect(catalogLines(c)).toBe("shop at abcdef0\nkit  /r@abcdef0123  --path plugins/kit");
+  });
+});

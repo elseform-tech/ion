@@ -1,0 +1,103 @@
+import type { InstalledPlugin, PluginCatalog, PluginPart } from "@ion/schema";
+import type { Command } from "commander";
+import { withClient } from "../connect.js";
+import { fail, type Out, print, table } from "../output.js";
+import { clean } from "../sanitize.js";
+import { withYes } from "./harnesses.js";
+
+const AGENTS: Record<string, string> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  "grok-build": "Grok Build",
+  opencode: "opencode",
+};
+const EVERY = Object.keys(AGENTS);
+
+/** Where a part runs: ion, every agent, the agents named, or nowhere. */
+function runsInLine(p: PluginPart): string {
+  if (p.runsIn === "ion") return "ion";
+  if (!p.runsIn.length) return "nowhere";
+  if (EVERY.every((a) => p.runsIn.includes(a))) return "every agent";
+  return p.runsIn.map((a) => AGENTS[a] ?? a).join(", ");
+}
+
+/** Lined-up rows, without the spaces an empty last cell leaves. */
+const rows = (r: string[][], indent = "") =>
+  table(r)
+    .split("\n")
+    .map((l) => `${indent}${l}`.trimEnd())
+    .join("\n");
+
+const partRow = (p: PluginPart) =>
+  [p.id, p.on ? "on" : "off", runsInLine(p), p.uses.join(", "), p.why ?? ""].map(clean);
+
+/** A plugin: its name, commit and source, then a line per part, then what ion left out. */
+export function pluginLines(p: InstalledPlugin): string {
+  const head = [p.name, p.commit.slice(0, 7), p.path ? `${p.source} ${p.path}` : p.source]
+    .map(clean)
+    .join("  ");
+  const notes = (p.notes ?? []).map((n) => `  ${clean(n)}`);
+  return [head, rows(p.parts.map(partRow), "  "), ...notes].join("\n");
+}
+
+/** A marketplace: a line per plugin, with where `ion plugins add` takes it from. */
+export function catalogLines(c: PluginCatalog): string {
+  if (!c.plugins.length) return `${clean(c.name)}: no plugins`;
+  const entries = c.plugins.map((p) => [
+    p.name,
+    p.commit ? `${p.source}@${p.commit.slice(0, 12)}` : p.source,
+    p.path ? `--path ${p.path}` : "",
+    p.description ?? "",
+  ]);
+  return [`${clean(c.name)} at ${c.commit.slice(0, 7)}`, rows(entries.map((r) => r.map(clean)))].join("\n");
+}
+
+/** `ion plugins …`: plugins in ion's home, each part with its own switch (all start off). */
+export function pluginsCommands(program: Command, out: () => Out) {
+  const p = program.command("plugins").description("Plugins ion gives every agent, split into parts");
+  p.command("ls", { isDefault: true })
+    .description("List them and their parts")
+    .action(async () => {
+      const all = await withClient((c) => c.call("plugins.list", {}));
+      print(out(), all.length ? all.map(pluginLines).join("\n\n") : "No plugins", all);
+    });
+  p.command("add <git-url>")
+    .description("Install one at a commit (<git-url>@<sha>), every part off")
+    .option("--path <folder>", "Its folder in the repo")
+    .action(async (source: string, o: { path?: string }) => {
+      const r = await withClient((c) =>
+        c.call("plugins.add", { source, ...(o.path ? { path: o.path } : {}) }),
+      );
+      print(out(), pluginLines(r), r);
+    });
+  p.command("catalog <git-url>")
+    .description("List a marketplace's plugins, installing none")
+    .action(async (source: string) => {
+      const r = await withClient((c) => c.call("plugins.catalog", { source }));
+      print(out(), catalogLines(r), r);
+    });
+  p.command("part <plugin> <part> <state>")
+    .description("Turn one part on or off")
+    .option("--yes", "Go ahead without asking")
+    .action(async (name: string, part: string, state: string, o: { yes?: boolean }) => {
+      if (state !== "on" && state !== "off") return fail("Say on or off");
+      const on = state === "on";
+      const r = await withClient((c) =>
+        withYes(o.yes === true, (confirm) =>
+          c.call("plugins.setPart", {
+            name,
+            part,
+            on,
+            ...(confirm ? { confirm } : {}),
+          }),
+        ),
+      );
+      if (r) print(out(), pluginLines(r), r);
+    });
+  p.command("remove <plugin>")
+    .description("Remove it from ion")
+    .action(async (name: string) => {
+      await withClient((c) => c.call("plugins.remove", { name }));
+      print(out(), `Removed ${clean(name)}`, { ok: true });
+    });
+}
