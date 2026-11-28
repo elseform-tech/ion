@@ -45,6 +45,7 @@ const whoami = async (o: Opts = {}) => JSON.parse(said(await turn("whoami", o)))
 afterEach(() => {
   delete process.env.FAKE_CODEX_SIGNED_OUT;
   delete process.env.FAKE_CODEX_UNTRUSTED;
+  delete process.env.FAKE_CODEX_AFTER_UNTRUSTED;
   delete process.env.FAKE_CODEX_LOG;
   delete process.env.FAKE_CODEX_OWN_MCP;
   delete process.env.FAKE_CODEX_OWN_HOOK;
@@ -604,6 +605,34 @@ describe("codex adapter with ion's gate", () => {
   it("keeps the gate's address from the commands Codex runs", async () => {
     const { overrides } = await whoami({ gate });
     expect(overrides).toContain('shell_environment_policy.set.ION_GATE_URL=""');
+  });
+
+  // Task 5 review, Minor 6: ion's after-tool hook is optional. Codex not trusting it never stops a run: it starts with
+  // the gate alone, and says its after-tool hook is off (plugins' after-tool hooks show "not on Codex").
+  it("runs with the gate alone when Codex won't trust ion's after-tool hook, and says so", async () => {
+    process.env.FAKE_CODEX_AFTER_UNTRUSTED = "1";
+    const adapter = make();
+    const s = await adapter.start({
+      cwd,
+      model: null,
+      effort: null,
+      signal: new AbortController().signal,
+      decide: async () => "allow",
+      gate,
+    });
+    await s.close();
+    expect(adapter.afterOn?.()).toBe(false);
+    delete process.env.FAKE_CODEX_AFTER_UNTRUSTED;
+    const again = await adapter.start({
+      cwd,
+      model: null,
+      effort: null,
+      signal: new AbortController().signal,
+      decide: async () => "allow",
+      gate,
+    });
+    await again.close();
+    expect(adapter.afterOn?.()).toBe(true);
   });
 
   it("won't run Codex without its gate (fail closed)", async () => {

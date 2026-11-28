@@ -36,21 +36,31 @@ const ask = (method, params) =>
     out({ id, method, params });
   });
 
-/** ion's hook from the -c overrides, its (made-up) hash, and whether a hooks.state override trusts that hash. */
+/**
+ * ion's hooks from the -c overrides (its gate, and its after-tool hook), each with its (made-up) hash, and whether a
+ * hooks.state override trusts that hash. FAKE_CODEX_AFTER_UNTRUSTED=1: never trusts the after-tool hook.
+ */
 function hooks() {
-  const hook = overrides.find((o) => o.startsWith("hooks.PreToolUse="));
+  return [
+    ...ownHooks(),
+    ...ionHook("PreToolUse", "pre_tool_use"),
+    ...ionHook("PostToolUse", "post_tool_use"),
+  ];
+}
+
+function ionHook(event, key) {
+  const hook = overrides.find((o) => o.startsWith(`hooks.${event}=`));
   if (!hook) return [];
   const command = JSON.parse(/command=("(?:[^"\\]|\\.)*")/.exec(hook)[1]);
   const hash = `sha256:${[...command].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(16)}`;
-  const trusted =
-    process.env.FAKE_CODEX_UNTRUSTED !== "1" &&
-    overrides.some((o) => o.startsWith("hooks.state=") && o.includes(hash));
-  const key = "/<session-flags>/config.toml:pre_tool_use:0:0";
+  const never =
+    process.env.FAKE_CODEX_UNTRUSTED === "1" ||
+    (event === "PostToolUse" && process.env.FAKE_CODEX_AFTER_UNTRUSTED === "1");
+  const trusted = !never && overrides.some((o) => o.startsWith("hooks.state=") && o.includes(hash));
   return [
-    ...ownHooks(),
     {
-      key,
-      eventName: "preToolUse",
+      key: `/<session-flags>/config.toml:${key}:0:0`,
+      eventName: event === "PreToolUse" ? "preToolUse" : "postToolUse",
       handlerType: "command",
       command,
       source: "sessionFlags",

@@ -187,8 +187,15 @@ async function listHooks(rpc: Rpc, cwd: string): Promise<{ ion: HookEntry[]; you
  */
 const HIDE_GATE = ["-c", 'shell_environment_policy.set.ION_GATE_URL=""'];
 
+/** A hook Codex will run: trusted and on. */
+const on = (h: HookEntry) => h.trustStatus === "trusted" && h.enabled;
+/** Whether the last start with ion's gate has ion's after-tool hook running too (Codex trusted it). */
+let afterOn = true;
+/** Whether ion's after-tool hook ran in Codex's last start (plugins' after-tool hooks show "not on Codex" if not). */
+export const afterHookOn = (): boolean => afterOn;
+
 /**
- * Codex with ion's PreToolUse hook running and your own hooks off. A hook runs only once its exact content is
+ * Codex with ion's PreToolUse hook running (and its after-tool hook, when Codex trusts it) and your own hooks off. A hook runs only once its exact content is
  * trusted, so the first start asks Codex for the hook's hash (and which of your hooks are on) and starts again
  * trusting it, with yours off; later starts reuse both. Never runs without ion's hook.
  */
@@ -202,8 +209,13 @@ async function withGate(l: Launch, cwd: string, env: Record<string, string>): Pr
       await initialize(io.rpc);
       return listHooks(io.rpc, cwd);
     });
-    const gate = ion.some((h) => h.command === hookCommand());
-    if (gate && ion.every((h) => h.trustStatus === "trusted" && h.enabled) && !yours.length) return io;
+    const gate = ion.find((h) => h.command === hookCommand());
+    const after = ion.find((h) => h.command !== hookCommand());
+    // The after-tool hook is optional (Task 5 review, Minor 6): once trust was offered, the gate alone will do.
+    if (gate && on(gate) && !yours.length && (!after || on(after) || attempt > 0)) {
+      afterOn = !!after && on(after);
+      return io;
+    }
     io.child.kill();
     if (!gate) break;
     trusted.set(

@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { agentOrder, byPreference, defaultAgent, getHarness, listedHarnessIds } from "./registry.js";
+import {
+  agentOrder,
+  agentsWithoutAfter,
+  byPreference,
+  defaultAgent,
+  getHarness,
+  listedHarnessIds,
+} from "./registry.js";
 
 const env = { ...process.env };
 afterEach(() => {
@@ -48,5 +55,15 @@ describe("the agent order", () => {
     ]);
     expect(defaultAgent(["claude-code", "opencode", "codex"], null, order)).toBe("codex");
     expect(defaultAgent(["claude-code", "opencode"], "claude-code", order)).toBe("claude-code");
+  });
+});
+
+// Plan 24 Task 5 (review, Minor 6): agents with no after-tool hook running for ion (none, or one it couldn't set up,
+// such as Codex not trusting it) show plugins' after-tool hooks as not on them.
+describe("agents without an after-tool hook", () => {
+  it("lists the ones without one, by name", () => {
+    process.env.ION_ALLOW_FAKE = "1";
+    process.env.ION_DEBUG = "1";
+    expect(agentsWithoutAfter()).toEqual(["Fake"]);
   });
 });

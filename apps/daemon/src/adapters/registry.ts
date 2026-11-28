@@ -92,6 +92,17 @@ const refuseInTests = (): never => {
   throw new Error("real agents are off in tests");
 };
 
+/**
+ * The agents (their names) with no after-tool hook running for ion: none of their own, or one ion couldn't set up
+ * (Codex not trusting it). Plugins' after-tool hooks are not on them (Plan 24 Task 5).
+ */
+export function agentsWithoutAfter(): string[] {
+  return listedHarnessIds().flatMap((id) => {
+    const h = getHarness(id);
+    return h && (!h.adapter.afterCall || h.adapter.afterOn?.() === false) ? [h.label] : [];
+  });
+}
+
 /** Each agent's adapter, made once, for translating its calls. */
 const translators = new Map<string, HarnessAdapter | null>();
 

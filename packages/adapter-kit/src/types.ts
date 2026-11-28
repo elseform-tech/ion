@@ -213,6 +213,8 @@ export interface HarnessAdapter {
    * that register an after-tool hook (Plan 24 Task 5); one without lists plugins' after-tool hooks as not on it.
    */
   afterCall?(payload: unknown): AfterCall | null;
+  /** Whether its after-tool hook is running now (false: it couldn't be set up, e.g. Codex didn't trust it). */
+  afterOn?(): boolean;
   /**
    * A call ion checks (its gate's, its permission prompt's) in Claude Code's names and inputs, for plugins' hooks
    * (Plan 24): one call each, or several (a patch, one per file). `servers`: the run's MCP servers, for an agent that

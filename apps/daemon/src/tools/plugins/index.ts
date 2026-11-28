@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type SandboxKind, sandboxKind } from "@ion/adapter-kit";
 import type { InstalledPlugin, PluginCatalog, PluginPart } from "@ion/schema";
-import { getHarness, listedHarnessIds } from "../../adapters/registry.js";
+import { agentsWithoutAfter } from "../../adapters/registry.js";
 import { AskFirst, UserError } from "../../api/errors.js";
 import type { Sign } from "../../secrets/consent-key.js";
 import type { Net } from "../../secrets/oauth-net.js";
@@ -79,13 +79,7 @@ type Opts = {
 };
 
 /** This computer's sandbox, and the agents ion knows that have no after-tool hook for it. */
-const herePlace: Place = () => ({
-  sandbox: sandboxKind(),
-  afterless: listedHarnessIds().flatMap((id) => {
-    const h = getHarness(id);
-    return h && !h.adapter.afterCall ? [h.label] : [];
-  }),
-});
+const herePlace: Place = () => ({ sandbox: sandboxKind(), afterless: agentsWithoutAfter() });
 
 /**
  * A hook part ion runs, as it runs here: an after-tool hook is "not on" an agent without its own after-tool hook for

@@ -11,7 +11,7 @@ import {
   whichAgent,
 } from "@ion/adapter-kit";
 import type { Billing, Capabilities } from "@ion/schema";
-import { connect, type Launch, probeModels } from "./connection.js";
+import { afterHookOn, connect, type Launch, probeModels } from "./connection.js";
 import { codexAfterCall, codexClaudeCall, codexGateCall } from "./gate.js";
 import { startCodexSession } from "./session.js";
 
@@ -145,6 +145,7 @@ export function createCodexAdapter(deps: CodexDeps = {}): HarnessAdapter {
     auth: codexAuth(launch),
     gateCall: codexGateCall,
     afterCall: codexAfterCall,
+    afterOn: afterHookOn,
     claudeCall: codexClaudeCall,
     capabilities: capabilitiesWith(CAPABILITIES, catalog),
     ...TAKES,
