@@ -34,7 +34,8 @@ const partRow = (p: PluginPart) =>
 
 /** A plugin: its name, commit and source, then a line per part, then what ion left out. */
 export function pluginLines(p: InstalledPlugin): string {
-  const head = [p.name, p.commit.slice(0, 7), p.path ? `${p.source} ${p.path}` : p.source]
+  const where = p.path ? `${p.source} ${p.path}` : p.source;
+  const head = [p.name, p.commit.slice(0, 7), where, ...(p.local ? ["local, not pinned"] : [])]
     .map(clean)
     .join("  ");
   const notes = (p.notes ?? []).map((n) => `  ${clean(n)}`);
@@ -81,16 +82,24 @@ export function pluginsCommands(program: Command, out: () => Out) {
   p.command("add <git-url>")
     .description("Install one at a commit (<git-url>@<sha>), every part off")
     .option("--path <folder>", "Its folder in the repo")
-    .action(async (source: string, o: { path?: string }) => {
+    .option("--local", "From a folder on this computer (not pinned)")
+    .action(async (source: string, o: { path?: string; local?: boolean }) => {
       const r = await withClient((c) =>
-        c.call("plugins.add", { source, ...(o.path ? { path: o.path } : {}) }),
+        c.call("plugins.add", {
+          source,
+          ...(o.path ? { path: o.path } : {}),
+          ...(o.local ? { local: true } : {}),
+        }),
       );
       print(out(), pluginLines(r), r);
     });
   p.command("catalog <git-url>")
     .description("List a marketplace's plugins, installing none")
-    .action(async (source: string) => {
-      const r = await withClient((c) => c.call("plugins.catalog", { source }));
+    .option("--local", "From a folder on this computer")
+    .action(async (source: string, o: { local?: boolean }) => {
+      const r = await withClient((c) =>
+        c.call("plugins.catalog", { source, ...(o.local ? { local: true } : {}) }),
+      );
       print(out(), catalogLines(r), r);
     });
   p.command("part <plugin> <part> <state>")

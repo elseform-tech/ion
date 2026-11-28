@@ -17,9 +17,14 @@ export async function fetchAt(
   url: string,
   commit: string | undefined,
   dir: string,
-  o: { maxKiB?: number } = {},
+  o: { maxKiB?: number; local?: boolean } = {},
 ): Promise<string> {
-  const safe = ["-c", "protocol.ext.allow=never", "-c", "core.sshCommand=ssh -o BatchMode=yes"];
+  // Only https and ssh; a folder or file:// only when you said --local (Task 1 review, Minor 9; automated scan).
+  const safe = [
+    ...["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always"],
+    ...(o.local ? ["-c", "protocol.file.allow=always"] : []),
+    ...["-c", "protocol.ext.allow=never", "-c", "core.sshCommand=ssh -o BatchMode=yes"],
+  ];
   const run = async (args: string[], what: string) => {
     const r = await git([...safe, ...args], dir);
     if (r.code !== 0) throw new Error(`${what}: ${r.stderr.trim().split("\n").at(-1) ?? ""}`.trim());

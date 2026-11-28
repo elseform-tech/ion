@@ -19,11 +19,14 @@ export const pluginHandlers: Pick<
   "plugins.add": (a, ctx) => {
     const { url, commit } = parseSource(named(a.source, "source"));
     const path = text(a.path);
-    return ctx.plugins.add(url, text(a.commit) ?? commit, path ? { path } : {});
+    return ctx.plugins.add(url, text(a.commit) ?? commit, {
+      ...(path ? { path } : {}),
+      local: a.local === true,
+    });
   },
   "plugins.catalog": (a, ctx) => {
     const { url, commit } = parseSource(named(a.source, "source"));
-    return ctx.plugins.catalog(url, text(a.commit) ?? commit);
+    return ctx.plugins.catalog(url, text(a.commit) ?? commit, { local: a.local === true });
   },
   "plugins.setPart": (a, ctx) => {
     if (typeof a.on !== "boolean") throw new UserError("Pick on or off");

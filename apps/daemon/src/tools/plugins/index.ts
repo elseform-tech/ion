@@ -35,8 +35,9 @@ import type { RunPlugins } from "./shelf.js";
 export type Plugins = {
   dir: string;
   list(): Promise<InstalledPlugin[]>;
-  add(source: string, commit?: string, o?: { path?: string }): Promise<InstalledPlugin>;
-  catalog(source: string, commit?: string): Promise<PluginCatalog>;
+  /** `local`: a folder or file:// source, which you asked for (`--local`); it isn't pinned. */
+  add(source: string, commit?: string, o?: { path?: string; local?: boolean }): Promise<InstalledPlugin>;
+  catalog(source: string, commit?: string, o?: { local?: boolean }): Promise<PluginCatalog>;
   setPart(
     name: string,
     partId: string,
@@ -55,6 +56,7 @@ const view = async (s: Shelf, k: KeptPlugin): Promise<InstalledPlugin> => ({
     name: k.name,
     source: k.source,
     ...(k.path ? { path: k.path } : {}),
+    ...(k.local ? { local: true as const } : {}),
     commit: k.commit,
     hash: k.hash,
   },
@@ -87,6 +89,7 @@ async function enter(s: Shelf, o: Opts, at: { name: string; notes: string[]; src
         name: at.name,
         source: at.src.source,
         ...(at.src.path ? { path: at.src.path } : {}),
+        ...(at.src.local ? { local: true as const } : {}),
         commit: at.commit,
       },
       ...{ hash: hashTree(folder), notes: at.notes, parts: parts.map(keptOf), on: {} },
@@ -99,10 +102,10 @@ async function enter(s: Shelf, o: Opts, at: { name: string; notes: string[]; src
   }
 }
 
-type Source = { source: string; commit?: string; path?: string };
+type Source = { source: string; commit?: string; path?: string; local?: boolean };
 
 async function add(s: Shelf, o: Opts, src: Source) {
-  const got = await fetched(o.fetch ?? gitFetch, src.source, src.commit);
+  const got = await fetched(o.fetch ?? gitFetch, src.source, src.commit, src.local === true);
   try {
     mkdirSync(o.dir, { recursive: true, mode: 0o700 });
     const { name, notes } = await writePlugin(o.dir, got.dir, src.path);
@@ -187,8 +190,8 @@ export function createPlugins(o: Opts): Plugins {
     dir: o.dir,
     list: async () => Promise.all(s.read().map((k) => view(s, k))),
     add: (source, commit, a = {}) => add(s, o, { source, ...(commit ? { commit } : {}), ...a }),
-    async catalog(source, commit) {
-      const got = await fetched(o.fetch ?? gitFetch, source, commit);
+    async catalog(source, commit, a = {}) {
+      const got = await fetched(o.fetch ?? gitFetch, source, commit, a.local === true);
       try {
         return readCatalog(got.dir, source, got.commit);
       } finally {

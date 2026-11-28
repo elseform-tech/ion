@@ -75,4 +75,10 @@ describe("ion plugins", () => {
     };
     expect(catalogLines(c)).toBe(`shop at abcdef0\nkit  /r@${FULL}  --path plugins/kit`);
   });
+
+  // Task 1 review, 2026-11-28 (Minor 9): a plugin from a folder says it isn't pinned.
+  it("says a local plugin isn't pinned", () => {
+    const p = { name: "kit", source: "/r", local: true as const, commit: FULL, hash: "h", parts: [] };
+    expect(pluginLines(p).split("\n")[0]).toBe("kit  abcdef0  /r  local, not pinned");
+  });
 });

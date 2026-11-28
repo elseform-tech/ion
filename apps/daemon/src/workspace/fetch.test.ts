@@ -30,13 +30,13 @@ const scratch = () => mkdtempSync(join(tmpdir(), "ion-fetch-to-"));
 describe("fetching a plugin's source at a commit", () => {
   it("checks out the commit asked for", async () => {
     const src = twoCommits();
-    expect(await fetchAt(src.dir, src.first, scratch())).toBe(src.first);
+    expect(await fetchAt(src.dir, src.first, scratch(), { local: true })).toBe(src.first);
   });
 
   // Automated scan #3, 2026-11-28: a short pin was matched by its prefix; only the full SHA pins a plugin.
   it("refuses a short SHA", async () => {
     const src = twoCommits();
-    await expect(fetchAt(src.dir, src.first.slice(0, 8), scratch())).rejects.toThrow(/40/);
+    await expect(fetchAt(src.dir, src.first.slice(0, 8), scratch(), { local: true })).rejects.toThrow(/40/);
   });
 
   // Task 1 review, 2026-11-28: the plugins test refused ext:: before git ever saw it. This one gives it to git itself,
@@ -50,6 +50,18 @@ describe("fetching a plugin's source at a commit", () => {
   // Task 1 review, 2026-11-28 (Minor 5): only the 60 s timeout bounded a fetch; the size caps applied after it.
   it("refuses a fetch over its size", async () => {
     const src = twoCommits();
-    await expect(fetchAt(src.dir, undefined, scratch(), { maxKiB: 0 })).rejects.toThrow(/too big/);
+    await expect(fetchAt(src.dir, undefined, scratch(), { maxKiB: 0, local: true })).rejects.toThrow(
+      /too big/,
+    );
+  });
+
+  // Task 1 review, 2026-11-28 (Minor 9): a local repo was fetched like any other; git ran in it unasked. Only with
+  // --local now: git's file transport is off otherwise (https and ssh only).
+  it("fetches a folder only when asked to", async () => {
+    const src = twoCommits();
+    await expect(fetchAt(src.dir, undefined, scratch())).rejects.toThrow(/fetch/);
+    expect(await fetchAt(`file://${src.dir}`, undefined, scratch(), { local: true })).toMatch(
+      /^[0-9a-f]{40}$/,
+    );
   });
 });

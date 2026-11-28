@@ -275,3 +275,14 @@ describe("a git URL's host", () => {
     },
   );
 });
+
+// Task 1 review, 2026-11-28 (Minor 9): a folder or file:// source needs --local, and is labelled as not pinned.
+it("a local source needs --local, and says it isn't pinned", async () => {
+  const src = repo();
+  const { bare } = home();
+  await expect(bare.add(src.dir)).rejects.toThrow(/--local/);
+  await expect(bare.add(`file://${src.dir}`)).rejects.toThrow(/--local/);
+  await expect(bare.catalog(src.dir)).rejects.toThrow(/--local/);
+  const p = await bare.add(src.dir, undefined, { local: true });
+  expect(p.local).toBe(true);
+});

@@ -22,6 +22,8 @@ export type KeptPlugin = {
   name: string;
   source: string;
   path?: string;
+  /** A folder or file:// source you asked for: not pinned. */
+  local?: true;
   commit: string;
   hash: string;
   notes: string[];

@@ -23,7 +23,15 @@ import { copyTree } from "./tree.js";
  * which ion's hooks and servers run from) and `copy` (ion's copy without `hooks/`, which agents get).
  */
 
-export type Fetch = (url: string, commit: string | undefined, dir: string) => Promise<string>;
+export type Fetch = (
+  url: string,
+  commit: string | undefined,
+  dir: string,
+  o?: { local?: boolean },
+) => Promise<string>;
+
+/** A folder or a file:// URL: git runs in that repo, which may not be pinned (it can be rewritten). */
+export const isLocal = (url: string): boolean => url.startsWith("/") || url.startsWith("file://");
 
 const NAME = /^[A-Za-z0-9][\w.-]{0,63}$/;
 
@@ -58,7 +66,7 @@ function wellFormed(url: string): boolean {
   return u.protocol === "file:" ? u.hostname === "" || u.hostname === "localhost" : HOST.test(u.hostname);
 }
 
-/** A commit as git takes it: 7 to 40 hex characters. */
+/** A commit as ion pins it: its full SHA. */
 function checkCommit(commit: string | undefined): void {
   if (commit !== undefined && !/^[0-9a-f]{40}$/i.test(commit))
     throw new UserError("A commit is its full SHA (40 hex characters)");
@@ -69,13 +77,15 @@ export async function fetched(
   fetch: Fetch,
   url: string,
   commit: string | undefined,
+  local = false,
 ): Promise<{ dir: string; commit: string; drop: () => void }> {
   checkSource(url);
+  if (isLocal(url) && !local) throw new UserError("A folder or file:// source needs --local");
   checkCommit(commit);
   const dir = mkdtempSync(join(tmpdir(), "ion-plugin-"));
   const drop = () => rmSync(dir, { recursive: true, force: true });
   try {
-    return { dir, commit: await fetch(url, commit, dir), drop };
+    return { dir, commit: await fetch(url, commit, dir, { local }), drop };
   } catch (e) {
     drop();
     throw new UserError(e instanceof Error ? e.message : "ion couldn't fetch it");

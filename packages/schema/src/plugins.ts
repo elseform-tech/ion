@@ -34,6 +34,8 @@ export type InstalledPlugin = {
   name: string;
   source: string;
   path?: string;
+  /** From a folder or file:// (`--local`): its commit was read, but a local repo can be rewritten: not pinned. */
+  local?: true;
   commit: string;
   hash: string;
   notes?: string[];
@@ -71,12 +73,12 @@ export type PluginCommands = {
   "plugins.list": { args: Record<string, never>; result: InstalledPlugin[] };
   /** Installs from a git URL at a commit (none: the default branch's, pinned now); `path`: its folder in the repo. */
   "plugins.add": {
-    args: { source: string; commit?: string; path?: string };
+    args: { source: string; commit?: string; path?: string; local?: boolean };
     result: InstalledPlugin;
   };
   /** A marketplace's plugins, read at a commit; nothing is installed. */
   "plugins.catalog": {
-    args: { source: string; commit?: string };
+    args: { source: string; commit?: string; local?: boolean };
     result: PluginCatalog;
   };
   /**
