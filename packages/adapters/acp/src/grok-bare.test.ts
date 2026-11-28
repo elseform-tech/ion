@@ -65,24 +65,25 @@ describe("Grok's judge in a home of its own", () => {
 describe("Grok's ion turns in a home of their own", () => {
   it("start with nothing of yours but the sign-in file, and ion's gate", () => {
     const dir = mkdtempSync(join(tmpdir(), "ion-lean-grok-"));
-    const lean = GROK_BUILD.lean?.(dir, { url: "http://127.0.0.1:1/gate/k" });
+    if (!GROK_BUILD.lean) throw new Error("Grok has no lean start");
+    const lean = GROK_BUILD.lean(dir, { url: "http://127.0.0.1:1/gate/k" });
     const home = join(dir, "home");
-    expect(lean?.env.GROK_HOME).toBe(home);
-    expect(lean?.env.HOME).toBe(home);
-    expect(lean?.env.GROK_AUTH_PATH).toBe(
+    expect(lean.env.GROK_HOME).toBe(home);
+    expect(lean.env.HOME).toBe(home);
+    expect(lean.env.GROK_AUTH_PATH).toBe(
       join(process.env.GROK_HOME ?? join(process.env.HOME!, ".grok"), "auth.json"),
     );
     for (const k of ["CLAUDE", "CURSOR", "CODEX"])
       for (const t of ["SKILLS", "RULES", "AGENTS", "MCPS", "HOOKS"])
-        expect(lean?.env[`GROK_${k}_${t}_ENABLED`], `${k} ${t}`).toBe("false");
+        expect(lean.env[`GROK_${k}_${t}_ENABLED`], `${k} ${t}`).toBe("false");
     // Hardened like the judge's (security scan, 2026-11-28): no bundled skills, no subagents.
-    expect(lean?.env.GROK_SUBAGENTS).toBe("0");
+    expect(lean.env.GROK_SUBAGENTS).toBe("0");
     expect(readFileSync(join(home, "config.toml"), "utf8")).toMatch(/\[subagents\]\nenabled = false/);
     // ion's gate, in the home Grok reads.
     const hook = JSON.parse(readFileSync(join(home, "hooks", "ion-gate.json"), "utf8"));
     expect(JSON.stringify(hook)).toContain("PreToolUse");
     // Allowlist (security scan, 2026-11-28): the turn may write only what Grok must; nothing it loads.
-    const write = lean?.paths.write ?? [];
+    const write = lean.paths.write ?? [];
     for (const f of ["sessions", "logs", "models_cache.json"]) expect(write).toContain(join(home, f));
     for (const f of [
       "config.toml",
@@ -98,8 +99,8 @@ describe("Grok's ion turns in a home of their own", () => {
         write.some((w) => join(home, f).startsWith(w)),
         f,
       ).toBe(false);
-    expect(lean?.paths.noWrite).toBeUndefined();
-    expect(lean?.paths.read).toEqual([home]);
+    expect(lean.paths.noWrite).toBeUndefined();
+    expect(lean.paths.read).toEqual([home]);
   });
 
   it("refuses a folder that isn't new: a home is made for one turn, never reused", () => {
