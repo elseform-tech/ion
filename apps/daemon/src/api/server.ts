@@ -189,7 +189,7 @@ function httpServer(ctx: Ctx, turns: IonTurns) {
   });
   const gate = createGateHandler({
     grants,
-    ...{ decide: (s, p) => ctx.runs.gate(s.runId, p), after: (s, p) => ctx.runs.after(s.runId, p) },
+    ...{ decide: (s, p) => ctx.runs.gate(s.runId, p), after: (s, p, o) => ctx.runs.after(s.runId, p, o) },
     // An ion's turn reports its tool calls here too: it may only read.
     ion: checksGate(ctx.agentChecks, (scope, payload) => turns.gate(scope, payload)),
   });

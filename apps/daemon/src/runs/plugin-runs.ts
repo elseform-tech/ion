@@ -90,8 +90,12 @@ export async function afterOf<
   ev: PluginEvents | undefined,
   l: L | undefined,
   payload: unknown,
-  gate: { ranAllowed(r: NoInfer<L>, call: AfterCall): boolean },
+  o: { gate: { ranAllowed(r: NoInfer<L>, call: AfterCall): boolean }; tooLarge?: true },
 ): Promise<object | null> {
+  const { gate } = o;
+  // A result too big to read: said on the step, never skipped quietly (Task 5 review, Minor 7).
+  if (l && o.tooLarge)
+    return ev?.skipped(l, "PostToolUse", "the tool's result was over 1 MB").then(() => ({})) ?? {};
   const call = l?.h.adapter.afterCall?.(payload);
   if (!l || !call) return null;
   // Only a call ion's gate allowed in this run, once, within the run's rate (Task 5 review, Minor 3).

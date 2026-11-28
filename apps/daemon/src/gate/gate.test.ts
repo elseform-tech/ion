@@ -232,8 +232,9 @@ describe("ion's after-tool endpoint", () => {
     const gate = createGateHandler({
       grants,
       decide: async () => ({ decision: "allow" }),
-      after: async (scope, payload) => (
-        seen.push([scope.runId, payload]), (payload as { x?: number }).x ? said : null
+      after: async (scope, payload, o) => (
+        seen.push([scope.runId, o?.tooLarge ? { tooLarge: true } : payload]),
+        (payload as { x?: number } | undefined)?.x ? said : null
       ),
     });
     const one = createServer((req, res) => void gate(req, res));
@@ -248,6 +249,10 @@ describe("ion's after-tool endpoint", () => {
       ["r1", { x: 1 }],
       ["r1", {}],
     ]);
+    // Task 5 review, Minor 7: a result over 1 MB isn't skipped quietly: ion is told, to say so on the step.
+    const big = await post({ tool_response: "y".repeat(1024 * 1024 + 10) });
+    expect([big.status, await big.json()]).toEqual([200, {}]);
+    expect(seen.at(-1)).toEqual(["r1", { tooLarge: true }]);
     one.close();
   });
 });

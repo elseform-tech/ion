@@ -208,6 +208,15 @@ describe("plugins' hooks on a message, a session's start and a turn's end", () =
     expect(ctx.match(/<\/plugin-context id=/g)).toHaveLength(1);
   });
 
+  // Task 5 review, Minor 7: plugins' after-tool hooks skipped for a result too big to read are said on the step.
+  it("a result too big to read is said in the chat when after-tool hooks are on", async () => {
+    const ev = await installed({ PostToolUse: "echo x" });
+    await ev.skipped(run(), "PostToolUse", "the tool's result was over 1 MB");
+    expect(store.read({ chatId: "c1", types: [EV.hookNoted] }).map((e) => e.data)).toEqual([
+      { text: "Plugins' after-tool hooks didn't run: the tool's result was over 1 MB" },
+    ]);
+  });
+
   it("none of these run on an ion's turn", async () => {
     const ev = await installed({ UserPromptSubmit: "echo A", SessionStart: "echo B", Stop: "echo C" });
     expect(await ev.prompt(run("ion:chief"), "x")).toEqual({});

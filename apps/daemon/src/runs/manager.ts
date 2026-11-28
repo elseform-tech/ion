@@ -476,8 +476,8 @@ export class RunManager {
   }
 
   /** A call that ran, from a run's after-tool hook: what plugins' hooks add for its agent; null if it isn't one. */
-  after = (runId: string, payload: unknown) =>
-    afterOf(this.ctx.pluginEvents, this.launches.get(runId), payload, this.approvals);
+  after = (runId: string, payload: unknown, o: { tooLarge?: true } = {}) =>
+    afterOf(this.ctx.pluginEvents, this.launches.get(runId), payload, { gate: this.approvals, ...o });
 
   /** One of your servers given to a running run, for ion's gateway; null once the run ended. */
   upstream(runId: string, name: string): Served | null {
