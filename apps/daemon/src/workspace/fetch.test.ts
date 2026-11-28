@@ -64,4 +64,16 @@ describe("fetching a plugin's source at a commit", () => {
       /^[0-9a-f]{40}$/,
     );
   });
+
+  // Task 1 re-review, 2026-11-28 (Minor 5): a small pack can unpack huge; the files' own sizes are checked before
+  // anything is written.
+  it("refuses files that unpack over its size, before checking them out", async () => {
+    const src = twoCommits();
+    writeFileSync(join(src.dir, "zeros"), Buffer.alloc(3 * 1024 * 1024));
+    run(src.dir, "add", "zeros");
+    run(src.dir, "commit", "-qm", "zeros");
+    const to = scratch();
+    await expect(fetchAt(src.dir, undefined, to, { maxKiB: 1024, local: true })).rejects.toThrow(/too big/);
+    expect(existsSync(join(to, "zeros"))).toBe(false);
+  });
 });

@@ -8,6 +8,10 @@ const MAX_FETCH_KIB = 200 * 1024;
 const kibOf = (out: string) =>
   [...out.matchAll(/^(size|size-pack): (\d+)$/gm)].reduce((n, m) => n + Number(m[2]), 0);
 
+/** The files of a tree, in KiB (`ls-tree -l -r`: "<mode> blob <sha> <size>\t<path>"; links and submodules count 0). */
+const kibOfTree = (out: string) =>
+  [...out.matchAll(/^\d+ blob [0-9a-f]+ +(\d+)\t/gm)].reduce((n, m) => n + Number(m[1]), 0) / 1024;
+
 /**
  * Fetches a git source into an empty folder at one commit (Plan 24: plugins are pinned): a full SHA in one shallow
  * fetch (a short one is refused); none, the default branch's tip, pinned now. ion's git runs as always (no
@@ -37,10 +41,15 @@ export async function fetchAt(
     throw new Error("A pin is a commit's full SHA (40 hex)");
   await run(["init", "-q"], "git init failed");
   await run(["fetch", "-q", "--depth", "1", "--no-tags", url, commit ?? "HEAD"], "ion couldn't fetch it");
-  await run(["checkout", "-q", "FETCH_HEAD"], "ion couldn't check it out");
   // Over its size: refused before anything is read from it (Task 1 review, Minor 5).
   const kib = kibOf(await run(["count-objects", "-v"], "ion couldn't measure it"));
   if (kib > (o.maxKiB ?? MAX_FETCH_KIB)) throw new Error(`It's too big (${Math.ceil(kib / 1024)} MB)`);
+  // What its files unpack to, from the tree before anything is written (re-review, Minor 5: a small pack can unpack
+  // huge).
+  const files = kibOfTree(await run(["ls-tree", "-l", "-r", "FETCH_HEAD"], "ion couldn't read its files"));
+  if (files > (o.maxKiB ?? MAX_FETCH_KIB))
+    throw new Error(`It's too big (${Math.ceil(files / 1024)} MB of files)`);
+  await run(["checkout", "-q", "FETCH_HEAD"], "ion couldn't check it out");
   const got = (await run(["rev-parse", "HEAD"], "ion couldn't read the commit")).toLowerCase();
   // What was checked out is the commit asked for (Task 1 review, Minor 4).
   if (commit !== undefined && got !== commit.toLowerCase())
