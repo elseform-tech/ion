@@ -33,6 +33,8 @@ export type CompatRun = {
   cwd: string;
   agent: string;
   access?: "auto" | "full";
+  /** The call types into a running shell (Codex's write_stdin): a command may come in pieces. */
+  split?: boolean;
 };
 
 /**
@@ -257,7 +259,9 @@ export async function runCompatHook(
 ): Promise<{ answer: CompatAnswer | null; ran: HookResult[] }> {
   const ran: HookResult[] = [];
   const said: CompatAnswer[] = [];
-  const matched = part.event === "PreToolUse" ? calls.filter((c) => matches(part.matcher, c.tool_name)) : [];
+  const matched = matchedOf(part, calls);
+  const typed = splitRefusal(part, run, matched);
+  if (typed) return { answer: typed, ran };
   for (const call of matched) {
     const { answer, result } = await runOnce(part, call, run, box);
     if (result) ran.push(result);
@@ -265,10 +269,27 @@ export async function runCompatHook(
     said.push(answer);
     if (!result) break;
   }
-  if (!said.length) return { answer: null, ran };
+  return { answer: said.length ? allOf(said) : null, ran };
+}
+
+/** The Claude calls this hook is for: its event is PreToolUse and its matcher fits. */
+const matchedOf = (part: HookPart, calls: ClaudeCall[]) =>
+  part.event === "PreToolUse" ? calls.filter((c) => matches(part.matcher, c.tool_name)) : [];
+
+/** A command typed in pieces can dodge a pattern hook: a part set to refuse when it fails refuses it (re-review). */
+function splitRefusal(part: HookPart, run: CompatRun, matched: ClaudeCall[]): CompatAnswer | null {
+  if (!run.split || !part.failClosed || !matched.length) return null;
+  return {
+    decision: "deny",
+    reason: `${part.plugin} ${part.id} can't see a command typed in pieces into a running shell`,
+  };
+}
+
+/** What a hook's runs said together, none refusing: their notes, a failure, what they ask. */
+function allOf(said: CompatAnswer[]): CompatAnswer {
   const asks = said.flatMap((a) => (a.ask ? [a.ask] : []));
   const ask = asks.length ? { ask: [...new Set(asks)].join("; ") } : {};
-  return { answer: { decision: "allow", ...noteOf(said), ...failedOf(said), ...ask }, ran };
+  return { decision: "allow", ...noteOf(said), ...failedOf(said), ...ask };
 }
 
 /** Where plugins' hooks keep each run (`hook.ran`), and mask what's kept and told. */

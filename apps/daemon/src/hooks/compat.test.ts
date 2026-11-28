@@ -322,6 +322,28 @@ describe("a plugin's hook run in ion", () => {
     expect(await ask(h, chat(), bash("ls"), [part("true", { failClosed: true })])).toBeNull();
   });
 
+  // Re-review, Minor 3: a command typed in pieces into a running shell (Codex's write_stdin) can dodge a pattern hook.
+  // A part set to refuse when it fails refuses it; an ordinary part runs on what's typed.
+  it("set to refuse when it fails, refuses text typed into a running shell", async () => {
+    const h = new Hooks({ store, db, configFile, sign });
+    const typed = {
+      toolName: "write_stdin",
+      kind: "command",
+      summary: "",
+      input: { session_id: 1, chars: "rm -r" },
+    };
+    const translate = () => [{ tool_name: "Bash", tool_input: { command: "rm -r" } }];
+    const o = (failClosed?: true) => ({
+      parts: [part("true", failClosed ? { failClosed } : {})],
+      translate,
+      split: true,
+    });
+    expect(await h.pluginsBefore(chat(), typed, o(true))).toEqual({
+      reason: "kit hook:PreToolUse can't see a command typed in pieces into a running shell",
+    });
+    expect(await h.pluginsBefore(chat(), typed, o())).toBeNull();
+  });
+
   it("runs only on a chat's runs, never on an ion's turn", async () => {
     const out = join(home, "ran.txt");
     const h = new Hooks({ store, db, configFile, sign });

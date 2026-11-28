@@ -146,6 +146,24 @@ describe("your hooks and plugins' hooks before a tool runs", () => {
     expect(read).toBe(3);
   });
 
+  it("tells the runner when Codex types into a running shell", async () => {
+    await yours([]);
+    const { plugins } = pluginsHome();
+    await plugins.add(repo(".", guard).dir);
+    await plugins.setPart("guard", "hook:PreToolUse", true);
+    await plugins.setFailClosed("guard", "hook:PreToolUse", true);
+    const before = beforeTools(new Hooks({ store, db, configFile, sign }), { plugins });
+    const typed = {
+      toolName: "write_stdin",
+      kind: "command",
+      summary: "",
+      input: { session_id: 1, chars: "ls\n" },
+    };
+    expect(await before(r("codex"), typed, "gate")).toEqual({
+      reason: "guard hook:PreToolUse can't see a command typed in pieces into a running shell",
+    });
+  });
+
   it("never runs a plugin's hook on an ion's turn", async () => {
     await yours([]);
     const { plugins } = pluginsHome();

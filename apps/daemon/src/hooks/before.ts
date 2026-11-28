@@ -86,7 +86,11 @@ export function beforeTools(hooks: Hooks, from: { plugins?: Plugins }): BeforeTo
     }
     if (!list.length) return yours;
     const calls = callsOf(r, call, at);
-    return both(yours, await hooks.pluginsBefore(r, call, { parts: list, translate: () => calls }));
+    // Text typed into a shell Codex started: a command may come in pieces.
+    const split =
+      call.toolName === "write_stdin" && typeof call.input.chars === "string" && !!call.input.chars;
+    const o = { parts: list, translate: () => calls, ...(split ? { split } : {}) };
+    return both(yours, await hooks.pluginsBefore(r, call, o));
   };
   return Object.assign(before, { key: claudeHookKey, forget: parts.forget });
 }

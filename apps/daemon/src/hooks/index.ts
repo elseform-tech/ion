@@ -41,7 +41,7 @@ type Call = { toolName: string; kind: string; summary: string; input: Record<str
 /** A run asking plugins' hooks: its agent (whose names the call is in) and its access. */
 type PluginRun = Run & { harness?: string; access?: "auto" | "full" };
 /** The run's plugin hook parts, and its agent's call in Claude's names. */
-type PluginHooks = { parts: HookPart[]; translate: (call: CheckedCall) => ClaudeCall[] };
+type PluginHooks = { parts: HookPart[]; translate: (call: CheckedCall) => ClaudeCall[]; split?: boolean };
 /**
  * Where an event happened: its project (id and name) and chat (id and title), when it has them; `cwd` the folder its
  * hooks run in.
@@ -198,7 +198,10 @@ export class Hooks {
       live: this.live,
       ...(sandbox ? { sandbox } : {}),
     };
-    const at = { runId: run.runId, chatId: run.chatId, cwd, agent: run.harness ?? "", ...accessOf(run) };
+    const at = {
+      ...{ runId: run.runId, chatId: run.chatId, cwd, agent: run.harness ?? "", ...accessOf(run) },
+      ...(o.split ? { split: true } : {}),
+    };
     const keeper = {
       keep: (id: string, r: HookResult) => this.keep(id, r, true),
       mask: (t: string) => this.mask(t),
