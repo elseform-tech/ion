@@ -18,7 +18,15 @@ import { createSigner } from "../secrets/consent-key.js";
 import { memorySecrets } from "../secrets/index.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
-import { answerOf, type HookPart, limitOf, matches, payloadOf, runCompatHook } from "./compat.js";
+import {
+  answerOf,
+  type HookPart,
+  limitOf,
+  matches,
+  payloadOf,
+  runCompatHook,
+  runPluginHooks,
+} from "./compat.js";
 import { Hooks } from "./index.js";
 
 // Plan 24 Task 3 (docs/research/plugins-across-agents.md, "Hard cases", "Security"): a Claude-format plugin's
@@ -248,6 +256,31 @@ describe("a plugin's hook run in ion", () => {
     const asks = `echo '{"hookSpecificOutput":{"permissionDecision":"ask","permissionDecisionReason":"Push to main?"}}'`;
     expect(await ask(h, chat(), bash("git push"), [part(asks)])).toEqual({
       ask: "kit hook:PreToolUse asks: Push to main?",
+    });
+  });
+
+  // Task 3 review, Minor 1: plugin hooks had 60 s each and no limit in all, so a slow hook on a 20-file patch could hold
+  // the call 20 minutes. They have 60 s in all for one call; what's left over is cut, and the step says so.
+  it("have a time budget in all for one call, said when it's cut", async () => {
+    const r = chat();
+    const run = { runId: r.runId, chatId: r.chatId, cwd: r.cwd, agent: "codex" };
+    const slow = part("sleep 30", { timeout: 1 });
+    const files = [1, 2, 3].map((n) => ({
+      tool_name: "Write",
+      tool_input: { file_path: `/w/${n}`, content: "x" },
+    }));
+    const keep = { keep: async () => {}, mask: async (t: string) => t };
+    const started = Date.now();
+    const said = await runPluginHooks(
+      [slow, { ...slow, id: "hook:PreToolUse-2" }],
+      files,
+      { run, box: { plugins, budgetMs: 1500 } },
+      keep,
+    );
+    expect(Date.now() - started).toBeLessThan(4000);
+    expect(said).toEqual({
+      failed: true,
+      note: "kit hook:PreToolUse was stopped after 1 s; plugin hooks were stopped after 1.5 s in all",
     });
   });
 

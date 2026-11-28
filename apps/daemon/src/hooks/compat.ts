@@ -33,8 +33,17 @@ export type CompatRun = {
   access?: "auto" | "full";
 };
 
-/** Where it runs: ion's hook sandbox (the worktree writable), ion's plugins folder, ion's list of live hooks. */
-export type CompatBox = { sandbox?: RunSandbox; plugins: string; live?: Set<number> };
+/**
+ * Where it runs: ion's hook sandbox (the worktree writable), ion's plugins folder, ion's list of live hooks.
+ * `budgetMs`: how long all of one call's plugin hooks may take together (60 s); `deadline`: when that runs out.
+ */
+export type CompatBox = {
+  sandbox?: RunSandbox;
+  plugins: string;
+  live?: Set<number>;
+  budgetMs?: number;
+  deadline?: number;
+};
 
 /** `ask`: the hook asks before the call runs (`permissionDecision: "ask"`), with its reason. */
 export type CompatAnswer = {
@@ -52,6 +61,8 @@ export type PluginSay =
 
 /** The most a plugin's hook may take, in seconds (Global Constraints), and what it gets when it asks for none. */
 const CAP_S = 60;
+/** How long all of one call's plugin hooks may take together (Task 3 review, Minor 1). */
+const BUDGET_MS = 60_000;
 const REASON_MAX = 300;
 /** How much of a step's note is kept (approval.resolved's limit). */
 const NOTE_MAX = 1000;
@@ -182,30 +193,44 @@ function failedNote(part: HookPart, r: HookResult): string {
   return r.code === null ? `${name} couldn't start` : `${name} failed (exit ${r.code})`;
 }
 
-/** One run of the hook on one Claude call: what it said, or the note when it didn't finish. */
+/** The note when the call's time for plugin hooks ran out (Task 3 review, Minor 1). */
+const budgetNote = (box: CompatBox) =>
+  `plugin hooks were stopped after ${(box.budgetMs ?? BUDGET_MS) / 1000} s in all`;
+const outOfTime = (box: CompatBox): CompatAnswer => ({
+  decision: "allow",
+  failed: true,
+  note: budgetNote(box),
+});
+
+/**
+ * One run of the hook on one Claude call, within its own time and what's left of the call's: what it said, or the
+ * note when it didn't finish. None left: it isn't run (`result` null).
+ */
 async function runOnce(part: HookPart, call: ClaudeCall, run: CompatRun, box: CompatBox) {
+  const left = (box.deadline ?? Number.POSITIVE_INFINITY) - Date.now();
+  if (left <= 0) return { answer: outOfTime(box), result: null };
+  const limitMs = Math.min(limitOf(part), left);
   const r = await runHook({
     run: part.command,
     stdin: JSON.stringify(payloadOf(call, run)),
     env: envOf(part, run),
     cwd: run.cwd,
-    limitMs: limitOf(part),
+    limitMs,
     ...(box.live ? { live: box.live } : {}),
     ...withSandbox(sandboxOf(part, box)),
   });
-  const done = r.code === 0 || r.code === 2;
-  if (!done)
-    return {
-      answer: { decision: "allow", note: failedNote(part, r), failed: true } as CompatAnswer,
-      result: r,
-    };
+  if (r.timedOut && limitMs < limitOf(part)) return { answer: outOfTime(box), result: r };
+  return { answer: answerFor(part, r), result: r };
+}
+
+/** What a run of the hook said, with its name where something went wrong or it asks. */
+function answerFor(part: HookPart, r: HookResult): CompatAnswer {
+  if (r.code !== 0 && r.code !== 2) return { decision: "allow", note: failedNote(part, r), failed: true };
   const a = answerOf(r);
   const name = `${part.plugin} ${part.id}`;
-  // What went wrong with its answer, or what it asks, said with its name.
-  if (a.failed && a.note) return { answer: { ...a, note: `${name}: ${a.note}` }, result: r };
-  if (a.ask !== undefined)
-    return { answer: { ...a, ask: a.ask ? `${name} asks: ${a.ask}` : `${name} asks first` }, result: r };
-  return { answer: a, result: r };
+  if (a.failed && a.note) return { ...a, note: `${name}: ${a.note}` };
+  if (a.ask !== undefined) return { ...a, ask: a.ask ? `${name} asks: ${a.ask}` : `${name} asks first` };
+  return a;
 }
 
 /**
@@ -224,11 +249,12 @@ export async function runCompatHook(
   const matched = part.event === "PreToolUse" ? calls.filter((c) => matches(part.matcher, c.tool_name)) : [];
   for (const call of matched) {
     const { answer, result } = await runOnce(part, call, run, box);
-    ran.push(result);
+    if (result) ran.push(result);
     if (answer.decision === "deny") return { answer: { ...answer, ...noteOf(said) }, ran };
     said.push(answer);
+    if (!result) break;
   }
-  if (!ran.length) return { answer: null, ran };
+  if (!said.length) return { answer: null, ran };
   const asks = said.flatMap((a) => (a.ask ? [a.ask] : []));
   const ask = asks.length ? { ask: [...new Set(asks)].join("; ") } : {};
   return { answer: { decision: "allow", ...noteOf(said), ...failedOf(said), ...ask }, ran };
@@ -257,8 +283,9 @@ export async function runPluginHooks(
   k: Keeper,
 ): Promise<PluginSay> {
   const said: CompatAnswer[] = [];
+  const box = { ...at.box, deadline: Date.now() + (at.box.budgetMs ?? BUDGET_MS) };
   for (const p of parts) {
-    const { answer, ran } = await runCompatHook(p, calls, at.run, at.box);
+    const { answer, ran } = await runCompatHook(p, calls, at.run, box);
     for (const r of ran) await k.keep(`${p.plugin}:${p.id}`.slice(0, 64), r);
     if (answer?.decision === "deny") {
       const reason = await k.mask(answer.reason ?? `${p.plugin} ${p.id} said no`);
@@ -276,7 +303,8 @@ export async function runPluginHooks(
 
 const withSandbox = (sandbox: RunSandbox | undefined) => (sandbox ? { sandbox } : {});
 const noteOf = (said: CompatAnswer[]) => {
-  const notes = [...new Set(said.flatMap((a) => (a.note ? [a.note] : [])))];
+  // Each note once, however many parts or files said it.
+  const notes = [...new Set(said.flatMap((a) => (a.note ? a.note.split("; ") : [])))];
   return notes.length ? { note: notes.join("; ") } : {};
 };
 const failedOf = (said: CompatAnswer[]) => (said.some((a) => a.failed) ? { failed: true as const } : {});
