@@ -8,6 +8,9 @@ type Entry = { info: HarnessInfo; at: number; reading?: Promise<void> };
  */
 const FIRST_WAIT_MS = 8000;
 
+/** How long a re-read is waited on at most (Task 2 re-review: one that hung left an agent doubted for good). */
+const REFRESH_MS = 20_000;
+
 /**
  * What each agent is (installed, signed in, its models), kept: asking an agent's CLI takes seconds (opencode's
  * sign-in check, Claude's model list). Every ask answers from what's known at once; one read longer ago than
@@ -110,10 +113,12 @@ export class HarnessInfos {
    */
   async refresh(id: string): Promise<void> {
     const n = this.next(id);
-    await this.load(id).then(
+    const read = this.load(id).then(
       (info) => this.keep(id, n, info),
       () => {},
     );
+    // One that hangs gives up waiting, keeping the last answer (an answer that comes later is still kept).
+    await bounded(read, REFRESH_MS);
   }
 
   /**

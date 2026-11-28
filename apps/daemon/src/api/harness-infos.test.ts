@@ -114,6 +114,25 @@ describe("HarnessInfos", () => {
     await vi.waitFor(async () => expect((await infos.known("a"))?.label).toBe("a 2"));
   });
 
+  // Task 2 re-review (2026-11-28): a re-read that never ends left the agent doubted for good. It gives up after 20 s,
+  // keeping the last answer.
+  it("a re-read that hangs gives up after 20 s and keeps the last answer", async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const infos = new HarnessInfos(["a"], (id) =>
+        ++n === 1 ? Promise.resolve(info(id, 1)) : new Promise<HarnessInfo>(() => {}),
+      );
+      expect((await infos.known("a"))?.label).toBe("a 1");
+      infos.recheck("a");
+      expect(await infos.known("a")).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await infos.known("a"))?.label).toBe("a 1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // The controller's end-to-end check, 2026-11-23: the limit question came ~5 s after the run failed (the agents
   // offered waited on opencode's slow first sign-in check), so `ion needs` was empty meanwhile. What's known answers
   // at once; a first read still going is waited on briefly, never longer.
