@@ -21,7 +21,7 @@ import type { Grants, IonScope } from "../mcp/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { allLimited, type IonBrain, ionBrain, limitedUntil, nextBrain, noneReady } from "./brain.js";
 import { goOn, SessionSizes } from "./fresh.js";
-import { forgetSession, ownFolder, resumeOf, startSession } from "./sessions.js";
+import { dropOwnFolder, forgetSession, ownFolder, ownStart, resumeOf, startSession } from "./sessions.js";
 import { errLine, type IonLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
 import { ionVerdict } from "./gate.js";
 import { ionInstructions } from "./instructions.js";
@@ -394,6 +394,8 @@ export class IonTurns {
     const mcpKey = this.d.grants.create(scope);
     const gateKey = adapter.gateCall ? this.d.grants.create(scope, "gate") : null;
     const abort = new AbortController();
+    // Each try of the turn its own folder: one a failed try left is never reused.
+    const own = ownFolder(this.d.dataDir, t.ionId, `${t.turnId}.${randomUUID().slice(0, 8)}`);
     // Your servers that are on, at ion's URL for each with only the turn's key (a report's turn gets none).
     const ion = { url: this.d.mcpUrl(), key: mcpKey };
     const yours = await this.servers.forTurn(t.turnId, ion, adapter, t.report || t.ionId === DREAM_ION);
@@ -407,9 +409,8 @@ export class IonTurns {
       ...(gateKey ? { gate: { url: `${this.d.gateUrl()}/${gateKey}` } } : {}),
       // ion's own agents don't inherit your keys either, and start in a run's sandbox (final review, 2026-11-22).
       ...(await ownAgentStart(this.d, t.cwd, brain.harness)),
-      // Without your agents' personal setup, in ion's folder for its own turns (Plan 22 Task 4); Dream's web off too.
-      lean: ownFolder(this.d.dataDir, t.ionId),
-      ...(t.dream ? { noWeb: true, bareHome: ownFolder(this.d.dataDir, t.ionId) } : {}),
+      // Without your agents' personal setup, in ion's folder for this turn (Plan 22 Task 4); Dream's web off too.
+      ...ownStart(own, !!t.dream),
       signal: abort.signal,
       decide: async (req: ApprovalRequest) => {
         const live = this.live.get(t.turnId);
@@ -419,11 +420,15 @@ export class IonTurns {
     // A session started with other memory (its instructions, its index) isn't resumed.
     const seen = sessionProjects(scope);
     // One whose history grew past its budget starts fresh, told ion's summary of what came before.
-    const last = resumeOf(this.d.db, t.ionId, brain.harness, seen);
-    const go = goOn({ sizes: this.sizes, d: this.d }, scope, last, t.text);
+    const go = goOn({ sizes: this.sizes, d: this.d }, scope, {
+      last: resumeOf(this.d.db, t.ionId, brain.harness, seen),
+      text: t.text,
+      fresh: !!adapter.leanFresh,
+    });
     const end = await this.within(abort, t.turnId, (e, hold) =>
       this.drive({ ...t, ...go, scope, adapter, opts }, e, hold),
     );
+    dropOwnFolder(own, end.stuck);
     return { end, projects: seen };
   }
 

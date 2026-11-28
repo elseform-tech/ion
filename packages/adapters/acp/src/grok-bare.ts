@@ -1,13 +1,4 @@
-import {
-  closeSync,
-  constants,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { closeSync, constants, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { SandboxPaths } from "@ion/adapter-kit";
@@ -65,28 +56,39 @@ function grokOwnHome(home: string, config: string): Record<string, string> {
   };
 }
 
-/** What Grok loads from its home besides its config, which a turn may not write. */
-const LOADED = ["hooks", "skills", "agents", "plugins"];
+/**
+ * What Grok writes in its home as it runs (Grok 1.0.92, seen live 2026-11-28): its sessions, logs, memory, the
+ * docs and bundled files it unpacks, and its caches and locks. Nothing else there is writable by the turn: not its
+ * config, hooks, skills, agents or plugins, AGENTS.md or a dotfile (security scan, 2026-11-28: an allowlist).
+ */
+const GROK_DIRS = ["sessions", "logs", "memory-v2", "bundled", "docs", "installed-plugins"];
+const GROK_FILES = [
+  ...[".config-init.lock", ".metadata_version", "agent_id", "experiments_remote.json", "managed_config.lock"],
+  ...["models_cache.json", "models_cache.json.lock", "settings_cache.json", "README.md"],
+  ...["worktrees.db", "worktrees.db-journal", "worktrees.db-wal", "worktrees.db-shm"],
+];
 
 /**
- * Grok for ion's own turns (Plan 22 Task 4; the user, 2026-11-28: "Start lean"), in a home of their own under `dir`
- * (one per ion): none of your ~/.grok skills, plugins, servers or hooks, nor what it reads from Claude Code, Cursor and
- * Codex, and hardened like the judge's. That home is made anew at every start but for its sessions (security scan,
- * 2026-11-28: a turn could plant a skill, AGENTS.md or a dotfile the next one loaded), so the ion's session goes on;
- * what Grok loads from it can't be written by the turn. ion's gate hook is written there afresh.
+ * Grok for ion's own turns (Plan 22 Task 4; the user, 2026-11-28: "Start lean"), in a home made for this one turn
+ * under `dir`, which must be new: none of your ~/.grok skills, plugins, servers or hooks, nor what it reads from Claude
+ * Code, Cursor and Codex, and hardened like the judge's. The turn may write there only what Grok must (GROK_DIRS,
+ * GROK_FILES), and the home goes after the turn (security scan, 2026-11-28: a turn could plant a skill, AGENTS.md or a
+ * dotfile the next one loaded). ion's gate hook is written there.
  */
 export function grokLean(
   dir: string,
   gate?: GateEnv,
 ): { env: Record<string, string>; paths: Partial<SandboxPaths> } {
   const home = join(dir, "home");
-  // Made anew but for its sessions: nothing a turn left there (a skill, AGENTS.md, a dotfile) reaches the next.
-  if (existsSync(home))
-    for (const f of readdirSync(home))
-      if (f !== "sessions") rmSync(join(home, f), { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // Throws when it's there: a home is never reused.
+  mkdirSync(home, { mode: 0o700 });
+  for (const d of GROK_DIRS) mkdirSync(join(home, d), { mode: 0o700 });
+  const write = [...GROK_DIRS, ...GROK_FILES].map((f) => join(home, f));
   const env = grokBareEnv(dir);
   if (gate) grokGateEnv(gate, home);
-  return { env, paths: { write: [home], noWrite: ["config.toml", ...LOADED].map((f) => join(home, f)) } };
+  // Its home is in ion's folder, which a run's sandbox keeps from it: all of it may be read, only that written.
+  return { env, paths: { read: [home], write } };
 }
 
 /** The judge's Grok home may be written (its sessions, logs, bundled files); its config there may not. */

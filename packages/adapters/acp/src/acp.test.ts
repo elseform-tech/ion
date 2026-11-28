@@ -408,6 +408,9 @@ describe("acp adapter", () => {
     expect(dirs).toEqual(["/ion/own"]);
     expect((await said({})).env).toBeNull();
     expect(dirs).toHaveLength(1);
+    // Its session lives in that one turn's folder: ion never resumes one (security scan, 2026-11-28).
+    expect(createAcpAdapter(h).leanFresh).toBe(true);
+    expect(createAcpAdapter(fake).leanFresh).toBeUndefined();
   });
 
   // Real run, 2026-11-19: opencode's key had expired; over ACP it took the prompt and said nothing, and the chat

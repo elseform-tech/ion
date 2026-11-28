@@ -23,6 +23,11 @@ const FIELD = 600;
 const DECISIONS = 5;
 /** The whole summary's most, in characters. */
 const SUMMARY_CHARS = 8000;
+/** Why a session is told the summary: it grew long, or (a lean start that keeps nothing) every turn is a new one. */
+const LONG =
+  "This conversation grew long, so it goes on in a new session: the summary above is what came before.";
+const EACH =
+  "Each of your turns is a new session: the summary above is what came before in this conversation.";
 
 type Deps = { db: Db; store: EventStore; memory?: MemoryFiles };
 type Scope = Pick<IonScope, "ionId" | "projects" | "memory">;
@@ -44,6 +49,10 @@ function lastMessages(store: EventStore, ionId: string, current: string): string
     .slice(-LAST_MESSAGES)
     .map((e) => `${e.type === EV.ionHeard ? "user" : "you"}: ${quoted(textOf(e))}`);
 }
+
+/** The ion said or heard something before this turn's message. */
+const hasPast = (store: EventStore, ionId: string, current: string) =>
+  lastMessages(store, ionId, current).length > 0;
 
 /** What waits on the user in the ion's projects: how many, and in which chats (never an agent's words). */
 function openQuestions(db: Db, projects: string[]): string[] {
@@ -92,7 +101,8 @@ const section = (title: string, lines: string[]) =>
  * ion's summary of an ion's conversation for its fresh session: data (never instructions), capped, then one line
  * saying why it's there.
  */
-export function ionSummary(d: Deps, scope: Scope, current: string, now = new Date()): string {
+function ionSummary(d: Deps, scope: Scope, o: { current: string; why?: string; now?: Date }): string {
+  const { current, why = LONG, now = new Date() } = o;
   const body = [
     section("The last messages (oldest first)", lastMessages(d.store, scope.ionId, current)),
     section("Questions waiting on the user", openQuestions(d.db, scope.projects)),
@@ -102,8 +112,6 @@ export function ionSummary(d: Deps, scope: Scope, current: string, now = new Dat
   ]
     .join("\n")
     .slice(0, SUMMARY_CHARS);
-  const why =
-    "This conversation grew long, so it goes on in a new session: the summary above is what came before.";
   return `${wrapData("ion's summary of this conversation", body)}\n${why}\n\n`;
 }
 
@@ -172,9 +180,16 @@ export class SessionSizes {
 export function goOn(
   t: { sizes: SessionSizes; d: Deps },
   scope: Scope,
-  last: string | undefined,
-  text: string,
+  o: { last: string | undefined; text: string; fresh: boolean },
 ): { resume?: string; text: string } {
+  const { last, text, fresh } = o;
+  // An agent whose lean start keeps nothing (security scan, 2026-11-28): never resumed; told what ion recorded.
+  if (fresh)
+    return {
+      text:
+        (hasPast(t.d.store, scope.ionId, text) ? ionSummary(t.d, scope, { current: text, why: EACH }) : "") +
+        text,
+    };
   if (!last || !t.sizes.long(scope.ionId, last)) return { ...(last ? { resume: last } : {}), text };
-  return { text: ionSummary(t.d, scope, text) + text };
+  return { text: ionSummary(t.d, scope, { current: text }) + text };
 }

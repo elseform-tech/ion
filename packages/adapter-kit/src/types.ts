@@ -161,6 +161,11 @@ export interface HarnessAdapter {
   ownHooks?: true;
   /** It can start with its own web search and fetch off (`StartOpts.noWeb`). */
   noWeb?: true;
+  /**
+   * A lean start (`StartOpts.lean`) keeps its session in ion's folder for that one turn, which goes after it: ion's
+   * turns on it never resume one, and are told ion's summary of what came before instead (Plan 22 Task 4).
+   */
+  leanFresh?: true;
   /** What "Use its own tools" off really turns off, by kind (task review, 2026-11-21). Absent: all of it. */
   ownOff?: OwnOff;
   /** It decides by itself whether to trust a project's own tools (its own trust list). */

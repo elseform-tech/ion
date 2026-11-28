@@ -16,6 +16,7 @@ import { usageView } from "../views/usage.js";
 import { ionInstructions } from "./instructions.js";
 import { dayOf } from "../notify/clock.js";
 import { ION_HISTORY_TOKENS } from "./fresh.js";
+import { ownFolder } from "./sessions.js";
 import { IonTurns, ionRules, NO_AGENT, STOPPED, TOO_LONG } from "./turn.js";
 
 process.env.ION_ALLOW_FAKE = "1";
@@ -28,6 +29,8 @@ const sent = vi.hoisted(() => [] as string[]);
 const spoil = vi.hoisted(() => ({ on: false }));
 /** What the next fake sessions say instead of their own reply (none: their own). */
 const sayInstead = vi.hoisted(() => ({ text: null as string | null }));
+/** The fake agent's lean start keeps nothing between turns, as Grok's does. */
+const leanFresh = vi.hoisted(() => ({ on: false }));
 /** Events the next fake sessions report just before they end (an agent's usage, its limit). */
 const inject = vi.hoisted(() => ({ events: [] as { type: string; data: Record<string, unknown> }[] }));
 vi.mock("@ion/adapter-fake", async (real) => {
@@ -36,6 +39,7 @@ vi.mock("@ion/adapter-fake", async (real) => {
     ...m,
     createFakeAdapter: (...a: Parameters<typeof m.createFakeAdapter>) => {
       const adapter = m.createFakeAdapter(...a);
+      Object.defineProperty(adapter, "leanFresh", { get: () => (leanFresh.on ? true : undefined) });
       const start = adapter.start.bind(adapter);
       adapter.start = async (o) => {
         starts.push(o);
@@ -305,7 +309,8 @@ describe("an ion's turn", () => {
     await turns().turn("_dream", "Tidy memory.", { noThreads: true, dream });
     const o = starts.at(-1)!;
     expect(o.noWeb).toBe(true);
-    expect(o.bareHome).toBe(join(home, "data", "ions", "_own", "_dream"));
+    expect(o.bareHome).toMatch(/\/ions\/_own\/_dream\/turn_[0-9a-f.-]+$/);
+    expect(o.lean).toBe(o.bareHome);
     expect(o.mcpServers?.map((m) => m.name)).toEqual(["ion"]);
     process.env.ION_FAKE_HAS_WEB = "1";
     try {
@@ -514,6 +519,8 @@ describe("an ion's turn", () => {
     try {
       const t = turns(100);
       expect((await t.turn("storefront", "take-your-time")).reply).toBe(TOO_LONG);
+      // Its folder stays while the agent may still use it (security scan, 2026-11-28): never wiped under it.
+      expect(existsSync(starts.at(-1)?.lean ?? "")).toBe(true);
       expect((await t.turn("storefront", "hello")).reply).toBe("This is storefront.");
     } finally {
       delete process.env.ION_FAKE_CLOSE_HANGS;
@@ -687,10 +694,13 @@ describe("an ion's turn", () => {
       noThreads: true,
       dream: { pass: { see: "ions" }, max: 30, ms: 60_000 },
     });
-    // A folder per ion (security scan, 2026-11-28): no two ions share an agent's home.
-    const own = (id: string) => join(home, "data", "ions", "_own", id);
-    expect(starts.slice(-3).map((s) => s.lean)).toEqual([own("chief"), own("storefront"), own("_dream")]);
-    expect(existsSync(own("chief"))).toBe(true);
+    // A folder per ion and turn (security scan, 2026-11-28), gone once its session closed.
+    const leans = starts.slice(-3).map((s) => s.lean ?? "");
+    const own = join(home, "data", "ions", "_own");
+    ["chief", "storefront", "_dream"].forEach((id, i) =>
+      expect(leans[i]).toMatch(new RegExp(`^${own}/${id}/turn_[0-9a-f.-]+$`)),
+    );
+    for (const l of leans) expect(existsSync(l)).toBe(false);
     expect(starts.at(-3)?.mcpServers?.map((m) => m.name)).toEqual(["ion"]);
   });
 
@@ -700,6 +710,40 @@ describe("an ion's turn", () => {
     await Promise.all([t.turn("chief", "hello"), t.turn("storefront", "hello")]);
     const leans = starts.slice(-2).map((s) => s.lean);
     expect(new Set(leans).size).toBe(2);
+  });
+
+  // Security scan, 2026-11-28: a lean Grok session lives in its turn's own folder, which the agent could write, so
+  // resuming it could read what a turn planted there. On such an agent every turn is a new session, told ion's
+  // summary of what came before from what ion recorded.
+  it("on an agent whose lean start keeps nothing, every turn is a new session told what came before", async () => {
+    leanFresh.on = true;
+    try {
+      const t = turns();
+      const put = (type: typeof EV.ionHeard | typeof EV.ionSaid, text: string) =>
+        store.append({ chatId: "ion:storefront", runId: null, origin: "daemon", type, data: { text } });
+      put(EV.ionHeard, "first");
+      put(EV.ionSaid, (await t.turn("storefront", "first")).reply);
+      sent.length = 0;
+      put(EV.ionHeard, "second");
+      await t.turn("storefront", "second");
+      expect(starts.at(-1)?.resume).toBeUndefined();
+      const text = sent.at(-1) ?? "";
+      expect(text).toContain(`source="ion's summary of this conversation"`);
+      expect(text).toContain('user: "first"');
+      expect(text.endsWith("second")).toBe(true);
+    } finally {
+      leanFresh.on = false;
+    }
+  });
+
+  // Security scan, 2026-11-28: an ion's or a turn's id goes into a folder's path only when it's a plain name.
+  it("an id that isn't a plain name never makes a folder", () => {
+    const data = join(home, "data");
+    for (const bad of ["..", ".", "a/b", "../x", "", "a b"]) {
+      expect(() => ownFolder(data, bad, "turn_1")).toThrow();
+      expect(() => ownFolder(data, "chief", bad)).toThrow();
+    }
+    expect(ownFolder(data, "chief", "turn_1")).toBe(join(data, "ions", "_own", "chief", "turn_1"));
   });
 
   // Review Focus 3: two messages at once never run two sessions resuming the same native id.

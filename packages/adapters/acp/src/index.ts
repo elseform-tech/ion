@@ -59,6 +59,7 @@ const CAPABILITIES: Omit<Capabilities, "models" | "defaultModel" | "modelsLive">
 const ownOf = (h: AcpHarness) => ({
   ...(h.ownTools ? { ownTools: true as const } : {}),
   ...(h.noWeb ? { noWeb: true as const } : {}),
+  ...(h.lean ? { leanFresh: true as const } : {}),
   ...(h.picks ? { picks: h.picks } : {}),
   ...(h.ownHooks ? { ownHooks: true as const } : {}),
   ...(h.ownOff ? { ownOff: h.ownOff } : {}),
