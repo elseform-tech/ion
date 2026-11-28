@@ -1,11 +1,10 @@
-import type { AdapterEvent } from "@ion/adapter-kit";
 import { type Billing, EV } from "@ion/schema";
 import { harnessRunner } from "../access/index.js";
 import { ownAgents, readyNow } from "../access/judge-agents.js";
 import { JudgeChecks, judgeCheckTime } from "../access/judge-check.js";
 import { agentOrder, getHarness } from "../adapters/registry.js";
 import { loadUserConfig } from "@ion/config";
-import { usageView } from "../views/usage.js";
+import { type Recorder, usageView } from "../views/usage.js";
 import { strongestBrain } from "../ions/brain.js";
 import type { Db, EventStore } from "../store/index.js";
 import { harnessInfos } from "./commands.js";
@@ -55,7 +54,7 @@ const LOOK_EVERY_MS = 30 * 60_000;
 export function ownModels(
   opts: { dataDir: string; configFile: string },
   d: { db: Db; store: EventStore },
-  record: (harness: string, e: AdapterEvent, startedAt: string) => void,
+  record: Recorder,
 ) {
   const { db } = d;
   const state: { judges?: JudgeChecks } = {};
@@ -73,7 +72,8 @@ export function ownModels(
   const config = () => loadUserConfig(opts.configFile).config;
   const judges = new JudgeChecks({
     dataDir: opts.dataDir,
-    run: judge,
+    // What a check spends is ion's checks, not the judge (Plan 22 Task 1).
+    run: harnessRunner(own, "judge", "checks"),
     ready: readyAgents,
     billing: billingOn,
     // Only when it needs one, on Automatic's first free agent, stopping at its limit (Plan 21, 2026-11-28).

@@ -98,9 +98,9 @@ function setup(how: How, who: HarnessInfo = signedIn) {
   saveUserConfig(configFile, DEFAULT_CONFIG);
   const grants = createGrants();
   const a = agent(how, grants);
-  const heard: { harness: string; type: string; data: unknown }[] = [];
+  const heard: { harness: string; type: string; data: unknown; purpose: string }[] = [];
   const smoke = new AgentSmoke({
-    record: (harness, e) => heard.push({ harness, type: e.type, data: e.data }),
+    record: (harness, e, _at, purpose) => heard.push({ harness, type: e.type, data: e.data, purpose }),
     dataDir,
     configFile,
     grants,
@@ -204,13 +204,21 @@ describe("an agent's nightly check", () => {
       { name: "Starts", ok: true },
       { name: "Answers", ok: true, limited: true, note: "Its free use is used up" },
     ]);
-    expect(heard).toContainEqual(expect.objectContaining({ harness: "fake", type: EV.error }));
+    // Plan 22 Task 1 (2026-11-28): what a check spends is ion's checks.
+    expect(heard).toContainEqual(
+      expect.objectContaining({ harness: "fake", type: EV.error, purpose: "checks" }),
+    );
     expect(sessions[0]!.closed).toBe(true);
     // What it heard, kept as ion keeps it (recordTo): the agent's limit mark is set.
     const db = openDb(":memory:");
     const store = new EventStore(db, allViews);
     for (const h of heard)
-      recordTo(store)(h.harness, { type: h.type, data: h.data } as AdapterEvent, new Date().toISOString());
+      recordTo(store)(
+        h.harness,
+        { type: h.type, data: h.data } as AdapterEvent,
+        new Date().toISOString(),
+        "checks",
+      );
     expect(limitedUntil(db, "fake")).not.toBeNull();
   });
 

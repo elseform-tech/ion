@@ -129,6 +129,7 @@
     "routines.pause",
     "activity.list",
     "usage.list",
+    "usage.own",
     "usage.estimate",
     "tools.list",
     "tools.setOn",

@@ -515,8 +515,9 @@ export class IonTurns {
       if (KEPT.has(e.type) && t.ionId !== DREAM_ION)
         this.d.store.append({ ...e, chatId: `ion:${t.ionId}`, runId: t.turnId, origin: "adapter" });
       this.live.get(t.turnId)?.web.note(e);
-      // What the turn spends, and a limit it hits, go in its agent's usage (never on the ion's chat).
-      const kept = ledgerEvent(t.adapter.id, e, { runId: t.turnId, startedAt: end.startedAt });
+      // What the turn spends, and a limit it hits, go in its agent's usage (never on the ion's chat): Dream's or ions'.
+      const purpose = t.ionId === DREAM_ION ? "dream" : "ions";
+      const kept = ledgerEvent(t.adapter.id, e, { runId: t.turnId, startedAt: end.startedAt, purpose });
       if (kept) this.d.store.append(kept);
       note(e, end);
     }

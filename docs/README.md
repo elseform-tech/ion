@@ -14,6 +14,7 @@
 | [research/usage-signals.md](research/usage-signals.md) | What each agent reports about its usage and limits (Codex's windows, Claude's rate-limit info, opencode's quota line, Grok's cost), with sources, and how ion uses it. |
 | [research/skills.md](research/skills.md) | Skills through the Agent SDK's `plugins`: the live probe, and what ion passes to Claude Code. |
 | [research/first-run.md](research/first-run.md) | What a beginner meets in ion today (Plan 21): opening ion to a first answer on opencode, Grok and no agent, in the app and the CLI; the defaults; the concept words; local usage counts; findings worst first; before and after Plan 21 (Task 6: the beginner path checked end to end). |
+| [research/lighter-ion.md](research/lighter-ion.md) | What ion's own work costs (Plan 22): each of ion's own calls by purpose (judge, ions, Dream, answers, checks), tokens and seconds per call on real agents, ion's tools per session, readiness checks cold and warm, and where ion's own tokens and seconds go, biggest first. |
 | [../scripts/tour.sh](../scripts/tour.sh) | The UX tour: a fresh ion with every chat and Tools state, a fake agents home for Import and Skills (`ION_TOUR_HOME`, `ION_TOUR_APP`); `tour.sh fresh` (`fresh none`): a brand-new ion for the first run. |
 | [../AGENTS.md](../AGENTS.md) | How to work in this repo: layout, walls, rules. |
 

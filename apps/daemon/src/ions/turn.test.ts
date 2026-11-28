@@ -239,6 +239,25 @@ describe("an ion's turn", () => {
     expect(onIon("chief").filter((e) => e.type === EV.usageReported || e.type === EV.error)).toEqual([]);
   });
 
+  // Plan 22 Task 1 (2026-11-28): an ion's turn records its usage as ions' work, Dream's as Dream's.
+  it("each of ion's own calls records its purpose", async () => {
+    const configFile = join(home, "config.toml");
+    const c = loadUserConfig(configFile).config;
+    saveUserConfig(configFile, { ...c, memory: { ...c.memory, dreamAgent: "fake" } });
+    inject.events = [{ type: EV.usageReported, data: { model: "m", inputTokens: 30, outputTokens: 4 } }];
+    await turns().turn("chief", "hello");
+    const dream = { pass: { see: "ions" as const }, max: 30, ms: 60_000 };
+    await turns().turn("_dream", "Tidy memory.", { noThreads: true, dream });
+    const used = store
+      .read({ types: [EV.usageReported] })
+      .map((e) => (e.data as { purpose?: string }).purpose);
+    expect(used).toEqual(["ions", "dream"]);
+    expect(usageView.own(db, new Date()).by).toEqual([
+      { purpose: "dream", tokens: 34 },
+      { purpose: "ions", tokens: 34 },
+    ]);
+  });
+
   it("a turn's last message is the reply, and the threads it started come with it", async () => {
     const text = "please check storefront and payments-api";
     const r = await turns().turn("chief", text);

@@ -1,6 +1,6 @@
 import type { AgentUsage } from "@ion/schema";
 import { describe, expect, it } from "vitest";
-import { agentLines } from "./status.js";
+import { agentLines, usageLines } from "./status.js";
 
 const none = { tokens: 0, costUsd: 0 };
 const usage = (harness: string, label: string, u: Partial<AgentUsage> = {}): AgentUsage => ({
@@ -35,5 +35,19 @@ describe("ion status: one line per agent", () => {
       usage("grok-build", "Grok Build", { billing: "subscription" }),
     ];
     expect(agentLines(list, local(12))).toEqual(["opencode · Free", "Grok Build · No usage info"]);
+  });
+});
+
+// Plan 22 Task 1 (2026-11-28): `ion status` ends with what ion's own work cost this week, as Settings → Agents says it.
+describe("ion status: ion's own use", () => {
+  it("follows the agents' lines, and says nothing with none", () => {
+    const list = [usage("opencode", "opencode", { billing: "free" })];
+    const own = { tokens: 2400, by: [{ purpose: "ions" as const, tokens: 2400 }] };
+    expect(usageLines(list, own, local(12))).toEqual([
+      "opencode · Free",
+      "ion's own use this week: 2k tokens · ions 100%",
+    ]);
+    expect(usageLines(list, { tokens: 0, by: [] }, local(12))).toEqual(["opencode · Free"]);
+    expect(usageLines(list, null, local(12))).toEqual(["opencode · Free"]);
   });
 });

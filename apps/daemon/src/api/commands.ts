@@ -38,6 +38,7 @@ import { AgentSignIns } from "./harness-auth.js";
 import { chatMemory, renameChat } from "../runs/ready.js";
 import { projectPath } from "../runs/projects.js";
 import { ionsView } from "../views/ions.js";
+import { usageView } from "../views/usage.js";
 import type { Ions } from "../ions/service.js";
 import { changeConfig, settingsHandlers } from "./settings.js";
 import type { JudgeChecks } from "../access/judge-check.js";
@@ -182,6 +183,8 @@ export const handlers: Handlers = {
   // The ready agents ion knows, waiting a few seconds at most on ones still being read (`ion status` stays quick).
   // A fresh daemon's agents are still being read: a few seconds for them, never longer (review, 2026-11-22).
   "usage.list": async (_a, ctx) => usageNow(ctx, await harnessInfos.settled(USAGE_WAIT_MS)),
+  // ion's own use this week, by purpose (Plan 22 Task 1): Settings → Agents and `ion status`.
+  "usage.own": (_a, ctx) => usageView.own(ctx.db, new Date()),
   // What a task usually takes, from your past chats in its project (the brain pill's hover, an ion's thread line).
   "usage.estimate": async (a, ctx) => estimateFor(ctx, a, await harnessInfos.settled(USAGE_WAIT_MS)),
   "chat.diff": (a, ctx) => diffOfChat(ctx, String(a.chatId ?? "")),

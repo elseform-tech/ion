@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ApiCallError, type IonClient } from "@ion/client/browser";
-import type { AgentUsage, HarnessInfo, IonInfo, ProjectInfo, SettingsInfo } from "@ion/schema";
+import type { AgentUsage, HarnessInfo, IonInfo, OwnUse, ProjectInfo, SettingsInfo } from "@ion/schema";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Settings } from "./Settings.js";
@@ -93,10 +93,11 @@ function client(
     problem?: string;
     own?: Record<string, boolean>;
     usage?: AgentUsage[] | (() => AgentUsage[]);
+    ownUse?: OwnUse;
     settings?: Partial<SettingsInfo>;
   } = {},
 ) {
-  const call = vi.fn(async (cmd: string) => {
+  const reply = async (cmd: string) => {
     if (o.fail?.includes(cmd)) throw new ApiCallError("invalid", "Fix your config first.");
     if (cmd === "harnesses.list") return [claude, grok];
     if (cmd === "usage.list") return typeof o.usage === "function" ? o.usage() : (o.usage ?? []);
@@ -115,7 +116,9 @@ function client(
     if (cmd === "ion.stats")
       return { runs: 3, succeeded: 2, costUsd: 0.75, perDay: [...Array(29).fill(0), 3] };
     return { ok: true };
-  });
+  };
+  const ownUse = o.ownUse ?? { tokens: 0, by: [] };
+  const call = vi.fn(async (cmd: string) => (cmd === "usage.own" ? ownUse : reply(cmd)));
   return { call, subscribe: vi.fn(async () => () => {}) } as unknown as IonClient & { call: typeof call };
 }
 
@@ -270,6 +273,25 @@ describe("Settings", () => {
       heard?.({ type: "error", data: { code: "usage_limit", limit: {}, harness: "grok-build" } });
       await waitFor(() => expect(row.querySelector(".meter")?.textContent).toMatch(/^limited until /));
     });
+  });
+
+  // Plan 22 Task 1 (2026-11-28): one quiet line under the agents says what ion's own work cost this week, by purpose.
+  it("says what ion's own work cost this week", async () => {
+    const ownUse: OwnUse = {
+      tokens: 120_000,
+      by: [
+        { purpose: "judge", tokens: 84_000 },
+        { purpose: "ions", tokens: 36_000 },
+      ],
+    };
+    render(<Settings client={client({ ownUse })} onOpenIon={() => {}} />);
+    expect(
+      await screen.findByText("ion's own use this week: 120k tokens · judge 70% · ions 30%"),
+    ).toBeTruthy();
+    cleanup();
+    render(<Settings client={client()} onOpenIon={() => {}} />);
+    await screen.findByText("Coding agents");
+    expect(screen.queryByText(/ion's own use/)).toBeNull();
   });
 
   // The user, 2026-11-19: you choose how hard ion thinks.

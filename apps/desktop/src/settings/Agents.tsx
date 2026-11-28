@@ -5,6 +5,8 @@ import {
   EV,
   type HarnessInfo,
   type JudgeCheckInfo,
+  type OwnUse,
+  ownUseLine,
   type SettingsPatch,
   usageLine,
 } from "@ion/schema";
@@ -181,19 +183,39 @@ const changesUsage = (e: { type: string; data: unknown }) =>
   e.type === EV.runFinished ||
   (e.type === EV.error && !!(e.data as { limit?: unknown } | null)?.limit);
 
+/** ion's own use this week in its line (Plan 22 Task 1), or "" when it used none or the daemon can't say. */
+const ownLineOf = (u: OwnUse | null): string =>
+  u && typeof u.tokens === "number" && Array.isArray(u.by) ? ownUseLine(u) : "";
+
 /**
- * Each ready agent's usage, read again whenever the agents are, and when it changes while Settings is open (review,
- * 2026-11-22: a limit hit meanwhile didn't show).
+ * Each ready agent's usage, and ion's own use's line, read again whenever the agents are, and when it changes while
+ * Settings is open (review, 2026-11-22: a limit hit meanwhile didn't show).
  */
-function useUsage(client: IonClient, harnesses: HarnessInfo[]): AgentUsage[] {
+function useUsage(client: IonClient, harnesses: HarnessInfo[]): { usage: AgentUsage[]; own: string } {
   const [usage, setUsage] = useState<AgentUsage[]>([]);
-  const read = useCallback(() => void client.call("usage.list", {}).then(setUsage, () => {}), [client]);
+  const [own, setOwn] = useState("");
+  const read = useCallback(() => {
+    client.call("usage.list", {}).then(setUsage, () => {});
+    client.call("usage.own", {}).then(
+      (u) => setOwn(ownLineOf(u)),
+      () => {},
+    );
+  }, [client]);
   useEffect(read, [read, harnesses]);
   useEvents(
     client,
     useCallback((e) => changesUsage(e) && read(), [read]),
   );
-  return usage;
+  return { usage, own };
+}
+
+/** What ion's own work cost this week, by purpose, in one quiet row under the agents (Plan 22 Task 1; the lab's). */
+function OwnUseRow({ text }: { text: string }) {
+  return (
+    <div className="srow">
+      <div className="g s">{text}</div>
+    </div>
+  );
 }
 
 /**
@@ -205,7 +227,7 @@ export function Agents(p: { client: IonClient; data: SettingsData; more?: boolea
   const { client, data } = p;
   const [error, run] = useCallError();
   const set = (patch: SettingsPatch) => run(client.call("settings.set", { patch }), data.reload);
-  const usage = useUsage(client, data.harnesses);
+  const { usage, own: ownLine } = useUsage(client, data.harnesses);
   useSignInsWaiting(data.harnesses, data.reload);
   const agents = inOrder(data.harnesses, data.settings?.agentOrder);
   const [more, setMore] = useState(p.more === true);
@@ -233,6 +255,7 @@ export function Agents(p: { client: IonClient; data: SettingsData; more?: boolea
               more={more}
             />
           ))}
+          {ownLine && <OwnUseRow text={ownLine} />}
         </div>
       </div>
       <AgentChecks client={client} />
