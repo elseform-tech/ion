@@ -7,8 +7,9 @@ import {
   type ClaudeCall,
   claudePatch,
   ownInput,
+  resultText,
 } from "@ion/adapter-kit";
-import type { GateCall } from "@ion/adapter-kit";
+import type { AfterCall, GateCall } from "@ion/adapter-kit";
 
 type Kind = GateCall["kind"];
 const str = (x: unknown) => (typeof x === "string" ? x : null);
@@ -16,6 +17,8 @@ const obj = (x: unknown) => (x && typeof x === "object" ? (x as Record<string, u
 
 /** ion's hook script (plain JS, no imports from ion): sends each tool call to ion's gate, denies unless allowed. */
 export const GATE_HOOK = fileURLToPath(new URL("../hook/ion-gate.mjs", import.meta.url));
+/** ion's after-tool hook script (Plan 24 Task 5): sends each call that ran to ion, prints what ion adds. */
+export const AFTER_HOOK = fileURLToPath(new URL("../hook/ion-after.mjs", import.meta.url));
 
 /** A word for a POSIX shell: single-quoted, any single quote closed, escaped and reopened. */
 const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
@@ -34,11 +37,15 @@ export type HookTrust = { key: string; hash: string };
  * this session (one `hooks.state` table: a second `-c hooks.state=` would replace the first). TOML strings are JSON
  * strings here.
  */
-export function hookArgs(trust: HookTrust | null, off: string[] = []): string[] {
+export function hookArgs(trust: HookTrust[], off: string[] = []): string[] {
   const hook = `{type="command",command=${JSON.stringify(hookCommand())},timeout=300}`;
-  const args = ["-c", `hooks.PreToolUse=[{matcher="*",hooks=[${hook}]}]`];
+  const after = `{type="command",command=${JSON.stringify(hookCommand(process.execPath, AFTER_HOOK))},timeout=120}`;
+  const args = [
+    ...["-c", `hooks.PreToolUse=[{matcher="*",hooks=[${hook}]}]`],
+    ...["-c", `hooks.PostToolUse=[{matcher="*",hooks=[${after}]}]`],
+  ];
   const state = [
-    ...(trust ? [`${JSON.stringify(trust.key)}={trusted_hash=${JSON.stringify(trust.hash)}}`] : []),
+    ...trust.map((t) => `${JSON.stringify(t.key)}={trusted_hash=${JSON.stringify(t.hash)}}`),
     ...off.map((key) => `${JSON.stringify(key)}={enabled=false}`),
   ];
   if (state.length) args.push("-c", `hooks.state={${state.join(",")}}`);
@@ -136,4 +143,10 @@ export function codexClaudeCall(call: CheckedCall): ClaudeCall[] {
   if (call.toolName === "view_image" && str(input.file_path))
     return [{ tool_name: "Read", tool_input: { file_path: input.file_path } }];
   return [claudeByKind(call)];
+}
+
+/** Codex's after-tool payload (`tool_name`, `tool_input`, `tool_response`, `cwd`) as one call that ran. */
+export function codexAfterCall(payload: unknown): AfterCall | null {
+  const call = codexGateCall(payload);
+  return call ? { ...call, output: resultText(obj(payload)?.tool_response) } : null;
 }

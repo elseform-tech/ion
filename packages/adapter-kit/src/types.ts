@@ -27,6 +27,9 @@ export type { Decision };
 /** One tool call as a harness's own pre-tool hook reports it to ion's gate (before the tool runs). */
 export type GateCall = Pick<ApprovalRequest, "toolName" | "kind" | "summary" | "input" | "mcpServer">;
 
+/** A tool call that ran, as a harness's own after-tool hook reports it to ion (Plan 24): with its result, as text. */
+export type AfterCall = GateCall & { output: string };
+
 /** The harness couldn't continue the session it was given (gone, expired): start a new one instead. */
 export class ResumeFailed extends Error {}
 
@@ -205,6 +208,11 @@ export interface HarnessAdapter {
   start(opts: StartOpts): Promise<Session>;
   /** The harness's hook payload as one tool call (null if it isn't one). Only harnesses that install a gate hook. */
   gateCall?(payload: unknown): GateCall | null;
+  /**
+   * The harness's after-tool hook payload as one call that ran, with its result (null if it isn't one). Only harnesses
+   * that register an after-tool hook (Plan 24 Task 5); one without lists plugins' after-tool hooks as not on it.
+   */
+  afterCall?(payload: unknown): AfterCall | null;
   /**
    * A call ion checks (its gate's, its permission prompt's) in Claude Code's names and inputs, for plugins' hooks
    * (Plan 24): one call each, or several (a patch, one per file). `servers`: the run's MCP servers, for an agent that

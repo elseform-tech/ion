@@ -197,8 +197,10 @@ function envOf(
  * ion's hook sandbox, and for a plugin's hook: its plugin's folder readable (it's in ion's folders), nothing in ion's
  * plugins folder writable (a `__pycache__` there would turn the plugin off), and no network unless its part uses it.
  */
-function sandboxOf(part: HookPart, box: CompatBox): RunSandbox | undefined {
-  const sb = withPaths(box.sandbox, { read: [part.folder], noWrite: [box.plugins] });
+export function sandboxOf(part: HookPart, box: CompatBox): RunSandbox | undefined {
+  // Under bubblewrap noWrite binds a path back over the tmpfs hiding ion's folders (readable): denied there already.
+  const noWrite = box.sandbox?.kind === "bwrap" ? [] : [box.plugins];
+  const sb = withPaths(box.sandbox, { read: [part.folder], noWrite });
   if (!sb || part.uses.includes("network")) return sb;
   return { ...sb, paths: { ...sb.paths, noNetwork: true } };
 }

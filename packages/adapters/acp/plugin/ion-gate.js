@@ -19,6 +19,24 @@ export const IonGate = async () => ({
     }
     if (answer?.decision !== "allow") throw new Error(answer?.reason ?? "Not allowed by ion");
   },
+  // After each tool (Plan 24 Task 5): the call and its output to ion; what your plugins' hooks add is appended to the
+  // tool's output, which the model reads. No answer adds nothing: the call already ran.
+  "tool.execute.after": async (input, output) => {
+    const url = process.env.ION_GATE_URL;
+    if (!url) return;
+    try {
+      const res = await fetch(`${url}/after`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tool: input.tool, args: input.args, output: output.output }),
+        signal: AbortSignal.timeout(120_000),
+      });
+      const context = (await res.json())?.hookSpecificOutput?.additionalContext;
+      if (typeof context === "string" && context) output.output = `${output.output ?? ""}\n\n${context}`;
+    } catch {
+      // Nothing to add.
+    }
+  },
   // ion runs opencode with its own config folder (none of your servers or plugins); the commands opencode runs get
   // yours back (git, gh…), and never the gate's address (its key) or ion's inline config.
   "shell.env": async (_input, output) => {

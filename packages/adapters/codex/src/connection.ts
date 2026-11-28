@@ -14,7 +14,7 @@ import {
   type RunSandbox,
   type StartOpts,
 } from "@ion/adapter-kit";
-import { type HookTrust, hookArgs, hookCommand } from "./gate.js";
+import { AFTER_HOOK, type HookTrust, hookArgs, hookCommand } from "./gate.js";
 
 /** How to start Codex: its binary, and anything before ion's own arguments (tests run a script with Node). */
 /** `envDrop`: what a chat's Codex may not inherit from ion's environment (your keys). */
@@ -159,15 +159,21 @@ type HookEntry = {
   currentHash: string;
   trustStatus: string;
 };
-const trusted = new Map<string, HookTrust>();
+const trusted = new Map<string, HookTrust[]>();
 /** Your own hooks ion turned off last time, by Codex and hook: the next start tries those first. */
 const turnedOff = new Map<string, string[]>();
 
-/** ion's hook, and your own hooks that are on (your organization's managed ones are left as they are). */
-async function listHooks(rpc: Rpc, cwd: string): Promise<{ ion: HookEntry | null; yours: string[] }> {
+/** ion's commands: its gate, and its after-tool hook (Plan 24 Task 5). */
+const ionCommands = () => [hookCommand(), hookCommand(process.execPath, AFTER_HOOK)];
+
+/**
+ * ion's hooks (its gate first, then its after-tool hook), and your own hooks that are on (your organization's managed
+ * ones are left as they are).
+ */
+async function listHooks(rpc: Rpc, cwd: string): Promise<{ ion: HookEntry[]; yours: string[] }> {
   const r = (await rpc.request("hooks/list", { cwds: [cwd] })) as { data?: { hooks?: HookEntry[] }[] };
   const hooks = (r.data ?? []).flatMap((d) => d.hooks ?? []);
-  const ion = hooks.find((h) => h.source === "sessionFlags" && h.command === hookCommand()) ?? null;
+  const ion = hooks.filter((h) => h.source === "sessionFlags" && ionCommands().includes(h.command));
   const yours = hooks
     .filter((h) => h.enabled && !h.isManaged && h.source !== "sessionFlags")
     .map((h) => h.key);
@@ -190,16 +196,20 @@ async function withGate(l: Launch, cwd: string, env: Record<string, string>): Pr
   const cacheKey = `${l.bin} ${l.prefix.join(" ")} ${hookCommand()}`;
   let off = turnedOff.get(cacheKey) ?? [];
   for (let attempt = 0; attempt < 3; attempt++) {
-    const args = [...hookArgs(trusted.get(cacheKey) ?? null, off), ...HIDE_GATE];
+    const args = [...hookArgs(trusted.get(cacheKey) ?? [], off), ...HIDE_GATE];
     const io = spawnAppServer(l, args, env);
     const { ion, yours } = await within(l, io, async () => {
       await initialize(io.rpc);
       return listHooks(io.rpc, cwd);
     });
-    if (ion?.trustStatus === "trusted" && ion.enabled && !yours.length) return io;
+    const gate = ion.some((h) => h.command === hookCommand());
+    if (gate && ion.every((h) => h.trustStatus === "trusted" && h.enabled) && !yours.length) return io;
     io.child.kill();
-    if (!ion) break;
-    trusted.set(cacheKey, { key: ion.key, hash: ion.currentHash });
+    if (!gate) break;
+    trusted.set(
+      cacheKey,
+      ion.map((h) => ({ key: h.key, hash: h.currentHash })),
+    );
     off = [...new Set([...off, ...yours])];
     turnedOff.set(cacheKey, off);
   }

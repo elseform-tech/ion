@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { claudeCalls, getHarness } from "../adapters/registry.js";
 import { payloadOf } from "./compat.js";
+import { postToolPayload } from "./events.js";
 
 // Plan 24 Task 3 (plugins research, "Hard cases": "Translation belongs in each adapter, next to the gate's own mapping,
 // with golden tests"): what a plugin's PreToolUse hook gets for a shell command, a file edit and an MCP call, from each
@@ -72,4 +73,33 @@ describe("a plugin's PreToolUse payload on each agent (golden)", () => {
       { tool_name: "mcp__github__create_issue", tool_input: { title: "Bug" } },
     ]);
   });
+});
+
+// Plan 24 Task 5: what a PostToolUse hook gets for a shell command that ran, from each agent's own after-tool hook.
+const AFTER: Record<string, unknown> = {
+  "claude-code": {
+    tool_name: "Bash",
+    tool_input: { command: "ls" },
+    tool_response: { stdout: "a.txt\nb.txt", stderr: "" },
+  },
+  codex: { tool_name: "Bash", tool_input: { command: "ls" }, tool_response: "a.txt\nb.txt", cwd: "/w" },
+  "grok-build": {
+    toolName: "run_terminal_command",
+    toolInput: { command: "ls" },
+    toolInputTruncated: false,
+    toolResult: "a.txt\nb.txt",
+  },
+  opencode: { tool: "bash", args: { command: "ls", description: "List" }, output: "a.txt\nb.txt" },
+};
+
+describe("a plugin's PostToolUse payload on each agent (golden)", () => {
+  for (const [agent, payload] of Object.entries(AFTER))
+    it(agent, async () => {
+      const call = getHarness(agent)!.adapter.afterCall!(payload)!;
+      const got = postToolPayload(agent, call, { ...run, agent }, []);
+      expect(got).toMatchObject({ tool_name: "Bash", tool_response: { stdout: "a.txt\nb.txt" } });
+      await expect(`${JSON.stringify(got, null, 2)}\n`).toMatchFileSnapshot(
+        `golden/posttooluse-${agent}.json`,
+      );
+    });
 });

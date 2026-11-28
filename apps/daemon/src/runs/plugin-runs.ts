@@ -1,4 +1,7 @@
+import type { AfterCall, HarnessAdapter } from "@ion/adapter-kit";
+import { claudeCalls } from "../adapters/registry.js";
 import type { EventRun, PluginEvents } from "../hooks/events.js";
+import type { AskOpts } from "./queued.js";
 import type { Between } from "./retry.js";
 
 /**
@@ -62,4 +65,45 @@ export class FollowUps {
     const f = await ev.stop(l, n > 0).catch(() => undefined);
     return f ? { ...f, n: n + 1 } : undefined;
   }
+}
+
+/**
+ * A call that ran, from the run's after-tool hook (Plan 24 Task 5): what plugins' PostToolUse hooks add, as Claude's
+ * hook output (`additionalContext`, each block fenced and marked as the plugin's); `{}` when nothing.
+ */
+async function afterTool(
+  ev: PluginEvents | undefined,
+  l: Run & { harness?: string; viaIon?: string[] },
+  call: AfterCall,
+): Promise<object> {
+  if (!ev) return {};
+  const servers = [...(l.viaIon ?? []), "ion"];
+  const claude = claudeCalls(l.harness ?? "", call, { servers })[0];
+  const context = claude ? await ev.after(l, claude, call.output).catch(() => undefined) : undefined;
+  return context ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: context } } : {};
+}
+
+/** A run's after-tool hook's payload: what plugins' hooks add for its agent; null when the run or the call isn't one. */
+export async function afterOf(
+  ev: PluginEvents | undefined,
+  l: (Run & { harness?: string; viaIon?: string[]; h: { adapter: HarnessAdapter } }) | undefined,
+  payload: unknown,
+): Promise<object | null> {
+  const call = l?.h.adapter.afterCall?.(payload);
+  return l && call ? afterTool(ev, l, call) : null;
+}
+
+/** A Stop hook's follow-up, with its place in the row. */
+export type FollowUp = { text: string; shown: string; plugin: string; n: number };
+
+/** A follow-up as it's asked: the plugin's message in the chat, stored as the plugin's; the judge keeps your request. */
+export function followUpAsk<A extends object>(
+  l: { args: A; chatId: string; request: string },
+  f: FollowUp,
+): [A & { chatId: string; text: string }, AskOpts] {
+  const plugin = { name: f.plugin, hook: "Stop" as const };
+  return [
+    { ...l.args, chatId: l.chatId, text: f.text },
+    { request: l.request, shown: f.shown, followUp: f.n, plugin },
+  ];
 }

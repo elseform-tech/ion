@@ -2,6 +2,7 @@ export { createEventQueue, type EventQueue } from "./queue.js";
 export { ION_SERVER, ResumeFailed } from "./types.js";
 export type {
   AdapterEvent,
+  AfterCall,
   ApprovalRequest,
   GateCall,
   AuthStatus,
@@ -31,6 +32,8 @@ export {
   claudeMcp,
   claudePatch,
   claudeRead,
+  claudeResponse,
+  resultText,
   ownInput,
   pick,
 } from "./claude-call.js";

@@ -133,3 +133,28 @@ export function claudeByKind(call: CheckedCall): ClaudeCall {
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const FILE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "Read", "NotebookEdit"]);
+
+/**
+ * A tool's result as Claude Code gives a PostToolUse hook (`tool_response`; Plan 24 Task 5), from what the agent said
+ * the tool returned: Bash's stdout, a file tool's path, an MCP tool's text blocks, anything else as `output`.
+ */
+export function claudeResponse(call: ClaudeCall, output: string): unknown {
+  if (call.tool_name === "Bash") return { stdout: output, stderr: "", interrupted: false, isImage: false };
+  if (FILE_TOOLS.has(call.tool_name)) return { filePath: call.tool_input.file_path, success: true, output };
+  if (call.tool_name.startsWith("mcp__")) return [{ type: "text", text: output }];
+  return { output };
+}
+
+/** A tool's result as text, whatever shape the agent gave it (a string, MCP content blocks, JSON). */
+export function resultText(r: unknown): string {
+  if (typeof r === "string") return r;
+  if (Array.isArray(r))
+    return r.map((b) => (isObj(b) && typeof b.text === "string" ? b.text : JSON.stringify(b))).join("\n");
+  if (isObj(r)) {
+    const text = pick(r, ["output", "stdout", "text", "content", "result", "aggregated_output"]);
+    if (text !== undefined) return text;
+  }
+  return r === undefined || r === null ? "" : JSON.stringify(r);
+}

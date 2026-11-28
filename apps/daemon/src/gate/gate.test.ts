@@ -221,6 +221,37 @@ describe("gate keys", () => {
   });
 });
 
+// Plan 24 Task 5: ion's after-tool endpoint, beside its gate: a call that ran, from the run's own after-tool hook;
+// it answers what plugins' hooks add, in Claude's hook output shape (nothing for an ion's turn or a call it can't read).
+describe("ion's after-tool endpoint", () => {
+  it("answers what plugins' hooks add for the run's call, and nothing otherwise", async () => {
+    const grants = createGrants();
+    const key = grants.create({ kind: "run", projectId: "app", chatId: "c1", runId: "r1" }, "gate");
+    const seen: unknown[] = [];
+    const said = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "MARK" } };
+    const gate = createGateHandler({
+      grants,
+      decide: async () => ({ decision: "allow" }),
+      after: async (scope, payload) => (
+        seen.push([scope.runId, payload]), (payload as { x?: number }).x ? said : null
+      ),
+    });
+    const one = createServer((req, res) => void gate(req, res));
+    await new Promise<void>((r) => one.listen(0, "127.0.0.1", r));
+    const port = (one.address() as { port: number }).port;
+    const post = (body: object) =>
+      fetch(`http://127.0.0.1:${port}/gate/${key}/after`, { method: "POST", body: JSON.stringify(body) });
+    expect(await (await post({ x: 1 })).json()).toEqual(said);
+    const none = await post({});
+    expect([none.status, await none.json()]).toEqual([200, {}]);
+    expect(seen).toEqual([
+      ["r1", { x: 1 }],
+      ["r1", {}],
+    ]);
+    one.close();
+  });
+});
+
 describe("gate body", () => {
   // Security review: a body over the cap used to leave the read waiting forever.
   it("settles when the body is too large and the request is torn down", async () => {

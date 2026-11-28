@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { InstalledPlugin, PluginCatalog } from "@ion/schema";
+import { type SandboxKind, sandboxKind } from "@ion/adapter-kit";
+import type { InstalledPlugin, PluginCatalog, PluginPart } from "@ion/schema";
+import { getHarness, listedHarnessIds } from "../../adapters/registry.js";
 import { AskFirst, UserError } from "../../api/errors.js";
 import type { Sign } from "../../secrets/consent-key.js";
 import type { Net } from "../../secrets/oauth-net.js";
@@ -61,7 +63,44 @@ export type Plugins = {
   forRun(agent: string, ionTurn: boolean): Promise<RunPlugins>;
 };
 
-type Opts = { dir: string; sign: Sign; latest?: Latest; fetch?: Fetch; sandboxFor?: SandboxFor };
+/**
+ * Where hooks run here: this computer's sandbox, and the agents (their names) with no after-tool hook of their own for
+ * ion (Plan 24 Task 5).
+ */
+export type Place = () => { sandbox: SandboxKind; afterless: string[] };
+
+type Opts = {
+  dir: string;
+  sign: Sign;
+  latest?: Latest;
+  fetch?: Fetch;
+  sandboxFor?: SandboxFor;
+  place?: Place;
+};
+
+/** This computer's sandbox, and the agents ion knows that have no after-tool hook for it. */
+const herePlace: Place = () => ({
+  sandbox: sandboxKind(),
+  afterless: listedHarnessIds().flatMap((id) => {
+    const h = getHarness(id);
+    return h && !h.adapter.afterCall ? [h.label] : [];
+  }),
+});
+
+/**
+ * A hook part ion runs, as it runs here: an after-tool hook is "not on" an agent without its own after-tool hook for
+ * ion; with no sandbox here, a hook runs in the project's folder, not the chat's worktree (#58).
+ */
+function placed(withEvent: PluginPart & { event?: string }, place: ReturnType<Place>): PluginPart {
+  const { event, ...p } = withEvent;
+  if (p.kind !== "hook" || p.runsIn !== "ion") return p;
+  const whys = [
+    ...(p.why ? [p.why] : []),
+    ...(event === "PostToolUse" && place.afterless.length ? [`not on ${place.afterless.join(", ")}`] : []),
+    ...(place.sandbox === "none" ? ["runs in the project's folder: this computer has no sandbox"] : []),
+  ];
+  return whys.length ? { ...p, why: whys.join("; ") } : p;
+}
 
 const view = async (s: Shelf, k: KeptPlugin): Promise<InstalledPlugin> => ({
   ...{
@@ -73,8 +112,10 @@ const view = async (s: Shelf, k: KeptPlugin): Promise<InstalledPlugin> => ({
     hash: k.hash,
   },
   ...(k.notes.length ? { notes: k.notes } : {}),
-  parts: (await partsNow(s, k)).map(shown),
+  parts: (await partsNow(s, k)).map((p) => placed({ ...shown(p), ...eventOf(p) }, (s.place ?? herePlace)())),
 });
+
+const eventOf = (p: Now) => (p.hook?.event ? { event: p.hook.event } : {});
 
 /** A moving server pinned to its newest version now, when ion read its package and can find that version. */
 async function pin(latest: Latest | undefined, p: ReadPart): Promise<ReadPart> {
@@ -234,7 +275,7 @@ async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlu
 }
 
 export function createPlugins(o: Opts): Plugins {
-  const s = shelfOf(o.dir, o.sign);
+  const s = { ...shelfOf(o.dir, o.sign), ...(o.place ? { place: o.place } : {}) };
   return {
     dir: o.dir,
     list: async () => Promise.all(s.read().map((k) => view(s, k))),

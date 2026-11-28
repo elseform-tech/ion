@@ -5,7 +5,7 @@ const MAX_BODY = 1024 * 1024;
 
 export type GateAnswer = { decision: "allow" | "deny"; reason?: string };
 
-const send = (res: ServerResponse, status: number, body: GateAnswer | string) => {
+const send = (res: ServerResponse, status: number, body: GateAnswer | object | string) => {
   const json = typeof body !== "string";
   res
     .writeHead(status, { "content-type": json ? "application/json" : "text/plain" })
@@ -43,6 +43,15 @@ export function readJson(req: IncomingMessage): Promise<unknown> {
   });
 }
 
+/** After a tool ran: what plugins add, or nothing (an ion's turn, a call ion can't read); it never blocks. */
+async function afterAnswer(
+  after: ((scope: RunScope, payload: unknown) => Promise<object | null>) | undefined,
+  scope: RunScope | IonScope,
+  payload: unknown,
+): Promise<object> {
+  return (scope.kind === "run" && (await after?.(scope, payload))) || {};
+}
+
 /**
  * ion's gate: `POST /gate/<key>` with the harness's hook payload, answered `{decision, reason?}`. The key is in
  * the path because hooks can't always set headers; it only answers for its own run, or its own ion's turn (`ion`;
@@ -53,14 +62,18 @@ export function createGateHandler(d: {
   grants: Grants;
   decide: (scope: RunScope, payload: unknown) => Promise<GateAnswer | null>;
   ion?: (scope: IonScope, payload: unknown) => Promise<GateAnswer | null>;
+  /** A call that ran, from a run's after-tool hook (Plan 24 Task 5): what plugins' hooks add, in Claude's shape. */
+  after?: (scope: RunScope, payload: unknown) => Promise<object | null>;
 }) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     if (req.headers.origin !== undefined) return send(res, 403, "Forbidden");
-    const key = /^\/gate\/([0-9a-f]{64})$/.exec((req.url ?? "").split("?")[0]!)?.[1];
+    const m = /^\/gate\/([0-9a-f]{64})(\/after)?$/.exec((req.url ?? "").split("?")[0]!);
+    const key = m?.[1];
     const scope = key ? d.grants.check(key, "gate") : null;
     if (!scope || (scope.kind === "ion" && !d.ion)) return send(res, 401, "Unknown key");
     if (req.method !== "POST") return send(res, 405, "Use POST");
     const payload = await readJson(req);
+    if (m?.[2]) return send(res, 200, await afterAnswer(d.after, scope, payload));
     const answer = scope.kind === "run" ? await d.decide(scope, payload) : await d.ion!(scope, payload);
     if (!answer) return send(res, 400, { decision: "deny", reason: "ion couldn't read this tool call" });
     send(res, 200, answer);

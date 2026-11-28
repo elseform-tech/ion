@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
+import { type AfterCall, type ClaudeCall, claudeResponse } from "@ion/adapter-kit";
+import { claudeCalls } from "../adapters/registry.js";
 import type { Plugins } from "../tools/plugins/index.js";
 import { beforeTools, type RunParts, runParts } from "./before.js";
+import { basePayload, type CompatRun } from "./compat.js";
 import type { EventInput, EventSay, HookContext } from "./compat-events.js";
 import type { Hooks } from "./index.js";
 
@@ -30,6 +33,8 @@ export type PluginEvents = {
   session(r: EventRun, source: "startup" | "resume"): Promise<string | undefined>;
   /** The run's turn ended done: a follow-up message from a hook that blocked the stop, or nothing. */
   stop(r: EventRun, active: boolean): Promise<{ text: string; shown: string; plugin: string } | undefined>;
+  /** A tool ran (Plan 24 Task 5): context for the agent (marked), or nothing. In Claude's names. */
+  after(r: EventRun, call: ClaudeCall, output: string): Promise<string | undefined>;
 };
 
 /** A plugin's name as an attribute: no quote or angle bracket. */
@@ -100,6 +105,11 @@ export function pluginEvents(
         plugin: who,
       };
     },
+    async after(r, call, output) {
+      const fields = postToolFields(call, output);
+      const s = await say(r, { event: "PostToolUse", fields, target: call.tool_name });
+      return contextOf("context" in s ? s.context : undefined);
+    },
   };
 }
 
@@ -107,4 +117,23 @@ export function pluginEvents(
 export function pluginHooks(hooks: Hooks, from: { plugins?: Plugins }) {
   const cache = runParts(from.plugins);
   return { before: beforeTools(hooks, from, cache), events: pluginEvents(hooks, from, cache) };
+}
+
+/** What a PostToolUse hook is told of a call that ran: its tool and input, and its result, Claude's way. */
+const postToolFields = (call: ClaudeCall, output: string) => ({
+  tool_name: call.tool_name,
+  tool_input: call.tool_input,
+  tool_response: claudeResponse(call, output),
+});
+
+/**
+ * A call that ran on this agent as a PostToolUse hook gets it (the goldens): the agent's call in Claude's names, its
+ * result in Claude's shape.
+ */
+export function postToolPayload(agent: string, call: AfterCall, run: CompatRun, servers: string[]) {
+  const claude = claudeCalls(agent, call, { servers })[0] ?? {
+    tool_name: call.toolName,
+    tool_input: call.input,
+  };
+  return { ...basePayload(run, "PostToolUse"), ...postToolFields(claude, call.output) };
 }

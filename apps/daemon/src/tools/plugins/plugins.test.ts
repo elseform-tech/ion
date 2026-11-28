@@ -267,6 +267,30 @@ describe("plugins in ion's home", () => {
     await expect(plugins.setFailClosed("kit", "skill:rules", true)).rejects.toThrow("isn't a hook");
   });
 
+  // Plan 24 Task 5: a plugin's after-tool hook runs through each agent's own after-tool hook; an agent without one
+  // shows it. And Task 4 leftover: with no sandbox here, a hook runs in the project's folder, not the chat's worktree.
+  it("an agent without it lists the part as not on <agent>; with no sandbox, it says where it runs", async () => {
+    const make = (root: string) => {
+      put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "after" }));
+      const hook = (command: string) => [{ hooks: [{ type: "command", command }] }];
+      put(
+        join(root, "hooks", "hooks.json"),
+        JSON.stringify({ hooks: { PostToolUse: hook("echo a"), PreToolUse: hook("echo b") } }),
+      );
+    };
+    const place = (sandbox: "seatbelt" | "none") => () => ({ sandbox, afterless: ["Fake"] });
+    const { plugins } = home(undefined, undefined, undefined, place("seatbelt"));
+    const p = await plugins.add(repo(".", make).dir);
+    expect(part(p, "hook:PostToolUse").why).toBe("not on Fake");
+    expect(part(p, "hook:PreToolUse").why).toBeUndefined();
+    const bare = home(undefined, undefined, undefined, place("none")).plugins;
+    const q = await bare.add(repo(".", make).dir);
+    expect(part(q, "hook:PreToolUse").why).toBe("runs in the project's folder: this computer has no sandbox");
+    expect(part(q, "hook:PostToolUse").why).toBe(
+      "not on Fake; runs in the project's folder: this computer has no sandbox",
+    );
+  });
+
   it("remove takes the plugin out of ion's home", async () => {
     const { dir, plugins } = home();
     await plugins.add(repo().dir);

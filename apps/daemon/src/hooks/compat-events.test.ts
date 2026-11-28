@@ -58,6 +58,42 @@ describe("what a plugin's hook says of a message, a session's start, a turn's en
   });
 });
 
+// Plan 24 Task 5: after a tool runs, a hook's context (additionalContext, or the reason of a block, or exit 2's
+// stderr: Claude feeds these back to the model) reaches the agent; the call already ran, so nothing is refused.
+describe("what a PostToolUse hook says", () => {
+  it("is context for the agent, never a block", () => {
+    const post = "PostToolUse";
+    const ctx = { hookSpecificOutput: { hookEventName: post, additionalContext: "Lint found 2 issues" } };
+    expect(eventAnswerOf(post, { ...ok, stdout: JSON.stringify(ctx) })).toEqual({
+      context: "Lint found 2 issues",
+    });
+    expect(eventAnswerOf(post, { ...ok, stdout: '{"decision":"block","reason":"Fix the test"}' })).toEqual({
+      context: "Fix the test",
+    });
+    expect(eventAnswerOf(post, { ...ok, code: 2, stderr: "Too long\n", stdout: "" })).toEqual({
+      context: "Too long",
+    });
+    expect(eventAnswerOf(post, { ...ok, stdout: "plain" })).toEqual({});
+  });
+
+  it("matches its matcher against the tool's name", async () => {
+    const cwd = home();
+    const parts = [
+      part("PostToolUse", 'echo \'{"additionalContext":"B"}\'', { matcher: "Bash" }),
+      part("PostToolUse", 'echo \'{"additionalContext":"E"}\'', {
+        id: "hook:PostToolUse-2",
+        matcher: "Edit",
+      }),
+    ];
+    const input = {
+      event: "PostToolUse" as const,
+      fields: { tool_name: "Bash", tool_input: {}, tool_response: {} },
+      target: "Bash",
+    };
+    expect((await runEventHooks(parts, input, at(cwd), keep)).context?.map((c) => c.text)).toEqual(["B"]);
+  });
+});
+
 describe("plugins' hooks on an event, run in ion", () => {
   it("get Claude's payload for the event, and only their own event's parts run", async () => {
     const cwd = home();

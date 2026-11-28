@@ -108,6 +108,7 @@ export function createAcpAdapter(h: AcpHarness, deps: AcpDeps = {}): HarnessAdap
     },
     ...(h.toCall ? { gateCall: h.toCall } : {}),
     ...(h.toClaude ? { claudeCall: h.toClaude } : {}),
+    ...(h.toAfter ? { afterCall: h.toAfter } : {}),
     ...(h.billingOf ? { billingOf: billingWith(h, binary) } : {}),
     capabilities: capabilitiesWith(CAPABILITIES, acpCatalog(h, binary, deps)),
     mcpTransports: { http: h.mcpHttp ?? true },

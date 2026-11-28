@@ -182,6 +182,16 @@ describe("plugins' hooks on a message, a session's start and a turn's end", () =
     ]);
   });
 
+  // Plan 24 Task 5: after a tool runs, a hook's context reaches the agent, fenced and marked as the plugin's.
+  it("PostToolUse sees the call and its result in Claude's shape; its context is marked as the plugin's", async () => {
+    const ev = await installed({ PostToolUse: `echo '{"additionalContext":"MARK-POST"}'` });
+    const context =
+      (await ev.after(run(), { tool_name: "Bash", tool_input: { command: "ls" } }, "a\nb")) ?? "";
+    expect(context).toMatch(/^<plugin-context id="[0-9a-f]{16}" plugin="notes" hook="PostToolUse">/);
+    expect(context).toContain("MARK-POST");
+    expect(await ev.after(run("ion:chief"), { tool_name: "Bash", tool_input: {} }, "")).toBeUndefined();
+  });
+
   it("none of these run on an ion's turn", async () => {
     const ev = await installed({ UserPromptSubmit: "echo A", SessionStart: "echo B", Stop: "echo C" });
     expect(await ev.prompt(run("ion:chief"), "x")).toEqual({});

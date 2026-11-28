@@ -62,6 +62,8 @@ export type Latest = (kind: "npm" | "pypi", name: string) => Promise<string | nu
 export type Now = Omit<Placed, "hash" | "changed"> & Kept & { changed: boolean; current: string };
 
 export type Shelf = {
+  /** Where hooks run here (index.ts `Place`); absent: this computer as it is. */
+  place?: () => { sandbox: "seatbelt" | "bwrap" | "none"; afterless: string[] };
   /** How many times plugins.json was written by this ion (every on/off, add, remove, setting). */
   writes(): number;
   read(): KeptPlugin[];

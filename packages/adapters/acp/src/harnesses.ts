@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import {
+  type AfterCall,
   agentEnv,
   type CheckedCall,
   type ClaudeCall,
@@ -12,10 +13,12 @@ import {
 import type { Billing, EffortLevel } from "@ion/schema";
 import {
   type GateEnv,
+  grokAfterCall,
   grokClaudeCall,
   grokGateEnv,
   grokToCall,
   OPENCODE_PLUGIN,
+  opencodeAfterCall,
   opencodeClaudeCall,
   opencodeToCall,
 } from "./gate.js";
@@ -52,6 +55,8 @@ export type AcpHarness = {
   toCall?: (payload: unknown) => GateCall | null;
   /** A call in Claude Code's names, for plugins' hooks (Plan 24). */
   toClaude?: (call: CheckedCall, servers: string[]) => ClaudeCall[];
+  /** Its after-tool hook's payload as one call that ran (Plan 24 Task 5). */
+  toAfter?: (payload: unknown) => AfterCall | null;
   /** `_meta` sent with `session/new` (agent-specific session options). */
   sessionMeta?: Record<string, unknown>;
   /** How long an agent may say nothing at all after a prompt before the run fails (default 2 minutes). */
@@ -161,6 +166,7 @@ export const GROK_BUILD: AcpHarness = {
   env: (gate, own) => ({ ...grokAskEnv(), ...grokOwnToolsEnv(own), ...(gate ? grokGateEnv(gate) : {}) }),
   toCall: grokToCall,
   toClaude: grokClaudeCall,
+  toAfter: grokAfterCall,
   // Its own config.toml servers, ~/.grok/hooks and plugins have no switch (GROK_CONFIG can't set them; GROK_HOME
   // moves its sign-in too). Checked on Grok 1.0.92: docs/research/acp-and-harnesses.md.
   ownTools: true,
@@ -385,6 +391,7 @@ export const OPENCODE: AcpHarness = {
   env: opencodeAskEnv,
   toCall: opencodeToCall,
   toClaude: opencodeClaudeCall,
+  toAfter: opencodeAfterCall,
   // ~/.opencode/plugin and the plugins listed in ~/.opencode's config still load: opencode has no switch for that
   // folder short of moving HOME (which moves its sign-in). Task review, 2026-11-21.
   ownTools: true,

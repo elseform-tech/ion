@@ -4,7 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { grokClaudeCall, grokToCall, OPENCODE_PLUGIN, opencodeClaudeCall, opencodeToCall } from "./gate.js";
+import {
+  grokAfterCall,
+  grokClaudeCall,
+  grokToCall,
+  OPENCODE_PLUGIN,
+  opencodeAfterCall,
+  opencodeClaudeCall,
+  opencodeToCall,
+} from "./gate.js";
 import { GROK_BUILD, OPENCODE } from "./harnesses.js";
 
 const url = `http://127.0.0.1:1/gate/${"a".repeat(64)}`;
@@ -250,5 +258,72 @@ describe("Grok's and opencode's calls for a plugin's hook", () => {
     expect(oc("github_create_issue", {}, [])).toEqual([{ tool_name: "github_create_issue", tool_input: {} }]);
     // Two fit (`a` and `a_b`): it can't tell, so as it is (as ion's gateway matching, re-review N6).
     expect(oc("a_b_t", {}, ["a", "a_b"])).toEqual([{ tool_name: "a_b_t", tool_input: {} }]);
+  });
+});
+
+// Plan 24 Task 5: ion's after-tool hook, registered like the gate on Grok and opencode: each call that ran goes to
+// ion's after-tool endpoint with its result, and what plugins' hooks add reaches the agent.
+describe("Grok's and opencode's after-tool hooks", () => {
+  it("Grok: one more hook in ion's file, after each tool, adding what ion answers; never blocking", () => {
+    const home = mkdtempSync(join(tmpdir(), "ion-grok-home-"));
+    process.env.GROK_HOME = home;
+    try {
+      GROK_BUILD.env!({ url, cwd: "/w" });
+      const hook = JSON.parse(readFileSync(join(home, "hooks/ion-gate.json"), "utf8"));
+      const h = hook.hooks.PostToolUse[0].hooks[0];
+      expect(h).toMatchObject({ type: "command", timeout: 120 });
+      expect(h.failClosed).toBeUndefined();
+      expect(h.command).toMatch(/^\[ -z "\$ION_GATE_URL" \] && exit 0;/);
+      expect(h.command).toContain('"$ION_GATE_URL/after"');
+    } finally {
+      delete process.env.GROK_HOME;
+    }
+  });
+
+  it("Grok's and opencode's payloads read as a call that ran, with its result", () => {
+    const g = grokAfterCall({
+      toolName: "run_terminal_command",
+      toolInput: { command: "ls" },
+      toolInputTruncated: false,
+      toolResult: "a",
+    });
+    expect(g).toMatchObject({ toolName: "run_terminal_command", kind: "command", output: "a" });
+    expect(opencodeAfterCall({ tool: "bash", args: { command: "ls" }, output: "b" })).toMatchObject({
+      toolName: "bash",
+      output: "b",
+    });
+  });
+
+  it("opencode: sends the call and its output to ion, and appends what ion adds to the tool's output", async () => {
+    const { createServer } = await import("node:http");
+    const got: { url?: string; body: unknown }[] = [];
+    const srv = createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        got.push({ url: req.url, body: JSON.parse(body) });
+        res.end(
+          JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "MARK" } }),
+        );
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const at = `http://127.0.0.1:${(srv.address() as { port: number }).port}/gate/k`;
+    const mod = (await import(OPENCODE_PLUGIN)) as {
+      IonGate: () => Promise<Record<string, (i: unknown, o: { output: string }) => Promise<void>>>;
+    };
+    const was = process.env.ION_GATE_URL;
+    process.env.ION_GATE_URL = at;
+    try {
+      const out = { title: "", output: "file.txt", metadata: {} };
+      await (await mod.IonGate())["tool.execute.after"]!({ tool: "bash", args: { command: "ls" } }, out);
+      expect(out.output).toBe("file.txt\n\nMARK");
+      expect(got).toEqual([
+        { url: "/gate/k/after", body: { tool: "bash", args: { command: "ls" }, output: "file.txt" } },
+      ]);
+    } finally {
+      process.env.ION_GATE_URL = was;
+      srv.close();
+    }
   });
 });

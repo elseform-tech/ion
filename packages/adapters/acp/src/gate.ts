@@ -14,8 +14,9 @@ import {
   claudeRead,
   ownInput,
   pick,
+  resultText,
 } from "@ion/adapter-kit";
-import type { GateCall } from "@ion/adapter-kit";
+import type { AfterCall, GateCall } from "@ion/adapter-kit";
 import { ION_ION_TOOLS, ION_RUN_TOOLS } from "@ion/schema";
 
 /** Where a run's gate is: its URL, and the worktree the harness runs in. */
@@ -81,7 +82,10 @@ const GROK_COMMAND =
 export function grokGateEnv(g: GateEnv): Record<string, string> {
   const dir = join(process.env.GROK_HOME ?? join(homedir(), ".grok"), "hooks");
   const hook = { type: "command", command: GROK_COMMAND, timeout: 300, failClosed: true };
-  const body = `${JSON.stringify({ hooks: { PreToolUse: [{ hooks: [hook] }] } })}\n`;
+  // After each tool (Plan 24 Task 5): what plugins' hooks add, as the hook's additionalContext; never blocking.
+  const after = { type: "command", command: GROK_AFTER, timeout: 120 };
+  const hooks = { PreToolUse: [{ hooks: [hook] }], PostToolUse: [{ hooks: [after] }] };
+  const body = `${JSON.stringify({ hooks })}\n`;
   // Written whole to a temp file, then renamed into place: a Grok starting at the same moment reads the old file
   // or the new one, never a half-written one. Same content every time, so there's nothing to check first.
   mkdirSync(dir, { recursive: true });
@@ -89,6 +93,17 @@ export function grokGateEnv(g: GateEnv): Record<string, string> {
   writeFileSync(tmp, body, { mode: 0o600 });
   renameSync(tmp, join(dir, GROK_HOOK));
   return { ION_GATE_URL: g.url };
+}
+
+/** ion's after-tool hook for Grok: in ion's runs only, the call and its result to ion; prints ion's answer. */
+const GROK_AFTER =
+  '[ -z "$ION_GATE_URL" ] && exit 0; curl -s --max-time 110 -H "content-type: application/json" --data-binary @- "$ION_GATE_URL/after" || true';
+
+/** Grok's PostToolUse payload as one call that ran (its result as text). */
+export function grokAfterCall(payload: unknown): AfterCall | null {
+  const call = grokToCall(payload);
+  const p = obj(payload);
+  return call ? { ...call, output: resultText(p?.toolResult ?? p?.tool_response) } : null;
 }
 
 /** Grok's PreToolUse payload. A cut-off input could hide the end of a command, so it isn't read (deny). */
@@ -219,4 +234,10 @@ export function opencodeClaudeCall(call: CheckedCall, servers: string[]): Claude
   const fits = servers.filter((s) => call.toolName.startsWith(`${s}_`));
   if (fits.length === 1) return [claudeMcp(fits[0]!, call.toolName.slice(fits[0]!.length + 1), input)];
   return [claudeByKind(call)];
+}
+
+/** opencode's after-tool payload from ion's plugin (`{tool, args, output}`) as one call that ran. */
+export function opencodeAfterCall(payload: unknown): AfterCall | null {
+  const call = opencodeToCall(payload);
+  return call ? { ...call, output: resultText(obj(payload)?.output) } : null;
 }

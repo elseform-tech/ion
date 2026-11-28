@@ -26,7 +26,7 @@ import { createWorktree, removeWorktree, stillOurs } from "../workspace/index.js
 import { summarize } from "./brief.js";
 import type { GateAnswer } from "../gate/index.js";
 import { Approvals } from "./approvals.js";
-import { FollowUps, promptHooks, tryContext } from "./plugin-runs.js";
+import { afterOf, type FollowUp, FollowUps, followUpAsk, promptHooks, tryContext } from "./plugin-runs.js";
 import type { RunCtx } from "./run-ctx.js";
 import type { Between } from "./retry.js";
 import { keep, pause, planRetry, type RetryState, type RunError, type TryEnd } from "./retry.js";
@@ -277,10 +277,8 @@ export class RunManager {
   }
 
   /** A Stop hook's follow-up: a message in the plugin's name; the judge keeps your own request. */
-  private followUp(l: Launch, f: { text: string; shown: string; plugin: string; n: number }) {
-    const plugin = { name: f.plugin, hook: "Stop" as const };
-    const opts = { request: l.request, shown: f.shown, followUp: f.n, plugin };
-    return this.ask({ ...l.args, chatId: l.chatId, text: f.text }, opts).catch(() => {});
+  private followUp(l: Launch, f: FollowUp) {
+    return this.ask(...followUpAsk(l, f)).catch(() => {});
   }
 
   /** `fn` hears each time a chat's run ends, however it ended, once the chat is free for its next. */
@@ -476,6 +474,10 @@ export class RunManager {
     if (!l || !call) return null;
     return this.approvals.gate(l, call, projectRoots(l.cwd));
   }
+
+  /** A call that ran, from a run's after-tool hook: what plugins' hooks add for its agent; null if it isn't one. */
+  after = (runId: string, payload: unknown) =>
+    afterOf(this.ctx.pluginEvents, this.launches.get(runId), payload);
 
   /** One of your servers given to a running run, for ion's gateway; null once the run ended. */
   upstream(runId: string, name: string): Served | null {

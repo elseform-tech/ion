@@ -20,7 +20,7 @@ import {
  * in all for one event, fail-closed parts, notes.
  */
 
-export type HookEvent = "UserPromptSubmit" | "SessionStart" | "Stop";
+export type HookEvent = "UserPromptSubmit" | "SessionStart" | "Stop" | "PostToolUse";
 /** The event, its own payload fields, and what a matcher is matched against (SessionStart's source). */
 /** `named`: only hooks whose matcher is given and fits (SessionStart's "resume": Claude's rule). */
 export type EventInput = { event: HookEvent; fields: Record<string, unknown>; target?: string; named?: true };
@@ -39,7 +39,11 @@ const CONTEXT_MAX = 10_000;
 type One = { block?: string; context?: string; note?: string; failed?: true };
 
 const text = (s: unknown) => (typeof s === "string" && s.trim() ? s.trim().slice(0, CONTEXT_MAX) : undefined);
-const blocks = (event: HookEvent) => event !== "SessionStart";
+const blocks = (event: HookEvent) => event === "UserPromptSubmit" || event === "Stop";
+/** After a tool runs, what would block is fed back to the model instead (Claude's rule): context. */
+const feedsBack = (event: HookEvent) => event === "PostToolUse";
+/** Plain stdout is context only for a message and a session's start (Claude's rule). */
+const plainIsContext = (event: HookEvent) => event === "UserPromptSubmit" || event === "SessionStart";
 
 /**
  * What a hook that ran said of its event, in Claude's shapes: exit 2 or `decision: "block"` (or `continue: false`)
@@ -51,19 +55,28 @@ export function eventAnswerOf(
   r: { code: number | null; stdout: string; stderr: string; timedOut: boolean; stdoutCut?: boolean },
   strict = false,
 ): One {
-  if (r.code === 2) return blocks(event) ? { block: said(r.stderr) ?? "" } : {};
+  if (r.code === 2) return exitTwo(event, r.stderr);
   const out = readOut(r, strict);
   if ("decision" in out) return { failed: true, ...(out.note ? { note: out.note } : {}) };
   const t = r.stdout.trim();
-  if (!t.startsWith("{")) return event !== "Stop" && text(t) ? { context: text(t)! } : {};
+  if (!t.startsWith("{")) return plainIsContext(event) && text(t) ? { context: text(t)! } : {};
   return jsonOf(event, out.json);
+}
+
+/** Exit 2: a block for a message or a turn's end; its stderr fed back after a tool; nothing at a session's start. */
+function exitTwo(event: HookEvent, stderr: string): One {
+  if (blocks(event)) return { block: said(stderr) ?? "" };
+  const back = feedsBack(event) ? said(stderr) : undefined;
+  return back ? { context: back } : {};
 }
 
 function jsonOf(event: HookEvent, out: Record<string, unknown>): One {
   const message = said(out.systemMessage);
   const note = message ? { note: message } : {};
   const stop = out.decision === "block" || out.continue === false;
-  if (stop && blocks(event)) return { block: said(out.reason) ?? said(out.stopReason) ?? message ?? "" };
+  const reason = said(out.reason) ?? said(out.stopReason) ?? message ?? "";
+  if (stop && blocks(event)) return { block: reason };
+  if (stop && feedsBack(event) && reason) return { context: reason, ...note };
   const specific = isObj(out.hookSpecificOutput) ? out.hookSpecificOutput : {};
   const context = text(specific.additionalContext) ?? text(out.additionalContext);
   return { ...(context && event !== "Stop" ? { context } : {}), ...note };

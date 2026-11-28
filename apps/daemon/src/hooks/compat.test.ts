@@ -26,6 +26,7 @@ import {
   payloadOf,
   runCompatHook,
   runPluginHooks,
+  sandboxOf,
 } from "./compat.js";
 import { Hooks } from "./index.js";
 
@@ -184,6 +185,19 @@ describe("a plugin's PreToolUse hook's answer", () => {
     expect(payloadOf({ tool_name: "Bash", tool_input: {} }, { ...r, access: "full" }).permission_mode).toBe(
       "bypassPermissions",
     );
+  });
+});
+
+// Task 3 review, Minor 6: on Linux, `noWrite` binds a path back read-only over the tmpfs that hides ion's folders,
+// so a plugin's hook could read every plugin's files. ion's plugins folder is already denied there: it's left out.
+describe("a plugin's hook's sandbox paths", () => {
+  it("keeps ion's plugins folder out of noWrite under bubblewrap, in it under Seatbelt", () => {
+    const paths = { deny: [plugins], read: [], write: [], noWrite: [] };
+    const bw = sandboxOf(part("x"), { plugins, sandbox: { kind: "bwrap", paths, dataDir } });
+    expect(bw?.paths.noWrite).not.toContain(plugins);
+    expect(bw?.paths.read).toContain(source);
+    const sb = sandboxOf(part("x"), { plugins, sandbox: { kind: "seatbelt", paths, dataDir } });
+    expect(sb?.paths.noWrite).toContain(plugins);
   });
 });
 
