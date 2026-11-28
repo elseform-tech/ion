@@ -444,7 +444,8 @@ describe("ion's brain and an avoided agent", () => {
   it("with nothing else left, says which agents are limited or avoided and what to do", async () => {
     const d = setup(["opencode", "claude-code"], { limited: ["opencode"] });
     const line = await noAgentLeft(d);
-    expect(line).toMatch(/^opencode is limited until \d\d:\d\d\. Claude Code is set to Avoid/);
+    // The reset may fall on another day near midnight ("Sun 00:24"): CI, 2026-11-29.
+    expect(line).toMatch(/^opencode is limited until (\w{3} )?\d\d:\d\d\. Claude Code is set to Avoid/);
     expect(line).toContain("Settings → Agents");
     expect(await noAgentLeft(setup(["claude-code"]))).toBe(
       "Claude Code is set to Avoid: pick it under Ions think with, or turn Avoid off, in Settings → Agents",
