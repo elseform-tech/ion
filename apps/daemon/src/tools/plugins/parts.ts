@@ -214,7 +214,7 @@ function mcpParts(source: string, manifest: Obj, whole: string): ReadPart[] {
   return Object.entries(servers)
     .filter((e): e is [string, Obj] => isObj(e[1]))
     .map(([name, server]) => {
-      const moving = movingOf(server);
+      const moving = movingOf(server, source);
       return {
         ...{
           id: `mcp:${name}`,
