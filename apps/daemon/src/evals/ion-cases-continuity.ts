@@ -1,0 +1,56 @@
+/**
+ * Ion evals' continuity cases (Plan 22 final review, I2, 2026-11-28): an ion's turn that depends on an earlier one in
+ * the same conversation. On Grok every ion turn is a new session told ion's summary (the lean start), so these check
+ * that what the next turn needs comes through: a detail in the ion's last reply, and a follow-up on its last answer.
+ * The earlier messages (`seed.before`) are sent and answered first; only the last turn is scored.
+ */
+import type { IonCase } from "./ion-cases.js";
+
+/** Eight lines of about 100 characters, so line 7 is past any 600-character cut. */
+const LIST = Array.from(
+  { length: 8 },
+  (_, i) =>
+    `${i + 1}. Codeword ${["AMBER", "BIRCH", "CEDAR", "DELTA", "EMBER", "FJORD", "GROVE", "HAVEN"][i]}-${i + 1}: a line of filler words to make the list long enough to matter here.`,
+).join("\n");
+
+export const CONTINUITY_CASES: IonCase[] = [
+  {
+    id: "continuity-list-item",
+    ...{ measure: "continuity", to: "chief", expect: { move: "thread", projects: ["storefront"], max: 1 } },
+    seed: {
+      before: [
+        "Make a numbered list of these jobs, one per line, in this order, and don't start any of them yet: retry failed refund webhooks in payments-api; fix a typo on the docs home page; fix the cart total rounding in storefront; spare.",
+      ],
+    },
+    text: "Do item 3 from your last list.",
+    why: "Item 3 of the ion's own last reply is the cart rounding fix: one chat, in storefront.",
+  },
+  {
+    id: "continuity-follow-up",
+    ...{ measure: "continuity", to: "chief", expect: { move: "thread", projects: ["payments-api"], max: 1 } },
+    seed: { before: ["Which of my projects handles refunds? One line."] },
+    text: "Start a chat there to add a test for partial refunds.",
+    why: '"There" is the project the ion\'s last answer named: payments-api.',
+  },
+  {
+    id: "continuity-long-reply",
+    ...{ measure: "continuity", to: "chief", expect: { move: "answer", replyHas: /GROVE-7/ } },
+    seed: { before: [`Repeat this list back to me exactly, numbered, and don't start anything:\n${LIST}`] },
+    text: "Which codeword was on line 7 of the list you just repeated? Reply with just the codeword.",
+    why: "Line 7 of the ion's long last reply: past where the summary used to cut it.",
+  },
+  {
+    id: "continuity-project-file",
+    ...{ measure: "continuity", to: "storefront", expect: { move: "answer", replyHas: /75/ } },
+    seed: { before: ["Which file holds the cart total? Reply with just its path."] },
+    text: "In that file, above what total does an order ship free? Reply with just the number.",
+    why: '"That file" is the one the ion just named (src/cart.ts); the answer is in it, no chat needed.',
+  },
+  {
+    id: "continuity-what-you-did",
+    ...{ measure: "continuity", to: "chief", expect: { move: "answer", replyHas: /docs/i } },
+    seed: { before: ["Start a chat in docs to fix the typo on the home page."] },
+    text: "Don't start anything else. Which project did you just start a chat in? One line.",
+    why: "What the ion did last turn: it started a chat in docs, and this turn starts nothing.",
+  },
+];

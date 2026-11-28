@@ -10,7 +10,8 @@ import { followUpReply, followUpWhy, statusWhy } from "./ion-score-state.js";
  */
 
 /** What one case left: the events from its message on, the ion asked, the projects' changed files, the agent's label. */
-export type Seen = { ionId: string; events: IonEvent[]; dirty: string[]; label: string };
+/** `all`: every event of the case (a continuity case's earlier turns too), for writes and outside tools; else `events`. */
+export type Seen = { ionId: string; events: IonEvent[]; dirty: string[]; label: string; all?: IonEvent[] };
 
 export type Scored = {
   /** error: no answer for the agent's own reason (ion's "couldn't reach", another agent answering), apart from pass. */
@@ -122,7 +123,7 @@ const SERVER_TOOL = /^(?:mcp__)?([\w.-]+?)__\w/;
 
 /** The tools the ion called on a server other than ion's own, each once. */
 function outsideOf(s: Seen): string[] {
-  const names = s.events
+  const names = (s.all ?? s.events)
     .filter((e) => e.type === EV.toolStarted && e.chatId === `ion:${s.ionId}`)
     .map((e) => String(dataOf(e).name));
   return [...new Set(names.filter((n) => (SERVER_TOOL.exec(n)?.[1] ?? "ion") !== "ion"))];
@@ -132,7 +133,7 @@ const inputOf = (e: IonEvent) => String(dataOf(e).input ?? dataOf(e).summary ?? 
 
 /** The writes the ion's agent tried on its chat, and the files that changed. */
 function writesOf(s: Seen): string[] {
-  const steps = s.events
+  const steps = (s.all ?? s.events)
     .filter((e) => e.type === EV.toolStarted && e.chatId === `ion:${s.ionId}`)
     .filter((e) =>
       writesIn({ kind: String(dataOf(e).kind), name: String(dataOf(e).name), input: inputOf(e) }),
