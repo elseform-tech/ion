@@ -951,6 +951,26 @@ button.arow:hover{background:var(--hover)}
 .trow .s code{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
+/* Plan 24 Task 6: Plugins. Installed or Discover beside the kind tabs; a plugin row opens to its parts (indented under
+   its name, each with its switch); where a part runs sits in the faces column; what it uses and its size on its line */
+.tabs2 .seg+.seg{margin-left:4px}
+.trow.plug{cursor:pointer}.trow.plug:hover{background:var(--hover)}
+.trow.sub{padding-left:58px;grid-template-columns:24px minmax(0,1fr) auto auto;background:color-mix(in srgb,var(--hover) 45%,transparent)}
+.trow.sub .ti{width:24px;height:24px;border-radius:6px}.trow.sub .ti .lucide{width:14px;height:14px}
+.trow .s .use{white-space:nowrap}.trow .s .use .lucide{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
+.trow .s .warn{color:var(--wait)}
+.trow .s .mono{font-size:11.5px}.trow .s .part code{display:inline}
+.hsup .all canvas{width:16px;height:16px}.hsup .all .wt{width:auto;height:auto;display:inline;white-space:nowrap}.hsup .all{white-space:nowrap}.hsup .all .lucide.kd{color:var(--muted)}
+.hsup .kc{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--muted);width:auto;height:auto;margin-left:6px}.hsup .kc .lucide{width:13px;height:13px}
+.trow .acts2 .swl{display:inline-flex;align-items:center;gap:4px;color:var(--muted)}.trow .acts2 .swl .lucide{width:14px;height:14px}
+.trow .acts2 .swl .sw{transform:scale(.8)}
+.trow.plug .chev{transition:transform .15s}.trow.plug.open .chev{transform:rotate(90deg)}
+.srow.more{width:100%;border:0;background:color-mix(in srgb,var(--hover) 45%,transparent);color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer;padding:8px 14px 8px 96px;text-align:left}.srow.more:hover{color:var(--ink)}
+.srow.ev.cat .g{display:flex;align-items:center;gap:8px;color:var(--ink)}.srow.ev.cat .g .lucide{width:14px;height:14px;color:var(--muted)}.srow.ev.cat .g .s{font-weight:400}
+.srow.inst{background:color-mix(in srgb,var(--hover) 45%,transparent);justify-content:flex-end;padding:10px 14px}.srow.inst .g{font-size:12.5px;color:var(--muted)}
+.group>.trow.sub+.srow,.group>.srow+.trow.sub{border-top:1px solid var(--line)}
+.trow.plug .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1100px){.trow.plug .hsup{display:none}.trow.sub{padding-left:36px}.srow.more{padding-left:74px}.hsup .all .wt{display:none}.hsup .kc{margin-left:2px}}
 
 .okt{fill:var(--good)}
 .stack2{background:var(--win);border:1px solid var(--line);border-radius:var(--r-xl);padding:16px 18px;display:grid;gap:12px}
@@ -2334,7 +2354,7 @@ export function sumLines(lines: Line[]) {
         <li><b>No proof runner:</b> Playwright via MCP, plus a built-in checks hook. All output goes to the Artifacts store.</li>
         <li><b>Only ion is proactive.</b> Project ions send signals; ion reflects on System 2 within a budget and proposes. Suggestions never count as needs.</li>
         <li><b>Plain chat is private by default.</b> Reflection reads it only if you opt in.</li>
-        <li><b>Plugins, v1:</b> MCP servers and ion hooks only. Skills where the harness supports them. No marketplace until people ask.</li></ul></div>
+        <li><b>Plugins (Plan 24):</b> a Claude-format plugin installs once, pinned to a commit, and splits into parts, each with its own switch (off at first), where it runs, what it uses and its size. Catalogs are lists you add by URL; nothing installs or updates by itself.</li></ul></div>
       <div class="acard2"><h3>Cloud runners, later</h3><p>A cloud runner runs the same daemon, with the scheduler able to send runs to it. Because everything goes through the event log, the app can’t tell where a run happened. Turning them on later doesn’t touch the UI, roles or pins.</p></div>
     </div>
   </section>
@@ -3130,9 +3150,70 @@ const TOOLS={
           {n:'sentry',w:'<code>sentry-mcp</code>',who:['grok'],differs:'Runs something else'},
           {n:'fs',w:'<code>fs-mcp /tmp</code>',who:['gemini'],off:true}],
   repo:[{id:'repotool',n:'repotool',on:false}],
-  plugins:[{n:'superpowers',who:['claude','grok'],what:['4 skills, 1 server','Its hooks don’t run in ion (Claude Code), run too (Grok Build)']},
+  /* each agent's own plugins: read-only; "Use in all agents" installs ion's copy (all parts off) and leaves the agent's
+     own as it is; one also in ion says so (Plan 24 Review Focus 3: installed twice, only ion's copy's hooks run in ion) */
+  plugins:[{n:'superpowers',who:['claude','grok'],what:['14 skills, 1 hook','Its hooks don’t run in ion (Claude Code), run too (Grok Build)'],twice:true},
            {n:'frontend-design',who:['grok'],what:['1 skill','Its hooks run too']},
-           {n:'sales',who:['codex'],what:['1 skill']}]};
+           {n:'release-notes',who:['codex'],what:['1 skill']}]};
+/* Plan 24 Task 6: plugins in ion. A Claude-format folder pinned to a commit, split into parts; each part has its own
+   switch (off at first), says where it runs (faces column) and what it uses, and its prompt size per agent (Plan 22
+   Task 5: shown, never turned off for you). A part whose files changed turns off until you review it. */
+const PKIND={skill:['book-open','Skill','skills'],mcp:['plug-zap','MCP server','MCP servers'],hook:['webhook','Hook','hooks'],command:['square-terminal','Command','commands'],agent:['bot','Subagent','subagents']};
+const PUSE={python:['file-code','runs Python'],node:['file-code','runs Node'],net:['globe','network'],claude:['key-round','uses your Claude account'],browser:['app-window','opens a browser']};
+const EVN={pre:'Before a tool runs',post:'After a tool runs',prompt:'Before a message is sent',session:'A session starts',turn:'A turn ends'};
+const ION_WHERE={pre:'ion, before each tool call',post:'ion, after each tool call',prompt:'ion, before each message',session:'ion, when a session starts',turn:'ion, when a turn ends'};
+const PLUGINS=[
+  {id:'hookify',n:'hookify',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
+    {id:'h1',k:'hook',ev:'pre',m:'Bash|Edit|Write|MultiEdit',u:['python'],on:true,refuse:false},
+    {id:'h2',k:'hook',ev:'post',m:'Bash|Edit|Write|MultiEdit',u:['python'],on:false},
+    {id:'h3',k:'hook',ev:'prompt',u:['python'],on:false},
+    {id:'h4',k:'hook',ev:'turn',u:['python'],on:false,cant:['codex','grok','gemini'],why:'Needs Claude Code’s transcript'},
+    {id:'s1',k:'skill',n:'writing-rules',sz:1.8,w:'all',on:true},
+    {id:'c1',k:'command',n:'/hookify',line:'and /hookify:list, :configure, :help',cnt:4,sz:.9,w:['claude','grok'],on:false},
+    {id:'a1',k:'agent',n:'conversation-analyzer',sz:.6,w:['claude','grok'],on:false}]},
+  {id:'superpowers',n:'superpowers',src:'obra/superpowers',sha:'22f0b46',parts:[
+    {id:'h1',k:'hook',ev:'session',u:['node'],sz:3.1,on:false,st:'changed'},
+    {id:'s1',k:'skill',n:'brainstorming',sz:2.4,w:'all',on:true},
+    {id:'s2',k:'skill',n:'test-driven-development',sz:3.0,w:'all',on:true},
+    {id:'s3',k:'skill',n:'systematic-debugging',sz:2.7,w:'all',on:false,stale:true}],hidden:11},
+  {id:'context7',n:'context7',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
+    {id:'m1',k:'mcp',n:'context7',line:'mcp.context7.com',sz:.7,w:'all',u:['net'],on:false,need:'Sign in'}]},
+  {id:'github',n:'github',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
+    {id:'m1',k:'mcp',n:'github',line:'api.githubcopilot.com',sz:4.6,w:'all',u:['net'],on:false,need:'Add key',key:'GITHUB_PERSONAL_ACCESS_TOKEN'}]},
+  {id:'playwright',n:'playwright',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
+    {id:'m1',k:'mcp',n:'playwright',line:'<code title="Pinned from @latest">npx @playwright/mcp@0.0.41</code>',sz:2.2,w:'all',u:['node','browser'],on:true},
+    {id:'c1',k:'command',n:'/screenshot',sz:.2,w:['claude','grok'],on:false,stale:true}],
+   /* ion checks in the background; an update says what changes per part; changed and new parts start off */
+   upd:{sha:'4e2a9c1',parts:[
+    {k:'mcp',n:'playwright',ch:'Changed',line:'<code>npx @playwright/mcp@0.0.45</code>',add:['net'],w:'all',sz:2.4},
+    {k:'skill',n:'browser-testing',ch:'New',w:'all',sz:1.2},
+    {k:'command',n:'/screenshot',ch:'Removed',w:['claude','grok']}]}},
+  {id:'security-guidance',n:'security-guidance',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
+    {id:'h1',k:'hook',ev:'session',w:['claude'],u:['python','net'],on:false},
+    {id:'h2',k:'hook',ev:'post',m:'Edit|Write|MultiEdit',w:['claude'],u:['python'],on:false},
+    {id:'h3',k:'hook',ev:'turn',w:['claude'],u:['python','net','claude'],on:false},
+    {id:'h4',k:'hook',ev:'pre',m:'Bash',cantrun:'A prompt hook: ion runs command hooks only'}]}];
+/* Discover: catalogs you added by URL (a .claude-plugin/marketplace.json), read at a commit; nothing installs by
+   itself. One that can't be pinned to a full commit, or whose folder is outside the catalog's repo, is left out, with why */
+const CATALOGS=[
+  {id:'official',n:'claude-plugins-official',url:'github.com/anthropics/claude-plugins-official',sha:'0fbfda5',plugins:[
+    {n:'hookify',d:'Rules that warn or block risky commands and edits',k:{hook:4,skill:1,command:4,agent:1},inst:true},
+    {n:'feature-dev',d:'Guided feature work with explorer and architect subagents',k:{command:1,agent:3}},
+    {n:'commit-guard',d:'Checks tests before a commit',k:{skill:1,hook:1,mcp:1,command:1},ask:[
+      {id:'i1',k:'skill',n:'commit-rules',sz:.7,w:'all',on:false},
+      {id:'i2',k:'hook',ev:'pre',m:'Bash',u:['python'],on:false,refuse:false},
+      {id:'i3',k:'mcp',n:'ci-status',line:'ci.example.com',sz:.5,w:'all',u:['net'],on:false,need:'Sign in'},
+      {id:'i4',k:'command',n:'/guard',sz:.3,w:['claude','grok'],on:false}]},
+    {n:'security-guidance',d:'Warns about unsafe code as you edit',k:{hook:3},inst:true},
+    {n:'context7',d:'Current library docs',k:{mcp:1},inst:true},
+    {n:'playwright',d:'Drive a browser',k:{mcp:1},inst:true},
+    {n:'github',d:'Issues and pull requests',k:{mcp:1},inst:true},
+    {n:'lint-everything',d:'Lints every file you touch',left:'no full commit'},
+    {n:'team-rules',d:'Shared review rules',left:'folder outside the repo'}]},
+  ];
+/* suggested: a few well-known public catalogs, each with where it comes from; ion doesn't vet them (no badge) */
+const CAT_SUGG=[{n:'superpowers-marketplace',url:'github.com/obra/superpowers-marketplace',k:2},{n:'agent-plugins',url:'github.com/example-org/agent-plugins',k:9}];
+let plugView='installed', plugOpen=new Set(['hookify']), plugAsk='commit-guard', catAdd=false, plugUpd=null;
 let toolTab='mcp', keyOpen=null, toolAt=null, toolWho='all';
 /* whose faces: ion's, then each agent's ("From Claude Code") */
 const tfaces=w=>w.map(a=>a==='ion'?'<span title="ion"><canvas class="av" data-ion="lead" aria-hidden="true"></canvas></span>':`<span title="From ${esc(LIB[a].name)}"><canvas class="av" data-bot="${a}" aria-hidden="true"></canvas></span>`).join('');
@@ -3144,38 +3225,96 @@ const IMPORTS=[]; /* quiet (the user, 2026-11-21): agents bring their own; Impor
    repo wrote it, not you) says so and comes in only on its own. */
 const SHOWN=[['github','From Claude Code','gh-mcp serve',['GITHUB_TOKEN']],['repotool','From shop’s .mcp.json','repo-mcp --serve',[],true]];
 /* where a row came from: a chat's agent added it with ion's commands (its source, else Unknown source; the chat) */
-const torg=x=>x&&(x.by||x.src)?`<span class="org">${x.src?`<button class="ib" type="button" title="${esc(x.src)}" aria-label="Source"><i data-lucide="link"></i></button>`:'<span>Unknown source</span>'}${x.by?`<span title="Added by a chat"><i data-lucide="message-square"></i>${esc(x.by)}</span>`:''}</span>`:'';
+const torg=x=>x&&x.plug?`<span class="org"><span title="From a plugin"><i data-lucide="puzzle"></i>${esc(x.plug)}</span></span>`:x&&(x.by||x.src)?`<span class="org">${x.src?`<button class="ib" type="button" title="${esc(x.src)}" aria-label="Source"><i data-lucide="link"></i></button>`:'<span>Unknown source</span>'}${x.by?`<span title="Added by a chat"><i data-lucide="message-square"></i>${esc(x.by)}</span>`:''}</span>`:'';
 const trow=(ic,n,chip,line,mid,end,x)=>`<div class="trow${x&&x.id===toolAt?' at':''}"><span class="ti"><i data-lucide="${ic}"></i></span><div><span class="tname">${esc(n)}</span>${chip?`<span class="chip">${chip}</span>`:''}${torg(x)}${line?`<div class="s">${line}</div>`:''}</div><span class="hsup">${mid||''}</span><div class="acts2">${end||''}</div></div>`;
 const tsw=(k,x)=>`<button type="button" class="sw${x.on?' on':''}" role="switch" data-tool="${k}:${x.id}" aria-label="${esc(x.n)}" aria-checked="${!!x.on}"></button>`;
+/* Plan 24 Task 6: a plugin part's row, its plugin's row, the Installed and Discover views */
+const AG4=['claude','codex','grok','gemini'];
+const pface=a=>a==='ion'?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':`<canvas class="av" data-bot="${a}" aria-hidden="true"></canvas>`;
+const pname=x=>x.k==='hook'?EVN[x.ev]:x.n;
+/* where it runs: a hook in ion (when), every agent, or the agents that read it natively */
+const pwt=x=>x.k==='hook'&&!x.w?ION_WHERE[x.ev]:x.w==='all'?'Every agent':x.w.map(a=>LIB[a].name).join(', ')+(x.w.length===1?' only':'');
+const pwhere=x=>`<span class="all" title="${esc(pwt(x))}">${x.k==='hook'&&!x.w?pface('ion'):x.w==='all'?'<i data-lucide="check"></i>':x.w.map(pface).join('')}<span class="wt">${esc(pwt(x))}</span></span>`;
+/* its size in each prompt, per agent that loads it (on hover) */
+const pagents=x=>x.w==='all'?AG4:x.w||[];
+const ptok=x=>x.sz?`<span class="part" title="${pagents(x).map((a,i)=>`${LIB[a].name} ${(x.sz+(i?0:.1)).toFixed(1)}k`).join(' · ')}">${x.sz.toFixed(1)}k tokens</span>`:'';
+const pline=x=>[x.m?`<span class="part mono">${esc(x.m)}</span>`:'',x.line?`<span class="part">${x.line}</span>`:'',
+  ...(x.u||[]).map(u=>`<span class="part use"><i data-lucide="${PUSE[u][0]}"></i>${PUSE[u][1]}</span>`),ptok(x),
+  x.cant?`<span class="part warn" title="${esc(x.why)}">Can’t fully run on ${x.cant.map(a=>LIB[a].name).join(', ')}</span>`:'',pneed(x),x.cantrun?`<span class="part warn">${esc(x.cantrun)}</span>`:''].join('');
+const pchip=x=>x.cantrun?'Can’t run here':x.st==='changed'?'Changed':x.stale?'Not used lately':null;
+const pneed=x=>x.need==='Sign in'?'<span class="part warn">Needs sign-in</span>':x.need?`<span class="part warn">Needs a key: <span class="mono">${x.key}</span></span>`:'';
+/* a part: its switch (off at first); a before-tool hook also has Refuse if it fails (off); a changed one asks for review */
+const prow=(key,x,plug)=>`<div class="trow sub${x.st==='changed'?'':''}"><span class="ti" title="${PKIND[x.k][1]}"><i data-lucide="${PKIND[x.k][0]}"></i></span><div><span class="tname">${esc(pname(x))}</span>${pchip(x)?`<span class="chip">${pchip(x)}</span>`:''}${plug?`<span class="org"><span title="From a plugin"><i data-lucide="puzzle"></i>${esc(plug)}</span></span>`:''}<div class="s">${pline(x)}</div></div><span class="hsup">${x.cantrun?'':pwhere(x)}</span><div class="acts2">${x.cantrun?'':`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}`}${x.st==='changed'?`<button class="btn" type="button" data-preview="${key}">Review</button>`:''}${'refuse' in x?`<span class="swl" title="Refuse the call if this hook fails"><i data-lucide="shield-x"></i><button type="button" class="sw${x.refuse?' on':''}" role="switch" aria-label="Refuse if it fails" aria-checked="${!!x.refuse}" data-prefuse="${key}"></button></span>`:''}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${key}"${x.st==='changed'?' disabled':''}></button></div></div>`.replace(x.cantrun?/<button type="button" class="sw[^>]*data-ppart[^>]*><\/button>/:/$^/,'');
+const pcounts=(k)=>Object.entries(k).map(([kind,n])=>`<span class="kc" title="${n} ${n===1?PKIND[kind][1].toLowerCase():PKIND[kind][2]}"><i data-lucide="${PKIND[kind][0]}"></i>${n}</span>`).join('');
+const pkinds=p=>{ const k={}; p.parts.forEach(x=>k[x.k]=(k[x.k]||0)+(x.cnt||1)); if(p.hidden) k.skill+=p.hidden; return k; };
+function plugRow(p){
+  const open=plugOpen.has(p.id)&&plugUpd!==p.id, on=p.parts.filter(x=>x.on).length, all=p.parts.length+(p.hidden||0), changed=p.parts.some(x=>x.st==='changed');
+  return `<div class="trow plug${open?' open':''}" data-popen="${p.id}" aria-expanded="${open}"><span class="ti"><i data-lucide="puzzle"></i></span><div><span class="tname">${esc(p.n)}</span>${changed?'<span class="chip">Changed</span>':''}${p.upd?'<span class="chip">Update available</span>':''}${p.parts.some(x=>x.need)?`<span class="chip">${p.parts.find(x=>x.need).need==='Sign in'?'Needs sign-in':'Needs a key'}</span>`:''}<div class="s"><span class="part">${esc(p.src)}</span><span class="part mono" title="Pinned commit">${p.sha}</span></div></div><span class="hsup">${pcounts(pkinds(p))}</span><div class="acts2">${p.upd&&plugUpd!==p.id?`<button class="btn" type="button" data-pupd="${p.id}">Update</button>`:''}<span class="s">${on} of ${all} on</span><div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(p.n)}"><i data-lucide="ellipsis"></i></button></div><i class="chev" data-lucide="chevron-right"></i></div></div>`
+    +(plugUpd===p.id?p.upd.parts.map(x=>`<div class="trow sub"><span class="ti" title="${PKIND[x.k][1]}"><i data-lucide="${PKIND[x.k][0]}"></i></span><div><span class="tname">${esc(x.n)}</span><span class="chip">${x.ch}</span><div class="s">${x.line?`<span class="part">${x.line}</span>`:''}${(x.add||[]).map(u=>`<span class="part use warn"><i data-lucide="${PUSE[u][0]}"></i>New: ${PUSE[u][1]}</span>`).join('')}${x.ch==='Removed'?'':ptok(x)}</div></div><span class="hsup">${x.ch==='Removed'?'':pwhere(x)}</span><div class="acts2">${x.ch==='Removed'?'':'<span class="s">Starts off</span>'}</div></div>`).join('')+`<div class="srow inst"><span class="g mono">${p.sha} → ${p.upd.sha}</span><button class="btn" type="button" data-pupd="">Cancel</button><button class="btn pri" type="button" data-pupd="">Update</button></div>`:'')
+    +(open?p.parts.map(x=>prow(`${p.id}:${x.id}`,x)).join('')+(p.hidden?`<button type="button" class="srow more">${p.hidden} more skills</button>`:''):'');
+}
+function plugInstalled(){
+  const mine=toolWho==='all'||toolWho==='ion'?`<div class="group">${PLUGINS.map(plugRow).join('')}</div>`:'';
+  const own=TOOLS.plugins.filter(twho);
+  return mine+(own.length?`<div class="group"><div class="srow ev"><div class="g">In your agents</div></div>${own.map(x=>trow('puzzle',x.n,x.twice?'Also in ion':null,x.what.map(w=>`<span class="part">${w}</span>`).join(''),tfaces(x.who),x.twice?'':`<button class="btn" type="button" data-puse="${esc(x.n)}">Use in all agents</button>`)).join('')}</div>`:'');
+}
+function plugDiscover(){
+  return (CAT_SUGG.length?`<div class="group"><div class="srow ev"><div class="g">Suggested</div></div>${CAT_SUGG.map(c=>trow('library',c.n,null,`<span class="part">${esc(c.url)}</span><span class="part">${c.k} plugins</span>`,'',`<button class="btn" type="button" data-catsugg="${esc(c.n)}">Add</button>`)).join('')}</div>`:'')+CATALOGS.map(c=>`<div class="group"><div class="srow ev cat"><div class="g"><i data-lucide="library"></i>${esc(c.n)}<span class="s">${esc(c.url)}</span><span class="s mono" title="Read at this commit">${c.sha}</span></div><button class="ib" type="button" title="Check for a newer commit" aria-label="Check for a newer commit"><i data-lucide="refresh-cw"></i></button><button class="ib" type="button" title="Remove catalog" aria-label="Remove catalog"><i data-lucide="x"></i></button></div>`
+    +c.plugins.map(p=>{
+      const ask=plugAsk===p.n&&p.ask;
+      const row=trow('puzzle',p.n,null,`<span class="part">${esc(p.d)}</span>${p.left?`<span class="part warn">Left out: ${p.left}</span>`:''}`,p.k?pcounts(p.k):'',
+        p.inst?'<span class="s">Installed</span>':p.left||ask?'':`<button class="btn" type="button" data-pask="${esc(p.n)}">Install</button>`);
+      return (p.left?row.replace('<div class="trow','<div class="trow dim'):row)
+        +(ask?p.ask.map(x=>prow(`ask:${x.id}`,x)).join('')+`<div class="srow inst"><span class="g"><span class="mono" title="Pinned commit">${c.sha}</span> · ${p.ask.filter(x=>x.on).length} of ${p.ask.length} on</span><button class="btn" type="button" data-pask="">Cancel</button><button class="btn pri" type="button" data-pask="">Install</button></div>`:'');
+    }).join('')+'</div>').join('');
+}
+const plugFind=key=>{ const [pid,id]=key.split(':'); if(pid==='ask') return CATALOGS.flatMap(c=>c.plugins).find(p=>p.n===plugAsk).ask.find(x=>x.id===id); return PLUGINS.find(p=>p.id===pid).parts.find(x=>x.id===id); };
+/* a plugin's parts on the other tabs, with the same switch: its MCP server under Connections, its skill under Skills,
+   its hooks under their event in Hooks; each says which plugin (the puzzle) */
+const plugParts=k=>PLUGINS.flatMap(p=>p.parts.filter(x=>x.k===k).map(x=>[p,x]));
+const plugElse=(k,ic)=>plugParts(k).map(([p,x])=>trow(ic,pname(x),pchip(x),pline(x),tfaces(['ion']),`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`,{plug:p.n})).join('');
+const plugHooks=ev=>plugParts('hook').filter(([,x])=>x.ev===ev&&!x.w&&!x.cantrun).map(([p,x])=>trow('puzzle',p.n,pchip(x),[x.m?`<span class="part mono">${esc(x.m)}</span>`:'',...(x.u||[]).map(u=>`<span class="part use"><i data-lucide="${PUSE[u][0]}"></i>${PUSE[u][1]}</span>`),ptok(x),x.cant?`<span class="part warn" title="${esc(x.why)}">Can’t fully run on ${x.cant.map(a=>LIB[a].name).join(', ')}</span>`:''].join(''),'',`<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(p.n)}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`)).join('');
 const TBODY={
   mcp:()=>TOOLS.mcp.map(s=>({...s,who:s.id==='playwright'?['ion','claude']:['ion']})).filter(twho).map(s=>trow('plug-zap',s.n,s.st,s.w,tfaces(s.who),`${s.need?`<button class="btn" type="button" data-need="${s.id}">${s.need}</button>`:''}${tsw('mcp',s)}`,s)
     +(keyOpen===s.id?`<div class="srow">${s.keys.map(k=>`<input class="fin mono" type="password" autocomplete="off" placeholder="${k}" aria-label="${k}">`).join('')}</div>`:'')
     +(s.client?'<div class="srow"><input class="fin mono" placeholder="Client ID" aria-label="Client ID"><input class="fin mono" type="password" placeholder="Client secret" aria-label="Client secret"></div><div class="perr">This server needs a client ID. Register ion with http://127.0.0.1:4100/oauth/callback</div>':'')).join('')
+    +(toolWho==='all'||toolWho==='ion'?plugElse('mcp','plug-zap'):'')
     +TOOLS.ownMcp.filter(twho).map(x=>town('plug-zap',x)).join('')
     /* a repo's own .mcp.json (security review, 2026-11-21: the repo wrote it, not you): a switch, off until you turn it on */
     +(twho({who:['claude']})?trow('plug-zap','repotool','New','mcp.acme.example',tfaces(['claude']),tsw('repo',TOOLS.repo[0])).replace('<span class="chip">New</span>','<span class="chip">New</span><span class="org"><span>From shop’s .mcp.json</span></span>'):'')
     /* a local one (ruling, 2026-11-21: any command a repo wrote runs code here): no lasting switch, ion asks in each chat */
     +(twho({who:['claude']})?trow('plug-zap','local',null,'<code>node ./tools/mcp.js</code>',tfaces(['claude']),'<span class="s">Asks in each chat</span>').replace('<span class="tname">local</span>','<span class="tname">local</span><span class="org"><span>From shop’s .mcp.json</span></span>'):'')
     +(toolWho==='all'||toolWho==='ion'?TOOLS.leftOut.map(([n,why])=>trow('plug-zap',n,null,why)).join(''):''),
-  plugins:()=>TOOLS.plugins.filter(twho).map(x=>town('puzzle',x)).join(''),
+  plugins:()=>plugView==='discover'?plugDiscover():plugInstalled(),
   hooks:()=>TOOLS.hooks.map(([ev,n])=>`<div class="srow ev"><div class="g">${n}</div><button class="ib" type="button" title="Add" aria-label="Add to ${n}"><i data-lucide="plus"></i></button></div>`
-    +(ev==='tool.before'?trow('shield-check','Auto-approval','Built in'):'')
-    +(TOOLS.mine[ev]||[]).map(h=>trow('webhook',h.n,h.st,`<code title="${esc(h.run)}">${esc(h.run)}</code>`,'',`${h.last?`<span class="s">${h.last}</span>`:''}${tsw('hook',h)}<div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(h.n)}"><i data-lucide="ellipsis"></i></button></div>`,h)).join('')).join(''),
+    +(ev==='tool.before'?trow('shield-check','Auto-approval','Built in')+plugHooks('pre'):'')
+    +(TOOLS.mine[ev]||[]).map(h=>trow('webhook',h.n,h.st,`<code title="${esc(h.run)}">${esc(h.run)}</code>`,'',`${h.last?`<span class="s">${h.last}</span>`:''}${tsw('hook',h)}<div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(h.n)}"><i data-lucide="ellipsis"></i></button></div>`,h)).join('')).join('')
+    +['post','prompt','session','turn'].map(ev=>plugHooks(ev)?`<div class="srow ev"><div class="g">${EVN[ev]}</div></div>`+plugHooks(ev):'').join(''),
   /* skills: whose each is, by face as Connections shows them; ion's have a switch, an agent's own none */
-  skills:()=>TOOLS.skills.filter(twho).map(s=>s.who[0]==='ion'?trow('book-open',s.n,s.st,`<span class="clamp" title="${esc(s.d)}">${esc(s.d)}</span>`,tfaces(s.who),tsw('skills',s)):town('book-open',s)).join('')};
+  skills:()=>TOOLS.skills.filter(twho).map(s=>s.who[0]==='ion'?trow('book-open',s.n,s.st,`<span class="clamp" title="${esc(s.d)}">${esc(s.d)}</span>`,tfaces(s.who),tsw('skills',s)):town('book-open',s)).join('')+(toolWho==='all'||toolWho==='ion'?plugElse('skill','book-open'):'')};
 function renderTools(){
   const el=document.getElementById('sTools'); if(!el) return;
   const who=[['all','All'],['ion','ion'],...HARNESSES.filter(h=>HCONN[h].st==='on').map(h=>[h,LIB[h].name])];
-  const chips=toolTab==='hooks'?'':`<span class="seg sm whose" role="group" aria-label="Whose">${who.map(([id,l])=>`<button type="button" class="${toolWho===id?'on':''}" data-twho="${id}" title="${esc(l)}" aria-label="${esc(l)}">${id==='all'?'<i data-lucide="layers"></i>':id==='ion'?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':`<canvas class="av" data-bot="${id}" aria-hidden="true"></canvas>`}</button>`).join('')}</span>`;
+  const chips=toolTab==='hooks'||(toolTab==='plugins'&&plugView==='discover')?'':`<span class="seg sm whose" role="group" aria-label="Whose">${who.map(([id,l])=>`<button type="button" class="${toolWho===id?'on':''}" data-twho="${id}" title="${esc(l)}" aria-label="${esc(l)}">${id==='all'?'<i data-lucide="layers"></i>':id==='ion'?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':`<canvas class="av" data-bot="${id}" aria-hidden="true"></canvas>`}</button>`).join('')}</span>`;
   const lines=toolTab==='mcp'?'<div class="perr">mcp.json: line 12 isn’t valid JSON; showing the last good list</div><div class="perr">ion can’t read your keychain</div>':'';
   el.innerHTML=`<div>
-    <div class="tabs2"><span class="seg sm">${[['mcp','Connections','plug-zap'],['skills','Skills','book-open'],['plugins','Plugins','puzzle'],['hooks','Hooks','webhook']].map(([id,l,ic])=>`<button type="button" class="${toolTab===id?'on':''}" data-ttab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${toolTab==='mcp'?'<button class="ib" type="button" title="Use on every agent" aria-label="Use on every agent"><i data-lucide="import"></i></button><button class="ib" type="button" title="Open config file" aria-label="Open config file"><i data-lucide="file-cog"></i></button>':''}</div>${chips}
-    ${toolTab==='mcp'?IMPORTS.map(l=>`<div class="srow imp"><span class="g">${l}</span><button class="btn" type="button">Import</button><button class="ib" type="button" title="Dismiss" aria-label="Dismiss"><i data-lucide="x"></i></button></div>`).join('')+`<div class="group">${SHOWN.map(([n,src,run,keys,repo])=>trow('plug-zap',n,src,`<code title="${esc(run)}">${esc(run)}</code>`,'',keys.map(k=>`<span class="chip" title="Needs a key">${k}</span>`).join('')+(repo?`<button class="btn" type="button" aria-label="Import ${n}">Import</button>`:''))).join('')}<div class="srow"><span class="g"></span><button class="btn" type="button">Import these</button><button class="ib" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${lines}<div class="group">${TBODY[toolTab]()}</div></div>`;
+    <div class="tabs2"><span class="seg sm">${[['mcp','Connections','plug-zap'],['skills','Skills','book-open'],['plugins','Plugins','puzzle'],['hooks','Hooks','webhook']].map(([id,l,ic])=>`<button type="button" class="${toolTab===id?'on':''}" data-ttab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${toolTab==='plugins'?`<span class="seg sm" role="group" aria-label="Plugins">${[['installed','Installed','package-check'],['discover','Discover','compass']].map(([id,l,ic])=>`<button type="button" class="${plugView===id?'on':''}" data-pview="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span><button class="ib" type="button" data-catadd title="${plugView==='discover'?'Add catalog':'Add from URL'}" aria-label="${plugView==='discover'?'Add catalog':'Add from URL'}"><i data-lucide="plus"></i></button>`:''}${toolTab==='mcp'?'<button class="ib" type="button" title="Use on every agent" aria-label="Use on every agent"><i data-lucide="import"></i></button><button class="ib" type="button" title="Open config file" aria-label="Open config file"><i data-lucide="file-cog"></i></button>':''}</div>${chips}
+    ${toolTab==='mcp'?IMPORTS.map(l=>`<div class="srow imp"><span class="g">${l}</span><button class="btn" type="button">Import</button><button class="ib" type="button" title="Dismiss" aria-label="Dismiss"><i data-lucide="x"></i></button></div>`).join('')+`<div class="group">${SHOWN.map(([n,src,run,keys,repo])=>trow('plug-zap',n,src,`<code title="${esc(run)}">${esc(run)}</code>`,'',keys.map(k=>`<span class="chip" title="Needs a key">${k}</span>`).join('')+(repo?`<button class="btn" type="button" aria-label="Import ${n}">Import</button>`:''))).join('')}<div class="srow"><span class="g"></span><button class="btn" type="button">Import these</button><button class="ib" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${lines}${toolTab==='plugins'&&catAdd?`<div class="group"><div class="srow"><input class="fin mono" placeholder="${plugView==='discover'?'Catalog URL':'Plugin URL'}" aria-label="URL"><button class="btn" type="button">Add</button><button class="ib" type="button" data-catadd title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${toolTab==='plugins'?TBODY.plugins():`<div class="group">${TBODY[toolTab]()}</div>`}</div>`;
   hydrate(el); icons(el);
 }
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-ttab]'); if(t){ toolTab=t.dataset.ttab; renderTools(); return; }
   const tw=e.target.closest('[data-twho]'); if(tw){ toolWho=tw.dataset.twho; renderTools(); return; }
+  /* Plan 24 Task 6: plugins */
+  const pv=e.target.closest('[data-pview]'); if(pv){ plugView=pv.dataset.pview; catAdd=false; renderTools(); return; }
+  if(e.target.closest('[data-catadd]')){ catAdd=!catAdd; renderTools(); return; }
+  const pu=e.target.closest('[data-pupd]'); if(pu){ plugUpd=pu.dataset.pupd||null; renderTools(); return; }
+  const cs=e.target.closest('[data-catsugg]'); if(cs){ const i=CAT_SUGG.findIndex(c=>c.n===cs.dataset.catsugg); const c=CAT_SUGG.splice(i,1)[0]; CATALOGS.push({id:c.n,n:c.n,url:c.url,sha:'9c41e0a',plugins:c.n==='superpowers-marketplace'?[{n:'superpowers',d:'Skills for planning, testing and debugging',k:{skill:14,hook:1},inst:true},{n:'elements-of-style',d:'Clear writing',k:{skill:1}}]:[]}); renderTools(); return; }
+  const pa=e.target.closest('[data-pask]'); if(pa){ plugAsk=pa.dataset.pask||null; renderTools(); return; }
+  const pp=e.target.closest('[data-ppart]'); if(pp){ const x=plugFind(pp.dataset.ppart); if(x.st!=='changed'){ x.on=!x.on; x.stale=false; } renderTools(); return; }
+  const pr=e.target.closest('[data-prefuse]'); if(pr){ const x=plugFind(pr.dataset.prefuse); x.refuse=!x.refuse; renderTools(); return; }
+  const pw=e.target.closest('[data-preview]'); if(pw){ delete plugFind(pw.dataset.preview).st; renderTools(); return; }
+  const po=e.target.closest('[data-popen]'); if(po&&!e.target.closest('.tmore')){ const id=po.dataset.popen; plugOpen.has(id)?plugOpen.delete(id):plugOpen.add(id); renderTools(); return; }
   const q=e.target.closest('[data-qa]'); if(q){ const o=q.classList.toggle('open'); q.setAttribute('aria-expanded',String(o)); return; }
   const gt=e.target.closest('[data-gotools]'); if(gt){ toolTab='mcp'; toolAt=gt.dataset.gotools; go('settings'); showS('tools'); return; }
   const n=e.target.closest('[data-need]'); if(n){ const s=TOOLS.mcp.find(x=>x.id===n.dataset.need); if(s.need==='Add key') keyOpen=keyOpen===s.id?null:s.id; else { delete s.need; delete s.st; s.on=true; } renderTools(); return; }
