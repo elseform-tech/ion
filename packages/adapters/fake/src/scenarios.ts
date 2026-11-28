@@ -317,12 +317,11 @@ export const SCENARIOS: Record<string, (s: Script) => Promise<"done" | "failed" 
     return "done";
   },
   async shell(s) {
-    // Not a plain `pnpm test`, which Auto's rules settle (Plan 22 Task 3): this one goes to the judge.
-    tool(s, { toolId: "t1", name: "Bash", kind: "command", summary: "pnpm test:e2e" });
-    const decision = await s.ask("t1", "Run pnpm test:e2e", {
+    tool(s, { toolId: "t1", name: "Bash", kind: "command", summary: "pnpm test" });
+    const decision = await s.ask("t1", "Run pnpm test", {
       kind: "command",
       toolName: "Bash",
-      input: { command: "pnpm test:e2e" },
+      input: { command: "pnpm test" },
     });
     done(s, "t1", decision !== "deny", decision === "deny" ? "Not allowed" : null);
     say(s, decision === "deny" ? "I wasn't allowed to run the tests." : "Tests pass.");

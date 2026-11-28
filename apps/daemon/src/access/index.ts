@@ -4,7 +4,7 @@ import type { ApprovalRequest } from "@ion/adapter-kit";
 import type { WaryData } from "./hard.js";
 import type { Judge, JudgeInput } from "./judge.js";
 import { ruleFor, type Verdict } from "./rules.js";
-import { changedShown, type Settled, settledFor } from "./settled.js";
+import { settledFor } from "./settled.js";
 
 export { createJudge, type Judge, judgePrompt, parseVerdict } from "./judge.js";
 export { hardRuleFor, ionDirsOf, waryData } from "./hard.js";
@@ -93,28 +93,8 @@ export function configVersion(file: string): string {
   }
 }
 
-type Changed = (root: string, specs: string[]) => Promise<string[] | null>;
-
-/**
- * Whether settled work runs as the chat found it: true (settle it), what to show the judge (the chat changed what it
- * runs), or null (ion can't tell: the judge decides). A folder defines nothing.
- */
-async function asFound(done: Settled, root: string, changed?: Changed): Promise<true | WaryData | null> {
-  if (!done.defines.length) return true;
-  const files = changed ? await changed(root, done.defines).catch(() => null) : null;
-  if (!files) return null;
-  return files.length ? changedShown(root, files) : true;
-}
-
-/**
- * Auto's rules, before the judge: a verdict, or what the judge is to be asked about (shown what a changed settled
- * command runs).
- */
-async function byRules(
-  o: { home: string; ionDirs: string[]; changed?: Changed },
-  at: At,
-  req: ApprovalRequest,
-): Promise<AccessVerdict | At> {
+/** Auto's rules, before the judge: a verdict, or null (the judge decides). */
+function byRules(o: { home: string; ionDirs: string[] }, at: At, req: ApprovalRequest): AccessVerdict | null {
   // Auto reads anywhere but your secrets, ion's files and private kinds of files (the user, 2026-11-21).
   const ctx = { roots: at.roots, home: o.home, ionDirs: o.ionDirs, freeReads: true as const };
   // Every rule holds for a guess too (security review, 2026-11-21); only a rule's allow doesn't skip the judge.
@@ -122,13 +102,9 @@ async function byRules(
   if (rule && !(at.wary && rule.decision === "allow")) return { ...rule, source: "rule" };
   // Your agent's own allow (the user, 2026-11-21): the floor above held; a guess of ion's still goes to the judge.
   if (at.allowedBy && !at.wary) return { decision: "allow", reason: at.allowedBy, source: "rule" };
-  // A project's own tests, build or lint, or a folder in it (Plan 22 Task 3): Auto's alone, never an ion's.
+  // A folder made in the project (Plan 22 Task 3): Auto's alone, never an ion's.
   const done = at.wary ? null : settledFor(req, ctx);
-  if (!done) return at;
-  const asIs = await asFound(done, at.roots[0]!, o.changed);
-  if (asIs === true) return { decision: done.decision, reason: done.reason, source: "rule" };
-  // The chat changed what it runs: the judge decides, shown the changed files.
-  return asIs ? { ...at, wary: asIs } : at;
+  return done ? { ...done, source: "rule" } : null;
 }
 
 /** How many judged actions are kept (oldest go first): a long-running daemon's memory stays bounded. */
@@ -150,11 +126,6 @@ export function createAccess(o: {
   onUnsure?: (req: ApprovalRequest) => void;
   /** The version of your rules (Plan 22 Task 3): when it changes, nothing judged before is reused. */
   rulesVersion?: () => string;
-  /**
-   * Which of these files (git pathspecs) the chat changed in its worktree since it began; null when ion can't tell
-   * (Task 3 review, 2026-11-28). Absent: never known, so settled tests and builds go to the judge.
-   */
-  changed?: Changed;
 }): Access {
   const cache = new Map<string, AccessVerdict>();
   // One judge call for an action asked twice at once (a harness's hook and its permission prompt).
@@ -173,10 +144,9 @@ export function createAccess(o: {
     return fromJudge(v);
   };
   return {
-    async decide(at0, req) {
-      const ruled = await byRules(o, at0, req);
-      if ("decision" in ruled) return ruled;
-      const at = ruled;
+    async decide(at, req) {
+      const ruled = byRules(o, at, req);
+      if (ruled) return ruled;
       // The same action for the same request in a chat, under the same rules: one judge call.
       const decisions = o.decisionsFor?.(at.projectId, at.chatId);
       const key = cacheKey(at, req, decisions, o.rulesVersion?.() ?? "");

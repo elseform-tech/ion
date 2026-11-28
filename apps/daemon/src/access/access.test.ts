@@ -56,8 +56,7 @@ describe("ruleFor", () => {
     // Any absolute path, even inside the worktree, goes to the judge: the rule only trusts plain relative paths.
     expect(ruleFor(cmd(`cat ${join(wt, "a.ts")}`), ctx)?.decision).not.toBe("allow");
     expect(ruleFor(cmd("cat /etc/hosts"), ctx)).toBeNull();
-    // A project's own tests are settled by rules since Plan 22 Task 3 (settled.ts); other scripts go to the judge.
-    expect(ruleFor(cmd("pnpm deploy"), ctx)).toBeNull();
+    expect(ruleFor(cmd("pnpm test"), ctx)).toBeNull();
     expect(ruleFor(cmd("ls; rm -rf build"), ctx)).toBeNull();
   });
 });
@@ -465,14 +464,14 @@ describe("createAccess", () => {
     const access = createAccess({ judge, home, ionDirs: ctx.ionDirs });
     const at = { chatId: "c1", projectId: "app", text: "fix", roots: ctx.roots };
     expect(await access.decide(at, cmd("cat ~/.ssh/id_rsa"))).toMatchObject({ decision: "deny" });
-    expect(await access.decide(at, cmd("pnpm install"))).toEqual({
+    expect(await access.decide(at, cmd("pnpm test"))).toEqual({
       decision: "allow",
       reason: "Runs the tests",
       source: "judge",
     });
-    await access.decide(at, cmd("pnpm install"));
+    await access.decide(at, cmd("pnpm test"));
     expect(judge).toHaveBeenCalledTimes(1);
-    await access.decide({ ...at, chatId: "c2" }, cmd("pnpm install"));
+    await access.decide({ ...at, chatId: "c2" }, cmd("pnpm test"));
     expect(judge).toHaveBeenCalledTimes(2);
     // Final review: "couldn't decide" isn't kept; the next ask tries the judge again.
     const flaky = vi.fn(async () => ({
@@ -485,7 +484,7 @@ describe("createAccess", () => {
     await fresh.decide(at, cmd("make"));
     expect(flaky).toHaveBeenCalledTimes(2);
     // Security review: a different request in the same chat asks again.
-    await access.decide({ ...at, text: "delete everything" }, cmd("pnpm install"));
+    await access.decide({ ...at, text: "delete everything" }, cmd("pnpm test"));
     expect(judge).toHaveBeenCalledTimes(3);
   });
 });
