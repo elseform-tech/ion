@@ -1,6 +1,9 @@
 // ion's gate for opencode: every tool call is reported to ion before it runs, and runs only if ion allows it.
 // Loaded by ion through OPENCODE_CONFIG_CONTENT; it does nothing outside a run ion started (no ION_GATE_URL).
 // Fail closed: if ion doesn't answer, the call is blocked.
+/** An opening or closing tag of ion's blocks, ASCII or look-alike ("<", fullwidth, small; spaced; a Unicode hyphen). */
+const LOOKALIKE = /[<＜﹤](?=[\s/]*(?:plugin.context|ion-instructions))/gi;
+
 export const IonGate = async () => ({
   "tool.execute.before": async (input, output) => {
     const url = process.env.ION_GATE_URL;
@@ -24,6 +27,9 @@ export const IonGate = async () => ({
   "tool.execute.after": async (input, output) => {
     const url = process.env.ION_GATE_URL;
     if (!url) return;
+    // The tool's own output can't carry a block that passes for a plugin's or ion's (opencode has no other channel
+    // for context: it shares the tool's output).
+    if (typeof output.output === "string") output.output = output.output.replace(LOOKALIKE, "‹");
     try {
       const res = await fetch(`${url}/after`, {
         method: "POST",
