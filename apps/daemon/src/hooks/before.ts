@@ -56,10 +56,14 @@ function runParts(plugins: Plugins | undefined) {
 /** Two answers on one call: a refusal stands; a check that didn't finish is said; notes are kept. */
 function both(yours: BeforeAnswer, theirs: Said): Said {
   if (theirs && "reason" in theirs) return theirs;
-  const failed = !!(yours && "failed" in yours) || !!(theirs && "failed" in theirs);
-  const note = theirs?.note;
-  if (failed) return { failed: true, ...(note ? { note } : {}) };
-  return note ? { note } : null;
+  const failed =
+    !!(yours && "failed" in yours && yours.failed) || !!(theirs && "failed" in theirs && theirs.failed);
+  const all = {
+    ...(failed ? { failed: true as const } : {}),
+    ...(theirs?.note ? { note: theirs.note } : {}),
+    ...(theirs && "ask" in theirs && theirs.ask ? { ask: theirs.ask } : {}),
+  };
+  return Object.keys(all).length ? all : null;
 }
 
 /**

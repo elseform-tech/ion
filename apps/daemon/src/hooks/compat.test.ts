@@ -139,6 +139,13 @@ describe("a plugin's PreToolUse hook's answer", () => {
     });
   });
 
+  // Task 3 review, Minor 2: a hook's `ask` was read as "doesn't refuse" and dropped.
+  it("an ask is kept, with its reason", () => {
+    const ok = { code: 0, stderr: "", timedOut: false };
+    const ask = { hookSpecificOutput: { permissionDecision: "ask", permissionDecisionReason: "Sure?" } };
+    expect(answerOf({ ...ok, stdout: JSON.stringify(ask) })).toEqual({ decision: "allow", ask: "Sure?" });
+  });
+
   it("matches Claude's way: none, empty or * is every tool; else the whole name, as a pattern", () => {
     for (const m of [undefined, "", "*"]) expect(matches(m, "Bash")).toBe(true);
     expect(matches("Bash", "Bash")).toBe(true);
@@ -234,6 +241,14 @@ describe("a plugin's hook run in ion", () => {
     const echo = `python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps({'hookSpecificOutput': {'permissionDecision': 'deny'}, 'systemMessage': 'Blocked: ' + d['tool_input']['command']}))"`;
     const said = await ask(h, chat(), bash(`rm -rf x ${"y".repeat(70_000)}`), [part(echo)]);
     expect(said).toEqual({ failed: true, note: "kit hook:PreToolUse: it answered more than ion reads" });
+  });
+
+  it("an ask reaches the gate with the hook's name", async () => {
+    const h = new Hooks({ store, db, configFile, sign });
+    const asks = `echo '{"hookSpecificOutput":{"permissionDecision":"ask","permissionDecisionReason":"Push to main?"}}'`;
+    expect(await ask(h, chat(), bash("git push"), [part(asks)])).toEqual({
+      ask: "kit hook:PreToolUse asks: Push to main?",
+    });
   });
 
   // Review Focus 2: a hook that hangs is cut at its cap, the call goes on, and the step says so.

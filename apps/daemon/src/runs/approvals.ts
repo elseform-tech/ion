@@ -56,9 +56,7 @@ export type BeforeTool = ((
   r: AskingRun,
   call: Pick<ApprovalRequest, "toolName" | "kind" | "summary" | "input" | "mcpServer" | "added">,
   at?: CheckPoint,
-) => Promise<
-  { reason: string; note?: string } | { failed: true; note?: string } | { note: string } | null
->) & {
+) => Promise<{ reason: string; note?: string } | { failed?: true; note?: string; ask?: string } | null>) & {
   /** What their once-per-call memo keys a call on (the call in Claude's names: hooks/before.ts); else ion's own. */
   key?: (r: AskingRun, call: ApprovalRequest, at: CheckPoint) => string;
   /** The run ended: what's kept for it goes. */
@@ -325,7 +323,7 @@ export class Approvals {
     r: AskingRun,
     req: ApprovalRequest,
     at: CheckPoint,
-  ): Promise<Verdict | { checksFailed: boolean; note?: string } | null> {
+  ): Promise<Verdict | { checksFailed: boolean; note?: string; ask?: string } | null> {
     const before = this.opts.beforeTool;
     if (!before) return null;
     const key = before.key?.(r, req, at) ?? sameCallKey(req, at, r.viaIon);
@@ -335,7 +333,7 @@ export class Approvals {
     if (!said) return null;
     const note = said.note ? { note: said.note } : {};
     if ("reason" in said) return { decision: "deny", by: "hook", reason: said.reason, ...note };
-    return { checksFailed: "failed" in said, ...note };
+    return { checksFailed: !!said.failed, ...note, ...(said.ask ? { ask: said.ask } : {}) };
   }
 
   private async verdict(
@@ -350,11 +348,18 @@ export class Approvals {
     if ("decision" in yours) return yours;
     const hooks = await this.hooksOn(r, req, at);
     if (hooks && "decision" in hooks) return hooks;
-    const v = await this.afterHooks(r, req, roots, {
-      own,
-      how: { ...yours, checksFailed: !!hooks?.checksFailed },
-    });
-    return hooks?.note ? { ...v, note: hooks.note } : v;
+    // A hook that asks first (Task 3 review, Minor 2): you're asked in Auto; in Full it's a note on the step.
+    if (hooks?.ask && r.access !== "full") return this.hookAsks(r, req, hooks.ask);
+    const how = { ...yours, checksFailed: !!hooks?.checksFailed };
+    const v = await this.afterHooks(r, req, roots, { own, how });
+    const note = [hooks?.note, hooks?.ask].filter(Boolean).join("; ");
+    return note ? { ...v, note } : v;
+  }
+
+  /** A plugin hook asks first: you're asked, with its words; with no one to ask, it's a no. */
+  private async hookAsks(r: AskingRun, req: ApprovalRequest, ask: string): Promise<Verdict> {
+    if (!this.opts.askBlocked) return { decision: "deny", by: "hook", reason: ask };
+    return this.askYou(this.opts.askBlocked, r, req, { reason: ask });
   }
 
   /** After your hooks and plugins' hooks: ion's guess, policy, then Full or Auto. */

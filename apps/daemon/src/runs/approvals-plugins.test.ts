@@ -147,3 +147,27 @@ describe("your hooks run once for a call its agent names two ways", () => {
     expect(n.ran).toBe(4);
   });
 });
+
+// Task 3 review, Minor 2: a plugin hook's `ask` was dropped. In Auto you're asked; in Full it's a note on the step.
+describe("a plugin hook that asks", () => {
+  const said = "guard hook:PreToolUse asks: Push to main?";
+  const beforeTool = async () => ({ ask: said });
+  it("asks you in Auto, with the hook's words", async () => {
+    const reasons: string[] = [];
+    const askBlocked = {
+      ask: async (_r: unknown, b: { reason: string }) => (reasons.push(b.reason), "deny" as const),
+      allowed: () => false,
+    };
+    const a = new Approvals(store, access, () => true, { own, beforeTool, askBlocked });
+    expect((await a.gate(run("auto"), cmd("git push"), [wt])).decision).toBe("deny");
+    expect(reasons).toEqual([said]);
+  });
+
+  it("is a note on the step in Full", async () => {
+    const recorded: unknown[] = [];
+    const log = { append: (e: { data: unknown }) => recorded.push(e.data) } as unknown as EventStore;
+    const a = new Approvals(log, access, () => true, { own, beforeTool });
+    expect((await a.gate(run("full"), cmd("git push"), [wt])).decision).toBe("allow");
+    expect(recorded).toEqual([expect.objectContaining({ decision: "allow", note: said })]);
+  });
+});

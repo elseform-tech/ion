@@ -8,7 +8,7 @@ import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { hookEnv, type HookResult, stopHooks } from "../workspace/hooks.js";
 import { pluginsDirOf } from "../tools/plugins/paths.js";
-import { type HookPart, runPluginHooks } from "./compat.js";
+import { type HookPart, type PluginSay, runPluginHooks } from "./compat.js";
 import { ownWorktree } from "./folder.js";
 import { type HookBox, runBoxed } from "./reach.js";
 import { hookEventOf } from "./catalog.js";
@@ -29,11 +29,7 @@ const NOTIFY = "notify";
  * What your "Before a tool runs" hooks and plugins' PreToolUse hooks say of a call: refuse it, or that a check didn't
  * finish; `note`, what the step shows (a plugin's hook cut at its time, or its warning).
  */
-export type BeforeAnswer =
-  | { reason: string; note?: string }
-  | { failed: true; note?: string }
-  | { note: string }
-  | null;
+export type BeforeAnswer = PluginSay;
 /** How much of a refusal's stderr the agent is told. */
 const REASON_MAX = 300;
 /** How many recent runs are read back at start, for each hook's last result. */

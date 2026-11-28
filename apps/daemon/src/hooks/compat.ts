@@ -36,7 +36,19 @@ export type CompatRun = {
 /** Where it runs: ion's hook sandbox (the worktree writable), ion's plugins folder, ion's list of live hooks. */
 export type CompatBox = { sandbox?: RunSandbox; plugins: string; live?: Set<number> };
 
-export type CompatAnswer = { decision: "allow" | "deny"; reason?: string; note?: string; failed?: true };
+/** `ask`: the hook asks before the call runs (`permissionDecision: "ask"`), with its reason. */
+export type CompatAnswer = {
+  decision: "allow" | "deny";
+  reason?: string;
+  note?: string;
+  failed?: true;
+  ask?: string;
+};
+/** What the run's plugin hooks say of a call: a refusal; or a check that didn't finish, a question, a note; or nothing. */
+export type PluginSay =
+  | { reason: string; note?: string }
+  | { failed?: true; note?: string; ask?: string }
+  | null;
 
 /** The most a plugin's hook may take, in seconds (Global Constraints), and what it gets when it asks for none. */
 const CAP_S = 60;
@@ -96,13 +108,26 @@ export function answerOf(
   r: Pick<HookResult, "code" | "stdout" | "stderr" | "timedOut" | "stdoutCut">,
 ): CompatAnswer {
   if (r.code === 2) return { decision: "deny", ...some({ reason: said(r.stderr) }) };
-  // An answer ion can't read whole is never a plain allow (Task 3 review, Important 1).
+  const out = readOut(r);
+  return "decision" in out ? out : jsonAnswer(out.json);
+}
+
+/**
+ * Its JSON on stdout; an answer ion can't read whole (cut, or `{` but not JSON) is a check that didn't finish, never
+ * a plain allow (Task 3 review, Important 1).
+ */
+function readOut(
+  r: Pick<HookResult, "stdout" | "stdoutCut">,
+): CompatAnswer | { json: Record<string, unknown> } {
   if (r.stdoutCut) return { decision: "allow", failed: true, note: "it answered more than ion reads" };
   const text = r.stdout.trim();
   const json = jsonOf(text);
   if (!json && text.startsWith("{"))
     return { decision: "allow", failed: true, note: "its answer isn't JSON ion can read" };
-  const out = json ?? {};
+  return { json: json ?? {} };
+}
+
+function jsonAnswer(out: Record<string, unknown>): CompatAnswer {
   const specific = isObj(out.hookSpecificOutput) ? out.hookSpecificOutput : {};
   const message = said(out.systemMessage);
   if (specific.permissionDecision === "deny")
@@ -110,6 +135,8 @@ export function answerOf(
   if (out.decision === "block") return { decision: "deny", ...some({ reason: said(out.reason) ?? message }) };
   if (out.continue === false)
     return { decision: "deny", ...some({ reason: said(out.stopReason) ?? message }) };
+  if (specific.permissionDecision === "ask")
+    return { decision: "allow", ask: said(specific.permissionDecisionReason) ?? message ?? "" };
   return { decision: "allow", ...some({ note: message }) };
 }
 
@@ -173,9 +200,12 @@ async function runOnce(part: HookPart, call: ClaudeCall, run: CompatRun, box: Co
       result: r,
     };
   const a = answerOf(r);
-  // What went wrong with its answer, said with its name.
-  const answer = a.failed && a.note ? { ...a, note: `${part.plugin} ${part.id}: ${a.note}` } : a;
-  return { answer, result: r };
+  const name = `${part.plugin} ${part.id}`;
+  // What went wrong with its answer, or what it asks, said with its name.
+  if (a.failed && a.note) return { answer: { ...a, note: `${name}: ${a.note}` }, result: r };
+  if (a.ask !== undefined)
+    return { answer: { ...a, ask: a.ask ? `${name} asks: ${a.ask}` : `${name} asks first` }, result: r };
+  return { answer: a, result: r };
 }
 
 /**
@@ -199,7 +229,9 @@ export async function runCompatHook(
     said.push(answer);
   }
   if (!ran.length) return { answer: null, ran };
-  return { answer: { decision: "allow", ...noteOf(said), ...failedOf(said) }, ran };
+  const asks = said.flatMap((a) => (a.ask ? [a.ask] : []));
+  const ask = asks.length ? { ask: [...new Set(asks)].join("; ") } : {};
+  return { answer: { decision: "allow", ...noteOf(said), ...failedOf(said), ...ask }, ran };
 }
 
 /** Where plugins' hooks keep each run (`hook.ran`), and mask what's kept and told. */
@@ -223,7 +255,7 @@ export async function runPluginHooks(
   calls: ClaudeCall[],
   at: { run: CompatRun; box: CompatBox },
   k: Keeper,
-): Promise<{ reason: string; note?: string } | { failed: true; note?: string } | { note: string } | null> {
+): Promise<PluginSay> {
   const said: CompatAnswer[] = [];
   for (const p of parts) {
     const { answer, ran } = await runCompatHook(p, calls, at.run, at.box);
@@ -235,8 +267,11 @@ export async function runPluginHooks(
     if (answer) said.push(answer);
   }
   const notes = await notesOf(said, k);
-  if (said.some((a) => a.failed)) return { failed: true, ...notes };
-  return notes.note ? { note: notes.note } : null;
+  const asks = said.flatMap((a) => (a.ask ? [a.ask] : []));
+  const ask = asks.length ? { ask: (await k.mask(asks.join("; "))).slice(0, NOTE_MAX) } : {};
+  const failed = said.some((a) => a.failed) ? { failed: true as const } : {};
+  const all = { ...failed, ...notes, ...ask };
+  return Object.keys(all).length ? all : null;
 }
 
 const withSandbox = (sandbox: RunSandbox | undefined) => (sandbox ? { sandbox } : {});
