@@ -390,6 +390,21 @@ describe.runIf(process.platform === "darwin")("a plugin's hook in ion's hook san
     expect(readdirSync(join(source, "hooks"))).toEqual(["pre.py"]);
   });
 
+  // #58 (a hook in a chat's worktree gets no more than that chat's agent): a plugin's hook writes only the worktree and
+  // a temp folder of its own (TMPDIR), removed when it ends; nothing else of yours.
+  it("writes only the worktree and its own temp folder, gone when it ends", async () => {
+    const outside = join(home, "outside.txt");
+    const h = boxed();
+    const r = chat();
+    const run = `touch "${outside}" 2>/dev/null; echo "$TMPDIR" > tmpdir.txt; touch "$TMPDIR/scratch" && echo ok > in.txt`;
+    expect(await ask(h, r, bash("ls"), [part(run)])).toBeNull();
+    expect(existsSync(outside)).toBe(false);
+    expect(readFileSync(join(r.cwd, "in.txt"), "utf8")).toBe("ok\n");
+    const tmp = readFileSync(join(r.cwd, "tmpdir.txt"), "utf8").trim();
+    expect(tmp).toContain(join(dataDir, "hook-tmp"));
+    expect(existsSync(tmp)).toBe(false);
+  });
+
   it("can read its own folder and the worktree, and write the worktree", async () => {
     writeFileSync(join(source, "hooks", "rule.txt"), "rule\n");
     const h = boxed();

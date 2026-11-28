@@ -1,5 +1,5 @@
 import { existsSync, lstatSync } from "node:fs";
-import type { CheckedCall, ClaudeCall, RunSandbox } from "@ion/adapter-kit";
+import type { CheckedCall, ClaudeCall } from "@ion/adapter-kit";
 import { dirname } from "node:path";
 import { type HookEntry, loadUserConfig, type UserConfig } from "@ion/config";
 import { EV, type HookEvent, type HookLast, type IonEvent, stripControl } from "@ion/schema";
@@ -206,21 +206,9 @@ export class Hooks {
 
   private async plugins(run: PluginRun, call: CheckedCall, o: PluginHooks): Promise<BeforeAnswer> {
     if (this.stopped) return { failed: true };
-    const { cwd, sandbox } = this.pluginPlace(run);
-    const box = {
-      plugins: pluginsDirOf(this.o.configFile),
-      live: this.live,
-      ...(sandbox ? { sandbox } : {}),
-    };
-    const at = {
-      ...{ runId: run.runId, chatId: run.chatId, cwd, agent: run.harness ?? "", ...accessOf(run) },
-      ...(o.split ? { split: true } : {}),
-    };
-    const keeper = {
-      keep: (id: string, r: HookResult) => this.keep(id, r, true),
-      mask: (t: string) => this.mask(t),
-    };
-    return runPluginHooks(o.parts, o.translate(call), { run: at, box }, keeper);
+    const p = this.pluginPlace(run);
+    const at = { run: { ...p.run, ...(o.split ? { split: true } : {}) }, box: p.box };
+    return runPluginHooks(o.parts, o.translate(call), at, p.keeper).finally(p.done);
   }
 
   /**
@@ -229,18 +217,8 @@ export class Hooks {
    */
   pluginsOn(run: PluginRun, input: EventInput, parts: HookPart[]): Promise<EventSay> {
     if (run.chatId.startsWith("ion:") || !parts.length || this.stopped) return Promise.resolve({});
-    const { cwd, sandbox } = this.pluginPlace(run);
-    const box = {
-      plugins: pluginsDirOf(this.o.configFile),
-      live: this.live,
-      ...(sandbox ? { sandbox } : {}),
-    };
-    const at = { runId: run.runId, chatId: run.chatId, cwd, agent: run.harness ?? "", ...accessOf(run) };
-    const keeper = {
-      keep: (id: string, r: HookResult) => this.keep(id, r, true),
-      mask: (t: string) => this.mask(t),
-    };
-    return this.track(runEventHooks(parts, input, { run: at, box }, keeper));
+    const p = this.pluginPlace(run);
+    return this.track(runEventHooks(parts, input, { run: p.run, box: p.box }, p.keeper).finally(p.done));
   }
 
   /** A line in the run's chat: what a plugin's hook on an event noted, or that it didn't finish. */
@@ -250,25 +228,34 @@ export class Hooks {
   }
 
   /**
-   * Where a plugin's hook runs: exactly where your hooks run (the chat's checked worktree, in ion's hook sandbox),
-   * the plugin's own limits added by the runner (compat.ts). One place, so the worktree hook sandbox (PR #58: no
-   * broader than the run's) applies to plugin hooks as it does to yours.
+   * Where a plugin's hook runs, as your hooks do (#58): in the chat's checked worktree, in a sandbox that writes only
+   * there and in a temp folder of its own (TMPDIR), removed when it ends (`done`); a worktree that failed its check:
+   * the project's folder, writing nothing but that temp folder. The plugin's own limits are added by the runner.
    */
-  private pluginPlace(run: PluginRun): { cwd: string; sandbox?: RunSandbox } {
-    const folder = this.folderOf({
-      projectId: run.projectId,
-      project: null,
-      chatId: run.chatId,
-      chat: null,
-      ...cwdOf(run),
-    });
+  private pluginPlace(run: PluginRun) {
+    const w = { projectId: run.projectId, project: null, chatId: run.chatId, chat: null, ...cwdOf(run) };
+    const folder = this.folderOf(w);
     const sb = this.o.sandbox;
-    // As before the merge of #58 (the chat's worktree writable): the switch to its worktree sandbox comes next.
-    const sandbox =
-      sb && folder.worktree
-        ? { ...sb, paths: { ...sb.paths, write: [...sb.paths.write, folder.worktree] } }
-        : sb;
-    return { cwd: folder.cwd, ...(sandbox ? { sandbox } : {}) };
+    const wt =
+      sb && (folder.worktree || folder.unchecked) ? worktreeSandbox(sb, folder.worktree ?? null) : null;
+    const sandbox = wt?.sandbox ?? sb;
+    const box = {
+      ...{ plugins: pluginsDirOf(this.o.configFile), live: this.live },
+      ...(sandbox ? { sandbox } : {}),
+      ...(wt ? { tmp: wt.tmp } : {}),
+    };
+    const keeper = {
+      keep: (id: string, r: HookResult) => this.keep(id, r, true, folder.unchecked),
+      mask: (t: string) => this.mask(t),
+    };
+    const at = {
+      runId: run.runId,
+      chatId: run.chatId,
+      cwd: folder.cwd,
+      agent: run.harness ?? "",
+      ...accessOf(run),
+    };
+    return { run: at, box, keeper, done: () => wt?.done() };
   }
 
   private heard(e: IonEvent): void {

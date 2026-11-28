@@ -47,6 +47,8 @@ export type CompatBox = {
   live?: Set<number>;
   budgetMs?: number;
   deadline?: number;
+  /** Its own temp folder (#58's worktree sandbox): its TMPDIR. */
+  tmp?: string;
 };
 
 /** `ask`: the hook asks before the call runs (`permissionDecision: "ask"`), with its reason. */
@@ -237,7 +239,7 @@ export async function runPart(part: HookPart, payload: object, run: CompatRun, b
   const result = await runHook({
     run: part.command,
     stdin: JSON.stringify(payload),
-    env: envOf(part, run),
+    env: { ...envOf(part, run), ...(box.tmp ? { TMPDIR: box.tmp, TMP: box.tmp, TEMP: box.tmp } : {}) },
     cwd: run.cwd,
     limitMs,
     ...(box.live ? { live: box.live } : {}),
