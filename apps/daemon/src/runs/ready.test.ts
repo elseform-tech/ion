@@ -44,18 +44,35 @@ it("says a missing sign-in in ion's words, only when it's the agent's own", asyn
   });
 });
 
-// Task 2 review (minor, 2026-11-28): with the cache skipped, a CLI check that never answers held the message for as
-// long as the CLI took (32 s under load). It gives up after 15 s.
-it("a CLI check that doesn't answer gives up after 15 s", async () => {
+// Task 2 re-review (2026-11-28): the 15 s limit turned a slow but fine agent (Claude's model list under load) into
+// "didn't answer". Past 15 s the message goes ahead: if the agent can't take it, its run's start says why.
+it("a slow but fine agent still gets the message", async () => {
   vi.useFakeTimers();
   try {
-    const stuck = {
+    let detects = 0;
+    const slow = {
       ...grok,
-      adapter: { id: "grok-build", detect: () => new Promise(() => {}) },
+      adapter: {
+        id: "grok-build",
+        detect: () => {
+          detects++;
+          return new Promise((r) => setTimeout(() => r({ installed: true }), 20_000));
+        },
+        auth: { status: async () => ({ signedIn: true }) },
+      },
     } as unknown as HarnessEntry;
-    const checked = new Readiness().check(stuck).catch((e: Error) => e.message);
+    const recheck = vi.fn();
+    const ready = new Readiness();
+    const agents = { known: async () => undefined, recheck };
+    const checked = ready.check(slow, undefined, agents).then(() => "went ahead");
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(await checked).toBe("Grok Build didn't answer. Try again.");
+    expect(await checked).toBe("went ahead");
+    expect(recheck).toHaveBeenCalledWith("grok-build");
+    // A second message meanwhile joins the check still going, never starts another.
+    const again = ready.check(slow, undefined, agents).then(() => "went ahead");
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await again).toBe("went ahead");
+    expect(detects).toBe(1);
   } finally {
     vi.useRealTimers();
   }

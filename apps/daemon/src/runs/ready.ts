@@ -111,30 +111,48 @@ export type KnownAgents = {
  */
 export class Readiness {
   private readonly until = new Map<string, number>();
+  /** CLI checks still going, by agent and model: a message meanwhile joins one, never starts another. */
+  private readonly asking = new Map<string, Promise<void>>();
 
   async check(h: HarnessEntry, model?: string, agents?: KnownAgents): Promise<void> {
     if (signingOut.has(h.adapter.id)) throw new UserError(`${h.label} is signing out`);
     if (await knownReady(agents, h.adapter.id, model)) return;
     const key = `${signIns}\u0000${h.label}\u0000${model ?? ""}`;
     if ((this.until.get(key) ?? 0) > Date.now()) return;
-    await answered(ask(h, model), ASK_MS, `${h.label} didn't answer. Try again.`);
-    this.until.set(key, Date.now() + READY_FOR_MS);
-    // Ready, though what ion knew said otherwise: it's read again.
+    const answer = await within(this.ask(key, h, model), ASK_MS);
+    // Ready, though what ion knew said otherwise (or slow to say): it's read again.
     agents?.recheck(h.adapter.id);
+    // Slow but maybe fine (Claude's model list under load): the message goes ahead, and if the agent can't take it,
+    // its run's start says why in ion's words (Task 2 re-review).
+    if (answer === "late") return;
+    this.until.set(key, Date.now() + READY_FOR_MS);
+  }
+
+  private ask(key: string, h: HarnessEntry, model?: string): Promise<void> {
+    let going = this.asking.get(key);
+    if (!going) {
+      going = ask(h, model).finally(() => this.asking.delete(key));
+      this.asking.set(key, going);
+    }
+    return going;
   }
 }
 
-/** How long a CLI check before a message may take (Task 2 review: 32 s under load, with no limit of ion's). */
+/**
+ * How long a message waits on a CLI check before going ahead without it (Task 2 review: 32 s under load). The check
+ * isn't stopped (the agents' checks take no signal): it ends by its own limits, and a message meanwhile joins it.
+ */
 const ASK_MS = 15_000;
 
-/** `p`, or a refusal saying `late` once `ms` have gone by. */
-async function answered<T>(p: Promise<T>, ms: number, late: string): Promise<T> {
+/** `p`'s outcome, or "late" once `ms` have gone by (`p` may still fail later: that's ignored then). */
+async function within(p: Promise<void>, ms: number): Promise<void | "late"> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new UserError(late)), ms);
+  const late = new Promise<"late">((r) => {
+    timer = setTimeout(() => r("late"), ms);
   });
+  p.catch(() => {});
   try {
-    return await Promise.race([p, timeout]);
+    return await Promise.race([p, late]);
   } finally {
     clearTimeout(timer);
   }
