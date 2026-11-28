@@ -15,19 +15,23 @@ const FIRST_WAIT_MS = 8000;
  * seconds at most, for the first reads (Plan 22 Task 2: nothing waits on a CLI check after that).
  */
 export class HarnessInfos {
-  private readonly known = new Map<string, Entry>();
+  private readonly answers = new Map<string, Entry>();
   /** First reads still going (nothing known yet), so a list waits on them instead of starting its own. */
   private readonly first = new Map<string, Promise<void>>();
   /** Each agent's reads in the order they began, and the latest one kept: an older read never undoes a newer one. */
   private readonly began = new Map<string, number>();
   private readonly kept = new Map<string, number>();
+  /** Agents read again after a run on them failed (sign-in, start): not trusted until that read lands. */
+  private readonly doubted = new Map<string, Promise<void>>();
   /** When the first reads began (the warm-up, or the first ask that waits on them). */
   private since: number | undefined;
 
   constructor(
     private readonly ids: (() => string[]) | string[],
     private readonly load: (id: string) => Promise<HarnessInfo>,
-    private readonly o: { maxAgeMs: number; firstWaitMs?: number; now?: () => number } = { maxAgeMs: 5 * 60_000 },
+    private readonly o: { maxAgeMs: number; firstWaitMs?: number; now?: () => number } = {
+      maxAgeMs: 5 * 60_000,
+    },
   ) {}
 
   private now(): number {
@@ -47,10 +51,10 @@ export class HarnessInfos {
   cached(): HarnessInfo[] {
     const ids = this.idList();
     for (const id of ids) {
-      const e = this.known.get(id);
+      const e = this.answers.get(id);
       if (!e || (this.now() - e.at > this.o.maxAgeMs && !e.reading)) void this.read(id);
     }
-    return ids.map((id) => this.known.get(id)?.info).filter((i): i is HarnessInfo => !!i);
+    return ids.map((id) => this.answers.get(id)?.info).filter((i): i is HarnessInfo => !!i);
   }
 
   /**
@@ -95,9 +99,9 @@ export class HarnessInfos {
   async one(id: string): Promise<HarnessInfo | undefined> {
     if (!this.idList().includes(id)) return undefined;
     this.cached();
-    const going = this.known.has(id) ? undefined : this.first.get(id);
+    const going = this.answers.has(id) ? undefined : this.first.get(id);
     if (going) await bounded(going, this.o.firstWaitMs ?? FIRST_WAIT_MS);
-    return this.known.get(id)?.info;
+    return this.answers.get(id)?.info;
   }
 
   /**
@@ -112,6 +116,24 @@ export class HarnessInfos {
     );
   }
 
+  /**
+   * A run on this agent failed to start or wasn't signed in: it's read again in the background, once however many
+   * runs fail meanwhile, and isn't trusted until then (Task 2 review: a second message trusted the old answer).
+   */
+  recheck(id: string): void {
+    if (this.doubted.has(id)) return;
+    this.doubted.set(
+      id,
+      this.refresh(id).finally(() => this.doubted.delete(id)),
+    );
+  }
+
+  /** One agent, as `one` gives it, but nothing while it's read again after a failure (a message asks its CLI). */
+  async known(id: string): Promise<HarnessInfo | undefined> {
+    const info = await this.one(id);
+    return this.doubted.has(id) ? undefined : info;
+  }
+
   private next(id: string): number {
     const n = (this.began.get(id) ?? 0) + 1;
     this.began.set(id, n);
@@ -122,7 +144,7 @@ export class HarnessInfos {
   private keep(id: string, n: number, info: HarnessInfo): void {
     if (n < (this.kept.get(id) ?? 0)) return;
     this.kept.set(id, n);
-    this.known.set(id, { info, at: this.now() });
+    this.answers.set(id, { info, at: this.now() });
   }
 
   /** Reads every agent now, so the first list is quick (at the daemon's start). */
@@ -132,7 +154,7 @@ export class HarnessInfos {
   }
 
   private read(id: string): Promise<void> {
-    const e = this.known.get(id);
+    const e = this.answers.get(id);
     if (e?.reading) return e.reading;
     const going = this.first.get(id);
     if (!e && going) return going;
@@ -140,7 +162,7 @@ export class HarnessInfos {
     const reading = this.load(id).then(
       (info) => this.keep(id, n, info),
       () => {
-        if (e) this.known.set(id, { info: e.info, at: this.now() });
+        if (e) this.answers.set(id, { info: e.info, at: this.now() });
       },
     );
     if (e) e.reading = reading;
@@ -159,6 +181,12 @@ async function bounded(p: Promise<unknown>, maxMs: number): Promise<void> {
   const late = new Promise<void>((r) => {
     timer = setTimeout(r, maxMs);
   });
-  await Promise.race([p.then(() => {}, () => {}), late]);
+  await Promise.race([
+    p.then(
+      () => {},
+      () => {},
+    ),
+    late,
+  ]);
   clearTimeout(timer);
 }

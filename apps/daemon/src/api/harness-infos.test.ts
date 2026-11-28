@@ -95,6 +95,25 @@ describe("HarnessInfos", () => {
     expect(Date.now() - t0).toBeLessThan(500);
   });
 
+  // Task 2 review (minors, 2026-11-28): after a sign-in or start failure, the old "ready" answer held until the re-read
+  // landed (a second message started and failed again), and each failing chat started its own re-read.
+  it("doesn't trust an agent while it's read again after a failure, and reads it once", async () => {
+    let done: (h: HarnessInfo) => void = () => {};
+    let n = 0;
+    const load = vi.fn((id: string) =>
+      ++n === 1 ? Promise.resolve(info(id, 1)) : new Promise<HarnessInfo>((r) => (done = r)),
+    );
+    const infos = new HarnessInfos(["a"], load);
+    expect((await infos.known("a"))?.label).toBe("a 1");
+    infos.recheck("a");
+    infos.recheck("a");
+    expect(await infos.known("a")).toBeUndefined();
+    expect((await infos.one("a"))?.label).toBe("a 1"); // others still see the last answer
+    expect(load).toHaveBeenCalledTimes(2);
+    done(info("a", 2));
+    await vi.waitFor(async () => expect((await infos.known("a"))?.label).toBe("a 2"));
+  });
+
   // The controller's end-to-end check, 2026-11-23: the limit question came ~5 s after the run failed (the agents
   // offered waited on opencode's slow first sign-in check), so `ion needs` was empty meanwhile. What's known answers
   // at once; a first read still going is waited on briefly, never longer.
