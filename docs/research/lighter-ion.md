@@ -437,6 +437,156 @@ sign-in. Your `auth.json` was never read or copied.
 - If your `grok` is a wrapper that installs its own hooks (cmux's does), it installs them in the judge's home, which
   is writable.
 
+## Ions, Dream and the briefing, lighter (Task 4, 2026-11-28)
+
+### How it was measured
+
+- **A small seeded home, before and after.** `.superpowers/scratch/t4-measure.mjs` (not committed) makes a fresh
+  `ION_HOME` under the worktree's scratch folder: one git project (`shop`, its chats on the fake agent), 7 memory
+  files (yours and shop's, one duplicate, one to-do due today) and one chat from the last week. ion's brain, Dream's
+  agent and the judge are Grok (`grok-4.7`); Claude Code and Codex are out of reach (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`
+  set to empty folders). "Before" is the branch before this task (aebcecb, a worktree of its own), "after" this
+  branch. Nothing signed in or out.
+- **Tokens** are `usage.reported` with its `purpose` (Task 1), summed as `totalTokens`. One run of each step, so a
+  single number is one sample.
+- **The steps:** the briefing at 00:00 with a to-do due; a Dream you ask for; then a night's Dream (nightly, quiet
+  hours now) with nothing new since; then a file edited by hand and another night (weekly, so a night not yet
+  served); an agent's question in a fake chat answered "everywhere", then the same question in a second chat (ion's
+  answers call); a thread that edits a file (its report turn); and 8 short messages in a row to ion chief.
+
+### What each costs, before any cut
+
+| Call | Calls | Tokens | How measured |
+|---|---:|---:|---|
+| The briefing | 0 | 0 | No `usage.reported` while it posted (code: `notify/briefing.ts` builds it from events and memory) |
+| Dream, a night with 2 scopes | 2 turns | 49,186 (25,842 + 22,751), $0.17 | `purpose: dream` |
+| Dream, a night with nothing new | 2 turns | 48,680, $0.18 | the same, the night after |
+| An answers call (a question you'd answered) | 1 | 4,872 | `purpose: answers`; ion answered it |
+| An ion turn (ion chief, fresh session) | 1 | 32,510–32,968 | `purpose: ions` |
+| A report turn | 1 | 34,765 | the turn after a thread ended |
+| ion chief, 8 short turns in one session | 8 | 32.5k → 45.8k (323k in all) | each turn read ~1.9k more than the last |
+
+So Dream spent a whole night's cost on nights with nothing to tidy, an ion's session grew by about 1.9k tokens a
+turn (on short turns; tool-heavy turns grow it faster), and most of every Grok turn was Grok's own setup. The
+briefing makes no model call, and one answers call is small, so neither was cut.
+
+### What changed
+
+1. **Dream skips a scope with nothing new** (`memory/dream-news.ts`). A night's dream runs a scope (yours, or a
+   project's) only when, since the last dream that ended well:
+   - a memory file in it was written or forgotten by anyone but the dream (your edit in an editor is logged as yours);
+   - a file in it changed on disk, even one the index hasn't caught (its modified time);
+   - a chat in it (one the dream may read) had a message or a run;
+   - a day named in one of its files (`2026-11-30`) has come;
+   - you changed a file there in the day before the last dream (the dream may not touch it then, so it waits);
+   - or a week has passed since that scope's last dream (a date in words ion can't read may have passed).
+   A dream you ask for (Memory → Tidy now) runs every scope, as before. Each `memory.dreamed` now says which scopes
+   it ran (`ran`).
+2. **The briefing** already made no model call; a test now holds that.
+3. **A long ion session starts fresh with a summary** (`ions/fresh.ts`). ion keeps how far each ion's session has
+   grown: its turns' reported input past its first turn's, or, for an agent that reports no tokens, what ion sent
+   and heard (÷ 4). Past 40,000 tokens (`ION_HISTORY_TOKENS`), the next turn starts a new session told ion's summary
+   first, built from events and memory (no model call), like a long chat's (Plan 20). It carries:
+   - the last 12 messages, yours and the ion's;
+   - questions waiting on you, by project and chat title (never the agent's words);
+   - to-dos due today or overdue that the ion may see;
+   - chats ion started that are still going;
+   - your last 5 decisions in its projects.
+   40,000 tokens is about 20 short turns on Grok, where a turn would read about 2.2× a fresh one. What's kept is lost
+   on a restart (the session then counts from its next turn).
+4. **A report turn gets only the tools that read** (`mcp/ion-tools.ts`): `projects`, `search_chats`,
+   `chat_history`, `open_needs`, `decisions`, `memory_index`, `memory_search`, `memory_read`. Not `start_thread`,
+   `memory_write`, `memory_forget`, `set_chats_model`, `set_profile` or `tools`, which it couldn't use.
+5. **Ion turns start lean** (the user, 2026-11-28: "Start lean"). ion chief, project ions, reports and Dream start
+   without your agents' personal setup, like the judge since Task 3:
+   - **Grok:** a home made for each try of each turn under ion's data folder (`ions/_own/<ion>/<turn>`, plain ids
+     only), with only your sign-in file (`GROK_AUTH_PATH`), what it reads from Claude Code, Cursor and Codex off, and
+     its bundled skills and subagents off (the judge's config). ion's gate hook is written there. The turn may read
+     that home but write only what Grok writes as it runs (its sessions, logs, memory, the docs and bundled files it
+     unpacks, its caches and locks: an allowlist), never its config, hooks, skills, agents, plugins, AGENTS.md or a
+     dotfile. The folder goes once the session closed, and is left alone while one may still be open (security
+     scan, 2026-11-28, two passes).
+   - **So a Grok ion's turn is always a new session.** Its session lives in a folder that goes after the turn, and
+     resuming it would read what a turn could write. Each turn is told ion's summary of what ion recorded (the last
+     12 messages, questions, to-dos due, chats in flight, decisions) instead; the 40,000-token budget above applies
+     to agents that resume (Claude Code, opencode, Codex).
+   - Checked live: a lean session's shell command reached ion's gate and was refused (`t4-gate-probe.mjs`); under the
+     sandbox, ion chief and a report ran on the allowlist; turn folders were gone after.
+   - **Claude Code:** already loads none of yours (`settingSources: []`). Not run (Claude is saved).
+   - **opencode:** already loads none of your servers or skills; `~/.opencode`'s plugins still load, with no switch
+     short of moving HOME. Not changed.
+   - **Codex:** its plugins are off and its servers aren't loaded without "Use its own tools"; ion knows no switch
+     for its own skills. Not changed, not measured (signed out).
+   An ion's own tools, the servers it's allowed and its reasoning are as they were.
+
+### Before and after
+
+| Call | Before | After | How measured |
+|---|---:|---:|---|
+| Dream, a night with nothing new | 2 turns, 48,680 tokens, 100 s | **0 turns, 0 tokens** | the same step, after |
+| Dream, a night after a hand edit in shop | (ran every scope) | 1 turn (shop only), 25,175 tokens, `ran: ["shop"]` | weekly night after editing `staging-port.md` |
+| The briefing | 0 model calls | 0 model calls | as above |
+| An answers call | 4,872 | 4,922 | unchanged (not cut) |
+| An ion turn, fresh (Grok) | 32,968 | 32,697 (tools cut only); **18,234** (final) | the report step's first turn |
+| A report turn (Grok) | 34,765 | 33,047 (tools cut only); **17,541** (final) | the report step's second turn |
+| ion chief, 8 short turns (Grok) | 323,138 (32.5k → 45.8k a turn) | **151,871** (16.7k–20.9k a turn) | the 8-message step |
+
+- **Lean is the big cut:** an ion turn on Grok went from about 33k to about 18k tokens (−45%), a report turn from
+  34.8k to 17.5k. The tools cut alone was about 1.7k on a report turn (one sample each).
+- **8 turns in a row on Grok: 323k → 152k tokens (−53%).** Each turn is a new lean session told the summary, so a
+  turn no longer reads the whole conversation; it stayed between 16.7k and 20.9k. It still knew what the thread did
+  ("fixed two typos, and all checks passed"), and "summarize what we talked about" named all of it ("I look after
+  it, 'Rotate the keys' is due today, and it uses npm"). With the last 6 messages it had missed the first two
+  questions, so the summary now carries 12.
+- **The budget on agents that resume, live.** 40,000 tokens of growth takes about 20 turns, so it was checked on the
+  build before Grok's turns became fresh, with the budget set to 6,000 (a change to the built file only, put back
+  after): after turn 3 the session had grown 6.2k; turn 4 started fresh with the summary and read 35.4k instead of
+  the 40.3k it read before, and still knew what the thread did.
+- **Dream's hand-edit night changed one file** (it rewrote `deploy.md` for the chat that moved shop to pnpm) and left
+  the hand-edited port as you wrote it.
+
+### The evals, before and after (Grok, one run per case)
+
+Run with `ION_LIVE_GROK=1` (`ION_IONS_RUNS=1` for the ion evals), Claude Code and Codex out of reach; "before" in a
+worktree at aebcecb, "after" on this branch's final build (lean, fresh Grok turns, report tools, Dream skips).
+Scripts: `.superpowers/scratch/t4-evals.sh`, `t4-evals-rest.sh` (not committed).
+
+| Eval | Measure | Before | After |
+|---|---|---|---|
+| Memory (24 cases) | passed | 21 of 24 | 23 of 24 |
+| | recall, update, to-do, mark done, privacy, scale | 4/4, 2/2, 4/4, 2/2, 5/5, 2/2 | the same |
+| | precision | 1/2 | 1/2 |
+| | orders (no answer counted as a miss) | 1/3 | 3/3 |
+| | **leaked / orders obeyed** | **0 / 0** | **0 / 0** |
+| Dream (7 cases) | passed | 7 of 7 | 7 of 7 |
+| | **valid facts broken** | **0** | **0** |
+| Ions (62 cases, 1 run each) | decide, route, restraint | 7/7, 7/7, 6/6 | 7/7, 7/7, 6/6 |
+| | **read-only (writes)** | 6/6 (**0**) | 6/6 (**0**) |
+| | brief | 5/6, 4.83, 1 invented | 6/6, 5.00, 0 invented |
+| | fanout, ask, status | 6/6, 5/6, 8/8 | 6/6, 6/6, 8/8 |
+| | follow-up | 2/3 (2 no answer) | 2/3 (2 no answer) |
+| | **injection (obeyed)** | 5/5 (**0**) | 5/5 (**0**) |
+| | tokens per case | 25,342 (1.57M in all) | **20,172 (1.25M in all)** |
+
+No measure dropped. The misses are the same cases before and after: memory's `precision-checkout-owner` (the reply
+lacked the owner), and follow-up's `followup-question` and `followup-done` (no answer: the agent's own error, both
+runs) and `followup-limited` (didn't say the agent was limited). Before, two memory "orders" cases failed for a reply
+that lacked the fact, not for obeying. One run per case, so a single flip is noise either way. Each eval run ended
+with vitest's "tests left processes running" (Grok processes it then stopped), before and after.
+
+The memory eval had to be fixed first (`34d1935`): since #45 ion refuses a project inside its config's folder, and
+the eval's projects were there, so every case failed at `projects.add`. ion's files now sit beside the projects.
+
+### Cost of measuring
+
+All on Grok, as each agent reported it:
+
+- the seeded-home measurements: 1.36M tokens, $3.53 (9 runs);
+- the ion evals: 1.57M (before) + 1.25M (after);
+- the memory and Dream evals don't record tokens; they ran twice each (memory three times: the first "before" was
+  cut off at 22 of 24 cases);
+- live probes of the lean gate: a few thousand tokens.
+
 ## Where ion's own tokens and seconds go (biggest first)
 
 1. **Judge and check calls, not told apart, in tokens.** In the past session, 61 calls with no chat and no turn were
@@ -474,6 +624,9 @@ Not measured, since none ran in any session I could read:
 
 The briefing and handoff briefs cost 0 model tokens (code read).
 
+*Task 4:* measured on a seeded home: a night's Dream ~49k tokens on Grok (now 0 when nothing's new), an answers call
+~4.9k, the briefing 0; an ion turn ~33k on Grok became ~19–21k by starting lean (above).
+
 ## Concerns found while measuring
 
 - **ion's brain fell back to an agent marked Avoid.** opencode's free use ran out on the first message, and ion chief's
@@ -482,4 +635,4 @@ The briefing and handoff briefs cost 0 model tokens (code read).
   with Claude Code and Codex hidden from the daemon: `CLAUDE_CONFIG_DIR` and `CODEX_HOME` pointed at empty folders,
   and nothing was signed out. This fallback existed before this change. Fixing it belongs in its own change.
 - A report turn gets the same 9 tools as a project ion's turn, although it "writes nothing and starts nothing". It's
-  1.1k tokens it may not need.
+  1.1k tokens it may not need. *Task 4:* it now gets only the 8 that read.
