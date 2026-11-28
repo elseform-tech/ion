@@ -1,20 +1,22 @@
 import {
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 import { UserError } from "../../api/errors.js";
 import { fetchAt } from "../../workspace/index.js";
 import { copyWithoutHooks } from "../plugin-copy.js";
 import { manifestOf } from "./parts.js";
+import { scratchOf } from "./paths.js";
 import { copyTree } from "./tree.js";
 
 /**
@@ -75,15 +77,23 @@ function checkCommit(commit: string | undefined): void {
 /** The source fetched at its commit into a scratch folder; `drop` removes it. */
 export async function fetched(
   fetch: Fetch,
-  url: string,
-  commit: string | undefined,
-  local = false,
+  src: { url: string; commit?: string; local?: boolean; plugins: string },
 ): Promise<{ dir: string; commit: string; drop: () => void }> {
+  const { url, commit, local = false } = src;
   checkSource(url);
   if (isLocal(url) && !local) throw new UserError("A folder or file:// source needs --local");
   checkCommit(commit);
-  const dir = mkdtempSync(join(tmpdir(), "ion-plugin-"));
-  const drop = () => rmSync(dir, { recursive: true, force: true });
+  const scratch = scratchOf(src.plugins);
+  mkdirSync(scratch, { recursive: true, mode: 0o700 });
+  const dir = mkdtempSync(join(scratch, "f-"));
+  const drop = () => {
+    rmSync(dir, { recursive: true, force: true });
+    try {
+      rmdirSync(scratch); // only when no other fetch is using it
+    } catch {
+      // another fetch's folder is in it
+    }
+  };
   try {
     return { dir, commit: await fetch(url, commit, dir, { local }), drop };
   } catch (e) {

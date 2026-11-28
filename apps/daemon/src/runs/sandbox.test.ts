@@ -1,6 +1,6 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DEFAULT_CONFIG, saveUserConfig } from "@ion/config";
 import { describe, expect, it, vi } from "vitest";
 import { runEnv } from "./run-env.js";
@@ -118,6 +118,14 @@ describe("a run's sandbox", () => {
     const all = ["/h/.codex", "/h/.claude", "/h/.claude.json", "/h/.config/opencode", "/h/.opencode", "/g"];
     expect(serverSandbox(o, "seatbelt", env)?.paths.noWrite).toEqual([...all, "/h/.cache/opencode"]);
     expect(gitSandbox(o, "seatbelt", env)?.paths.noWrite).toEqual([...all, "/h/.cache/opencode"]);
+  });
+
+  // Task 1 review, 2026-11-28 (Minor 6): a plugin's scratch checkout was in $TMPDIR, where a run could change it
+  // between fetch and copy. It's in ion's plugins folder now, which runs are denied and ion's git may write.
+  it("lets ion's git write a plugin's scratch folder, which runs can't reach", () => {
+    const scratch = join(dirname(o.configFile), "plugins", ".fetch");
+    expect(gitSandbox(o, "seatbelt", {})?.paths.write).toContain(scratch);
+    expect(runSandbox("seatbelt", { ...o, cwd: "/p" })?.paths.write).not.toContain(scratch);
   });
 
   // The user, 2026-11-21: "Neither available: the run still starts", Settings says "Not sandboxed", logged once.

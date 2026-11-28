@@ -1,11 +1,12 @@
 import { mkdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { InstalledPlugin, PluginCatalog } from "@ion/schema";
 import { AskFirst, UserError } from "../../api/errors.js";
 import type { Sign } from "../../secrets/consent-key.js";
 import type { Net } from "../../secrets/oauth-net.js";
 import { latestVersion } from "../registry.js";
 import { readCatalog } from "./catalog.js";
+import { pluginsDirOf } from "./paths.js";
 import { type Fetch, fetched, gitFetch, writePlugin } from "./install.js";
 import { pinned } from "./moving.js";
 import { type ReadPart, readParts } from "./parts.js";
@@ -105,7 +106,7 @@ async function enter(s: Shelf, o: Opts, at: { name: string; notes: string[]; src
 type Source = { source: string; commit?: string; path?: string; local?: boolean };
 
 async function add(s: Shelf, o: Opts, src: Source) {
-  const got = await fetched(o.fetch ?? gitFetch, src.source, src.commit, src.local === true);
+  const got = await fetched(o.fetch ?? gitFetch, { url: src.source, ...src, plugins: o.dir });
   try {
     mkdirSync(o.dir, { recursive: true, mode: 0o700 });
     const { name, notes } = await writePlugin(o.dir, got.dir, src.path);
@@ -191,7 +192,7 @@ export function createPlugins(o: Opts): Plugins {
     list: async () => Promise.all(s.read().map((k) => view(s, k))),
     add: (source, commit, a = {}) => add(s, o, { source, ...(commit ? { commit } : {}), ...a }),
     async catalog(source, commit, a = {}) {
-      const got = await fetched(o.fetch ?? gitFetch, source, commit, a.local === true);
+      const got = await fetched(o.fetch ?? gitFetch, { url: source, commit, local: a.local, plugins: o.dir });
       try {
         return readCatalog(got.dir, source, got.commit);
       } finally {
@@ -211,7 +212,7 @@ export function createPlugins(o: Opts): Plugins {
 /** ion's plugins: beside your skills in ion's home; a server at its newest version is pinned at install. */
 export const ionPlugins = (o: { configFile: string; sign: Sign; net: Net }): Plugins =>
   createPlugins({
-    dir: join(dirname(o.configFile), "plugins"),
+    dir: pluginsDirOf(o.configFile),
     sign: o.sign,
     latest: (kind, name) => latestVersion(o.net, kind, name),
   });

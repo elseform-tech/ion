@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { pluginsDirOf, scratchOf } from "../tools/plugins/paths.js";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { loadUserConfig, mcpFileOf } from "@ion/config";
 import { type RunSandbox, type SandboxKind, sandboxKind } from "@ion/adapter-kit";
@@ -179,13 +180,14 @@ export function launchSandbox(
 
 /**
  * The sandbox ion's own git runs in (security review, 2026-11-21: a filter planted in a project's git config ran in
- * the daemon's diff): ion's folders denied, its chats' worktrees writable (it makes and reads them).
+ * the daemon's diff): ion's folders denied, its chats' worktrees writable (it makes and reads them), and the scratch
+ * folder plugins are fetched into.
  */
 export const gitSandbox = (
   o: { dataDir: string; configFile: string },
   kind?: SandboxKind,
   env?: NodeJS.ProcessEnv,
-) => deniedWith(o, [join(o.dataDir, "worktrees")], kind, env);
+) => deniedWith(o, [join(o.dataDir, "worktrees"), scratchOf(pluginsDirOf(o.configFile))], kind, env);
 
 /** How this computer sandboxes (said once in the log when it can't), with ion's own git put in the sandbox. */
 export function startSandbox(o: { dataDir: string; configFile: string }): SandboxKind {

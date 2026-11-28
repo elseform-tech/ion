@@ -310,3 +310,15 @@ it("a marketplace entry with a pin that isn't a full SHA is left out, and said",
     "branch left out: its pin main isn't a commit's full SHA",
   ]);
 });
+
+// Task 1 review, 2026-11-28 (Minor 6): the scratch checkout was in $TMPDIR, which runs can write.
+it("fetches into a scratch folder in ion's plugins folder, removed after", async () => {
+  const seen: string[] = [];
+  const { dir, plugins } = home(undefined, async (_url, _commit, at) => {
+    seen.push(at);
+    throw new Error("stub fetch");
+  });
+  await expect(plugins.add("https://x.dev/r.git")).rejects.toThrow(/stub fetch/);
+  expect(seen[0]?.startsWith(join(dir, ".fetch") + sep)).toBe(true);
+  expect(existsSync(seen[0]!)).toBe(false);
+});
