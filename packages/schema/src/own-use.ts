@@ -22,12 +22,14 @@ const NAMES: Record<OwnPurpose | "other", string> = {
 
 /**
  * ion's own use in one line, the same in Settings → Agents and `ion status`: "ion's own use this week: 120k tokens ·
- * judge 70% · ions 25% · Dream 5%" (a share under 1% left out); nothing when it used none.
+ * judge 70% · ions 25% · Dream 5%" (a share under 1%, and "other", left out); nothing when it used none.
  */
 export function ownUseLine(u: OwnUse): string {
   if (u.tokens <= 0) return "";
   const t = tokenFigure(u.tokens);
+  // "other" (from before purposes) counts in the total, never as a share: "other 100%" says nothing to anyone.
   const parts = u.by
+    .filter((b) => b.purpose !== "other")
     .map((b) => ({ name: NAMES[b.purpose], pct: Math.round((b.tokens / u.tokens) * 100) }))
     .filter((b) => b.pct >= 1)
     .map((b) => `${b.name} ${b.pct}%`);

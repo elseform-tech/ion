@@ -40,7 +40,8 @@ One line, the same in both places (`ownUseLine`):
 ion's own use this week: 199k tokens · ions 84% · judge 16%
 ```
 
-A share under 1% is left out, and the line is hidden when ion used nothing this week.
+A share under 1% is left out, and the line is hidden when ion used nothing this week. "other" (from before purposes)
+counts in the total but is never shown as a share, so an upgraded ion never reads "other 100%".
 
 ## Real use (a week)
 
@@ -145,25 +146,33 @@ background. Callers include:
 - the limit question;
 - Settings.
 
-So while ion is in use, all four CLIs are asked again about once a minute: roughly 7–9 s of CLI work each time, and
+So while ion is in use, all four CLIs are asked again up to about once a minute (from the code, `maxAgeMs`; not
+observed in a log): roughly 7–9 s of CLI work each time, and
 opencode is half of it. A fresh daemon's first `ion status` waits up to 4 s for them (`settled(4000)`).
 
 ## Where ion's own tokens and seconds go (biggest first)
 
-1. **The judge's agent overhead, in tokens.** Each judge call on Grok costs about 15.7k tokens. About 15.4k of that
-   is Grok's own session context, and the prompt is about 310 tokens. *Measured:* `usage.reported` with
-   `purpose: judge`, 2 calls, 2026-11-28. In the past session, 61 such calls (judge, answers or checks; inferred
-   class) were 990k tokens ($3.61). That's 73% of every token spent that session. It's the biggest bucket seen.
+1. **Judge and check calls, not told apart, in tokens.** In the past session, 61 calls with no chat and no turn were
+   990k tokens ($3.61), 73% of every token spent. That class is *inferred*: before this change the ledger couldn't tell
+   the judge from judge checks (or answers), and the 61 calls were probably mostly judge-check cases, not the judge on
+   your chats. What is *measured* about the judge itself: about 15.7k tokens per call on Grok fast, of which about
+   15.4k is Grok's own session context and about 310 is ion's prompt (`usage.reported` with `purpose: judge`, 2 calls,
+   2026-11-28).
 2. **An ion turn's agent overhead, in tokens.** A turn on Grok costs 31–34k tokens. ion's own instructions and tools
    are about 2–3k of that, and the rest is Grok's own context. The past session averaged 38.8k per turn over 7 turns.
    *Measured:* `usage.reported` with `purpose: ions` (2 turns), and inferred over 7 turns.
 3. **The judge's wait, in seconds.** 6.2 s per judged tool call (2 of 2), on the chat's own path: 12.4 s of a 40.8 s
    chat, 30%. *Measured:* `tool.started` → `approval.resolved` on the live chat.
-4. **Readiness re-reads, in seconds.** A full re-read takes 4.7–7.9 s, every 60 s that ion is in use. opencode alone
+4. **Readiness re-reads, in seconds.** A full re-read takes 4.7–7.9 s, at most every 60 s while something asks
+   (from the code's `maxAgeMs`, not observed: a re-read happens only when a caller asks). opencode alone
    takes 3.5–5.3 s. *Measured:* timed through `harnessInfos` (above). How often is from the code (`maxAgeMs`).
 5. **ion's tool lists, in tokens per session.** ion chief's is 6,859 characters, a project ion's 4,460, a chat's
    3,683. That's about 0.9–1.7k tokens each time a session starts. *Measured:* characters of `tools/list`; tokens are
    characters ÷ 4.
+
+**This order isn't settled.** Re-measure it on stamped usage before Tasks 3–4 rely on it: a week of real use, read
+from the user's real ion home, with purposes. Until then, the top place is "judge and checks together", not "the
+judge".
 
 Not measured, since none ran in any session I could read:
 

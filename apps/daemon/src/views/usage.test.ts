@@ -207,6 +207,39 @@ describe("ion's own use", () => {
   });
 });
 
+// Task 1 review, 2026-11-28: every existing ion upgrades a version-5 usage view that holds unstamped rows. It must
+// replay cleanly (no "no such column") and file them as chats (a chat's run) or other (ion's own, from before).
+describe("upgrading the usage view", () => {
+  it("replays a version-5 view's unstamped rows as chats and other", () => {
+    start("r1", "opencode");
+    append("r1", "usage.reported", { model: "m", inputTokens: 40, outputTokens: 0 });
+    store.append({
+      chatId: null,
+      runId: null,
+      origin: "adapter",
+      type: "usage.reported",
+      data: {
+        model: "m",
+        inputTokens: 7,
+        outputTokens: 0,
+        harness: "grok-build",
+      },
+    } as NewEvent);
+    // The view as version 5 left it: no purpose column.
+    db.exec("DROP TABLE view_usage");
+    db.exec(`CREATE TABLE view_usage (run_id TEXT, chat_id TEXT, harness TEXT NOT NULL, at TEXT NOT NULL,
+      tokens INTEGER NOT NULL, total INTEGER, cost REAL NOT NULL, model TEXT, windows TEXT)`);
+    db.prepare("UPDATE view_versions SET version = 5 WHERE name = 'usage'").run();
+    new EventStore(db, allViews);
+    const rows = db.prepare("SELECT purpose, tokens FROM view_usage ORDER BY tokens").all();
+    expect(rows).toEqual([
+      { purpose: "other", tokens: 7 },
+      { purpose: "chats", tokens: 40 },
+    ]);
+    expect(usageView.own(db, new Date())).toEqual({ tokens: 7, by: [{ purpose: "other", tokens: 7 }] });
+  });
+});
+
 // Security scan, 2026-11-23: an agent's reset time reached the scheduler unchecked. A reset that isn't a date, is past,
 // or is far off reads as unknown (ion's 30-minute guess) or at most 7 days away.
 describe("an agent's reset time", () => {

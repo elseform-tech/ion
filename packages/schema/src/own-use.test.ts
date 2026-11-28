@@ -45,4 +45,20 @@ describe("ion's own use", () => {
     expect(ownUseLine(u)).toBe("ion's own use this week: 1k tokens · ions 100%");
     expect(ownUseLine({ tokens: 0, by: [] })).toBe("");
   });
+
+  // Task 1 review, 2026-11-28: right after an upgrade, ion's own use from before purposes would read "other 100%", an
+  // odd word to someone new. "other" stays in the data and the total, never in the line's shares.
+  it("never names other", () => {
+    const u: OwnUse = {
+      tokens: 10_000,
+      by: [
+        { purpose: "other", tokens: 6_000 },
+        { purpose: "judge", tokens: 4_000 },
+      ],
+    };
+    expect(ownUseLine(u)).toBe("ion's own use this week: 10k tokens · judge 40%");
+    expect(ownUseLine({ tokens: 3000, by: [{ purpose: "other", tokens: 3000 }] })).toBe(
+      "ion's own use this week: 3k tokens",
+    );
+  });
 });
