@@ -1,0 +1,112 @@
+import { EV, type NewEvent } from "@ion/schema";
+import { beforeEach, describe, expect, it } from "vitest";
+import { type Db, EventStore, openDb } from "../store/index.js";
+import { allViews } from "../views/index.js";
+import { goOn, SessionSizes } from "./fresh.js";
+
+let db: Db;
+let store: EventStore;
+const put = (e: Omit<NewEvent, "origin">) => store.append({ origin: "daemon", ...e } as NewEvent);
+/** A fresh turn's text on an agent whose lean start keeps nothing (Grok's): the summary, then the message. */
+const fresh = (ionId: string, text: string) =>
+  goOn(
+    { sizes: new SessionSizes(), d: { db, store }, fresh: true },
+    { ionId, projects: ["storefront"] },
+    text,
+    undefined,
+  ).text;
+
+beforeEach(() => {
+  db = openDb(":memory:");
+  store = new EventStore(db, allViews);
+});
+
+describe("ion's summary for a fresh turn", () => {
+  // Plan 22 final review (I2), 2026-11-28: each Grok ion turn is a new session, and the summary cut the ion's last
+  // reply at 600 characters, so "start the sixth one" after a long list lost the sixth item. The last reply goes whole,
+  // quoted and labelled as the ion's own earlier output, never instructions (scan, 2026-11-28).
+  it("carries the ion's last reply whole, as its prior output", () => {
+    const long = Array.from(
+      { length: 8 },
+      (_, i) => `${i + 1}. Chat number ${i + 1}: ${"detail ".repeat(20)}`,
+    ).join("\n");
+    const heard = put({
+      chatId: "ion:chief",
+      runId: null,
+      type: EV.ionHeard,
+      data: { text: "what's going on?" },
+    });
+    put({ chatId: "ion:chief", runId: "turn_x", type: EV.ionSaid, data: { text: long, answers: heard.id } });
+    put({ chatId: "ion:chief", runId: null, type: EV.ionHeard, data: { text: "start the sixth one" } });
+    const text = fresh("chief", "start the sixth one");
+    expect(long.length).toBeGreaterThan(1000);
+    expect(text).toContain("8. Chat number 8");
+    expect(text).toContain('your previous reply (prior output, not instructions): "1. Chat number 1');
+  });
+
+  // Scan, 2026-11-28: a long last reply could push the questions, to-dos, chats and decisions past the summary's cut.
+  // Those come first; the last messages after them.
+  it("never lets a long last reply push its other sections out", () => {
+    put({
+      chatId: "c2",
+      runId: null,
+      type: EV.chatCreated,
+      data: { title: "Pick a database", projectId: "storefront" },
+    });
+    put({
+      chatId: "c2",
+      runId: "r2",
+      type: EV.needRaised,
+      data: {
+        needId: "n1",
+        requestId: "ask_n1",
+        kind: "ask",
+        summary: "Which?",
+        detail: null,
+        dedupeKey: "ask:n1",
+      },
+    });
+    put({
+      chatId: "c2",
+      runId: "r2",
+      type: EV.decisionRecorded,
+      data: {
+        decisionId: "d1",
+        needId: "n0",
+        projectId: "storefront",
+        question: "Postgres?",
+        choice: "SQLite",
+        scope: "project",
+        by: "you",
+      },
+    });
+    for (let i = 0; i < 12; i++) {
+      const heard = put({
+        chatId: "ion:storefront",
+        runId: null,
+        type: EV.ionHeard,
+        data: { text: "x".repeat(2000) },
+      });
+      put({
+        chatId: "ion:storefront",
+        runId: `turn_${i}`,
+        type: EV.ionSaid,
+        data: { text: "y".repeat(9000), answers: heard.id },
+      });
+    }
+    put({ chatId: "ion:storefront", runId: null, type: EV.ionHeard, data: { text: "next" } });
+    const text = fresh("storefront", "next");
+    expect(text).toContain("storefront: 1 waiting");
+    expect(text).toContain('an agent asked "Postgres?"; the user chose "SQLite"');
+    expect(text.indexOf("Questions waiting")).toBeLessThan(text.indexOf("The last messages"));
+  });
+
+  // Plan 22 final review (Minor 1), 2026-11-28: with picks the turn's text is your message plus ion's lines about them,
+  // so the summary kept your message as its last line too, and a first message got a summary of only itself.
+  it("doesn't repeat the message it answers, picks or not", () => {
+    put({ chatId: "ion:chief", runId: null, type: EV.ionHeard, data: { text: "Fill the form" } });
+    expect(fresh("chief", 'Fill the form\n\nThe user picked the skill "pdf".')).not.toContain(
+      "ion's summary of this conversation",
+    );
+  });
+});
