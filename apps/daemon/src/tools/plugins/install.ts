@@ -33,7 +33,7 @@ export type Fetch = (
 ) => Promise<string>;
 
 /** A folder or a file:// URL: git runs in that repo, which may not be pinned (it can be rewritten). */
-export const isLocal = (url: string): boolean => url.startsWith("/") || url.startsWith("file://");
+const isLocal = (url: string): boolean => url.startsWith("/") || url.startsWith("file://");
 
 const NAME = /^[A-Za-z0-9][\w.-]{0,63}$/;
 

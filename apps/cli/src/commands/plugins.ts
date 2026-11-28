@@ -75,6 +75,31 @@ async function changedHash(
   return yes || (await asked(q)) ? p.hash : null;
 }
 
+/** `ion plugins part <plugin> <part> on|off`. */
+function partCommand(p: Command, out: () => Out): void {
+  p.command("part <plugin> <part> <state>")
+    .description("Turn one part on or off")
+    .option("--yes", "Go ahead without asking")
+    .action(async (name: string, part: string, state: string, o: { yes?: boolean }) => {
+      if (state !== "on" && state !== "off") return fail("Say on or off");
+      const on = state === "on";
+      const r = await withClient(async (c) => {
+        const hash = on ? await changedHash(c, name, part, o.yes === true) : undefined;
+        if (hash === null) return null;
+        return withYes(o.yes === true, (confirm) =>
+          c.call("plugins.setPart", {
+            name,
+            part,
+            on,
+            ...(confirm ? { confirm } : {}),
+            ...(hash ? { hash } : {}),
+          }),
+        );
+      });
+      if (r) print(out(), pluginLines(r), r);
+    });
+}
+
 /** `ion plugins …`: plugins in ion's home, each part with its own switch (all start off). */
 export function pluginsCommands(program: Command, out: () => Out) {
   const p = program.command("plugins").description("Plugins ion gives every agent, split into parts");
@@ -107,27 +132,7 @@ export function pluginsCommands(program: Command, out: () => Out) {
       );
       print(out(), catalogLines(r), r);
     });
-  p.command("part <plugin> <part> <state>")
-    .description("Turn one part on or off")
-    .option("--yes", "Go ahead without asking")
-    .action(async (name: string, part: string, state: string, o: { yes?: boolean }) => {
-      if (state !== "on" && state !== "off") return fail("Say on or off");
-      const on = state === "on";
-      const r = await withClient(async (c) => {
-        const hash = on ? await changedHash(c, name, part, o.yes === true) : undefined;
-        if (hash === null) return null;
-        return withYes(o.yes === true, (confirm) =>
-          c.call("plugins.setPart", {
-            name,
-            part,
-            on,
-            ...(confirm ? { confirm } : {}),
-            ...(hash ? { hash } : {}),
-          }),
-        );
-      });
-      if (r) print(out(), pluginLines(r), r);
-    });
+  partCommand(p, out);
   p.command("remove <plugin>")
     .description("Remove it from ion")
     .action(async (name: string) => {
