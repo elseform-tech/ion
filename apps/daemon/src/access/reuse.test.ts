@@ -37,6 +37,21 @@ describe("the judge's answer, reused", () => {
     expect(judge).toHaveBeenCalledTimes(1);
   });
 
+  // Task 3 review, 2026-11-28 (M4): a shared judge call that failed (stopped, crashed) failed every caller with it.
+  it("a shared judge call that fails is ion couldn't decide for each caller, and is asked again next time", async () => {
+    const judge = vi.fn(async () => {
+      throw new Error("stopped");
+    });
+    const access = createAccess({ judge, home, ionDirs });
+    const both = await Promise.all([
+      access.decide(at, cmd("npm install lodash")),
+      access.decide(at, cmd("npm install lodash")),
+    ]);
+    for (const v of both) expect(v).toMatchObject({ decision: "deny", source: "judge", undecided: true });
+    await access.decide(at, cmd("npm install lodash"));
+    expect(judge).toHaveBeenCalledTimes(2);
+  });
+
   it("a reused answer never crosses chats or a rules change", async () => {
     const judge = vi.fn(async () => ({ verdict: "allow" as const, reason: "Asked for" }));
     let version = "1";

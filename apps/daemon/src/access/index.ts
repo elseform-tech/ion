@@ -160,7 +160,12 @@ export function createAccess(o: {
   // One judge call for an action asked twice at once (a harness's hook and its permission prompt).
   const judging = new Map<string, Promise<AccessVerdict>>();
   const judge = async (key: string, input: JudgeInput, req: ApprovalRequest): Promise<AccessVerdict> => {
-    const v = await o.judge(input);
+    // A call that failed (stopped, crashed) is "couldn't decide" for every caller sharing it, and isn't kept.
+    const v = await o.judge(input).catch((e: unknown) => ({
+      verdict: "deny" as const,
+      reason: `ion couldn't decide: ${String((e as Error)?.message ?? e).slice(0, 100)}`,
+      decided: false as const,
+    }));
     // A judge that couldn't decide (slow, signed out) or wasn't sure is asked again next time.
     // No agent to decide (Plan 21 audit, 2026-11-23) isn't unsure about this kind of action: not noted.
     if (v.verdict === "unsure" && v.decided !== false) o.onUnsure?.(req);
