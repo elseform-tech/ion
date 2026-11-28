@@ -150,7 +150,7 @@ export function createFakeAdapter(opts: { delayMs?: number } = {}): HarnessAdapt
       await new Promise((r) => setTimeout(r, Number(process.env.ION_FAKE_START_MS ?? 0)));
       // ION_FAKE_START_FAIL=enoent: its binary is gone, as a spawn says it.
       if (process.env.ION_FAKE_START_FAIL === "enoent")
-        throw Object.assign(new Error("spawn fake ENOENT"), { code: "ENOENT" });
+        throw Object.assign(new Error("spawn fake ENOENT"), { code: "ENOENT", syscall: "spawn fake" });
       if (process.env.ION_FAKE_START_FAIL) throw new Error("The fake harness didn't start");
       if (start.resume && process.env.ION_FAKE_RESUME_FAIL) throw new ResumeFailed("No such session");
       return fakeSession(start, delayMs);

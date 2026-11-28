@@ -78,6 +78,18 @@ it("a slow but fine agent still gets the message", async () => {
   }
 });
 
+// Task 2 re-review (2026-11-28): any ENOENT read as the agent missing; a worktree or config file that's gone isn't.
+it("says an agent isn't installed only when its own binary won't spawn", () => {
+  const spawn = Object.assign(new Error("spawn grok ENOENT"), { code: "ENOENT", syscall: "spawn grok" });
+  expect(startFailed(spawn, launch)).toMatchObject({
+    code: "not_installed",
+    message: "Grok Build isn't installed",
+  });
+  const open = "ENOENT: no such file or directory, open '/tmp/wt/.grok/config.toml'";
+  const file = Object.assign(new Error(open), { code: "ENOENT", syscall: "open" });
+  expect(startFailed(file, launch)).toMatchObject({ code: "start", message: open });
+});
+
 // Plan 22 Task 2 review (coordinator, 2026-11-28): a message sent while opencode's first read was still going (it can
 // take 6–15 s after start) asked opencode's CLI a second time, 4 s more. It waits on that same read instead.
 it("a message during an agent's first read waits on that read, never starts a second", async () => {

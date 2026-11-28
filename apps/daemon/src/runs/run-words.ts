@@ -54,10 +54,15 @@ function turnWords(e: RunErr, l: RunOf): RunErr {
  * A session that wouldn't start: its agent may be gone or signed out since ion read it, so it's read again, and ion
  * says which (Task 2 review I1: an uninstalled agent showed "spawn … ENOENT").
  */
-export function startFailed(e: Error & { code?: unknown }, l: RunOf, agents?: KnownAgents): RunErr {
+export function startFailed(
+  e: Error & { code?: unknown; syscall?: unknown },
+  l: RunOf,
+  agents?: KnownAgents,
+): RunErr {
   agents?.recheck(l.h.adapter.id);
   const failed = { code: "start", retryable: false, message: e.message };
-  if (e.code === "ENOENT" || /\bENOENT\b/.test(e.message))
+  // Only its own binary that won't spawn: a worktree or config file that's gone keeps its words (Task 2 re-review).
+  if (e.code === "ENOENT" && String(e.syscall).startsWith("spawn"))
     return {
       ...failed,
       code: "not_installed",
