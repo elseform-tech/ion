@@ -101,6 +101,16 @@ function fakeAuth(): HarnessAdapter["auth"] {
   };
 }
 
+/**
+ * Test switches, before any scenario: a resumed session that then fails for real (ION_FAKE_RESUMED_FAILS: its
+ * context is too long); signed out since ion last checked (ION_FAKE_SIGNED_OUT), failing as a real agent's turn does.
+ */
+function failureOf(resumed: boolean): { code: string; retryable: false; message: string } | null {
+  if (resumed && process.env.ION_FAKE_RESUMED_FAILS)
+    return { code: "agent", retryable: false, message: "Prompt too long" };
+  return signedOut() ? { code: "auth", retryable: false, message: "Not signed in" } : null;
+}
+
 export function createFakeAdapter(opts: { delayMs?: number } = {}): HarnessAdapter {
   const delayMs = opts.delayMs ?? 5;
   return {
@@ -220,17 +230,11 @@ function fakeSession(start: StartOpts, delayMs: number): Session {
       });
       void (async () => {
         if (delayMs) await sleep(delayMs);
-        // Test switch: a resumed session that then fails for real (e.g. its context is too long).
-        const resumedFails = start.resume && process.env.ION_FAKE_RESUMED_FAILS;
-        if (resumedFails)
-          queue.push({
-            type: EV.error,
-            data: { code: "agent", retryable: false, message: "Prompt too long" },
-          });
+        const failure = failureOf(!!start.resume);
+        if (failure) queue.push({ type: EV.error, data: failure });
         let status: Awaited<ReturnType<typeof scenario>> = "interrupted";
         // A scenario that throws (ion's server gone mid-call) ends its turn failed, never as an unhandled rejection.
-        if (!interrupted)
-          status = resumedFails ? "failed" : await scenario(script).catch(() => "failed" as const);
+        if (!interrupted) status = failure ? "failed" : await scenario(script).catch(() => "failed" as const);
         queue.push({ type: EV.runFinished, data: { status } });
         queue.end();
       })();

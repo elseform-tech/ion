@@ -431,6 +431,8 @@ function runCtxOf(o: {
   const { opts, base, late } = o;
   return {
     ...{ configFile: opts.configFile, dataDir: opts.dataDir },
+    // A message starts on what ion knows of its agent; a sign-in failure has it read again (Plan 22 Task 2).
+    agents: { known: (id: string) => harnessInfos.one(id), recheck: (id: string) => void harnessInfos.refresh(id) },
     // A message's "/" and "@" picks, as its agent takes them.
     picks: (agent: string, projectId: string) => {
       const dir = loadUserConfig(opts.configFile).config.projects.find((p) => p.id === projectId)?.path;

@@ -36,6 +36,28 @@ it("the limit question waits for an agent's first sign-in check, a few seconds a
   expect(Date.now() - t0).toBeLessThan(9000);
 }, 15_000);
 
+// Plan 22 Task 2 (lighter ion, 2026-11-28): once ion's first few seconds are over, the limit question reads what ion
+// knows at once. It waited up to 8 s on an agent whose check was still going (a slow first read, or a re-read).
+it("the limit question offers agents without waiting on a check", async () => {
+  let now = 0;
+  let reads = 0;
+  const infos = new HarnessInfos(
+    ["opencode", "grok-build"],
+    (id) => {
+      reads++;
+      // opencode answers once; every later check (and grok's first) never ends.
+      return id === "opencode" && reads === 1 ? Promise.resolve(info(id)) : new Promise<HarnessInfo>(() => {});
+    },
+    { maxAgeMs: 60_000, now: () => now },
+  );
+  infos.warm();
+  await new Promise((r) => setTimeout(r, 10));
+  now = 10 * 60_000; // ten minutes on: opencode's answer is old, grok-build was never read
+  const t0 = Date.now();
+  expect(await readyForLimit(infos)).toEqual(["opencode"]);
+  expect(Date.now() - t0).toBeLessThan(500);
+});
+
 // The user, 2026-11-24: "When an agent hits its limit" left Settings. Your own chats ask you; chats ions start go on
 // the next ready agent by themselves (unattended, on Auto).
 it("asks you at a limit in your chats, and goes on in chats ions start", () => {

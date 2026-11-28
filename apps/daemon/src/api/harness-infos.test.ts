@@ -83,6 +83,18 @@ describe("HarnessInfos", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  // Plan 22 Task 2 live check, 2026-11-28: a message on the fake agent just after ion started waited 8 s for every
+  // other agent's first read (opencode's was slow). One agent waits only on its own.
+  it("answers one agent without waiting on the others' first reads", async () => {
+    const infos = new HarnessInfos(["fake", "slow"], (id) =>
+      id === "slow" ? new Promise<HarnessInfo>(() => {}) : Promise.resolve(info(id, 1)),
+    );
+    infos.warm();
+    const t0 = Date.now();
+    expect((await infos.one("fake"))?.id).toBe("fake");
+    expect(Date.now() - t0).toBeLessThan(500);
+  });
+
   // The controller's end-to-end check, 2026-11-23: the limit question came ~5 s after the run failed (the agents
   // offered waited on opencode's slow first sign-in check), so `ion needs` was empty meanwhile. What's known answers
   // at once; a first read still going is waited on briefly, never longer.

@@ -3,9 +3,16 @@ import type { HarnessInfo } from "@ion/schema";
 type Entry = { info: HarnessInfo; at: number; reading?: Promise<void> };
 
 /**
- * What each agent is (installed, signed in, its models), kept: asking an agent's CLI takes seconds (Claude's
- * model list most of all). A known agent is answered at once; one read longer ago than `maxAgeMs` is read again in
- * the background, and the next list has the new answer.
+ * How long ion's first asks wait on the first reads at most (only just after ion starts). Live, 2026-11-23: opencode's
+ * first check took over 5 s while every agent was checked at once; 8 s covers it.
+ */
+const FIRST_WAIT_MS = 8000;
+
+/**
+ * What each agent is (installed, signed in, its models), kept: asking an agent's CLI takes seconds (opencode's
+ * sign-in check, Claude's model list). Every ask answers from what's known at once; one read longer ago than
+ * `maxAgeMs` is read again in the background, and the next ask has the new answer. Only a fresh start waits, a few
+ * seconds at most, for the first reads (Plan 22 Task 2: nothing waits on a CLI check after that).
  */
 export class HarnessInfos {
   private readonly known = new Map<string, Entry>();
@@ -20,7 +27,7 @@ export class HarnessInfos {
   constructor(
     private readonly ids: (() => string[]) | string[],
     private readonly load: (id: string) => Promise<HarnessInfo>,
-    private readonly o: { maxAgeMs: number; now?: () => number } = { maxAgeMs: 60_000 },
+    private readonly o: { maxAgeMs: number; firstWaitMs?: number; now?: () => number } = { maxAgeMs: 5 * 60_000 },
   ) {}
 
   private now(): number {
@@ -31,8 +38,9 @@ export class HarnessInfos {
     return typeof this.ids === "function" ? this.ids() : this.ids;
   }
 
+  /** What's known, waiting for the first reads only just after ion starts (FIRST_WAIT_MS at most). */
   async list(): Promise<HarnessInfo[]> {
-    return Promise.all(this.idList().map((id) => this.get(id)));
+    return this.settled(this.o.firstWaitMs ?? FIRST_WAIT_MS);
   }
 
   /** What's known now, without waiting for a first read (one read long ago is read again in the background). */
@@ -50,37 +58,45 @@ export class HarnessInfos {
    * agents' lines; one slow agent can't hold it longer).
    */
   async settled(maxMs: number): Promise<HarnessInfo[]> {
-    this.cached();
-    // Only a fresh start waits: the window opens at the first ask (or the warm-up) and closes `maxMs` later.
-    this.since ??= this.now();
-    const left = this.since + maxMs - this.now();
-    if (left <= 0) return this.cached();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<void>((r) => {
-      timer = setTimeout(r, left);
-    });
-    await Promise.race([Promise.allSettled([...this.first.values()]), late]);
-    clearTimeout(timer);
+    const now = this.cached();
+    const waiting = this.firstReads(maxMs, this.idList());
+    if (!waiting) return now;
+    await waiting;
     return this.cached();
   }
 
   /**
-   * What's known, waiting `maxMs` at most for first reads still going (ion's limit question can't wait on a slow
-   * agent's sign-in check: the controller's end-to-end check, 2026-11-23).
+   * Waits for these agents' first reads still going, only in a fresh start's window (`maxMs` from its opening); null
+   * when there's nothing to wait for.
    */
-  async soon(maxMs: number): Promise<HarnessInfo[]> {
+  private firstReads(maxMs: number, ids: string[]): Promise<void> | null {
+    // Only a fresh start waits: the window opens at the first ask (or the warm-up) and closes `maxMs` later.
+    this.since ??= this.now();
+    const left = this.since + maxMs - this.now();
+    const going = ids.flatMap((id) => this.first.get(id) ?? []);
+    if (left <= 0 || !going.length) return null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<void>((r) => {
-      timer = setTimeout(r, maxMs);
+      timer = setTimeout(r, left);
     });
-    await Promise.race([this.list().catch(() => {}), late]);
-    clearTimeout(timer);
-    return this.cached();
+    return Promise.race([Promise.allSettled(going), late]).then(() => clearTimeout(timer));
   }
 
-  /** One agent ion knows (read alone), or undefined. */
+  /**
+   * What's known, waiting `maxMs` at most for first reads, and only just after ion starts (ion's limit question can't
+   * wait on a slow agent's sign-in check: the controller's end-to-end check, 2026-11-23; nor on any check later on:
+   * Plan 22 Task 2).
+   */
+  soon(maxMs: number): Promise<HarnessInfo[]> {
+    return this.settled(maxMs);
+  }
+
+  /** One agent, as ion knows it (as `list` waits, on its own first read only), or undefined. */
   async one(id: string): Promise<HarnessInfo | undefined> {
-    return this.idList().includes(id) ? this.get(id) : undefined;
+    if (!this.idList().includes(id)) return undefined;
+    this.cached();
+    await this.firstReads(this.o.firstWaitMs ?? FIRST_WAIT_MS, [id]);
+    return this.known.get(id)?.info;
   }
 
   /**
@@ -112,16 +128,6 @@ export class HarnessInfos {
   warm(): void {
     this.since ??= this.now();
     for (const id of this.idList()) void this.read(id);
-  }
-
-  private async get(id: string): Promise<HarnessInfo> {
-    const e = this.known.get(id);
-    if (!e) {
-      await this.read(id);
-      return this.known.get(id)!.info;
-    }
-    if (this.now() - e.at > this.o.maxAgeMs && !e.reading) void this.read(id);
-    return e.info;
   }
 
   private read(id: string): Promise<void> {

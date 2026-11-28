@@ -11,7 +11,7 @@ import { loadUserConfig } from "@ion/config";
 import { type Commands, EV } from "@ion/schema";
 import { getHarness, type HarnessEntry } from "../adapters/registry.js";
 import { type Chat, chatCreated, chatFor, memoryOfRun, notRemembered, Readiness } from "./ready.js";
-import { agentAsks } from "./ready.js";
+import { agentAsks, signInReads, startFailed } from "./ready.js";
 import { UserError } from "../api/errors.js";
 import { ionDirsOf } from "../access/index.js";
 import type { NeedsService } from "../needs/index.js";
@@ -133,7 +133,7 @@ export class RunManager {
     agentAsks.begin(h.adapter.id);
     let launch: Launch;
     try {
-      await this.ready.check(h, args.model);
+      await this.ready.check(h, args.model, this.ctx.agents);
       const picks = await picksOfRun(this.ctx.picks, h.adapter.id, args, projectId);
       const how = howOf(opts, this.ionThread(key));
       const more = { shown: opts.shown, answers: opts.answers, picks, ...how };
@@ -350,7 +350,7 @@ export class RunManager {
     } catch (e) {
       if (e instanceof ResumeFailed)
         return { status: "failed", error: { code: "resume_failed", retryable: false, message: e.message } };
-      this.daemonError(l.chatId, l.runId, { code: "start", retryable: false, message: (e as Error).message });
+      this.daemonError(l.chatId, l.runId, startFailed(e as Error, l.h, this.ctx.agents));
       return { status: "failed", error: null };
     }
     // Stopped or interrupted while the harness started: close it without sending the prompt.
@@ -489,7 +489,7 @@ export class RunManager {
     const { chatId, runId } = l;
     const end: TryEnd = { status: "failed", error: null };
     try {
-      for await (const e of session.events()) {
+      for await (const e of signInReads(session.events(), l.h, this.ctx.agents)) {
         if (this.stopping) break;
         if (keep(e, end))
           this.approvals.noteStored(

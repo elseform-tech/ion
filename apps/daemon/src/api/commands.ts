@@ -333,8 +333,12 @@ export const handlers: Handlers = {
     }),
 };
 
-/** Every agent's info, kept and read again in the background (asking each CLI takes seconds). */
-export const harnessInfos = new HarnessInfos(harnessIds, harnessInfo, { maxAgeMs: 60_000 });
+/**
+ * Every agent's info, kept and read again in the background (asking each CLI takes seconds): at ion's start, every
+ * few minutes while something asks, and right after a run on that agent fails to start or isn't signed in. Plan 22
+ * Task 2: every minute was 5–8 s of CLI work each time for an answer that rarely changes.
+ */
+export const harnessInfos = new HarnessInfos(harnessIds, harnessInfo, { maxAgeMs: 5 * 60_000 });
 
 /** Sign-ins ion started, and each agent read again once one ends or it signs out. */
 const signIns = new AgentSignIns({ refresh: (id) => harnessInfos.refresh(id) });

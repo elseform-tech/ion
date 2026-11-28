@@ -150,6 +150,67 @@ So while ion is in use, all four CLIs are asked again up to about once a minute 
 observed in a log): roughly 7–9 s of CLI work each time, and
 opencode is half of it. A fresh daemon's first `ion status` waits up to 4 s for them (`settled(4000)`).
 
+## Readiness without waiting (Task 2, 2026-11-28)
+
+**What changed.**
+
+- ion keeps each agent's last answer and reads it again in the background: at start, every 5 minutes while
+  something asks (was every 60 s), and right after a run on that agent fails to start or isn't signed in.
+- Every caller reads what's known at once. Only a fresh start waits for the first reads, 8 s at most, and one agent
+  waits only on its own first read.
+- A message no longer asks its agent's CLI when ion already knows the agent is installed, signed in and lists the
+  model. When ion doesn't know, or knows it isn't ready, the CLI is asked as before.
+- A run whose agent turns out to be signed out fails with "X isn't signed in. Run: …", isn't retried, and the agent
+  is read again.
+
+**How it was measured.**
+
+- Two daemon builds: the branch before Task 2 (8a963f8) and after it. Each build's `apps/daemon/dist` and fake agent
+  were swapped in turn.
+- Each ran on its own fresh `ION_HOME` under the worktree's `.superpowers/scratch`, with `CLAUDE_CONFIG_DIR` set to an
+  empty folder, so Claude Code was never in reach. Each home was warmed up once with a 40 s daemon start, since
+  opencode's first start in a new folder sets it up.
+- "Cold" is a fresh daemon process.
+- `ion status` is the CLI's wall time.
+- "Message accepted" is the time for the `ask` call to return on opencode with `opencode-go/deepseek-v4.1-flash`
+  (one "hi" each, about $0.002).
+- "Limit question" runs the fake agent's `limited` scenario in a chat of yours. It's measured from the run's limit
+  error to the question (`need.raised`), using event timestamps.
+- Scripts: `.superpowers/scratch/measure.mjs` and `measure2.mjs` (not committed).
+- No login or logout ran. Readiness checks make no model calls.
+
+| What | Before | After | Runs |
+|---|---|---|---|
+| `ion status`, cold (first call after start) | 3.99 s | 3.94 s | 1 each |
+| `ion status`, warm | 0.13–0.16 s | 0.15–0.16 s | 3 each |
+| `ion status`, after 130 s idle | 2.0 s, then 1.3 s | 1.3 s, then 1.0 s | 2 each (noisy) |
+| Message accepted, 15 s after a cold start | 2.73, 2.73, 2.73 s | 0.13, 0.15, 0.15 s | 3 fresh daemons each |
+| Message accepted, after 130 s idle | 6.66 s | 0.10 s | 1 each |
+| Limit question, cold (limit hit ~0.1 s after start) | 5.24, 5.12, 5.21 s | 5.46, 5.65, 5.91 s | 3 fresh daemons each |
+| Limit question, after 130 s idle | 11 ms | 4 ms | 1 each |
+| Background re-reads of every agent's CLI | every 60 s while asked | every 5 min while asked | from the code |
+
+Reading it:
+
+- **The message is the real win.** About 2.7–6.7 s became about 0.1 s. The CLI check before a message held for only
+  2 minutes, so every message after a pause waited on it.
+- **`ion status` and the limit question were already quick once warm, and still are.** Cold, both still wait for the
+  first reads on purpose: 4 s for `ion status` and 8 s for the limit question, so an agent isn't left out for being
+  slow to answer.
+- **The cold limit question is about the same.** It waits on opencode's first read either way. The 0.2–0.7 s
+  difference is within run-to-run noise.
+
+Seen while measuring:
+
+- **When opencode's first read hasn't finished, a message falls back to its CLI check, as before.** On a later run of
+  the final build the machine was slower (`opencode auth list` alone took 7.5 s), and opencode's first read finished
+  between 6 and 15 s after start. One of three messages sent 15 s after start then took 4.05 s; the other two took
+  0.19 and 0.34 s.
+- **A brand-new ion home, before any warm-up, is erratic for opencode.** The before build took 42.9 s to accept the
+  first message. The after build refused it: "opencode isn't signed in", from its own CLI check, since the first read
+  had said the same. Both come from opencode's first start in a new folder. Neither is from this change's logic,
+  since both builds asked the CLI there.
+
 ## Where ion's own tokens and seconds go (biggest first)
 
 1. **Judge and check calls, not told apart, in tokens.** In the past session, 61 calls with no chat and no turn were
@@ -166,6 +227,8 @@ opencode is half of it. A fresh daemon's first `ion status` waits up to 4 s for 
 4. **Readiness re-reads, in seconds.** A full re-read takes 4.7–7.9 s, at most every 60 s while something asks
    (from the code's `maxAgeMs`, not observed: a re-read happens only when a caller asks). opencode alone
    takes 3.5–5.3 s. *Measured:* timed through `harnessInfos` (above). How often is from the code (`maxAgeMs`).
+   *Task 2:* re-reads are now every 5 minutes, and a message no longer waits on its agent's CLI (2.7–6.7 s → 0.1 s,
+   above).
 5. **ion's tool lists, in tokens per session.** ion chief's is 6,859 characters, a project ion's 4,460, a chat's
    3,683. That's about 0.9–1.7k tokens each time a session starts. *Measured:* characters of `tools/list`; tokens are
    characters ÷ 4.

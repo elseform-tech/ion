@@ -1,6 +1,7 @@
+import type { AdapterEvent } from "@ion/adapter-kit";
 import type { HarnessEntry } from "../adapters/registry.js";
 import { loadUserConfig } from "@ion/config";
-import { EV } from "@ion/schema";
+import { EV, type HarnessInfo } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import type { Db, EventStore } from "../store/index.js";
 import { runMemory } from "../memory/switch.js";
@@ -97,31 +98,91 @@ export const agentAsks = {
   count: (id: string): number => asks.get(id) ?? 0,
 };
 
+/** What ion knows of each agent without asking its CLI (HarnessInfos), and a re-read of one in the background. */
+export type KnownAgents = {
+  known: (id: string) => Promise<HarnessInfo | undefined>;
+  recheck: (id: string) => void;
+};
+
 /**
  * Whether an agent can take a message: installed, signed in, and (when one is named) the model is one it lists.
- * Asking its CLI costs seconds, so a check that passed holds for a while.
+ * What ion knows already is enough (Plan 22 Task 2: each message waited seconds on the agent's CLI otherwise); else
+ * its CLI is asked, and a check that passed holds for a while.
  */
 export class Readiness {
   private readonly until = new Map<string, number>();
 
-  async check(h: HarnessEntry, model?: string): Promise<void> {
+  async check(h: HarnessEntry, model?: string, agents?: KnownAgents): Promise<void> {
     if (signingOut.has(h.adapter.id)) throw new UserError(`${h.label} is signing out`);
+    if (await knownReady(agents, h.adapter.id, model)) return;
     const key = `${signIns}\u0000${h.label}\u0000${model ?? ""}`;
     if ((this.until.get(key) ?? 0) > Date.now()) return;
     await ask(h, model);
     this.until.set(key, Date.now() + READY_FOR_MS);
+    // Ready, though what ion knew said otherwise: it's read again.
+    agents?.recheck(h.adapter.id);
   }
 }
 
+/** Whether what ion knows says the agent is ready for this model (installed, signed in, the model listed). */
+async function knownReady(agents: KnownAgents | undefined, id: string, model?: string): Promise<boolean> {
+  const info = await agents?.known(id).catch(() => undefined);
+  if (!info?.installed || !info.signedIn) return false;
+  return !model || info.models.some((m) => m.id === model);
+}
+
+/** What a run says when its agent isn't signed in: the same words as before a message, with its sign-in. */
+const signedOutLine = (h: HarnessEntry) => `${h.label} isn't signed in. Run: ${h.loginHint}`;
+
+/** Error codes agents give for a sign-in that's missing or expired (Codex, Claude Code, ion's fake agent). */
+const SIGN_IN_CODES = new Set(["auth", "authentication_failed"]);
+/** How agents word it without a code of their own (an ACP agent's error, a session that couldn't start). */
+const SIGN_IN_WORDS =
+  /authentication (is )?required|not (signed|logged) in|unauthori[sz]ed|please (sign|log) ?in|invalid api key/i;
+
+/** Whether a run's error is its agent's sign-in (missing or expired). */
+const signInError = (e: { code: string; message: string }): boolean =>
+  SIGN_IN_CODES.has(e.code) || SIGN_IN_WORDS.test(e.message);
+
 async function ask(h: HarnessEntry, model?: string): Promise<void> {
   if (!(await h.adapter.detect()).installed) throw new UserError(`${h.label} isn't installed`);
-  if (!(await h.adapter.auth.status()).signedIn)
-    throw new UserError(`${h.label} isn't signed in. Run: ${h.loginHint}`);
+  if (!(await h.adapter.auth.status()).signedIn) throw new UserError(signedOutLine(h));
   // A live model list is the harness's own: a name it doesn't list won't run.
   if (!model) return;
   const caps = await h.adapter.capabilities();
   if (caps.modelsLive && !caps.models.some((x) => x.id === model))
     throw new UserError(`Unknown model for ${h.label}: ${model}`);
+}
+
+/**
+ * A session's events, with an error that's its agent's sign-in (missing or expired) said in ion's words, and the agent
+ * read again, so ion doesn't go on showing it ready (Plan 22 Review Focus 1).
+ */
+export async function* signInReads(
+  events: AsyncIterable<AdapterEvent>,
+  h: HarnessEntry,
+  agents?: KnownAgents,
+): AsyncIterable<AdapterEvent> {
+  for await (const e of events) {
+    const data = e.data as { code: string; message: string };
+    const said = e.type === EV.error ? inRunWords(data, h) : data;
+    if (said !== data) agents?.recheck(h.adapter.id);
+    yield said === data ? e : { ...e, data: { ...data, ...said } };
+  }
+}
+
+/** A session that wouldn't start: its agent may be gone or signed out since ion read it, so it's read again. */
+export function startFailed(e: Error, h: HarnessEntry, agents?: KnownAgents) {
+  agents?.recheck(h.adapter.id);
+  return inRunWords({ code: "start", retryable: false, message: e.message }, h);
+}
+
+/**
+ * A run's error, as the chat shows it: a sign-in that's missing or expired says so in ion's words, with its agent's
+ * sign-in (Plan 22 Review Focus 1: an agent signed out since ion last read it).
+ */
+export function inRunWords<E extends { code: string; message: string }>(e: E, h: HarnessEntry): E {
+  return signInError(e) ? { ...e, code: "auth", message: signedOutLine(h) } : e;
 }
 
 /** A new chat: its title, project and worktree; `by`: "ion" for a thread ion started (Plan 09). */
