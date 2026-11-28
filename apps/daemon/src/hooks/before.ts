@@ -33,21 +33,24 @@ export const claudeHookKey = (r: AskingRun, call: CheckedCall, at: CheckPoint): 
 const RUNS_KEPT = 200;
 
 /**
- * Each run's plugin hook parts, checked once, at its first tool call (Task 3 review, Important 2: every plugin was
- * hashed on every tool call): none at all, unchecked, when no hook part is on. A check that fails isn't kept.
+ * Each run's plugin hook parts, checked at its first tool call (Task 3 review, Important 2: every plugin was hashed on
+ * every tool call) and again whenever their stamp changes: plugins.json written (on/off, add, remove, a setting) or a
+ * file of a plugin with a hook part on changed (re-review, 2026-11-28: a hook you turned off, or whose files changed,
+ * ran until the run ended). None at all, unchecked, when no hook part is on. A check that fails isn't kept.
  */
 function runParts(plugins: Plugins | undefined) {
-  const runs = new Map<string, Promise<HookPart[]>>();
+  const runs = new Map<string, { stamp: string; parts: Promise<HookPart[]> }>();
   return {
     of(r: AskingRun): Promise<HookPart[]> {
       if (!plugins?.hooksOn()) return Promise.resolve([]);
+      const stamp = plugins.hookStamp();
       const was = runs.get(r.runId);
-      if (was) return was;
-      const got = plugins.forRun(r.harness ?? "", false).then((p) => p.hooks);
-      runs.set(r.runId, got);
-      got.catch(() => runs.delete(r.runId));
+      if (was?.stamp === stamp) return was.parts;
+      const parts = plugins.forRun(r.harness ?? "", false).then((p) => p.hooks);
+      runs.set(r.runId, { stamp, parts });
+      parts.catch(() => runs.delete(r.runId));
       if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value!);
-      return got;
+      return parts;
     },
     forget: (runId: string) => void runs.delete(runId),
   };

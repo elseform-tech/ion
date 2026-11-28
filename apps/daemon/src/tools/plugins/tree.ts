@@ -31,6 +31,23 @@ export function filesUnder(dir: string, skipped: string[] = []): string[] {
   return out;
 }
 
+/**
+ * A cheap stamp of a folder: each file's path, size and times (its change time can't be set back), and what was
+ * left out. Not a hash of the contents: it says when to hash again (re-review, 2026-11-28).
+ */
+export function statTree(dir: string): string {
+  const skipped: string[] = [];
+  try {
+    const files = filesUnder(dir, skipped).map((rel) => {
+      const st = lstatSync(join(dir, rel));
+      return `${rel}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+    });
+    return JSON.stringify([files, skipped]);
+  } catch {
+    return "unreadable";
+  }
+}
+
 /** Copies a plugin's folder as it is (hooks too: ion runs them), without `.git` or links, within the caps. */
 export function copyTree(from: string, to: string, notes: string[]): void {
   // The folder itself, never a link to one (its parents were checked where it was found).

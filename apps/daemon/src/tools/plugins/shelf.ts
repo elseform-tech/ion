@@ -62,6 +62,8 @@ export type Latest = (kind: "npm" | "pypi", name: string) => Promise<string | nu
 export type Now = Omit<Placed, "hash" | "changed"> & Kept & { changed: boolean; current: string };
 
 export type Shelf = {
+  /** How many times plugins.json was written by this ion (every on/off, add, remove, setting). */
+  writes(): number;
   read(): KeptPlugin[];
   write(plugins: KeptPlugin[]): void;
   markOf(name: string, p: Kept, tree: string): Promise<string>;
@@ -75,7 +77,9 @@ export const movingWhy = (m: Moving) =>
 
 export function shelfOf(dir: string, sign: Sign): Shelf {
   const file = join(dir, "plugins.json");
+  let written = 0;
   return {
+    writes: () => written,
     read() {
       try {
         const v = JSON.parse(readFileSync(file, "utf8")) as {
@@ -91,6 +95,7 @@ export function shelfOf(dir: string, sign: Sign): Shelf {
       const tmp = `${file}.${process.pid}.tmp`;
       writeFileSync(tmp, JSON.stringify({ plugins }, null, 2), { mode: 0o600 });
       renameSync(tmp, file);
+      written++;
     },
     // All a run is given by: what it is, where it runs, what it uses, its files, what it runs (Task 1 review, Minor 1).
     markOf: (name, p, tree) =>

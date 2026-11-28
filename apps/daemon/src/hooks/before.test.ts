@@ -24,8 +24,10 @@ let configFile: string;
 const sign = createSigner(memorySecrets());
 
 /** A plugin `guard` whose PreToolUse hook refuses any Bash command holding "rm -rf" (hookify's example rule). */
-function guard(root: string): void {
-  put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "guard" }));
+const guard = (root: string) => guardNamed("guard")(root);
+
+const guardNamed = (name: string) => (root: string) => {
+  put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name }));
   put(
     join(root, "hooks", "pre.sh"),
     'grep -q \'"rm -rf\' && { echo \'{"hookSpecificOutput":{"permissionDecision":"deny"},"systemMessage":"No rm -rf"}\'; exit 0; }\necho "{}"\n',
@@ -35,7 +37,7 @@ function guard(root: string): void {
     join(root, "hooks", "hooks.json"),
     JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hook] }] } }),
   );
-}
+};
 
 async function yours(list: HookEntry[]) {
   const hash = await hookHasher(sign, list);
@@ -162,6 +164,39 @@ describe("your hooks and plugins' hooks before a tool runs", () => {
     expect(await before(r("codex"), typed, "gate")).toEqual({
       reason: "guard hook:PreToolUse can't see a command typed in pieces into a running shell",
     });
+  });
+
+  // Re-review, 2026-11-28 (new Important): the run's cached hook parts kept a hook you turned off, or whose files
+  // changed, running until the run ended.
+  it("a hook turned off mid-run stops at the next call; another stays on", async () => {
+    await yours([]);
+    const { plugins } = pluginsHome();
+    for (const name of ["guard", "guard2"]) {
+      await plugins.add(repo(".", guardNamed(name)).dir);
+      await plugins.setPart(name, "hook:PreToolUse", true);
+    }
+    const before = beforeTools(new Hooks({ store, db, configFile, sign }), { plugins });
+    const ls = { toolName: "Bash", kind: "command", summary: "", input: { command: "ls" } };
+    const ran = () =>
+      store.read({ chatId: "hooks", types: [EV.hookRan] }).map((e) => (e.data as { hookId: string }).hookId);
+    await before(r("codex"), ls, "gate");
+    expect(ran()).toEqual(["guard:hook:PreToolUse", "guard2:hook:PreToolUse"]);
+    await plugins.setPart("guard2", "hook:PreToolUse", false);
+    await before(r("codex"), { ...ls, input: { command: "pwd" } }, "gate");
+    expect(ran()).toEqual(["guard:hook:PreToolUse", "guard2:hook:PreToolUse", "guard:hook:PreToolUse"]);
+  });
+
+  it("a hook whose files change mid-run stops at the next call", async () => {
+    await yours([]);
+    const { dir, plugins } = pluginsHome();
+    await plugins.add(repo(".", guard).dir);
+    await plugins.setPart("guard", "hook:PreToolUse", true);
+    const before = beforeTools(new Hooks({ store, db, configFile, sign }), { plugins });
+    const rm = { toolName: "Bash", kind: "command", summary: "", input: { command: "rm -rf x" } };
+    expect(await before(r("codex"), rm, "gate")).toEqual({ reason: "No rm -rf" });
+    put(join(dir, "guard", "source", "hooks", "pre.sh"), 'echo "{}"\n');
+    expect(await before(r("codex"), { ...rm, input: { command: "rm -rf y" } }, "gate")).toBeNull();
+    expect(store.read({ chatId: "hooks", types: [EV.hookRan] })).toHaveLength(1);
   });
 
   it("never runs a plugin's hook on an ion's turn", async () => {

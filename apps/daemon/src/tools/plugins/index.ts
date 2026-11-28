@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { InstalledPlugin, PluginCatalog } from "@ion/schema";
 import { AskFirst, UserError } from "../../api/errors.js";
@@ -24,7 +24,7 @@ import {
   type Shelf,
   shelfOf,
 } from "./shelf.js";
-import { hashTree } from "./tree.js";
+import { hashTree, statTree } from "./tree.js";
 
 export type { Latest, SkillPart } from "./shelf.js";
 export type { SandboxFor } from "./install.js";
@@ -50,6 +50,11 @@ export type Plugins = {
   remove(name: string): Promise<void>;
   /** Sets a hook part to refuse the call when it fails, or not (the default). */
   setFailClosed(name: string, partId: string, on: boolean): Promise<void>;
+  /**
+   * A cheap stamp of what a run's hook parts come from: plugins.json (written by ion, or as it is on disk) and the
+   * files of each plugin with a hook part on. When it changes, `forRun` checks them again (re-review, 2026-11-28).
+   */
+  hookStamp(): string;
   /** Whether any hook part ion runs is turned on (its record, not checked: `forRun` checks it). */
   hooksOn(): boolean;
   /** What a run gets: on ion's own turns, no hooks, no skills and nothing native (Global Constraints). */
@@ -177,6 +182,14 @@ async function setPart(s: Shelf, a: PartChange) {
   return save({ ...k, parts, on: { ...k.on, [a.partId]: rec } });
 }
 
+function hookStamp(s: Shelf, dir: string): string {
+  const file = join(dir, "plugins.json");
+  const st = existsSync(file) ? statSync(file) : null;
+  const withHooks = s.read().filter((k) => k.parts.some((p) => p.kind === "hook" && k.on[p.id]));
+  const trees = withHooks.map((k) => [k.name, statTree(s.folderOf(k.name))]);
+  return JSON.stringify([s.writes(), st ? [st.size, st.mtimeMs, st.ctimeMs] : null, trees]);
+}
+
 /** A hook part set to refuse when it fails. */
 const closedOf = (s: Shelf, p: Now): { failClosed?: true } =>
   s
@@ -245,6 +258,7 @@ export function createPlugins(o: Opts): Plugins {
     },
     forRun: (agent, ionTurn) => forRun(s, agent, ionTurn),
     setFailClosed: (name, partId, on) => setFailClosed(s, name, partId, on),
+    hookStamp: () => hookStamp(s, o.dir),
     hooksOn: () =>
       s.read().some((k) => k.parts.some((p) => p.kind === "hook" && p.runsIn === "ion" && k.on[p.id])),
   };
