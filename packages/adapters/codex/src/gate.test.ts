@@ -206,6 +206,17 @@ describe("Codex's calls for a plugin's hook", () => {
     ]);
   });
 
+  // Task 3 review, Minor 3: a command typed into a shell Codex started (unified exec's write_stdin) kept its own name,
+  // so a Bash matcher missed it. What's typed is a command; an empty write (reading output) isn't.
+  it("are Bash for what's typed into a running shell", () => {
+    expect(at({ tool_name: "write_stdin", tool_input: { session_id: 3, chars: "rm -rf x\n" } })).toEqual([
+      { tool_name: "Bash", tool_input: { command: "rm -rf x" } },
+    ]);
+    expect(at({ tool_name: "write_stdin", tool_input: { session_id: 3, chars: "" } })).toEqual([
+      { tool_name: "write_stdin", tool_input: { session_id: 3, chars: "" } },
+    ]);
+  });
+
   it("are Write and Edit for a patch, one per file, by its full path", () => {
     const patch = "*** Begin Patch\n*** Add File: a.txt\n+hi\n*** Update File: b.txt\n-x\n+y\n*** End Patch";
     expect(at({ tool_name: "apply_patch", tool_input: { command: patch }, cwd: "/w" })).toEqual([

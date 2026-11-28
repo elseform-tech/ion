@@ -118,13 +118,16 @@ function patchCalls(input: Record<string, unknown>): ClaudeCall[] {
 
 /**
  * A Codex call in Claude Code's names, for a plugin's hook (Plan 24; plugins research, "Hard cases"): a command is
- * Bash, a patch Write and Edit (one per file), a web search WebSearch, an image Read; MCP tools are named Claude's way
+ * Bash (what's typed into a running shell too), a patch Write and Edit (one per file), a web search WebSearch, an image Read; MCP tools are named Claude's way
  * already. Anything else by its kind.
  */
 export function codexClaudeCall(call: CheckedCall): ClaudeCall[] {
   const input = ownInput(call);
   const command = COMMANDS.has(call.toolName) ? commandOf(input) : null;
   if (command !== null) return [claudeBash(command)];
+  // What's typed into a shell Codex started (unified exec) is a command; an empty write only reads its output.
+  const typed = call.toolName === "write_stdin" ? str(input.chars)?.trim() : undefined;
+  if (typed) return [claudeBash(typed)];
   if (call.toolName === "apply_patch") {
     const edits = patchCalls(input);
     if (edits.length) return edits;
