@@ -1,7 +1,7 @@
 import type { AdapterEvent, Session } from "@ion/adapter-kit";
 import { EV } from "@ion/schema";
 import { cleanWhy, type IonLine, NO_AGENT, STOPPED, TOO_LONG } from "./fallback.js";
-import { forgetSession, type Kept, keepSession } from "./sessions.js";
+import { forgetSession, type Kept, keepSession, settleOwnFolder } from "./sessions.js";
 
 /**
  * How a turn's session ended: its last message, its native id, whether it ran past its limit, and `stuck`: it
@@ -83,4 +83,23 @@ export function settle(d: SessionDeps, ionId: string, kept: Omit<Kept, "nativeId
   if (broken) forgetSession(d, ionId);
   else keep();
   return said;
+}
+
+/**
+ * Closes a turn's session (waiting CLOSE_MS at most) and settles its folder: gone once the session is over, never
+ * while its agent may still use it (Task 4 review, M2/M3). True: it didn't close (stuck).
+ */
+export async function closeTurn(
+  own: string,
+  started: Promise<unknown>,
+  current: () => Session | undefined,
+): Promise<boolean> {
+  const s = current();
+  const closed = s ? await closing(s) : null;
+  const close = () => {
+    const later = current();
+    return later ? closing(later) : Promise.resolve(true);
+  };
+  settleOwnFolder(own, { closed, started, close });
+  return closed === false;
 }

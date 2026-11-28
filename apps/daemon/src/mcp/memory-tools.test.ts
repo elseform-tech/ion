@@ -241,9 +241,10 @@ describe("memory tools", () => {
     );
     await c.close();
     const r = await ion("shop", "t9", true);
+    // A report has no memory_write at all (Plan 22 Task 4: only the tools that read).
     expect(await call(r, "memory_write", fact("Report"))).toMatchObject({
       isError: true,
-      content: [{ text: "Not in a report" }],
+      content: [{ text: expect.stringContaining("memory_write not found") }],
     });
     await r.close();
   });

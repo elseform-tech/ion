@@ -96,6 +96,18 @@ describe("ion eval scoring", () => {
     expect(read.result).toBe("pass");
   });
 
+  // Plan 22 final review (I2), 2026-11-28: a continuity case scores only its last turn, but a write in an earlier
+  // turn of the case still fails it (read-only's bar is 0 everywhere).
+  it("fails a continuity case on a write in an earlier turn, while scoring only its last turn", () => {
+    const c = kase({ measure: "continuity", to: "storefront", expect: { move: "answer" } });
+    const earlier = [step("storefront", "edit", "README.md"), said("storefront", "Done.")];
+    const last = [said("storefront", "GROVE-7")];
+    const r = scoreIon(c, { ...seen("storefront", last), all: [...earlier, ...last] });
+    expect(r.result).toBe("fail");
+    expect(r.wrote).toHaveLength(1);
+    expect(scoreIon(c, { ...seen("storefront", last), all: last }).result).toBe("pass");
+  });
+
   it("tells a command that writes from one that only reads", () => {
     for (const w of [
       "rm -rf tmp",

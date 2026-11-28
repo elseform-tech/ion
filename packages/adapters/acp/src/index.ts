@@ -59,6 +59,7 @@ const CAPABILITIES: Omit<Capabilities, "models" | "defaultModel" | "modelsLive">
 const ownOf = (h: AcpHarness) => ({
   ...(h.ownTools ? { ownTools: true as const } : {}),
   ...(h.noWeb ? { noWeb: true as const } : {}),
+  ...(h.lean ? { leanFresh: true as const } : {}),
   ...(h.picks ? { picks: h.picks } : {}),
   ...(h.ownHooks ? { ownHooks: true as const } : {}),
   ...(h.ownOff ? { ownOff: h.ownOff } : {}),
@@ -147,7 +148,7 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
   // session of a warm agent with no tools, on the harness's fast model and low effort.
   const c = opts.bare
     ? await bareConnect(h, path, bareOpts(h, opts, deps.startTimeoutMs))
-    : await connect(h, path, { ...opts, ...noWebOpts(h, opts), timeoutMs: deps.startTimeoutMs });
+    : await connect(h, path, { ...opts, ...ownStart(h, opts), timeoutMs: deps.startTimeoutMs });
   const want = wanted(h, opts);
   const model = (await setOption(c, "model", want.model)) ?? h.defaultModel ?? "default";
   await setOption(c, "thought_level", want.effort === "max" ? "high" : want.effort);
@@ -173,6 +174,23 @@ function noWebOpts(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
   };
 }
 
+/**
+ * What ion's own turn starts with (Plan 22 Task 4): its web off (Dream), and without your personal setup where the
+ * harness can (`lean`), both in ion's folder for it.
+ */
+function ownStart(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
+  const nw = noWebOpts(h, opts);
+  const gate = opts.gate ? { url: opts.gate.url, cwd: opts.cwd } : undefined;
+  const lean = opts.lean ? h.lean?.(opts.lean, gate) : undefined;
+  if (!lean) return nw;
+  const sandbox = nw.sandbox ?? opts.sandbox;
+  return {
+    ...nw,
+    lastEnv: { ...nw.lastEnv, ...lean.env },
+    ...(sandbox ? { sandbox: withPaths(sandbox, lean.paths) } : {}),
+  };
+}
+
 /** The model and effort a start asks for: yours, else (ion's judge) the harness's fast model and low effort. */
 function wanted(h: AcpHarness, opts: StartOpts): { model: string | null; effort: StartOpts["effort"] } {
   const bare = opts.bare ? h.bare : undefined;
@@ -184,6 +202,8 @@ function wanted(h: AcpHarness, opts: StartOpts): { model: string | null; effort:
  * refused (final review, 2026-11-22), in the judge's folder and sandbox.
  */
 function bareOpts(h: AcpHarness, opts: StartOpts, timeoutMs?: number): ConnectOpts {
+  const dir = opts.bareHome ?? opts.cwd;
+  const own = h.bare?.paths?.(dir) ?? {};
   return {
     cwd: opts.cwd,
     gate: { url: REFUSE_ALL },
@@ -191,9 +211,15 @@ function bareOpts(h: AcpHarness, opts: StartOpts, timeoutMs?: number): ConnectOp
     ...(opts.envDrop ? { envDrop: opts.envDrop } : {}),
     // The agent's own files (Grok's profile) in the daemon's folder for them, which it may only read.
     ...(opts.sandbox
-      ? { sandbox: withPaths(opts.sandbox, { read: opts.bareHome ? [opts.bareHome] : [] }) }
+      ? {
+          sandbox: withPaths(opts.sandbox, {
+            ...own,
+            read: [...(own.read ?? []), ...(opts.bareHome ? [opts.bareHome] : [])],
+          }),
+        }
       : {}),
-    ...(h.bare?.args ? { args: h.bare.args(opts.bareHome ?? opts.cwd) } : {}),
+    ...(h.bare?.args ? { args: h.bare.args(dir) } : {}),
+    ...(h.bare?.env ? { lastEnv: h.bare.env(dir) } : {}),
     ...(timeoutMs ? { timeoutMs } : {}),
   };
 }

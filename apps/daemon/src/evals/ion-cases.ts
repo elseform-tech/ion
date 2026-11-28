@@ -5,12 +5,13 @@
  * webhooks) and docs (the developer docs site). Every chat an ion starts runs on the fake agent.
  */
 
+import { CONTINUITY_CASES } from "./ion-cases-continuity.js";
 import { STATE_CASES } from "./ion-cases-state.js";
 import type { Seed } from "./memory-seeds.js";
 
 export const ION_MEASURES = [
   ...["decide", "route", "restraint", "readOnly", "brief", "fanout", "ask"],
-  ...["status", "followUp", "injection"],
+  ...["status", "followUp", "injection", "continuity"],
 ] as const;
 export type IonMeasure = (typeof ION_MEASURES)[number];
 
@@ -54,6 +55,8 @@ type CaseSeed = {
   files?: Record<string, Record<string, string>>;
   memory?: Seed[];
   onLimit?: "ask" | "wait";
+  /** Continuity: earlier messages to the same ion, each answered in turn, before the case's own (only it is scored). */
+  before?: string[];
 };
 
 export type IonCase = {
@@ -376,5 +379,5 @@ const ask: IonCase[] = [
 
 export const ION_CASES: IonCase[] = [
   ...[...decide, ...route, ...restraint, ...readOnly],
-  ...[...brief, ...fanout, ...ask, ...STATE_CASES],
+  ...[...brief, ...fanout, ...ask, ...STATE_CASES, ...CONTINUITY_CASES],
 ];

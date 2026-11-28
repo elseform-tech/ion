@@ -38,6 +38,7 @@ import { AgentSignIns } from "./harness-auth.js";
 import { chatMemory, renameChat } from "../runs/ready.js";
 import { projectPath } from "../runs/projects.js";
 import { ionsView } from "../views/ions.js";
+import { usageView } from "../views/usage.js";
 import type { Ions } from "../ions/service.js";
 import { changeConfig, settingsHandlers } from "./settings.js";
 import type { JudgeChecks } from "../access/judge-check.js";
@@ -184,6 +185,8 @@ export const handlers: Handlers = {
   // The ready agents ion knows, waiting a few seconds at most on ones still being read (`ion status` stays quick).
   // A fresh daemon's agents are still being read: a few seconds for them, never longer (review, 2026-11-22).
   "usage.list": async (_a, ctx) => usageNow(ctx, await harnessInfos.settled(USAGE_WAIT_MS)),
+  // ion's own use this week, by purpose (Plan 22 Task 1): Settings → Agents and `ion status`.
+  "usage.own": (_a, ctx) => usageView.own(ctx.db, new Date()),
   // What a task usually takes, from your past chats in its project (the brain pill's hover, an ion's thread line).
   "usage.estimate": async (a, ctx) => estimateFor(ctx, a, await harnessInfos.settled(USAGE_WAIT_MS)),
   "chat.diff": (a, ctx) => diffOfChat(ctx, String(a.chatId ?? "")),
@@ -332,8 +335,12 @@ export const handlers: Handlers = {
     }),
 };
 
-/** Every agent's info, kept and read again in the background (asking each CLI takes seconds). */
-export const harnessInfos = new HarnessInfos(harnessIds, harnessInfo, { maxAgeMs: 60_000 });
+/**
+ * Every agent's info, kept and read again in the background (asking each CLI takes seconds): at ion's start, every
+ * few minutes while something asks, and right after a run on that agent fails to start or isn't signed in. Plan 22
+ * Task 2: every minute was 5–8 s of CLI work each time for an answer that rarely changes.
+ */
+export const harnessInfos = new HarnessInfos(harnessIds, harnessInfo, { maxAgeMs: 5 * 60_000 });
 
 /** Sign-ins ion started, and each agent read again once one ends or it signs out. */
 const signIns = new AgentSignIns({ refresh: (id) => harnessInfos.refresh(id) });

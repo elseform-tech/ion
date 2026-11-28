@@ -1,17 +1,26 @@
-import type { AdapterEvent } from "@ion/adapter-kit";
 import { type Billing, EV } from "@ion/schema";
 import { harnessRunner } from "../access/index.js";
 import { ownAgents, readyNow } from "../access/judge-agents.js";
 import { JudgeChecks, judgeCheckTime } from "../access/judge-check.js";
 import { agentOrder, getHarness } from "../adapters/registry.js";
 import { loadUserConfig } from "@ion/config";
-import { usageView } from "../views/usage.js";
+import { type Recorder, usageView } from "../views/usage.js";
 import { strongestBrain } from "../ions/brain.js";
 import type { Db, EventStore } from "../store/index.js";
 import { harnessInfos } from "./commands.js";
 
 /** The agents signed in now (what's known; the judge and ion's brain pick from them). */
 const readyAgents = readyNow(harnessInfos);
+
+/**
+ * The agents as ion's turns read them: all, one, and one read again when a turn finds it signed out or gone (Plan 22
+ * final review, I1).
+ */
+export const ionAgents = () => ({
+  agents: () => harnessInfos.list(),
+  agent: (id: string) => harnessInfos.one(id),
+  recheck: (id: string) => harnessInfos.recheck(id),
+});
 
 /** How an agent bills on this model: asked of the agent when it can say (opencode's prices), else its sign-in's. */
 export async function billingOn(agent: string, model: string): Promise<Billing | null> {
@@ -55,7 +64,7 @@ const LOOK_EVERY_MS = 30 * 60_000;
 export function ownModels(
   opts: { dataDir: string; configFile: string },
   d: { db: Db; store: EventStore },
-  record: (harness: string, e: AdapterEvent, startedAt: string) => void,
+  record: Recorder,
 ) {
   const { db } = d;
   const state: { judges?: JudgeChecks } = {};
@@ -68,12 +77,15 @@ export function ownModels(
     return b ? [b.agent, b.model].filter(Boolean).join(":") : undefined;
   };
   const passed = (id: string) => state.judges?.passed(id) ?? false;
-  const own = ownAgents({ ...opts, record }, db, { ready: readyAgents, passed, strongest });
+  // A judge, check or quick-model call that finds its agent signed out has it read again (Plan 22 final review, I1).
+  const recheck = (id: string) => harnessInfos.recheck(id);
+  const own = ownAgents({ ...opts, record, recheck }, db, { ready: readyAgents, passed, strongest });
   const judge = harnessRunner(own);
   const config = () => loadUserConfig(opts.configFile).config;
   const judges = new JudgeChecks({
     dataDir: opts.dataDir,
-    run: judge,
+    // What a check spends is ion's checks, not the judge (Plan 22 Task 1).
+    run: harnessRunner(own, "judge", "checks"),
     ready: readyAgents,
     billing: billingOn,
     // Only when it needs one, on Automatic's first free agent, stopping at its limit (Plan 21, 2026-11-28).

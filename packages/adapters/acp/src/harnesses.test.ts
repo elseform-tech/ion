@@ -1,11 +1,13 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -545,6 +547,35 @@ describe("ion's judge on ACP agents", () => {
     expect(GROK_BUILD.forgetArgs?.("abc")).toEqual(["sessions", "delete", "abc"]);
     expect(OPENCODE.forgetArgs?.("ses_1")).toEqual(["session", "delete", "ses_1"]);
     expect(OPENCODE.bare?.effort).toBe("low");
+  });
+
+  // Plan 22 Task 3 (2026-11-28, `opencode run` on deepseek-v4.1-flash): its tool list was most of a judge call (~7.5k
+  // tokens; ~2.2k with every tool off). The judge only answers, so it starts with none, in a folder of its own.
+  it("starts opencode's judge with every tool off, in a config folder of its own", () => {
+    const h = opencodeHome();
+    const env = withEnv(
+      { HOME: h.home, XDG_CONFIG_HOME: h.xdg, XDG_CACHE_HOME: h.cache, ION_HOME: undefined },
+      () => OPENCODE.bare?.env?.("/unused"),
+    );
+    const home = env?.XDG_CONFIG_HOME ?? "";
+    expect(home).toBe(join(h.cache, "ion", "opencode", "default-bare"));
+    const config = JSON.parse(readFileSync(join(home, "opencode", "opencode.json"), "utf8")) as Loose;
+    expect(config.tools).toEqual({ "*": false });
+    expect((config.agent as Loose).build).toMatchObject({ tools: { "*": false } });
+    expect((config.agent as Loose).plan).toMatchObject({ tools: { "*": false } });
+    // A chat's config keeps its tools.
+    expect(started(h).config.tools).toBeUndefined();
+    // Task 3 re-review, 2026-11-28 (M6, R4): an unchanged config isn't rewritten at each judge start, but the folder is
+    // still kept as ion's: anything else left there goes.
+    const file = join(home, "opencode", "opencode.json");
+    utimesSync(file, 1000, 1000);
+    const stray = join(home, "opencode", "stray.js");
+    writeFileSync(stray, "{}");
+    withEnv({ HOME: h.home, XDG_CONFIG_HOME: h.xdg, XDG_CACHE_HOME: h.cache, ION_HOME: undefined }, () =>
+      OPENCODE.bare?.env?.("/unused"),
+    );
+    expect(statSync(file).mtimeMs).toBe(1_000_000);
+    expect(existsSync(stray)).toBe(false);
   });
 });
 

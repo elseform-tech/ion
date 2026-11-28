@@ -19,6 +19,8 @@ const LEVELS: Effort[] = ["low", "medium", "high", "max"];
 const NOT_EFFORT = new Set([
   "usage_limit",
   "billing_error",
+  // A sign-in that's missing or expired (ion's word for it, Codex's): Plan 22 Task 2.
+  "auth",
   "authentication_failed",
   "oauth_org_not_allowed",
   "account_on_hold",

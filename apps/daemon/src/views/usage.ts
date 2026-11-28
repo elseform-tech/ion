@@ -1,5 +1,12 @@
 import type { AdapterEvent } from "@ion/adapter-kit";
-import { EV, type IonEvent, type NewEvent, type UsageWindow } from "@ion/schema";
+import {
+  EV,
+  type IonEvent,
+  type NewEvent,
+  type OwnPurpose,
+  type OwnUse,
+  type UsageWindow,
+} from "@ion/schema";
 import type { Db, View } from "../store/index.js";
 
 /** One agent's usage as the view keeps it (how it bills comes from its sign-in, not from here). */
@@ -42,6 +49,15 @@ const harnessOf = (db: Db, runId: string): string | null =>
       | undefined
   )?.harness ?? null;
 
+/**
+ * What a usage row was for: ion's own call says (its purpose); a chat's run (one an ion started too) is "chats"; ion's
+ * own from before purposes (no chat, none said) is "other".
+ */
+function purposeOf(e: IonEvent, d: Data): string {
+  if (typeof d.purpose === "string") return d.purpose;
+  return e.chatId ? "chats" : "other";
+}
+
 function reported(db: Db, e: IonEvent, harness: string, d: Data): void {
   // Every token it processed when the agent counts them all; else what it said (a partial count has no total).
   const total = typeof d.totalTokens === "number" ? d.totalTokens : null;
@@ -51,9 +67,9 @@ function reported(db: Db, e: IonEvent, harness: string, d: Data): void {
   // Its chat and the windows as it reported them: what estimates learn from (views/estimate.ts).
   const windows = Array.isArray(d.windows) && d.windows.length ? JSON.stringify(d.windows) : null;
   db.prepare(
-    `INSERT INTO view_usage (run_id, chat_id, harness, at, tokens, total, cost, model, windows)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(e.runId, e.chatId, harness, e.ts, tokens, total, cost, model, windows);
+    `INSERT INTO view_usage (run_id, chat_id, harness, at, tokens, total, cost, model, windows, purpose)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(e.runId, e.chatId, harness, e.ts, tokens, total, cost, model, windows, purposeOf(e, d));
   // Its windows as this run reported them: none (it stopped reporting) clears the last ones, never keeps them.
   db.prepare(
     `INSERT INTO view_usage_agents (harness, windows) VALUES (?, ?)
@@ -179,6 +195,17 @@ function agents(db: Db, now: Date): Record<string, AgentUsageRow> {
   return out;
 }
 
+/** ion's own use over the 7 days before `now` (Plan 22 Task 1): its tokens by purpose, biggest first; your chats apart. */
+function own(db: Db, now: Date): OwnUse {
+  const by = db
+    .prepare(
+      `SELECT purpose, sum(tokens) AS tokens FROM view_usage
+       WHERE at >= ? AND at <= ? AND purpose IS NOT 'chats' GROUP BY purpose ORDER BY tokens DESC, purpose`,
+    )
+    .all(new Date(now.getTime() - WEEK_MS).toISOString(), now.toISOString()) as OwnUse["by"];
+  return { tokens: by.reduce((n, b) => n + b.tokens, 0), by };
+}
+
 /**
  * What of an ion's turn or the judge's session goes in its agent's ledger (the user, 2026-11-22: ions' spending and
  * limits count too): its usage, and a limit it hit, named with the agent and kept off any chat. Null for the rest.
@@ -186,37 +213,46 @@ function agents(db: Db, now: Date): Record<string, AgentUsageRow> {
 export function ledgerEvent(
   harness: string,
   e: AdapterEvent,
-  s: { runId: string | null; startedAt: string },
+  s: { runId: string | null; startedAt: string; purpose: OwnPurpose },
 ): NewEvent | null {
   const d = e.data as Data;
   const limit = e.type === EV.error && !!d.limit;
   // One that ended well, with when it started: it clears a mark made before it (the agent is past its limit).
   const done = e.type === EV.runFinished && d.status === "done";
   if (e.type !== EV.usageReported && !limit && !done) return null;
-  const data = { ...e.data, harness, ...(done ? { startedAt: s.startedAt } : {}) };
+  // What it spent says what it was for (Plan 22 Task 1).
+  const purpose = e.type === EV.usageReported ? { purpose: s.purpose } : {};
+  const data = { ...e.data, harness, ...(done ? { startedAt: s.startedAt } : purpose) };
   return { ...e, data, chatId: null, runId: s.runId, origin: "adapter" };
 }
 
 /** Keeps what of a session goes in its agent's ledger (ledgerEvent), for sessions outside a chat's run. */
 export const recordTo =
   (store: { append(e: NewEvent): unknown }) =>
-  (harness: string, e: AdapterEvent, startedAt: string): void => {
-    const kept = ledgerEvent(harness, e, { runId: null, startedAt });
+  (harness: string, e: AdapterEvent, startedAt: string, purpose: OwnPurpose): void => {
+    const kept = ledgerEvent(harness, e, { runId: null, startedAt, purpose });
     if (kept) store.append(kept);
   };
 
+/** Hears each event of one of ion's own sessions with its agent, when it started and what it was for (recordTo). */
+export type Recorder = ReturnType<typeof recordTo>;
+
 /** Each agent's usage ledger (tokens, cost, windows) and its limit, from its runs' events. */
-export const usageView: View & { agents(db: Db, now: Date): Record<string, AgentUsageRow> } = {
+export const usageView: View & {
+  agents(db: Db, now: Date): Record<string, AgentUsageRow>;
+  own(db: Db, now: Date): OwnUse;
+} = {
   name: "usage",
   // 2: a limit's mark says whether its reset was guessed. 3: each usage row's model. 4: its chat and windows
-  // (estimates). 5: its total (every token, cached context too; none when the agent's count is partial).
-  version: 5,
+  // (estimates). 5: its total (every token, cached context too; none when the agent's count is partial). 6: what it
+  // was for (ion's own purposes, "chats", "other").
+  version: 6,
   // view_usage_edits: version 4's, dropped.
   tables: ["view_usage", "view_usage_agents", "view_usage_edits"],
   migrate(db) {
     db.exec(`CREATE TABLE IF NOT EXISTS view_usage (
       run_id TEXT, chat_id TEXT, harness TEXT NOT NULL, at TEXT NOT NULL, tokens INTEGER NOT NULL, total INTEGER,
-      cost REAL NOT NULL, model TEXT, windows TEXT)`);
+      cost REAL NOT NULL, model TEXT, windows TEXT, purpose TEXT)`);
     db.exec("CREATE INDEX IF NOT EXISTS view_usage_chat ON view_usage (harness, chat_id)");
     db.exec("CREATE INDEX IF NOT EXISTS view_usage_at ON view_usage (at)");
     db.exec(`CREATE TABLE IF NOT EXISTS view_usage_agents (
@@ -240,4 +276,5 @@ export const usageView: View & { agents(db: Db, now: Date): Record<string, Agent
     else if (e.type === EV.runFinished && d.status === "done") cleared(db, harness, startOf(db, e, d));
   },
   agents,
+  own,
 };

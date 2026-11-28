@@ -2,7 +2,8 @@ import type { NewEvent } from "@ion/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "./index.js";
-import { agentReset, usageView } from "./usage.js";
+import type { AdapterEvent } from "@ion/adapter-kit";
+import { agentReset, ledgerEvent, recordTo, usageView } from "./usage.js";
 
 let db: Db;
 let store: EventStore;
@@ -140,6 +141,102 @@ describe("usageView", () => {
     append("r2", "usage.reported", { model: "opencode-go/glm-5.3", inputTokens: 1, outputTokens: 1 });
     append("r2", "usage.reported", { model: "opencode-go/glm-5.3", inputTokens: 1, outputTokens: 1 });
     expect(agent("opencode")?.models).toEqual(["opencode-go/glm-5.3", "opencode/big-pickle"]);
+  });
+});
+
+// Plan 22 Task 1 (2026-11-28): ion's own work (the judge, ions, Dream, answers, checks) is summed by purpose, apart
+// from your chats, so ion can say what its own work costs.
+describe("ion's own use", () => {
+  const used = (tokens: number): AdapterEvent =>
+    ({ type: "usage.reported", data: { model: "m", inputTokens: tokens, outputTokens: 0 } }) as AdapterEvent;
+  const own = () => usageView.own(db, new Date());
+
+  it("each of ion's own calls records its purpose", () => {
+    const at = new Date().toISOString();
+    const turn = ledgerEvent("grok-build", used(10), { runId: "turn_1", startedAt: at, purpose: "ions" });
+    expect(turn?.data).toMatchObject({ harness: "grok-build", purpose: "ions" });
+    expect(turn?.chatId).toBeNull();
+    const seen: NewEvent[] = [];
+    recordTo({ append: (e: NewEvent) => seen.push(e) })("opencode", used(5), at, "judge");
+    expect(seen.map((e) => e.data)).toEqual([
+      expect.objectContaining({ harness: "opencode", purpose: "judge" }),
+    ]);
+  });
+
+  it("a chat's run isn't counted as ion's own", () => {
+    start("r1", "opencode");
+    append("r1", "usage.reported", { model: "m", inputTokens: 500, outputTokens: 0 });
+    expect(own()).toEqual({ tokens: 0, by: [] });
+    // Still in the agent's line: your chats count there.
+    expect(agent("opencode")?.week.tokens).toBe(500);
+  });
+
+  it("the overhead line sums by purpose", () => {
+    const at = new Date().toISOString();
+    const keep = recordTo(store);
+    keep("opencode", used(70), at, "judge");
+    keep("grok-build", used(20), at, "ions");
+    keep("grok-build", used(5), at, "ions");
+    keep("grok-build", used(5), at, "dream");
+    start("r1", "opencode");
+    append("r1", "usage.reported", { model: "m", inputTokens: 1000, outputTokens: 0 });
+    // From before purposes: ion's own (no chat), its purpose unknown.
+    store.append({
+      chatId: null,
+      runId: null,
+      origin: "adapter",
+      type: "usage.reported",
+      data: {
+        model: "m",
+        inputTokens: 3,
+        outputTokens: 0,
+        harness: "opencode",
+      },
+    } as NewEvent);
+    expect(own()).toEqual({
+      tokens: 103,
+      by: [
+        { purpose: "judge", tokens: 70 },
+        { purpose: "ions", tokens: 25 },
+        { purpose: "dream", tokens: 5 },
+        { purpose: "other", tokens: 3 },
+      ],
+    });
+    // Only the last 7 days.
+    expect(usageView.own(db, new Date(Date.now() + 8 * 1440 * MIN))).toEqual({ tokens: 0, by: [] });
+  });
+});
+
+// Task 1 review, 2026-11-28: every existing ion upgrades a version-5 usage view that holds unstamped rows. It must
+// replay cleanly (no "no such column") and file them as chats (a chat's run) or other (ion's own, from before).
+describe("upgrading the usage view", () => {
+  it("replays a version-5 view's unstamped rows as chats and other", () => {
+    start("r1", "opencode");
+    append("r1", "usage.reported", { model: "m", inputTokens: 40, outputTokens: 0 });
+    store.append({
+      chatId: null,
+      runId: null,
+      origin: "adapter",
+      type: "usage.reported",
+      data: {
+        model: "m",
+        inputTokens: 7,
+        outputTokens: 0,
+        harness: "grok-build",
+      },
+    } as NewEvent);
+    // The view as version 5 left it: no purpose column.
+    db.exec("DROP TABLE view_usage");
+    db.exec(`CREATE TABLE view_usage (run_id TEXT, chat_id TEXT, harness TEXT NOT NULL, at TEXT NOT NULL,
+      tokens INTEGER NOT NULL, total INTEGER, cost REAL NOT NULL, model TEXT, windows TEXT)`);
+    db.prepare("UPDATE view_versions SET version = 5 WHERE name = 'usage'").run();
+    expect(new EventStore(db, allViews)).toBeInstanceOf(EventStore);
+    const rows = db.prepare("SELECT purpose, tokens FROM view_usage ORDER BY tokens").all();
+    expect(rows).toEqual([
+      { purpose: "other", tokens: 7 },
+      { purpose: "chats", tokens: 40 },
+    ]);
+    expect(usageView.own(db, new Date())).toEqual({ tokens: 7, by: [{ purpose: "other", tokens: 7 }] });
   });
 });
 

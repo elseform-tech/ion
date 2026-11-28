@@ -342,7 +342,8 @@ export function forget(h: AcpHarness, bin: string, o: ConnectOpts, sessionId: st
   const args = h.forgetArgs?.(sessionId);
   if (!args) return;
   const run = sandboxed(withPaths(o.sandbox, h.sandboxPaths?.() ?? {}), bin, args);
-  const env = { ...agentEnv(process.env, o.envDrop), ...o.env };
+  // In the agent's own home when the start gave it one (Task 3 review: the judge's Grok), where the session is.
+  const env = { ...agentEnv(process.env, o.envDrop), ...o.env, ...o.lastEnv };
   // Not in the session's folder: it may be gone by now.
   const child = spawn(run.command, run.args, { stdio: "ignore", env });
   child.on("error", () => {});

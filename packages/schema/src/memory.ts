@@ -114,6 +114,8 @@ export const memoryEventSchemas = {
     status: z.enum(["started", "done", "failed", "late"]),
     /** The night it's for (that night's 3:00; weekly, Monday's); none for one you asked for now. */
     period: z.string().optional(),
+    /** The scopes its passes ran ("you", or a project's id): a night skips a scope with nothing new. */
+    ran: z.array(z.string().max(200)).max(500).optional(),
   }),
 };
 

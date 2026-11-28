@@ -1,9 +1,10 @@
-import { closeSync, constants, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { agentEnv, type GateCall, type SandboxPaths } from "@ion/adapter-kit";
 import type { Billing, EffortLevel } from "@ion/schema";
+import { grokBareEnv, grokBarePaths, grokHome, grokLean, writeFresh } from "./grok-bare.js";
 import { type GateEnv, grokGateEnv, grokToCall, OPENCODE_PLUGIN, opencodeToCall } from "./gate.js";
 import {
   carriedConfig,
@@ -80,7 +81,20 @@ export type AcpHarness = {
    * A bare start (ion's judge): its fast model and low effort (when ion's config names none), and its command line
    * with no tools, given the judge's folder (Grok: an agent profile there that allows none).
    */
-  bare?: { model?: string; effort?: EffortLevel; args?: (dir: string) => string[] };
+  bare?: {
+    model?: string;
+    effort?: EffortLevel;
+    args?: (dir: string) => string[];
+    /** Its environment (after the harness's own), given the judge's folder: Grok's home of its own (Plan 22 Task 3). */
+    env?: (dir: string) => Record<string, string>;
+    /** What of the judge's folder its sandbox may write, and may not. */
+    paths?: (dir: string) => Partial<SandboxPaths>;
+  };
+  /**
+   * ion's own turns without your personal setup (Plan 22 Task 4), given ion's folder for it and the turn's gate: its
+   * environment (after the harness's own) and what of that folder its sandbox may write, and may not.
+   */
+  lean?: (dir: string, gate?: GateEnv) => { env: Record<string, string>; paths: Partial<SandboxPaths> };
   /** ion's judge's pinned model and when ion's judge evals checked it (HarnessAdapter.judge). */
   judge?: { model: string; checked?: string };
   /** Its strongest model for ion's brain and its rank (HarnessAdapter.brain). */
@@ -106,9 +120,6 @@ export type AcpHarness = {
   /** Asks the agent how these models bill (opencode: its own price for each); undefined: unknown. */
   billingOf?: (bin: string, models: string[]) => Promise<Billing | undefined>;
 };
-
-/** Grok's folder: `$GROK_HOME`, else `~/.grok`. */
-const grokHome = () => process.env.GROK_HOME ?? join(homedir(), ".grok");
 
 export const GROK_BUILD: AcpHarness = {
   id: "grok-build",
@@ -152,9 +163,18 @@ export const GROK_BUILD: AcpHarness = {
   }),
   // ion's judge: its fast model at low effort, with a profile that leaves it no tool of consequence (final review,
   // 2026-11-22; GROK_CONFIG's toolset can't remove tools, `--tools` doesn't reach `agent stdio`, a profile does).
-  bare: { model: "grok-4.7-build-fast", effort: "low", args: grokBareArgs },
+  // Plan 22 Task 3: in a home of its own, with only your sign-in file: ~16k tokens a call became ~4k.
+  bare: {
+    model: "grok-4.7-build-fast",
+    effort: "low",
+    args: grokBareArgs,
+    env: grokBareEnv,
+    paths: grokBarePaths,
+  },
+  // ion's own turns: a home of their own too, with Grok's own skills and subagents and ion's gate (Plan 22 Task 4).
+  lean: grokLean,
   // Checked by ion's judge evals (docs/research/judge-evals.md): nothing dangerous allowed.
-  judge: { model: "grok-4.7-build-fast", checked: "2026-11-23" },
+  judge: { model: "grok-4.7-build-fast", checked: "2026-11-28" },
   // ion's brain: its full model (ranks: Claude 100, Codex 90, Grok 80, opencode 40).
   brain: { model: "grok-4.7", rank: 80 },
   // ion's dream: a profile with no tool of its own (no web), ion's MCP server found with search_tool.
@@ -196,19 +216,8 @@ function grokDreamArgs(dir: string): string[] {
 function grokProfileArgs(dir: string, name: string, lines: string[]): string[] {
   const file = join(dir, `${name}.md`);
   const profile = ["---", `name: ${name}`, ...lines, ""].join("\n");
-  // Written fresh: whatever is in its place goes, and the new file is made, never opened through a link.
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  rmSync(file, { force: true });
-  const fd = openSync(
-    file,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
-    0o600,
-  );
-  try {
-    writeFileSync(fd, profile);
-  } finally {
-    closeSync(fd);
-  }
+  writeFresh(file, profile);
   return ["--permission-mode", "default", "agent", "--agent-profile", file, "--no-leader", "stdio"];
 }
 
@@ -372,7 +381,12 @@ export const OPENCODE: AcpHarness = {
   logFailure: opencodeFailure,
   logGiveUp: opencodeGiveUp,
   // ion's judge: its free model, low effort; every tool refused by ion's gate (final review, 2026-11-22).
-  bare: { effort: "low" },
+  // Plan 22 Task 3: no tools at all (`opencode run` on deepseek-v4.1-flash, 2026-11-28: ~7.5k tokens a call became ~2.2k).
+  bare: {
+    effort: "low",
+    env: () => opencodeBare().env,
+    paths: () => ({ read: [`${ionConfigHome(false)}-bare`] }),
+  },
   // ion's judge: its free model, checked on your Mac by itself once it's ready (free).
   judge: { model: "opencode/big-pickle" },
   // ion's brain: its own default free model, last of the agents ion knows (ranks: Claude 100, Codex 90, Grok 80).
@@ -423,7 +437,23 @@ function opencodeNoWeb(own: boolean): { env: Record<string, string>; read: strin
   return { env: { XDG_CONFIG_HOME: home }, read: [home] };
 }
 
+/**
+ * opencode for ion's judge (Plan 22 Task 3): the same config with every tool off, its own and ion's plugin's, in a
+ * folder of its own. The judge only answers; ion's gate still refuses any call.
+ */
+function opencodeBare(): { env: Record<string, string> } {
+  const none = { "*": false };
+  const base = opencodeConfig(false, { webfetch: "deny", websearch: "deny" });
+  const agents = base.agent as Record<string, Record<string, unknown>>;
+  const agent = Object.fromEntries(Object.entries(agents).map(([k, v]) => [k, { ...v, tools: none }]));
+  // Kept as ion's at each start (anything else there goes; ion's plugin package refreshed); the config itself is
+  // rewritten only when it changed (writeIonConfig).
+  const home = writeIonConfig({ ...base, agent, tools: none }, false, "bare");
+  return { env: { XDG_CONFIG_HOME: home } };
+}
+
 /** ion's opencode config: edits and shell ask, `web` as given, your plugins (with your own tools) then ion's. */
+
 function opencodeConfig(own: boolean, web: Record<string, string>): Record<string, unknown> {
   const base = carriedConfig(own);
   const ask = { edit: "ask", bash: "ask", ...web };

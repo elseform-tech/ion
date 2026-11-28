@@ -1,18 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   type ApprovalRequest,
   type HarnessAdapter,
   ION_SERVER,
-  projectRoots,
   type Session,
   type StartOpts,
 } from "@ion/adapter-kit";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
 import { EV, type HarnessInfo } from "@ion/schema";
-import { ionDirsOf } from "../access/index.js";
 import type { RuleCtx } from "../access/rules.js";
 import { getHarness } from "../adapters/registry.js";
 import { UserError } from "../api/errors.js";
@@ -20,9 +17,11 @@ import type { GateAnswer } from "../gate/index.js";
 import type { Grants, IonScope } from "../mcp/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { type IonBrain, ionBrain, limitedUntil, nextBrain, noAgentLeft } from "./brain.js";
-import { forgetSession, resumeOf, startSession } from "./sessions.js";
+import { goOn, SessionSizes } from "./fresh.js";
+import { clearOwnFolders, forgetSession, ownFolder, ownStart, resumeOf, startSession } from "./sessions.js";
 import { errLine, type IonLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
-import { ionVerdict } from "./gate.js";
+import { ionRules, ionVerdict } from "./gate.js";
+export { ionRules } from "./gate.js";
 import { ionInstructions } from "./instructions.js";
 import { ionIndex, type MemoryFiles } from "../memory/index.js";
 import { ionCaller, ionMemory, sessionProjects } from "../memory/switch.js";
@@ -33,8 +32,9 @@ import { type IonGateCall as GateCall, IonServers } from "./servers.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { DREAM_SKIPPED, dreamVerdict } from "./dream.js";
 import type { DreamPass } from "../memory/dream-rules.js";
-import { CLOSE_MS, closing, type Ended, NONE, note, type Said, settle } from "./turn-end.js";
+import { CLOSE_MS, closeTurn, type Ended, NONE, note, type Said, settle } from "./turn-end.js";
 import { ledgerEvent } from "../views/usage.js";
+import { agentGone } from "../runs/run-words.js";
 import type { Verdict } from "./web.js";
 
 /** A turn's hard limit: past it the agent is stopped and the ion says it couldn't finish. */
@@ -105,6 +105,8 @@ export type IonTurnsDeps = {
   servers?: IonServers;
   /** ion's memory: each turn starts with the index of what that ion may see. */
   memory?: MemoryFiles;
+  /** Reads an agent again: a turn found it signed out or gone (Plan 22 final review, I1). */
+  recheck?: (id: string) => void;
 };
 
 /** A turn while it runs: what its tools and its gate need, and how to stop it (set once its session starts). */
@@ -151,9 +153,13 @@ export class IonTurns {
   private readonly sentIndex = new Map<string, string>();
   /** Your servers for its turns (none when the daemon gives none). */
   private readonly servers: IonServers;
+  /** How far each ion's session has grown: a long one starts fresh with ion's summary (Plan 22 Task 4). */
+  private readonly sizes = new SessionSizes();
 
   constructor(private readonly d: IonTurnsDeps) {
     this.servers = d.servers ?? new IonServers({ configFile: d.configFile, dataDir: d.dataDir });
+    // What ion's own turns left in their folders before (a stuck session, a crash) goes (Task 4 review, M2).
+    clearOwnFolders(d.dataDir);
   }
 
   /** Your message to an ion: waits for its turn before (one session per ion at a time), then thinks. */
@@ -294,7 +300,7 @@ export class IonTurns {
     // A dream never searches the web (task review, 2026-11-22): on an agent that can't turn its web off, none.
     if (o.dream && !h.adapter.noWeb)
       return { reply: `${DREAM_SKIPPED} ${h.label} can't turn its web off`, ionLine: "skipped", threads: [] };
-    const rules = this.rulesFor(cwd);
+    const rules = ionRules(this.d, cwd);
     // Only your own words seed what it may read: a report's prompt is an agent's.
     const live: Live = { ionId, request, adapter: h.adapter, rules, web: new WebFound(request), threads: [] };
     if (o.dream) live.dream = o.dream;
@@ -303,9 +309,11 @@ export class IonTurns {
       const t = { ionId, turnId, text, cwd, rules, report: request === null, dream: o.dream };
       const { end, projects } = await this.session(t, brain, h.adapter);
       const said = this.stopping ? NONE : settle(this.d, ionId, { harness: brain.harness, projects }, end);
+      this.sizes.ended(ionId, end);
       return this.tried(said, end, { harness: brain.harness, turnId, threads: live.threads });
     } catch (e) {
       console.error(`ion's agent (${brain.harness}): ${errLine(e)}`);
+      this.gone(brain.harness, e);
       if (!this.stopping) forgetSession(this.d, ionId);
       return {
         ...NONE,
@@ -318,6 +326,12 @@ export class IonTurns {
       this.d.grants.revoke(turnId);
       await this.servers.close(turnId);
     }
+  }
+
+  /** Its agent signed out or gone since ion read it (its start's error, or an error in its turn): read again. */
+  private gone(id: string, x: unknown): void {
+    const e = (x as { type?: unknown } | null)?.type === EV.error ? (x as { data: unknown }).data : x;
+    if (e && typeof e === "object" && agentGone(e)) this.d.recheck?.(id);
   }
 
   /** A try's result; `failed` when its agent said nothing (said once in ion's log, with why when it said). */
@@ -348,10 +362,6 @@ export class IonTurns {
     const dir = join(this.d.dataDir, "ions", ionId);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     return dir;
-  }
-
-  private rulesFor(cwd: string): RuleCtx {
-    return ionRules(this.d, cwd);
   }
 
   /**
@@ -395,6 +405,8 @@ export class IonTurns {
     const mcpKey = this.d.grants.create(scope);
     const gateKey = adapter.gateCall ? this.d.grants.create(scope, "gate") : null;
     const abort = new AbortController();
+    // Each try of the turn its own folder: one a failed try left is never reused.
+    const own = ownFolder(this.d.dataDir, t.ionId, `${t.turnId}.${randomUUID().slice(0, 8)}`);
     // Your servers that are on, at ion's URL for each with only the turn's key (a report's turn gets none).
     const ion = { url: this.d.mcpUrl(), key: mcpKey };
     const yours = await this.servers.forTurn(t.turnId, ion, adapter, t.report || t.ionId === DREAM_ION);
@@ -408,7 +420,8 @@ export class IonTurns {
       ...(gateKey ? { gate: { url: `${this.d.gateUrl()}/${gateKey}` } } : {}),
       // ion's own agents don't inherit your keys either, and start in a run's sandbox (final review, 2026-11-22).
       ...(await ownAgentStart(this.d, t.cwd, brain.harness)),
-      ...(t.dream ? { noWeb: true, bareHome: this.ownFolder() } : {}),
+      // Without your agents' personal setup, in ion's folder for this turn (Plan 22 Task 4); Dream's web off too.
+      ...ownStart(own, !!t.dream),
       signal: abort.signal,
       decide: async (req: ApprovalRequest) => {
         const live = this.live.get(t.turnId);
@@ -417,9 +430,11 @@ export class IonTurns {
     };
     // A session started with other memory (its instructions, its index) isn't resumed.
     const seen = sessionProjects(scope);
-    const resume = resumeOf(this.d.db, t.ionId, brain.harness, seen);
-    const end = await this.within(abort, t.turnId, (e, hold) =>
-      this.drive({ ...t, scope, adapter, opts, resume }, e, hold),
+    // One whose history grew past its budget starts fresh, told ion's summary of what came before.
+    const last = resumeOf(this.d.db, t.ionId, brain.harness, seen);
+    const go = goOn({ sizes: this.sizes, d: this.d, fresh: !!adapter.leanFresh }, scope, t.text, last);
+    const end = await this.within(abort, t.turnId, own, (e, hold) =>
+      this.drive({ ...t, ...go, scope, adapter, opts }, e, hold),
     );
     return { end, projects: seen };
   }
@@ -431,6 +446,7 @@ export class IonTurns {
   private async within(
     abort: AbortController,
     turnId: string,
+    own: string,
     work: (end: Ended, hold: (s: Session) => void) => Promise<void>,
   ): Promise<Ended> {
     const end: Ended = {
@@ -473,20 +489,13 @@ export class IonTurns {
       return end;
     } finally {
       clearTimeout(timer);
-      if (session && !(await closing(session))) end.stuck = true;
+      if (await closeTurn(own, done, () => session)) end.stuck = true;
     }
   }
 
   /** A turn's hard limit: a dream's pass has what's left of its 10 minutes. */
   private limitOf(turnId: string): number {
     return this.live.get(turnId)?.dream?.ms ?? ION_TURN_MS;
-  }
-
-  /** A daemon-only folder for the dream's agent's own files (Grok's profile), which it may only read. */
-  private ownFolder(): string {
-    const dir = join(this.d.dataDir, "ions", `${DREAM_ION}-own`);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    return dir;
   }
 
   /** Starts (or resumes) the session, sends your message, and reads the session to its end. */
@@ -505,6 +514,7 @@ export class IonTurns {
       t.ionId === DREAM_ION || !caller
         ? ""
         : ionIndex(this.d.memory, caller, { resumed, sent: this.sentIndex });
+    this.sizes.started(t.ionId, index + t.text, resumed);
     await session.send({ text: index + t.text });
     await this.pump(session, t, end);
   }
@@ -516,19 +526,13 @@ export class IonTurns {
       if (KEPT.has(e.type) && t.ionId !== DREAM_ION)
         this.d.store.append({ ...e, chatId: `ion:${t.ionId}`, runId: t.turnId, origin: "adapter" });
       this.live.get(t.turnId)?.web.note(e);
-      // What the turn spends, and a limit it hits, go in its agent's usage (never on the ion's chat).
-      const kept = ledgerEvent(t.adapter.id, e, { runId: t.turnId, startedAt: end.startedAt });
+      // What the turn spends, and a limit it hits, go in its agent's usage (never on the ion's chat): Dream's or ions'.
+      const purpose = t.ionId === DREAM_ION ? "dream" : "ions";
+      const kept = ledgerEvent(t.adapter.id, e, { runId: t.turnId, startedAt: end.startedAt, purpose });
       if (kept) this.d.store.append(kept);
+      this.sizes.read(t.ionId, e);
+      this.gone(t.adapter.id, e);
       note(e, end);
     }
   }
-}
-
-/** What an ion may read: its folder (a project's repo), never your secrets or ion's own files. */
-export function ionRules(d: { dataDir: string; configFile: string; home?: string }, cwd: string): RuleCtx {
-  return {
-    roots: projectRoots(cwd),
-    home: d.home ?? homedir(),
-    ionDirs: ionDirsOf(d),
-  };
 }

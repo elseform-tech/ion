@@ -458,6 +458,31 @@ describe("acp adapter", () => {
     });
   });
 
+  // Plan 22 Task 4 (the user, 2026-11-28, "Start lean"): ion's own turns started with your personal setup (Grok's
+  // ~/.grok skills, plugins, servers and hooks), ~12k tokens of every ion turn on Grok. A lean start uses the harness's
+  // lean environment, in ion's folder for it; a chat's run (no lean) never does.
+  it("an ion's turn starts lean where the harness can; a chat's run doesn't", async () => {
+    const dirs: string[] = [];
+    const h: AcpHarness = {
+      ...fake,
+      lean: (dir) => (dirs.push(dir), { env: { FAKE_ACP_ENV: "lean" }, paths: {} }),
+    };
+    const said = async (extra: Partial<StartOpts>) =>
+      JSON.parse(
+        (await turn(h, "whoami", extra))
+          .filter((e) => e.type === "message.delta")
+          .map((e) => (e.data as { text: string }).text)
+          .join(""),
+      );
+    expect((await said({ lean: "/ion/own" })).env).toBe("lean");
+    expect(dirs).toEqual(["/ion/own"]);
+    expect((await said({})).env).toBeNull();
+    expect(dirs).toHaveLength(1);
+    // Its session lives in that one turn's folder: ion never resumes one (security scan, 2026-11-28).
+    expect(createAcpAdapter(h).leanFresh).toBe(true);
+    expect(createAcpAdapter(fake).leanFresh).toBeUndefined();
+  });
+
   // Real run, 2026-11-19: opencode's key had expired; over ACP it took the prompt and said nothing, and the chat
   // waited forever. An agent that sends nothing at all after a prompt fails the run, saying so.
   it("fails a run whose agent says nothing after the prompt", async () => {

@@ -101,6 +101,19 @@ function fakeAuth(): HarnessAdapter["auth"] {
   };
 }
 
+/**
+ * Test switches, before any scenario: a resumed session that then fails for real (ION_FAKE_RESUMED_FAILS: its
+ * context is too long); signed out since ion last checked (ION_FAKE_SIGNED_OUT), failing as a real agent's turn does;
+ * its model gone (ION_FAKE_MODEL_GONE); a tool's 401 reported as the turn's error (ION_FAKE_TOOL_401).
+ */
+function failureOf(resumed: boolean): { code: string; retryable: false; message: string } | null {
+  const fail = (code: string, message: string) => ({ code, retryable: false as const, message });
+  if (resumed && process.env.ION_FAKE_RESUMED_FAILS) return fail("agent", "Prompt too long");
+  if (signedOut()) return fail("auth", "Not signed in");
+  if (process.env.ION_FAKE_MODEL_GONE) return fail("model_not_found", "The 'fake' model is not supported");
+  return process.env.ION_FAKE_TOOL_401 ? fail("agent", "github: 401 Unauthorized") : null;
+}
+
 export function createFakeAdapter(opts: { delayMs?: number } = {}): HarnessAdapter {
   const delayMs = opts.delayMs ?? 5;
   return {
@@ -135,6 +148,9 @@ export function createFakeAdapter(opts: { delayMs?: number } = {}): HarnessAdapt
     start: async (start) => {
       // Test switches for the daemon's lifecycle tests: a slow or failing harness start.
       await new Promise((r) => setTimeout(r, Number(process.env.ION_FAKE_START_MS ?? 0)));
+      // ION_FAKE_START_FAIL=enoent: its binary is gone, as a spawn says it.
+      if (process.env.ION_FAKE_START_FAIL === "enoent")
+        throw Object.assign(new Error("spawn fake ENOENT"), { code: "ENOENT", syscall: "spawn fake" });
       if (process.env.ION_FAKE_START_FAIL) throw new Error("The fake harness didn't start");
       if (start.resume && process.env.ION_FAKE_RESUME_FAIL) throw new ResumeFailed("No such session");
       return fakeSession(start, delayMs);
@@ -220,17 +236,11 @@ function fakeSession(start: StartOpts, delayMs: number): Session {
       });
       void (async () => {
         if (delayMs) await sleep(delayMs);
-        // Test switch: a resumed session that then fails for real (e.g. its context is too long).
-        const resumedFails = start.resume && process.env.ION_FAKE_RESUMED_FAILS;
-        if (resumedFails)
-          queue.push({
-            type: EV.error,
-            data: { code: "agent", retryable: false, message: "Prompt too long" },
-          });
+        const failure = failureOf(!!start.resume);
+        if (failure) queue.push({ type: EV.error, data: failure });
         let status: Awaited<ReturnType<typeof scenario>> = "interrupted";
         // A scenario that throws (ion's server gone mid-call) ends its turn failed, never as an unhandled rejection.
-        if (!interrupted)
-          status = resumedFails ? "failed" : await scenario(script).catch(() => "failed" as const);
+        if (!interrupted) status = failure ? "failed" : await scenario(script).catch(() => "failed" as const);
         queue.push({ type: EV.runFinished, data: { status } });
         queue.end();
       })();

@@ -150,6 +150,22 @@ describe("the daily briefing", () => {
     expect(posted()).toEqual([]);
   });
 
+  // Plan 22 Task 4 (2026-11-28, Review Focus 4): the briefing is built from events and memory, never a model. A day
+  // with no news posts nothing and starts no turn; a day with news is the plain list, with no model call either.
+  it("the briefing without news makes no model call", async () => {
+    const ownCalls = () =>
+      store.read({}).filter((e) => e.type === EV.usageReported || e.type === EV.ionHeard).length;
+    boot();
+    await until(at(19, 12));
+    expect(briefings()).toEqual([]);
+    expect(ownCalls()).toBe(0);
+    chat("c1", "Fix the cart");
+    finished("c1");
+    await until(at(20, 8, 31));
+    expect(briefings()).toEqual(["Finished in Storefront: “Fix the cart”."]);
+    expect(ownCalls()).toBe(0);
+  });
+
   // Review Focus 2: a restart after the briefing went never posts it again that day.
   it("no second briefing after a restart", async () => {
     chat("c1", "Fix the cart");

@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, saveUserConfig, type UserConfig } from "@ion/config";
@@ -6,10 +6,18 @@ import { EV, type MemoryBy, type MemoryScope, type MemoryType } from "@ion/schem
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Ctx } from "../api/commands.js";
 import { memoryHandlers } from "../api/memory.js";
+import { dayOf } from "../notify/clock.js";
 import { Dreams } from "../scheduler/dreams.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
-import { type DreamDeps, type DreamTurn, dreamDue, restoreForgotten, runDream } from "./dream.js";
+import {
+  type DreamDeps,
+  type DreamTurn,
+  dreamDue,
+  restoreForgotten,
+  runDream,
+  servedPeriods,
+} from "./dream.js";
 import { MemoryFiles } from "./index.js";
 import { ScopedMemory } from "./scoped.js";
 
@@ -53,6 +61,17 @@ const once = (f: () => void) => {
 const done = (reply = "Tidied."): DreamTurn => ({ reply, status: "done" });
 const deps = (think: DreamDeps["think"]): DreamDeps => ({ store, db, memory, configFile, think });
 const dreamed = () => store.read({ types: [EV.memoryDreamed] });
+/** A night's dream `step` ms on (fake Date): the scopes its passes ran, sorted. */
+async function scopesAt(period: string, step = 1000): Promise<string[]> {
+  vi.setSystemTime(new Date(Date.now() + step));
+  const seen: string[] = [];
+  await runDream(
+    deps(async (_p, s) => (seen.push(s.pass.project ?? "you"), done())),
+    period,
+  );
+  vi.setSystemTime(new Date(Date.now() + 10));
+  return seen.sort();
+}
 
 function config(dream: "off" | "nightly" | "weekly", quietOn = true): UserConfig {
   return {
@@ -576,5 +595,222 @@ describe("ion's dream", () => {
     );
     expect(prompts.join("\n")).toContain("switched the shop to pnpm");
     expect(prompts.join("\n")).not.toContain("MAGPIE");
+  });
+  // Plan 22 Task 4 (2026-11-28, Review Focus 4): every night's dream ran a turn per pass even when nothing had
+  // changed. A night's dream now skips a scope with nothing new since the last dream: no memory written, no file
+  // changed on disk (an edit by hand counts, indexed or not), no chat in it. A dream you ask for always runs.
+  it("Dream skips a scope with nothing new and runs when a file changed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    const shopFile = seed("Node", { scope: { projectId: "shop" }, type: "fact", text: "Node 22." });
+    seed("Editor", { scope: "you", type: "preference", text: "Uses Helix." });
+    const night = async (period?: string) => {
+      vi.setSystemTime(new Date(Date.now() + 1000));
+      const seen: string[] = [];
+      await runDream(
+        deps(async (_p, step) => {
+          seen.push(`${step.pass.see}:${step.pass.project ?? "you"}`);
+          return done();
+        }),
+        period,
+      );
+      vi.setSystemTime(new Date(Date.now() + 10));
+      return seen.sort();
+    };
+    expect(await night("2026-11-20")).toEqual(["chats:shop", "chats:you"]);
+    // Nothing new: no turn at all, and the night is still served.
+    expect(await night("2026-11-21")).toEqual([]);
+    expect(servedPeriods(store).has("2026-11-21")).toBe(true);
+    // A file edited by hand, before the watch syncs it: its scope runs, and only it.
+    const onDisk = join(memory.root, shopFile.path);
+    writeFileSync(onDisk, readFileSync(onDisk, "utf8").replace("Node 22.", "Node 24."));
+    const later = new Date(Date.now() + 500);
+    utimesSync(onDisk, later, later);
+    expect(await night("2026-11-22")).toEqual(["chats:shop"]);
+    expect(await night("2026-11-23")).toEqual([]);
+    // The dream's own change to a file isn't news the next night (Task 4 review, M4: events count from its start,
+    // files on disk from its end). A dream you ask for runs every scope.
+    await runDream(
+      deps(async () => {
+        vi.setSystemTime(new Date(Date.now() + 500));
+        const f = memory.write({
+          scope: { projectId: "shop" },
+          header: { name: "Node", description: "About Node", type: "fact" },
+          text: "Node 24, checked.",
+          by: { ion: "_dream" },
+        });
+        const at = new Date();
+        utimesSync(join(memory.root, f.path), at, at);
+        return done();
+      }),
+    );
+    expect(await night("2026-11-23c")).toEqual([]);
+    // A chat in shop since the last dream: shop runs.
+    store.append({
+      chatId: "c9",
+      runId: null,
+      origin: "daemon",
+      type: EV.chatCreated,
+      data: { title: "Tooling", projectId: "shop" },
+    });
+    store.append({
+      chatId: "c9",
+      runId: null,
+      origin: "daemon",
+      type: EV.messageSent,
+      data: { text: "We use pnpm now." },
+    });
+    expect(await night("2026-11-24")).toEqual(["chats:shop"]);
+    // A file ion chief wrote: its scope runs.
+    seed("Shell", { scope: "you", type: "preference", text: "Uses fish." });
+    expect(await night("2026-11-25")).toEqual(["chats:you"]);
+    // A dream you ask for always runs.
+    expect(await night()).toEqual(["chats:shop", "chats:you"]);
+    expect(await night("2026-11-26")).toEqual([]);
+    // A week since a scope last ran: it runs once anyway (a date in it may have passed).
+    vi.setSystemTime(new Date(Date.now() + 8 * 86_400_000));
+    expect(await night("2026-12-04")).toEqual(["chats:shop", "chats:you"]);
+  });
+
+  // Plan 22 Task 4: the dream may not touch a file you changed in the last day, so a night skipped after it would never
+  // tidy it. Your change in the day before the last dream still counts as new; so does a date in a file that passed.
+  it("Dream runs again for your recent edit it had to leave", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    seed("Editor", { scope: "you", type: "preference", text: "Uses Helix.", by: "you" });
+    seed("Node", { scope: { projectId: "shop" }, type: "fact", text: "Node 22." });
+    const night = scopesAt;
+    expect(await night("2026-11-20")).toEqual(["shop", "you"]);
+    // The next night: your edit was under a day old at the last dream, so yours runs again; shop has nothing new.
+    expect(await night("2026-11-21", 3_600_000)).toEqual(["you"]);
+    // A day on, the edit is over a day old: yours runs once more (now it may change it), then not again.
+    expect(await night("2026-11-22", 86_400_000)).toEqual(["you"]);
+    expect(await night("2026-11-23", 1000)).toEqual([]);
+  });
+
+  // Task 4 review (M5), 2026-11-28: the date test seeded its file between dreams, so the write alone ran the scope.
+  // Here the file is there from the start, and only the day it names coming runs its scope.
+  it("Dream runs a scope when a day named in it has come, and only then", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    const inTwoDays = dayOf(new Date(Date.now() + 2 * 86_400_000));
+    seed("Freeze", { scope: { projectId: "shop" }, type: "fact", text: `Code freeze until ${inTwoDays}.` });
+    seed("Editor", { scope: "you", type: "preference", text: "Uses Helix." });
+    const night = scopesAt;
+    expect(await night("2026-11-20", 1000)).toEqual(["shop", "you"]);
+    expect(await night("2026-11-21", 86_400_000)).toEqual([]);
+    expect(await night("2026-11-22", 86_400_000)).toEqual(["shop"]);
+    expect(await night("2026-11-23", 86_400_000)).toEqual([]);
+  });
+
+  // Task 4 review (I1), 2026-11-28: a night whose first pass used the night's 30 changes recorded every planned scope
+  // as dreamed, so your hand edit in the scope it never reached waited for the weekly run. Only the scopes whose pass
+  // ran are recorded; the next night runs the one it missed.
+  it("a scope a night didn't reach runs the next night", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    const node = seed("Node", { scope: { projectId: "shop" }, type: "fact", text: "Node 22." });
+    seed("Editor", { scope: "you", type: "preference", text: "Uses Helix." });
+    const night = async (period: string, think: DreamDeps["think"]) => {
+      vi.setSystemTime(new Date(Date.now() + 86_400_000));
+      await runDream(deps(think), period);
+      vi.setSystemTime(new Date(Date.now() + 10));
+    };
+    const seen: string[] = [];
+    const watch: DreamDeps["think"] = async (_p, s) => (seen.push(s.pass.project ?? "you"), done());
+    await night("2026-11-20", watch);
+    // Your edit by hand, and a busy shop: its pass uses the night's 30 changes.
+    seed("Editor", { scope: "you", type: "preference", text: "Uses Zed.", by: "you" });
+    seed("Node", { scope: { projectId: "shop" }, type: "fact", text: "Node 24." });
+    seen.length = 0;
+    await night("2026-11-21", async (_p, s) => {
+      seen.push(s.pass.project ?? "you");
+      vi.setSystemTime(new Date(Date.now() + 1000));
+      for (let i = 0; i < 30; i++)
+        memory.write({
+          scope: { projectId: "shop" },
+          header: { name: `Fact ${i}`, description: "x", type: "fact" },
+          text: `Fact ${i}.`,
+          by: { ion: "_dream" },
+        });
+      return done();
+    });
+    expect(seen).toEqual(["shop"]);
+    const last = dreamed().at(-1)!.data as { ran?: string[] };
+    // Shop's pass hit the cap, so it isn't counted either (final review, Minor 3).
+    expect(last.ran).toEqual([]);
+    seen.length = 0;
+    await night("2026-11-22", watch);
+    expect(seen).toEqual(["shop", "you"]);
+    expect(node.path).toContain("shop");
+  });
+
+  // Plan 22 final review (Minor 3), 2026-11-28: a pass that reached the night's 30 changes partway still counted its
+  // scope as tidied, and the dream's own writes aren't news, so the rest waited for the weekly run. It doesn't count.
+  it("a scope whose pass hit the night's 30 changes runs the next night", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    seed("Node", { scope: { projectId: "shop" }, type: "fact", text: "Node 22." });
+    vi.setSystemTime(new Date(Date.now() + 1000));
+    await runDream(
+      deps(async () => {
+        vi.setSystemTime(new Date(Date.now() + 1000));
+        for (let i = 0; i < 30; i++)
+          memory.write({
+            scope: { projectId: "shop" },
+            header: { name: `Fact ${i}`, description: "x", type: "fact" },
+            text: `Fact ${i}.`,
+            by: { ion: "_dream" },
+          });
+        return done();
+      }),
+      "2026-11-20",
+    );
+    expect((dreamed().at(-1)!.data as { ran?: string[] }).ran).toEqual([]);
+    expect(await scopesAt("2026-11-21", 86_400_000)).toEqual(["shop"]);
+  });
+
+  // Task 4 review (M4), 2026-11-28: news was counted from when the last dream ended, so a chat in shop during the
+  // dream's later passes was old news by morning. It counts from when that dream started.
+  it("a chat during the dream's later passes is news for the next night", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    seed("Node", { scope: { projectId: "shop" }, type: "fact", text: "Node 22." });
+    seed("Editor", { scope: "you", type: "preference", text: "Uses Helix." });
+    const seen: string[] = [];
+    vi.setSystemTime(new Date(Date.now() + 1000));
+    await runDream(
+      deps(async (_p, s) => {
+        seen.push(s.pass.project ?? "you");
+        vi.setSystemTime(new Date(Date.now() + 60_000));
+        // While yours is tidied, after shop's pass: a chat in shop.
+        if (!s.pass.project) {
+          store.append({
+            chatId: "c7",
+            runId: null,
+            origin: "daemon",
+            type: EV.chatCreated,
+            data: { title: "Late", projectId: "shop" },
+          });
+          store.append({
+            chatId: "c7",
+            runId: null,
+            origin: "daemon",
+            type: EV.messageSent,
+            data: { text: "We use pnpm." },
+          });
+        }
+        return done();
+      }),
+      "2026-11-20",
+    );
+    expect(seen).toEqual(["shop", "you"]);
+    seen.length = 0;
+    vi.setSystemTime(new Date(Date.now() + 86_400_000));
+    await runDream(
+      deps(async (_p, s) => (seen.push(s.pass.project ?? "you"), done())),
+      "2026-11-21",
+    );
+    expect(seen).toEqual(["shop"]);
   });
 });
