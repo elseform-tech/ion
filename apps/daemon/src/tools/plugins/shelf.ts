@@ -45,7 +45,7 @@ export type RunPlugins = {
 };
 
 /** The newest version of a package, or null when ion can't tell. */
-export type Latest = (kind: Moving["kind"], name: string) => Promise<string | null>;
+export type Latest = (kind: "npm" | "pypi", name: string) => Promise<string | null>;
 
 /** A kept part as it is now: where it is, whether it's on, why not, and whether its files changed. */
 export type Now = Omit<Placed, "hash" | "changed"> & Kept & { changed: boolean; current: string };

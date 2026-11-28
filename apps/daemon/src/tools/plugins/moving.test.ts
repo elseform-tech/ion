@@ -46,4 +46,32 @@ describe("a server at a moving version", () => {
     const f = server("npx", "-p", "x", "serve");
     expect(pinned(f, movingOf(f)!, "1.0.0")).toBeNull();
   });
+
+  // Task 1 re-review, 2026-11-28 (Minor 8): docker images at :latest or untagged, `uv run --with`, `uv tool run`, and
+  // uvx without ==version passed as fixed.
+  it.each([
+    [
+      server("docker", "run", "-i", "--rm", "-e", "TOKEN", "ghcr.io/github/github-mcp-server"),
+      { kind: "docker", name: "ghcr.io/github/github-mcp-server" },
+    ],
+    [server("docker", "run", "-i", "mcp/fetch:latest"), { kind: "docker", name: "mcp/fetch" }],
+    [server("docker", "run", "-i", "--name=x", "mcp/fetch:main"), { kind: "docker", name: "mcp/fetch" }],
+    [server("docker", "run", "-i"), { kind: "docker" }],
+    [server("uv", "tool", "run", "mcp-server-git"), { kind: "pypi", name: "mcp-server-git", at: 2 }],
+    [server("uv", "run", "--with", "mcp", "server.py"), { kind: "pypi", name: "mcp", at: 2 }],
+    [server("uv", "run", "--with=mcp>=1.0", "server.py"), { kind: "pypi" }],
+    [server("uvx", "mcp-server-git@2.1.0"), { kind: "pypi", name: "mcp-server-git", at: 0 }],
+  ])("%o is moving too: %o", (s, want) => {
+    expect(movingOf(s)).toEqual(want);
+  });
+
+  it.each([
+    server("docker", "run", "-i", "mcp/fetch:1.2.3"),
+    server("docker", "run", "-i", "-v", "/a:/b", `mcp/fetch@sha256:${"a".repeat(64)}`),
+    server("uv", "tool", "run", "mcp-server-git==2.1.0"),
+    server("uv", "run", "--with", "mcp==1.2.0", "server.py"),
+    server("uv", "run", "server.py"),
+  ])("%o is pinned too", (s) => {
+    expect(movingOf(s)).toBeNull();
+  });
 });

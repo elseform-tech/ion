@@ -70,8 +70,9 @@ const view = async (s: Shelf, k: KeptPlugin): Promise<InstalledPlugin> => ({
 /** A moving server pinned to its newest version now, when ion read its package and can find that version. */
 async function pin(latest: Latest | undefined, p: ReadPart): Promise<ReadPart> {
   const name = p.moving?.name;
-  if (!p.moving || !p.server || !latest || name === undefined) return p;
-  const v = await latest(p.moving.kind, name).catch(() => null);
+  if (!p.moving || !p.server || !latest || name === undefined || p.moving.kind === "docker") return p;
+  const kind = p.moving.kind;
+  const v = await latest(kind, name).catch(() => null);
   if (!v || !/^\d+\.\d+\.\d+$/.test(v)) return p;
   const server = pinned(p.server, p.moving, v);
   if (!server) return p;
