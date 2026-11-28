@@ -49,5 +49,17 @@ describe("ion status: ion's own use", () => {
     ]);
     expect(usageLines(list, { tokens: 0, by: [] }, local(12))).toEqual(["opencode · Free"]);
     expect(usageLines(list, null, local(12))).toEqual(["opencode · Free"]);
+    // Plan 22 tour, 2026-11-29: use from before purposes isn't counted; only that: no line.
+    expect(usageLines(list, { tokens: 900, by: [{ purpose: "other", tokens: 900 }] }, local(12))).toEqual([
+      "opencode · Free",
+    ]);
+    const mixed = {
+      tokens: 9000,
+      by: [
+        { purpose: "other" as const, tokens: 7000 },
+        { purpose: "judge" as const, tokens: 2000 },
+      ],
+    };
+    expect(usageLines(list, mixed, local(12)).at(-1)).toBe("ion's own use this week: 2k tokens · judge 100%");
   });
 });

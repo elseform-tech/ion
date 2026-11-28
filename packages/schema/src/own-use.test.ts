@@ -47,18 +47,18 @@ describe("ion's own use", () => {
   });
 
   // Task 1 review, 2026-11-28: right after an upgrade, ion's own use from before purposes would read "other 100%", an
-  // odd word to someone new. "other" stays in the data and the total, never in the line's shares.
-  it("never names other", () => {
+  // odd word to someone new. Plan 22 tour, 2026-11-29: counting it in the total read "281k tokens · judge 2%", 98% of
+  // it unexplained. The line counts only what it can name, so its shares add up; with nothing named, no line.
+  it("counts only named use, so its shares add up, and never names other", () => {
     const u: OwnUse = {
       tokens: 10_000,
       by: [
         { purpose: "other", tokens: 6_000 },
-        { purpose: "judge", tokens: 4_000 },
+        { purpose: "judge", tokens: 3_000 },
+        { purpose: "ions", tokens: 1_000 },
       ],
     };
-    expect(ownUseLine(u)).toBe("ion's own use this week: 10k tokens · judge 40%");
-    expect(ownUseLine({ tokens: 3000, by: [{ purpose: "other", tokens: 3000 }] })).toBe(
-      "ion's own use this week: 3k tokens",
-    );
+    expect(ownUseLine(u)).toBe("ion's own use this week: 4k tokens · judge 75% · ions 25%");
+    expect(ownUseLine({ tokens: 3000, by: [{ purpose: "other", tokens: 3000 }] })).toBe("");
   });
 });

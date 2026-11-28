@@ -292,6 +292,17 @@ describe("Settings", () => {
     render(<Settings client={client()} onOpenIon={() => {}} />);
     await screen.findByText("Coding agents");
     expect(screen.queryByText(/ion's own use/)).toBeNull();
+    // Plan 22 tour, 2026-11-29: "281k tokens · judge 2%" counted use from before purposes; only named use counts.
+    cleanup();
+    const mixed: OwnUse = {
+      tokens: 281_000,
+      by: [
+        { purpose: "other", tokens: 275_000 },
+        { purpose: "judge", tokens: 6_000 },
+      ],
+    };
+    render(<Settings client={client({ ownUse: mixed })} onOpenIon={() => {}} />);
+    expect(await screen.findByText("ion's own use this week: 6k tokens · judge 100%")).toBeTruthy();
   });
 
   // The user, 2026-11-19: you choose how hard ion thinks.
