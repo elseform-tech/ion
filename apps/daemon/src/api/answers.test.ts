@@ -46,7 +46,9 @@ it("the limit question offers agents without waiting on a check", async () => {
     (id) => {
       reads++;
       // opencode answers once; every later check (and grok's first) never ends.
-      return id === "opencode" && reads === 1 ? Promise.resolve(info(id)) : new Promise<HarnessInfo>(() => {});
+      return id === "opencode" && reads === 1
+        ? Promise.resolve(info(id))
+        : new Promise<HarnessInfo>(() => {});
     },
     { maxAgeMs: 60_000, now: () => now },
   );
