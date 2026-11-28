@@ -1,3 +1,4 @@
+import type { AdapterEvent } from "@ion/adapter-kit";
 import { EV } from "@ion/schema";
 import { wrapData } from "../context/index.js";
 import type { MemoryFiles } from "../memory/index.js";
@@ -114,8 +115,8 @@ export const ION_HISTORY_TOKENS = 40_000;
 /** Characters to tokens, where the agent reports no tokens. */
 const CHARS_PER_TOKEN = 4;
 
-/** What one turn on a session read (its agent's largest input, when it said) and what ion sent and heard in it. */
-export type TurnSize = { input: number | null; chars: number };
+/** What one turn read on its session (its agent's largest input, when it said), what ion sent, and whether it went on. */
+type TurnSize = { input: number | null; chars: number; resumed: boolean };
 type Size = { nativeId: string; first: number | null; last: number | null; chars: number };
 
 /**
@@ -124,17 +125,35 @@ type Size = { nativeId: string; first: number | null; last: number | null; chars
  */
 export class SessionSizes {
   private readonly sizes = new Map<string, Size>();
+  /** Each ion's turn going now (an ion thinks one turn at a time). */
+  private readonly turns = new Map<string, TurnSize>();
 
-  /** A turn ended on this session (`resumed`: it went on from the last turn's, else it's new). */
-  note(ionId: string, nativeId: string, t: TurnSize, resumed: boolean): void {
+  /** The ion's turn sent this on its session (`resumed`: it went on from the last turn's, else it's new). */
+  started(ionId: string, text: string, resumed: boolean): void {
+    this.turns.set(ionId, { input: null, chars: text.length, resumed });
+  }
+
+  /** What the turn's agent said it read: its largest input. */
+  read(ionId: string, e: AdapterEvent): void {
+    const t = this.turns.get(ionId);
+    const input = e.type === EV.usageReported ? (e.data as { inputTokens?: unknown }).inputTokens : undefined;
+    if (t && typeof input === "number") t.input = Math.max(t.input ?? 0, input);
+  }
+
+  /** The ion's turn ended on this session, with this reply. */
+  ended(ionId: string, end: { nativeId: string | null; last: string }): void {
+    const t = this.turns.get(ionId);
+    this.turns.delete(ionId);
+    if (!t || !end.nativeId) return;
+    const chars = t.chars + end.last.length;
     const s = this.sizes.get(ionId);
-    if (!resumed || !s || s.nativeId !== nativeId) {
-      this.sizes.set(ionId, { nativeId, first: t.input, last: t.input, chars: t.chars });
+    if (!t.resumed || s?.nativeId !== end.nativeId) {
+      this.sizes.set(ionId, { nativeId: end.nativeId, first: t.input, last: t.input, chars });
       return;
     }
     s.first ??= t.input;
     s.last = t.input ?? s.last;
-    s.chars += t.chars;
+    s.chars += chars;
   }
 
   /** The session's history is past its budget: the next turn starts fresh. */
@@ -144,4 +163,18 @@ export class SessionSizes {
     const grown = s.first !== null && s.last !== null ? s.last - s.first : 0;
     return grown > ION_HISTORY_TOKENS || s.chars / CHARS_PER_TOKEN > ION_HISTORY_TOKENS;
   }
+}
+
+/**
+ * The session a turn goes on in, and what it's sent: the last one while it's within its budget, else a fresh one told
+ * ion's summary first.
+ */
+export function goOn(
+  t: { sizes: SessionSizes; d: Deps },
+  scope: Scope,
+  last: string | undefined,
+  text: string,
+): { resume?: string; text: string } {
+  if (!last || !t.sizes.long(scope.ionId, last)) return { ...(last ? { resume: last } : {}), text };
+  return { text: ionSummary(t.d, scope, text) + text };
 }
