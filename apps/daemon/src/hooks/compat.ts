@@ -22,6 +22,8 @@ export type HookPart = {
   command: string;
   /** Seconds, as the plugin asks. */
   timeout?: number;
+  /** It refuses the call when it fails (cut, crashed, an answer ion can't read): your setting, off by default. */
+  failClosed?: true;
 };
 
 /** The run asking: its id (the hook's `session_id`), its worktree (`cwd`), its agent and access. */
@@ -208,7 +210,7 @@ const outOfTime = (box: CompatBox): CompatAnswer => ({
  */
 async function runOnce(part: HookPart, call: ClaudeCall, run: CompatRun, box: CompatBox) {
   const left = (box.deadline ?? Number.POSITIVE_INFINITY) - Date.now();
-  if (left <= 0) return { answer: outOfTime(box), result: null };
+  if (left <= 0) return { answer: closed(part, outOfTime(box)), result: null };
   const limitMs = Math.min(limitOf(part), left);
   const r = await runHook({
     run: part.command,
@@ -219,9 +221,15 @@ async function runOnce(part: HookPart, call: ClaudeCall, run: CompatRun, box: Co
     ...(box.live ? { live: box.live } : {}),
     ...withSandbox(sandboxOf(part, box)),
   });
-  if (r.timedOut && limitMs < limitOf(part)) return { answer: outOfTime(box), result: r };
-  return { answer: answerFor(part, r), result: r };
+  const answer = r.timedOut && limitMs < limitOf(part) ? outOfTime(box) : answerFor(part, r);
+  return { answer: closed(part, answer), result: r };
 }
+
+/** A failure of a hook set to refuse when it fails is its refusal, with the note as its reason (Minor 8). */
+const closed = (part: HookPart, a: CompatAnswer): CompatAnswer =>
+  part.failClosed && a.failed
+    ? { decision: "deny", reason: a.note ?? `${part.plugin} ${part.id} failed` }
+    : a;
 
 /** What a run of the hook said, with its name where something went wrong or it asks. */
 function answerFor(part: HookPart, r: HookResult): CompatAnswer {

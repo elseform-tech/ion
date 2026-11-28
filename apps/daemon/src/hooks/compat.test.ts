@@ -301,6 +301,17 @@ describe("a plugin's hook run in ion", () => {
     });
   });
 
+  // Task 3 review, Minor 8: a guard hook set to refuse when it fails.
+  it("set to refuse when it fails, a crash or a hang refuses the call", async () => {
+    const h = new Hooks({ store, db, configFile, sign });
+    expect(await ask(h, chat(), bash("ls"), [part("exit 3", { failClosed: true })])).toEqual({
+      reason: "kit hook:PreToolUse failed (exit 3)",
+    });
+    expect(await ask(h, chat(), bash("ls"), [part("sleep 30", { timeout: 1, failClosed: true })])).toEqual({
+      reason: "kit hook:PreToolUse was stopped after 1 s",
+    });
+  });
+
   it("runs only on a chat's runs, never on an ion's turn", async () => {
     const out = join(home, "ran.txt");
     const h = new Hooks({ store, db, configFile, sign });

@@ -48,6 +48,8 @@ export type Plugins = {
     o?: { confirm?: boolean; hash?: string },
   ): Promise<InstalledPlugin>;
   remove(name: string): Promise<void>;
+  /** Sets a hook part to refuse the call when it fails, or not (the default). */
+  setFailClosed(name: string, partId: string, on: boolean): Promise<void>;
   /** Whether any hook part ion runs is turned on (its record, not checked: `forRun` checks it). */
   hooksOn(): boolean;
   /** What a run gets: on ion's own turns, no hooks, no skills and nothing native (Global Constraints). */
@@ -175,6 +177,24 @@ async function setPart(s: Shelf, a: PartChange) {
   return save({ ...k, parts, on: { ...k.on, [a.partId]: rec } });
 }
 
+/** A hook part set to refuse when it fails. */
+const closedOf = (s: Shelf, p: Now): { failClosed?: true } =>
+  s
+    .read()
+    .find((k) => k.name === p.plugin)
+    ?.failClosed?.includes(p.id)
+    ? { failClosed: true }
+    : {};
+
+async function setFailClosed(s: Shelf, name: string, partId: string, on: boolean): Promise<void> {
+  const k = find(s, name);
+  if (k.parts.find((p) => p.id === partId)?.kind !== "hook")
+    throw new UserError(`${partId} isn't a hook of ${name}`);
+  const rest = (k.failClosed ?? []).filter((id) => id !== partId);
+  const next: KeptPlugin = { ...k, failClosed: on ? [...rest, partId] : rest };
+  s.write(s.read().map((p) => (p.name === name ? next : p)));
+}
+
 async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlugins> {
   const all = (await Promise.all(s.read().map((k) => partsNow(s, k)))).flat().filter((p) => p.on);
   const here = (p: Now) => p.runsIn === "ion" || p.runsIn.includes(agent);
@@ -195,7 +215,7 @@ async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlu
     mcp: all
       .filter((p) => p.kind === "mcp" && p.server)
       .map((p) => ({ ...place(p), kind: "mcp", server: p.server! })),
-    hooks: ionTurn ? [] : hooks.map((p) => ({ ...place(p), kind: "hook", ...p.hook! })),
+    hooks: ionTurn ? [] : hooks.map((p) => ({ ...place(p), kind: "hook", ...p.hook!, ...closedOf(s, p) })),
     native: ionTurn ? [] : native.map(place),
   };
 }
@@ -224,6 +244,7 @@ export function createPlugins(o: Opts): Plugins {
       s.write(s.read().filter((p) => p.name !== name));
     },
     forRun: (agent, ionTurn) => forRun(s, agent, ionTurn),
+    setFailClosed: (name, partId, on) => setFailClosed(s, name, partId, on),
     hooksOn: () =>
       s.read().some((k) => k.parts.some((p) => p.kind === "hook" && p.runsIn === "ion" && k.on[p.id])),
   };

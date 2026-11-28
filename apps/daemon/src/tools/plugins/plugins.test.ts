@@ -248,6 +248,25 @@ describe("plugins in ion's home", () => {
     expect((await plugins.forRun("codex", false)).native).toEqual([]);
   });
 
+  // Task 3 review, Minor 8: a guard hook an agent can make crash or hang (crafted input) lets the call go on; you can
+  // set it to refuse instead. Off by default.
+  it("a hook part can be set to refuse when it fails, off by default", async () => {
+    const { plugins } = home();
+    await plugins.add(repo().dir);
+    await plugins.setPart("kit", "hook:PreToolUse", true);
+    expect((await plugins.forRun("codex", false)).hooks[0]?.failClosed).toBeUndefined();
+    await plugins.setFailClosed("kit", "hook:PreToolUse", true);
+    expect((await plugins.forRun("codex", false)).hooks[0]).toMatchObject({
+      id: "hook:PreToolUse",
+      failClosed: true,
+    });
+    // Still on: the setting isn't part of what you approved.
+    expect(part((await plugins.list())[0]!, "hook:PreToolUse").on).toBe(true);
+    await plugins.setFailClosed("kit", "hook:PreToolUse", false);
+    expect((await plugins.forRun("codex", false)).hooks[0]?.failClosed).toBeUndefined();
+    await expect(plugins.setFailClosed("kit", "skill:rules", true)).rejects.toThrow("isn't a hook");
+  });
+
   it("remove takes the plugin out of ion's home", async () => {
     const { dir, plugins } = home();
     await plugins.add(repo().dir);

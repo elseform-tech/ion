@@ -30,11 +30,16 @@ export type KeptPlugin = {
   parts: Kept[];
   /** Each part turned on, by id. */
   on: Record<string, OnRecord>;
+  /**
+   * Hook parts that refuse the call when they fail (crash, hang, an answer ion can't read), by id; off by default
+   * (Task 3 review, Minor 8). Only ever stricter, so not part of what you approved.
+   */
+  failClosed?: string[];
 };
 
 /** A part as a run gets it: its place in ion's home. */
 export type Placed = PluginPart & { plugin: string; folder: string };
-type HookPart = Placed & { kind: "hook" } & HookSpec;
+type HookPart = Placed & { kind: "hook"; failClosed?: true } & HookSpec;
 type McpPart = Placed & { kind: "mcp"; server: Obj };
 /** A skill part as a run gets it: its plugin, its folder in ion's copy and its hash, as checked now. */
 export type SkillPart = Placed & { kind: "skill" };
