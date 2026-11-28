@@ -132,3 +132,23 @@ describe("a plugin's folder that's a link", () => {
     expect(existsSync(join(dir, "outside"))).toBe(false);
   });
 });
+
+// Automated scan c, 2026-11-28: turning a part on signed whatever was on disk then, not the part you were shown.
+describe("turning a changed part on again", () => {
+  it("signs only the files you were shown", async () => {
+    const { dir, plugins } = home();
+    await plugins.add(repo(".", powers).dir);
+    const file = join(dir, "powers", "source", "skills", "using", "SKILL.md");
+    put(file, "Second.");
+    await expect(plugins.setPart("powers", "skill:using", true)).rejects.toThrow(/list it again/);
+    const shownPart = part((await plugins.list())[0]!, "skill:using");
+    expect(shownPart.changed).toBe(true);
+    put(file, "Third, after you looked.");
+    await expect(plugins.setPart("powers", "skill:using", true, { hash: shownPart.hash })).rejects.toThrow(
+      /list it again/,
+    );
+    const now = part((await plugins.list())[0]!, "skill:using");
+    const p = await plugins.setPart("powers", "skill:using", true, { hash: now.hash });
+    expect(part(p, "skill:using").on).toBe(true);
+  });
+});

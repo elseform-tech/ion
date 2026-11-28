@@ -51,7 +51,7 @@ export type HookSpec = {
 };
 
 /** A part as read from disk: `folder` is its place in ion's home; `hash` covers the files it's made of. */
-export type ReadPart = Omit<PluginPart, "on"> & {
+export type ReadPart = Omit<PluginPart, "on" | "changed"> & {
   hash: string;
   folder: string;
   hook?: HookSpec;

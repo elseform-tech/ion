@@ -126,7 +126,7 @@ describe("plugins in ion's home", () => {
       why: "its files changed since you turned it on",
     });
     expect(part(p, "command:kit").why).toBe("the plugin's files changed since install");
-    p = await plugins.setPart("kit", "skill:rules", true);
+    p = await plugins.setPart("kit", "skill:rules", true, { hash: part(p, "skill:rules").hash });
     expect(part(p, "skill:rules")).toMatchObject({ on: true });
     expect(part(p, "skill:rules").why).toBeUndefined();
   });

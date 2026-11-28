@@ -80,4 +80,5 @@ export function home(latest?: Latest) {
   };
 }
 
-export const part = (p: { parts: { id: string }[] }, id: string) => p.parts.find((x) => x.id === id)!;
+export const part = <T extends { id: string }>(p: { parts: T[] }, id: string): T =>
+  p.parts.find((x) => x.id === id)!;

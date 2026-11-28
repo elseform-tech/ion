@@ -27,7 +27,7 @@ const row = (h: HarnessInfo) => {
 };
 
 /** ion's question before it runs something, answered here: yes only with "y". */
-async function asked(question: string): Promise<boolean> {
+export async function asked(question: string): Promise<boolean> {
   if (!process.stdin.isTTY) return fail(`${question} Add --yes to go ahead.`);
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {

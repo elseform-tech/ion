@@ -46,7 +46,7 @@ export type RunPlugins = {
 export type Latest = (kind: Moving["kind"], name: string) => Promise<string | null>;
 
 /** A kept part as it is now: where it is, whether it's on, why not, and whether its files changed. */
-export type Now = Placed & Kept & { changed: boolean };
+export type Now = Omit<Placed, "hash" | "changed"> & Kept & { changed: boolean; current: string };
 
 export type Shelf = {
   read(): KeptPlugin[];
@@ -130,7 +130,14 @@ export async function partsNow(s: Shelf, k: KeptPlugin): Promise<Now[]> {
         treeChanged: tree !== (rec?.tree ?? k.hash),
         wasOn: rec !== undefined,
       });
-      const now: Now = { ...p, plugin: k.name, folder: cur?.folder ?? at, on, changed };
+      const now: Now = {
+        ...p,
+        plugin: k.name,
+        folder: cur?.folder ?? at,
+        on,
+        changed,
+        current: cur?.hash ?? "",
+      };
       delete now.why;
       return why ? { ...now, why } : now;
     }),
@@ -144,5 +151,7 @@ export const shown = (p: Now): PluginPart => ({
   runsIn: p.runsIn,
   on: p.on,
   uses: p.uses,
+  hash: p.current,
+  ...(p.changed || p.why?.includes("changed since") ? { changed: true as const } : {}),
   ...(p.why ? { why: p.why } : {}),
 });

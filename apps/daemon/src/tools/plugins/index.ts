@@ -37,7 +37,12 @@ export type Plugins = {
   list(): Promise<InstalledPlugin[]>;
   add(source: string, commit?: string, o?: { path?: string }): Promise<InstalledPlugin>;
   catalog(source: string, commit?: string): Promise<PluginCatalog>;
-  setPart(name: string, partId: string, on: boolean, o?: { confirm?: boolean }): Promise<InstalledPlugin>;
+  setPart(
+    name: string,
+    partId: string,
+    on: boolean,
+    o?: { confirm?: boolean; hash?: string },
+  ): Promise<InstalledPlugin>;
   remove(name: string): Promise<void>;
   /** What a run gets: on ion's own turns, no hooks and nothing native (Global Constraints). */
   forRun(agent: string, ionTurn: boolean): Promise<RunPlugins>;
@@ -98,11 +103,17 @@ const find = (s: Shelf, name: string): KeptPlugin => {
   return k;
 };
 
-/** A part as you approve it now: its files read again, any pin it had kept. */
-function approved(s: Shelf, name: string, was: Kept): Kept {
+/**
+ * A part as you approve it: its files read again, any pin it had kept. Only what you were shown is signed (automated
+ * scan c): files changed since install or since you turned it on need the hash `plugins.list` showed you, and files
+ * that changed again since are refused.
+ */
+function approved(s: Shelf, name: string, was: Kept, shownHash?: string): Kept {
   const at = s.folderOf(name);
   const cur = readParts(join(at, "source"), join(at, "copy")).find((p) => p.id === was.id);
   if (!cur) throw new UserError(`${was.id} is gone from ${name}'s files`);
+  const seen = shownHash ?? was.hash;
+  if (cur.hash !== seen) throw new UserError(`${was.id} changed; list it again`);
   if (Array.isArray(cur.runsIn) && !cur.runsIn.length) throw new UserError(`${was.id} can't run anywhere`);
   const fresh = keptOf(cur);
   if (was.moving || !was.server || !fresh.server) return fresh;
@@ -111,7 +122,9 @@ function approved(s: Shelf, name: string, was: Kept): Kept {
   return { ...fresh, server: was.server };
 }
 
-async function setPart(s: Shelf, a: { name: string; partId: string; on: boolean; confirm?: boolean }) {
+type PartChange = { name: string; partId: string; on: boolean; confirm?: boolean; hash?: string };
+
+async function setPart(s: Shelf, a: PartChange) {
   const k = find(s, a.name);
   const i = k.parts.findIndex((p) => p.id === a.partId);
   if (i < 0) throw new UserError(`${a.name} has no part ${a.partId}`);
@@ -125,7 +138,7 @@ async function setPart(s: Shelf, a: { name: string; partId: string; on: boolean;
       on: Object.fromEntries(Object.entries(k.on).filter(([id]) => id !== a.partId)),
     });
   }
-  const part = approved(s, a.name, k.parts[i]!);
+  const part = approved(s, a.name, k.parts[i]!, a.hash);
   if (part.moving && !a.confirm) throw new AskFirst(`${a.partId} ${movingWhy(part.moving)}. Turn it on?`);
   const parts = k.parts.map((p, j) => (j === i ? part : p));
   const tree = hashTree(s.folderOf(a.name));

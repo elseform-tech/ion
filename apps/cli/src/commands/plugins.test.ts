@@ -18,6 +18,7 @@ describe("ion plugins", () => {
           runsIn: ["claude-code", "codex", "grok-build", "opencode"],
           on: true,
           uses: [],
+          hash: "h",
         },
         {
           id: "hook:PreToolUse",
@@ -25,6 +26,7 @@ describe("ion plugins", () => {
           runsIn: "ion",
           on: false,
           uses: ["python"],
+          hash: "h",
         },
         {
           id: "command:kit",
@@ -32,6 +34,7 @@ describe("ion plugins", () => {
           runsIn: ["claude-code", "grok-build"],
           on: false,
           uses: [],
+          hash: "h",
         },
         {
           id: "other:lspServers",
@@ -39,6 +42,7 @@ describe("ion plugins", () => {
           runsIn: [],
           on: false,
           uses: [],
+          hash: "h",
           why: "ion doesn't read lspServers",
         },
       ],

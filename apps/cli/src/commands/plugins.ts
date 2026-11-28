@@ -3,7 +3,8 @@ import type { Command } from "commander";
 import { withClient } from "../connect.js";
 import { fail, type Out, print, table } from "../output.js";
 import { clean } from "../sanitize.js";
-import { withYes } from "./harnesses.js";
+import type { IonClient } from "@ion/client";
+import { asked, withYes } from "./harnesses.js";
 
 const AGENTS: Record<string, string> = {
   "claude-code": "Claude Code",
@@ -52,6 +53,22 @@ export function catalogLines(c: PluginCatalog): string {
   return [`${clean(c.name)} at ${c.commit.slice(0, 7)}`, rows(entries.map((r) => r.map(clean)))].join("\n");
 }
 
+/**
+ * Turning on a part whose files changed: what changed is said and asked about here, and only the files listed then
+ * are turned on (the hash it was listed with). Null: you said no.
+ */
+async function changedHash(
+  c: IonClient,
+  name: string,
+  id: string,
+  yes: boolean,
+): Promise<string | null | undefined> {
+  const p = (await c.call("plugins.list", {})).find((x) => x.name === name)?.parts.find((x) => x.id === id);
+  if (!p?.changed) return undefined;
+  const q = `${clean(id)}: ${clean(p.why ?? "its files changed")}. Turn it on as it is now?`;
+  return yes || (await asked(q)) ? p.hash : null;
+}
+
 /** `ion plugins …`: plugins in ion's home, each part with its own switch (all start off). */
 export function pluginsCommands(program: Command, out: () => Out) {
   const p = program.command("plugins").description("Plugins ion gives every agent, split into parts");
@@ -82,16 +99,19 @@ export function pluginsCommands(program: Command, out: () => Out) {
     .action(async (name: string, part: string, state: string, o: { yes?: boolean }) => {
       if (state !== "on" && state !== "off") return fail("Say on or off");
       const on = state === "on";
-      const r = await withClient((c) =>
-        withYes(o.yes === true, (confirm) =>
+      const r = await withClient(async (c) => {
+        const hash = on ? await changedHash(c, name, part, o.yes === true) : undefined;
+        if (hash === null) return null;
+        return withYes(o.yes === true, (confirm) =>
           c.call("plugins.setPart", {
             name,
             part,
             on,
             ...(confirm ? { confirm } : {}),
+            ...(hash ? { hash } : {}),
           }),
-        ),
-      );
+        );
+      });
       if (r) print(out(), pluginLines(r), r);
     });
   p.command("remove <plugin>")

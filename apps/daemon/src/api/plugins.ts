@@ -27,8 +27,10 @@ export const pluginHandlers: Pick<
   },
   "plugins.setPart": (a, ctx) => {
     if (typeof a.on !== "boolean") throw new UserError("Pick on or off");
+    const hash = text(a.hash);
     return ctx.plugins.setPart(named(a.name, "plugin"), named(a.part, "part"), a.on, {
       confirm: a.confirm === true,
+      ...(hash ? { hash } : {}),
     });
   },
   "plugins.remove": async (a, ctx) => {

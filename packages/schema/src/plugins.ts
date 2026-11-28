@@ -11,7 +11,9 @@ export type PluginUse = "python" | "node" | "network" | "claude-account" | "shel
 
 /**
  * One part of a plugin. `runsIn`: "ion" (ion's gateway or ion's hook runner, for every agent) or the agents that load
- * it natively (none: it runs nowhere, and `why` says so). `why`: why it's off or where it can't run.
+ * it natively (none: it runs nowhere, and `why` says so). `why`: why it's off or where it can't run. `hash`: of its
+ * files as they are now; `changed`: they changed since install or since you turned it on, so turning it on again
+ * takes this `hash` (what you were shown).
  */
 export type PluginPart = {
   id: string;
@@ -19,6 +21,8 @@ export type PluginPart = {
   runsIn: string[] | "ion";
   on: boolean;
   uses: PluginUse[];
+  hash: string;
+  changed?: true;
   why?: string;
 };
 
@@ -75,9 +79,12 @@ export type PluginCommands = {
     args: { source: string; commit?: string };
     result: PluginCatalog;
   };
-  /** Turns one part on or off. A part that follows a moving version needs `confirm`. */
+  /**
+   * Turns one part on or off. A part that follows a moving version needs `confirm`; a changed one, the `hash` it was
+   * listed with (it changed again since: refused).
+   */
   "plugins.setPart": {
-    args: { name: string; part: string; on: boolean; confirm?: boolean };
+    args: { name: string; part: string; on: boolean; confirm?: boolean; hash?: string };
     result: InstalledPlugin;
   };
   "plugins.remove": { args: { name: string }; result: { ok: true } };
