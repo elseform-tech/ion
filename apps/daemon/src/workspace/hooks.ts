@@ -65,6 +65,19 @@ function stopGroup(pid: number | undefined): void {
   }
 }
 
+/** Resolves once no process of the group is left (or after a second, whatever is left). */
+async function groupGone(pid: number | undefined): Promise<void> {
+  if (!pid) return;
+  for (let i = 0; i < 50; i++) {
+    try {
+      process.kill(-pid, 0);
+    } catch {
+      return;
+    }
+    await new Promise((ok) => setTimeout(ok, 20));
+  }
+}
+
 /** Stops every hook still running, with all each started. */
 export function stopHooks(live: Set<number>): void {
   for (const pid of live) stopGroup(pid);
@@ -99,7 +112,10 @@ export function runHook(o: HookRun): Promise<HookResult> {
       clearTimeout(timer);
       stopGroup(child.pid);
       if (child.pid) o.live?.delete(child.pid);
-      resolve({ code, ms: Date.now() - started, tail, stderr, stdout, stdoutCut, timedOut });
+      // Once all it started is gone (scan, 2026-11-28: its temp folder went while a child still wrote there).
+      void groupGone(child.pid).then(() =>
+        resolve({ code, ms: Date.now() - started, tail, stderr, stdout, stdoutCut, timedOut }),
+      );
     };
     const timer = setTimeout(() => finish(null, true), o.limitMs);
     const keep = (chunk: Buffer) => {

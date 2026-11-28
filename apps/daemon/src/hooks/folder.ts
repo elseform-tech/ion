@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, realpathSync, rmSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { lstatSync, mkdirSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { realForms, type RunSandbox } from "@ion/adapter-kit";
 
 /** `p` inside `dir` (or `dir` itself). */
@@ -44,6 +44,25 @@ export function worktreeSandbox(
   return {
     sandbox: { ...sb, paths: { ...sb.paths, write: worktree ? [worktree, tmp] : [tmp], writeOnly: true } },
     tmp,
-    done: () => rmSync(tmp, { recursive: true, force: true }),
+    done: () => removeTemp(tmp, join(sb.dataDir, "hook-tmp")),
   };
+}
+
+/**
+ * A hook's temp folder, removed once all the hook started is gone (scan, 2026-11-28): only a folder directly in ion's
+ * hook-tmp folder, moved aside first (so nothing writes into it meanwhile), its links removed, never followed.
+ */
+function removeTemp(tmp: string, base: string): void {
+  try {
+    const parent = realpathSync.native(dirname(tmp));
+    if (parent !== realpathSync.native(base)) return;
+    const st = lstatSync(tmp);
+    if (st.isSymbolicLink()) return void rmSync(tmp, { force: true });
+    if (!st.isDirectory()) return;
+    const gone = join(parent, `.gone-${randomUUID()}`);
+    renameSync(tmp, gone);
+    rmSync(gone, { recursive: true, force: true });
+  } catch {
+    // Left for the next sweep of ion's data folder.
+  }
 }
