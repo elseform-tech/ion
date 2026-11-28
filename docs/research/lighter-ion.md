@@ -40,8 +40,9 @@ One line, the same in both places (`ownUseLine`):
 ion's own use this week: 199k tokens · ions 84% · judge 16%
 ```
 
-A share under 1% is left out, and the line is hidden when ion used nothing this week. "other" (from before purposes)
-counts in the total but is never shown as a share, so an upgraded ion never reads "other 100%".
+A share under 1% is left out. Only use ion can name counts: "other" (from before purposes) stays in the data but not in
+the line's total, so the shares add up (Plan 22 tour, 2026-11-29: counting it read "281k tokens · judge 2%"). The
+line is hidden when ion used nothing it can name this week.
 
 ## Real use (a week)
 
