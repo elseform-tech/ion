@@ -133,6 +133,9 @@ function judgeSaid(v: AccessVerdict): "deny" | "unsure" | null {
   return v.unsure ? "unsure" : "deny";
 }
 
+/** The verdict with what the step shows besides, if anything. */
+const withNote = (v: Verdict, note?: string): Verdict => (note ? { ...v, note } : v);
+
 /** Added to every Auto deny an agent reads: the way through is asking you. */
 const ASK_HINT = " — if it's needed, ask the user with ion's ask tool";
 
@@ -363,12 +366,13 @@ export class Approvals {
     if ("decision" in yours) return yours;
     const hooks = await this.hooksOn(r, req, at);
     if (hooks && "decision" in hooks) return hooks;
-    // A hook that asks first (Task 3 review, Minor 2): you're asked in Auto; in Full it's a note on the step.
-    if (hooks?.ask && r.access !== "full") return this.hookAsks(r, req, hooks.ask);
     const how = { ...yours, checksFailed: !!hooks?.checksFailed };
     const v = await this.afterHooks(r, req, roots, { own, how });
-    const note = [hooks?.note, hooks?.ask].filter(Boolean).join("; ");
-    return note ? { ...v, note } : v;
+    // A hook that asks first (Task 3 review, Minor 2), only about what would otherwise go ahead (scan, 2026-11-28: it
+    // came first, so ion's no became a question): you're asked in Auto; in Full it's a note on the step.
+    if (hooks?.ask && v.decision !== "deny" && v.by !== "you" && r.access !== "full")
+      return withNote(await this.hookAsks(r, req, hooks.ask), hooks.note);
+    return withNote(v, [hooks?.note, hooks?.ask].filter(Boolean).join("; "));
   }
 
   /** A plugin hook asks first: you're asked, with its words; with no one to ask, it's a no. */

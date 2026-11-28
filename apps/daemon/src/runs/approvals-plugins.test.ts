@@ -163,6 +163,21 @@ describe("a plugin hook that asks", () => {
     expect(reasons).toEqual([said]);
   });
 
+  // Scan, 2026-11-28: the hook's ask came before policy, rules and the judge, so a call they'd refuse became a
+  // question you might approve. ion's no stands; you're asked only about what would otherwise go ahead.
+  it("never turns ion's no into a question", async () => {
+    const asked: string[] = [];
+    const askBlocked = {
+      ask: async (_r: unknown, b: { reason: string }) => (asked.push(b.reason), "allow" as const),
+      allowed: () => false,
+    };
+    const judgeNo = createAccess({ judge: async () => ({ verdict: "deny" as const, reason: "no" }), ...own });
+    const a = new Approvals(store, judgeNo, () => true, { own, beforeTool, askBlocked });
+    const r = await a.gate(run("auto"), cmd(`cat ${home}/.ssh/id_rsa`), [wt]);
+    expect(r.decision).toBe("deny");
+    expect(asked).toEqual([]);
+  });
+
   it("is a note on the step in Full", async () => {
     const recorded: unknown[] = [];
     const log = { append: (e: { data: unknown }) => recorded.push(e.data) } as unknown as EventStore;
