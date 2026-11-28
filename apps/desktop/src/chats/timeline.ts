@@ -409,6 +409,7 @@ const HANDLERS: Record<string, Handler> = {
   [EV.error]: error,
   // A run went without one of your MCP servers: ion says why, once per chat.
   [EV.toolSkipped]: (t, d) => push(t, { kind: "ion", tone: "note", text: str(d.text) }),
+  [EV.hookNoted]: (t, d) => push(t, { kind: "ion", tone: "note", text: str(d.text) }),
   // A chat's agent hit its limit (it continued on another, or waits), or a long chat started fresh: one quiet line.
   // Pick by usage's reason shows in the chat's header, not as a line of its own.
   [EV.chatHandoff]: handoff,

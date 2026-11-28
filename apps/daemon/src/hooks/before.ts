@@ -38,10 +38,10 @@ const RUNS_KEPT = 200;
  * file of a plugin with a hook part on changed (re-review, 2026-11-28: a hook you turned off, or whose files changed,
  * ran until the run ended). None at all, unchecked, when no hook part is on. A check that fails isn't kept.
  */
-function runParts(plugins: Plugins | undefined) {
+export function runParts(plugins: Plugins | undefined) {
   const runs = new Map<string, { stamp: string; parts: Promise<HookPart[]> }>();
   return {
-    of(r: AskingRun): Promise<HookPart[]> {
+    of(r: { runId: string; harness?: string }): Promise<HookPart[]> {
       if (!plugins?.hooksOn()) return Promise.resolve([]);
       const stamp = plugins.hookStamp();
       const was = runs.get(r.runId);
@@ -55,6 +55,8 @@ function runParts(plugins: Plugins | undefined) {
     forget: (runId: string) => void runs.delete(runId),
   };
 }
+
+export type RunParts = ReturnType<typeof runParts>;
 
 /** Two answers on one call: a refusal stands; a check that didn't finish is said; notes are kept. */
 function both(yours: BeforeAnswer, theirs: Said): Said {
@@ -74,9 +76,12 @@ function both(yours: BeforeAnswer, theirs: Said): Said {
  * tool runs" hooks, then the plugins' PreToolUse hooks you turned on, each call in its agent's own names translated to
  * Claude's. Never a plugin's hook on an ion's turn. A plugins list ion can't read is a check that didn't finish.
  */
-export function beforeTools(hooks: Hooks, from: { plugins?: Plugins }): BeforeTool {
+export function beforeTools(
+  hooks: Hooks,
+  from: { plugins?: Plugins },
+  parts: RunParts = runParts(from.plugins),
+): BeforeTool {
   const { plugins } = from;
-  const parts = runParts(plugins);
   const before: BeforeTool = async (r, call, at) => {
     const yours = await hooks.beforeTool(r, call);
     if (yours && "reason" in yours) return yours;

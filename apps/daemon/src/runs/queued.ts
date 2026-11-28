@@ -79,3 +79,9 @@ export function sentData(m: {
     ...(m.plugin ? { plugin: m.plugin } : {}),
   };
 }
+
+/** What a run takes of how it was asked: the request the judge sees, and whether it's a Stop hook's follow-up. */
+export const launchOpts = (o: AskOpts): { request?: string; followUp?: true } => ({
+  ...(o.request !== undefined ? { request: o.request } : {}),
+  ...(o.followUp ? { followUp: true as const } : {}),
+});

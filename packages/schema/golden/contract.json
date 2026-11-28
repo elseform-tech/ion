@@ -59,6 +59,7 @@
     "tool.skipped",
     "tool.added",
     "hook.ran",
+    "hook.noted",
     "chat.handoff"
   ],
   "commands": [

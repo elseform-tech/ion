@@ -230,6 +230,12 @@ export class Hooks {
     return this.track(runEventHooks(parts, input, { run: at, box }, keeper));
   }
 
+  /** A line in the run's chat: what a plugin's hook on an event noted, or that it didn't finish. */
+  noteOn(run: { chatId: string; runId: string }, text: string): void {
+    const data = { text: text.slice(0, 1000) };
+    this.o.store.append({ chatId: run.chatId, runId: run.runId, origin: "daemon", type: EV.hookNoted, data });
+  }
+
   /**
    * Where a plugin's hook runs: exactly where your hooks run (the chat's checked worktree, in ion's hook sandbox),
    * the plugin's own limits added by the runner (compat.ts). One place, so the worktree hook sandbox (PR #58: no

@@ -9,7 +9,7 @@ import { memorySecrets } from "../secrets/index.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { home as pluginsHome, put, repo } from "../tools/plugins/test/repos.js";
 import { allViews } from "../views/index.js";
-import { pluginEvents } from "./events.js";
+import { pluginEvents, pluginHooks } from "./events.js";
 import { Hooks } from "./index.js";
 
 // Plan 24 Task 4: plugins' hooks on your message, a new agent session and a turn's end, for a chat's runs (never an
@@ -130,6 +130,32 @@ describe("plugins' hooks on a message, a session's start and a turn's end", () =
       plugin: "notes",
     });
     expect(await ev.stop(run(), true)).toBeUndefined();
+  });
+
+  // Task 4 review, Minor 4: a cut or crashed hook on these events showed nowhere but hook.ran. It's said in the chat.
+  it("a hook that's cut or fails is said in the run's chat", async () => {
+    const ev = await installed({ SessionStart: "exit 3" });
+    expect(await ev.session(run(), "startup")).toBeUndefined();
+    expect(store.read({ chatId: "c1", types: [EV.hookNoted] }).map((e) => e.data)).toEqual([
+      { text: "notes hook:SessionStart failed (exit 3)" },
+    ]);
+  });
+
+  // Task 4 review, Minor 7: each event read and hashed the plugins; a run's hook parts are checked once (Task 3's cache).
+  it("checks the plugins once for a run's events", async () => {
+    const { plugins } = pluginsHome();
+    await plugins.add(
+      repo(".", notes({ UserPromptSubmit: "echo A", SessionStart: "echo B", Stop: "echo C" })).dir,
+    );
+    for (const e of ["UserPromptSubmit", "SessionStart", "Stop"])
+      await plugins.setPart("notes", `hook:${e}`, true);
+    let read = 0;
+    const counted = { ...plugins, forRun: (a: string, i: boolean) => (read++, plugins.forRun(a, i)) };
+    const { events: ev } = pluginHooks(new Hooks({ store, db, configFile, sign }), { plugins: counted });
+    await ev.prompt(run(), "x");
+    await ev.session(run(), "startup");
+    await ev.stop(run(), false);
+    expect(read).toBe(1);
   });
 
   it("none of these run on an ion's turn", async () => {

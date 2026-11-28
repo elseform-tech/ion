@@ -117,4 +117,13 @@ describe("plugins' hooks on an event, run in ion", () => {
       by: "kit",
     });
   });
+
+  // Task 4 review, Minor 3: a Stop exit 2 with nothing said made a follow-up "X hook:Stop said no", up to 3 times.
+  it("an empty Stop block is a note, not a follow-up", async () => {
+    const cwd = home();
+    const stop = { event: "Stop" as const, fields: { stop_hook_active: false } };
+    expect(await runEventHooks([part("Stop", "exit 2")], stop, at(cwd), keep)).toEqual({
+      note: "kit hook:Stop blocked the turn's end without saying why",
+    });
+  });
 });

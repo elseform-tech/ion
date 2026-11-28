@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Plugins } from "../tools/plugins/index.js";
-import { beforeTools } from "./before.js";
-import type { EventInput, HookContext } from "./compat-events.js";
+import { beforeTools, type RunParts, runParts } from "./before.js";
+import type { EventInput, EventSay, HookContext } from "./compat-events.js";
 import type { Hooks } from "./index.js";
 
 /**
@@ -55,12 +55,19 @@ function marked(c: HookContext): string {
 const contextOf = (cs: HookContext[] | undefined) => (cs?.length ? cs.map(marked).join("\n\n") : undefined);
 
 /** Your plugins' hooks on these events, through ion's hook runner; none with no plugins, or on an ion's turn. */
-export function pluginEvents(hooks: Hooks, from: { plugins?: Plugins }): PluginEvents {
-  const { plugins } = from;
-  const say = async (r: EventRun, input: EventInput) => {
-    if (!plugins || r.chatId.startsWith("ion:") || !plugins.hooksOn()) return {};
-    const parts = (await plugins.forRun(r.harness ?? "", false)).hooks.filter((p) => p.event === input.event);
-    return parts.length ? hooks.pluginsOn(r, input, parts) : {};
+export function pluginEvents(
+  hooks: Hooks,
+  from: { plugins?: Plugins },
+  cache: RunParts = runParts(from.plugins),
+): PluginEvents {
+  // The run's hook parts as Task 3 checks them (once, again when their files or the list change); what didn't
+  // finish, or a note, is said in the chat (Task 4 review, Minors 4 and 7).
+  const say = async (r: EventRun, input: EventInput): Promise<EventSay> => {
+    if (r.chatId.startsWith("ion:")) return {};
+    const parts = (await cache.of(r).catch(() => [])).filter((p) => p.event === input.event);
+    const s = parts.length ? await hooks.pluginsOn(r, input, parts) : {};
+    if (s.note) hooks.noteOn(r, s.note);
+    return s;
   };
   return {
     async prompt(r, prompt) {
@@ -88,7 +95,7 @@ export function pluginEvents(hooks: Hooks, from: { plugins?: Plugins }): PluginE
 }
 
 /** Plugins' hooks for chats' runs: before each tool call (with your hooks), and on these events. */
-export const pluginHooks = (hooks: Hooks, from: { plugins?: Plugins }) => ({
-  before: beforeTools(hooks, from),
-  events: pluginEvents(hooks, from),
-});
+export function pluginHooks(hooks: Hooks, from: { plugins?: Plugins }) {
+  const cache = runParts(from.plugins);
+  return { before: beforeTools(hooks, from, cache), events: pluginEvents(hooks, from, cache) };
+}

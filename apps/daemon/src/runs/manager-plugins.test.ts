@@ -198,8 +198,25 @@ describe("plugins' hooks on a message, a session's start and a turn's end", () =
     expect((sent()[1]?.data as { plugin?: unknown }).plugin).toEqual({ name: "notes", hook: "Stop" });
     expect((sent()[0]?.data as { plugin?: unknown }).plugin).toBeUndefined();
     expect(asked.stop).toEqual([false, true, true]);
+    // Follow-up runs don't fire UserPromptSubmit on your request again (Task 4 review, Minor 2).
+    expect(asked.prompt).toEqual(["echo done"]);
     // A message of yours starts the count again.
     await finished((await ask(runs, "echo more", chatId)).runId);
     expect(asked.stop).toEqual([false, true, true, false]);
+  });
+
+  // Task 4 review, Minor 6: the chat looked busy while a Stop hook ran (up to 60 s): run.finished is written first.
+  it("writes run.finished before its Stop hook runs", async () => {
+    let release: () => void = () => {};
+    const ev: PluginEvents = {
+      prompt: async () => ({}),
+      session: async () => undefined,
+      stop: () => new Promise((r) => (release = () => r(undefined))),
+    };
+    const runs = manager(ev);
+    const { runId } = await ask(runs, "echo done");
+    const events_ = await finished(runId);
+    expect(events_.at(-1)?.data).toEqual({ status: "done" });
+    release();
   });
 });

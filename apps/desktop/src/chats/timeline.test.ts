@@ -35,6 +35,11 @@ describe("timeline", () => {
     expect(t.items).toEqual([{ kind: "ion", tone: "note", text: "notes: Run the tests" }]);
   });
 
+  it("shows what a plugin's hook noted as one line", () => {
+    const t = play(ev("hook.noted", { text: "notes hook:SessionStart failed (exit 3)" }));
+    expect(t.items).toEqual([{ kind: "ion", tone: "note", text: "notes hook:SessionStart failed (exit 3)" }]);
+  });
+
   // The user, 2026-11-21: "/" and "@" picks show as chips on your message, not as text.
   it("keeps your message's picks for its chips", () => {
     const t = play(ev("message.sent", { text: "Fill it", skills: ["pdf"], mentions: ["github"] }));

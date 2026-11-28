@@ -17,7 +17,7 @@ import { ionDirsOf } from "../access/index.js";
 import type { NeedsService } from "../needs/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { createRunQueue, maxRuns, type Queued } from "../scheduler/index.js";
-import { type AskOpts, type How, howOf, queuedLines, sentData, waitLine } from "./queued.js";
+import { type AskOpts, type How, howOf, launchOpts, queuedLines, sentData, waitLine } from "./queued.js";
 import { chatsView } from "../views/chats.js";
 import type { HistoryMessage } from "../views/messages.js";
 import { freshText, historyOf } from "./history.js";
@@ -56,6 +56,8 @@ type Launch = {
   handoff?: true;
   /** The harness session to continue on this try, if any. */
   resume?: string | null;
+  /** A Stop hook's follow-up (Plan 24): not a message of yours. */
+  followUp?: true;
   /** Its plugins' context for this try's instructions (a new session's, the message's). */
   pluginContext?: string;
   /** This try's first message starts with ion's memory index (its instructions say so only then). */
@@ -142,7 +144,7 @@ export class RunManager {
       const how = howOf(opts, this.ionThread(key));
       const more = { shown: opts.shown, answers: opts.answers, picks, plugin: opts.plugin, ...how };
       launch = await this.prepare(h, { ...args, ...more }, chat, repo);
-      if (opts.request !== undefined) launch.request = opts.request;
+      Object.assign(launch, launchOpts(opts));
       this.go(launch, !!how.ions);
       this.follow.noted(launch.chatId, opts.followUp);
     } finally {
@@ -221,13 +223,15 @@ export class RunManager {
     this.between.set(l.runId, b);
     let follow: Awaited<ReturnType<FollowUps["after"]>>;
     try {
-      const blocked = await promptHooks(this.ctx.pluginEvents, l, b);
+      // A Stop hook's follow-up isn't a message of yours: no UserPromptSubmit (Task 4 review, Minor 2).
+      const blocked = l.followUp ? null : await promptHooks(this.ctx.pluginEvents, l, b);
       if (blocked !== null) return this.endFailed(l.chatId, l.runId, "hook_blocked", blocked);
       await this.setUp(l);
       const status = await this.tries(l, b);
       if (status === null) return;
-      if (status === "done") follow = await this.follow.after(this.ctx.pluginEvents, l);
+      // Its end is written first: the chat isn't busy while a Stop hook runs (Task 4 review, Minor 6).
       this.finish(l, status);
+      if (status === "done") follow = await this.follow.after(this.ctx.pluginEvents, l);
     } finally {
       // A run's local servers never outlive it.
       await l.bridges?.close();

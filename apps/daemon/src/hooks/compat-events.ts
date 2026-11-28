@@ -110,7 +110,10 @@ export async function runEventHooks(
   for (const p of forEvent(parts, input)) {
     const { one, result } = await onePart(p, input, { run: at.run, box });
     if (result) await k.keep(`${p.plugin}:${p.id}`.slice(0, 64), result);
-    if (one.block !== undefined)
+    // A turn's end blocked without a word: nothing to follow up with, a note (Task 4 review, Minor 3).
+    if (one.block === "" && input.event === "Stop")
+      one.note = `${p.plugin} ${p.id} blocked the turn's end without saying why`;
+    else if (one.block !== undefined)
       return { block: await k.mask(one.block || `${p.plugin} ${p.id} said no`), by: p.plugin };
     said.push({ ...one, part: p });
   }
