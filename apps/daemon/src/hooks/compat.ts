@@ -92,9 +92,17 @@ function jsonOf(text: string): Record<string, unknown> | null {
  * otherwise its JSON on stdout refuses with `permissionDecision: "deny"`, `decision: "block"` or `continue: false`.
  * An allow or ask doesn't refuse (ion's rules still decide); a `systemMessage` that doesn't refuse is a note.
  */
-export function answerOf(r: Pick<HookResult, "code" | "stdout" | "stderr" | "timedOut">): CompatAnswer {
+export function answerOf(
+  r: Pick<HookResult, "code" | "stdout" | "stderr" | "timedOut" | "stdoutCut">,
+): CompatAnswer {
   if (r.code === 2) return { decision: "deny", ...some({ reason: said(r.stderr) }) };
-  const out = jsonOf(r.stdout.trim()) ?? {};
+  // An answer ion can't read whole is never a plain allow (Task 3 review, Important 1).
+  if (r.stdoutCut) return { decision: "allow", failed: true, note: "it answered more than ion reads" };
+  const text = r.stdout.trim();
+  const json = jsonOf(text);
+  if (!json && text.startsWith("{"))
+    return { decision: "allow", failed: true, note: "its answer isn't JSON ion can read" };
+  const out = json ?? {};
   const specific = isObj(out.hookSpecificOutput) ? out.hookSpecificOutput : {};
   const message = said(out.systemMessage);
   if (specific.permissionDecision === "deny")
@@ -159,9 +167,14 @@ async function runOnce(part: HookPart, call: ClaudeCall, run: CompatRun, box: Co
     ...withSandbox(sandboxOf(part, box)),
   });
   const done = r.code === 0 || r.code === 2;
-  const answer: CompatAnswer = done
-    ? answerOf(r)
-    : { decision: "allow", note: failedNote(part, r), failed: true };
+  if (!done)
+    return {
+      answer: { decision: "allow", note: failedNote(part, r), failed: true } as CompatAnswer,
+      result: r,
+    };
+  const a = answerOf(r);
+  // What went wrong with its answer, said with its name.
+  const answer = a.failed && a.note ? { ...a, note: `${part.plugin} ${part.id}: ${a.note}` } : a;
   return { answer, result: r };
 }
 

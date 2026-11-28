@@ -47,6 +47,8 @@ describe("running a hook", () => {
     });
     expect(r.stdout.startsWith("out\nxxx")).toBe(true);
     expect(r.stdout).toHaveLength(64 * 1024);
+    expect(r.stdoutCut).toBe(true);
+    expect((await runHook({ ...base, cwd: dir(), run: "echo short" })).stdoutCut).toBe(false);
     expect(r.stdout).not.toContain("err");
   });
 

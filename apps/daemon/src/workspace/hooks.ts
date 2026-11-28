@@ -27,6 +27,8 @@ export type HookResult = {
   stderr: string;
   /** The start of its stdout, apart from stderr. */
   stdout: string;
+  /** Its stdout went past what's kept (`stdout` is cut). */
+  stdoutCut?: boolean;
   timedOut: boolean;
 };
 
@@ -77,6 +79,7 @@ export function runHook(o: HookRun): Promise<HookResult> {
   let tail = "";
   let stderr = "";
   let stdout = "";
+  let stdoutCut = false;
   return new Promise((resolve) => {
     // The command is exactly your hook's, as you configured it (a shell line, by design); nothing of ion's or of the
     // environment is added to it: values reach it only through its env (CodeQL, PR #25).
@@ -95,7 +98,7 @@ export function runHook(o: HookRun): Promise<HookResult> {
       clearTimeout(timer);
       stopGroup(child.pid);
       if (child.pid) o.live?.delete(child.pid);
-      resolve({ code, ms: Date.now() - started, tail, stderr, stdout, timedOut });
+      resolve({ code, ms: Date.now() - started, tail, stderr, stdout, stdoutCut, timedOut });
     };
     const timer = setTimeout(() => finish(null, true), o.limitMs);
     const keep = (chunk: Buffer) => {
@@ -103,7 +106,9 @@ export function runHook(o: HookRun): Promise<HookResult> {
     };
     child.stdout.on("data", (chunk: Buffer) => {
       keep(chunk);
-      if (stdout.length < OUT_HEAD) stdout = (stdout + chunk.toString("utf8")).slice(0, OUT_HEAD);
+      const more = stdout + chunk.toString("utf8");
+      if (more.length > OUT_HEAD) stdoutCut = true;
+      stdout = more.slice(0, OUT_HEAD);
     });
     child.stderr.on("data", (chunk: Buffer) => {
       keep(chunk);

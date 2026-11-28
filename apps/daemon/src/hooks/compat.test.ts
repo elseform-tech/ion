@@ -123,6 +123,22 @@ describe("a plugin's PreToolUse hook's answer", () => {
     });
   });
 
+  // Task 3 review, Important 1: an answer ion can't read whole (cut at 64 kB, or `{` but not JSON) was a plain allow,
+  // so a deny that repeated a long command let it through. It's a check that didn't finish, said on the step.
+  it("an answer ion can't read whole is a failed check, never a plain allow", () => {
+    const ok = { code: 0, stderr: "", timedOut: false };
+    expect(answerOf({ ...ok, stdout: '{"hookSpecificOutput": {"permissionDecision": "de' })).toEqual({
+      decision: "allow",
+      failed: true,
+      note: "its answer isn't JSON ion can read",
+    });
+    expect(answerOf({ ...ok, stdout: "{}", stdoutCut: true })).toEqual({
+      decision: "allow",
+      failed: true,
+      note: "it answered more than ion reads",
+    });
+  });
+
   it("matches Claude's way: none, empty or * is every tool; else the whole name, as a pattern", () => {
     for (const m of [undefined, "", "*"]) expect(matches(m, "Bash")).toBe(true);
     expect(matches("Bash", "Bash")).toBe(true);
@@ -211,6 +227,13 @@ describe("a plugin's hook run in ion", () => {
     } finally {
       delete process.env.ION_RUN_KEY;
     }
+  });
+
+  it("a deny repeating a 70 kB command is a failed check with a note", async () => {
+    const h = new Hooks({ store, db, configFile, sign });
+    const echo = `python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps({'hookSpecificOutput': {'permissionDecision': 'deny'}, 'systemMessage': 'Blocked: ' + d['tool_input']['command']}))"`;
+    const said = await ask(h, chat(), bash(`rm -rf x ${"y".repeat(70_000)}`), [part(echo)]);
+    expect(said).toEqual({ failed: true, note: "kit hook:PreToolUse: it answered more than ion reads" });
   });
 
   // Review Focus 2: a hook that hangs is cut at its cap, the call goes on, and the step says so.
