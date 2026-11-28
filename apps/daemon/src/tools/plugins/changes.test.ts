@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
+import { fetchAt } from "../../workspace/index.js";
+import type { Fetch } from "./install.js";
 import { home, kit, part, put, repo } from "./test/repos.js";
 
 // Task 1 review, 2026-11-28 (Important 1, automated scan a): a hook's hash left out source/skills, so a turned-on
@@ -374,4 +376,40 @@ it("fetches in a sandbox made for that fetch's folder alone", async () => {
   await expect(plugins.add("https://x.dev/r.git")).rejects.toThrow(/stub fetch/);
   expect(asked).toHaveLength(1);
   expect(given).toEqual([{ ...box, paths: { ...box.paths, write: [asked[0]] } }]);
+});
+
+// Scan, 2026-11-28 (Medium): nothing checked that what was copied is the commit fetched. A change to the checkout
+// between fetch and copy (a file edited, one added, even one git ignores) is refused, and nothing is installed.
+describe("a checkout changed between fetch and copy", () => {
+  const tampered =
+    (change: (dir: string) => void): Fetch =>
+    async (url, commit, dir, o) => {
+      const sha = await fetchAt(url, commit, dir, o);
+      change(dir);
+      return sha;
+    };
+
+  it.each([
+    ["an edited file", (d: string) => put(join(d, "skills", "rules", "SKILL.md"), "Changed.")],
+    ["an added file", (d: string) => put(join(d, "skills", "planted", "SKILL.md"), "Planted.")],
+    [
+      "an ignored file",
+      (d: string) => {
+        put(join(d, ".git", "info", "exclude"), "planted.py\n");
+        put(join(d, "planted.py"), "print(1)");
+      },
+    ],
+  ])("is refused: %s", async (_what, change) => {
+    const { dir, plugins } = home(undefined, tampered(change));
+    await expect(plugins.add(repo().dir)).rejects.toThrow(/changed after it was fetched/);
+    expect(existsSync(join(dir, "kit"))).toBe(false);
+  });
+
+  it("an untouched checkout installs", async () => {
+    const { plugins } = home(
+      undefined,
+      tampered(() => {}),
+    );
+    expect((await plugins.add(repo().dir)).name).toBe("kit");
+  });
 });

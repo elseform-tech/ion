@@ -5,4 +5,4 @@ export { chatDiff } from "./diff.js";
 export { listTasks, readWorktreeFile, stopTask } from "./tasks.js";
 export { listArtifacts } from "./artifacts.js";
 export { sandboxGit } from "./git.js";
-export { fetchAt } from "./fetch.js";
+export { checkedTree, fetchAt, type TreeEntry } from "./fetch.js";

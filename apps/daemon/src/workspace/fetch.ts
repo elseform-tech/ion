@@ -47,3 +47,33 @@ export async function fetchAt(
     throw new Error(`git checked out ${got.slice(0, 12)}, not ${commit}`);
   return got;
 }
+
+/** A file in a commit's tree: its mode (100644, 100755, 120000 a link, 160000 a submodule) and its blob's hash. */
+export type TreeEntry = { mode: string; sha: string };
+
+/**
+ * The checkout fetched to `dir`, checked again just before ion trusts its copy (scan, 2026-11-28): still at `commit`,
+ * nothing in it changed, added or ignored since; returns the commit's tree, by path, to compare the copy with.
+ */
+export async function checkedTree(
+  dir: string,
+  commit: string,
+  o: { sandbox?: RunSandbox } = {},
+): Promise<Map<string, TreeEntry>> {
+  const run = async (args: string[]) => {
+    const r = await git(["-c", "core.quotePath=false", ...args], dir, { box: o.sandbox });
+    if (r.code !== 0) throw new Error("The plugin's files changed after it was fetched");
+    return r.stdout;
+  };
+  const changed = () => new Error("The plugin's files changed after it was fetched");
+  if ((await run(["rev-parse", "HEAD"])).trim().toLowerCase() !== commit.toLowerCase()) throw changed();
+  if ((await run(["status", "--porcelain", "--untracked-files=all", "--ignored"])).trim()) throw changed();
+  const tree = new Map<string, TreeEntry>();
+  for (const line of (await run(["ls-tree", "-r", "-z", "--full-tree", "HEAD"]))
+    .split("\0")
+    .filter(Boolean)) {
+    const m = /^(\d+) \w+ ([0-9a-f]+)\t(.+)$/s.exec(line);
+    if (m?.[1] && m[2] && m[3]) tree.set(m[3], { mode: m[1], sha: m[2] });
+  }
+  return tree;
+}

@@ -14,11 +14,11 @@ import { join, relative, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 import type { RunSandbox } from "@ion/adapter-kit";
 import { UserError } from "../../api/errors.js";
-import { fetchAt } from "../../workspace/index.js";
+import { checkedTree, fetchAt, type TreeEntry } from "../../workspace/index.js";
 import { copyWithoutHooks } from "../plugin-copy.js";
 import { manifestNotes, manifestOf } from "./parts.js";
 import { scratchOf } from "./paths.js";
-import { copyTree } from "./tree.js";
+import { copyTree, sameAsCommit } from "./tree.js";
 
 /**
  * Installing a plugin into ion's home (Plan 24, research "Pin everything"): its git source fetched at one commit into a
@@ -32,6 +32,9 @@ export type Fetch = (
   dir: string,
   o?: { local?: boolean; sandbox?: RunSandbox },
 ) => Promise<string>;
+
+/** The fetched commit's tree, checked again (still at its commit, nothing changed or added). */
+export type CommitTree = () => Promise<Map<string, TreeEntry>>;
 
 /** The sandbox for one fetch: writable only in its own scratch folder (scan, 2026-11-28); none: ion's default. */
 export type SandboxFor = (dir: string) => RunSandbox | undefined;
@@ -82,7 +85,7 @@ function checkCommit(commit: string | undefined): void {
 export async function fetched(
   fetch: Fetch,
   src: { url: string; commit?: string; local?: boolean; plugins: string; sandboxFor?: SandboxFor },
-): Promise<{ dir: string; commit: string; drop: () => void }> {
+): Promise<{ dir: string; commit: string; drop: () => void; tree: CommitTree }> {
   const { url, commit, local = false } = src;
   checkSource(url);
   if (isLocal(url) && !local) throw new UserError("A folder or file:// source needs --local");
@@ -100,7 +103,9 @@ export async function fetched(
   };
   try {
     const sandbox = src.sandboxFor?.(dir);
-    return { dir, commit: await fetch(url, commit, dir, { local, ...(sandbox ? { sandbox } : {}) }), drop };
+    const got = await fetch(url, commit, dir, { local, ...(sandbox ? { sandbox } : {}) });
+    const tree = () => checkedTree(dir, got, sandbox ? { sandbox } : {});
+    return { dir, commit: got, drop, tree };
   } catch (e) {
     drop();
     throw new UserError(e instanceof Error ? e.message : "ion couldn't fetch it");
@@ -146,6 +151,7 @@ export async function writePlugin(
   plugins: string,
   repo: string,
   path: string | undefined,
+  tree: CommitTree,
 ): Promise<{ name: string; notes: string[] }> {
   const root = folderIn(repo, path);
   const name = nameOf(root);
@@ -157,6 +163,8 @@ export async function writePlugin(
   const notes: string[] = [];
   try {
     copyTree(root, join(staged, "source"), notes);
+    // What was copied is the commit fetched, checked after the copy (scan, 2026-11-28).
+    sameAsCommit(join(staged, "source"), await tree(), relative(realpathSync(repo), root), notes);
     notes.push(...manifestNotes(join(staged, "source")));
     await copyWithoutHooks(join(staged, "source"), join(staged, "copy"), name, notes);
     renameSync(staged, to);

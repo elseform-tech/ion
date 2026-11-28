@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { UserError } from "../../api/errors.js";
+import type { TreeEntry } from "../../workspace/index.js";
 
 /** The most ion copies of one plugin's file, and of one plugin in all. */
 const MAX_FILE = 10 * 1024 * 1024;
@@ -69,3 +70,36 @@ export const hashTree = (dir: string): string => {
   const files = filesUnder(dir, skipped);
   return hashFiles(dir, files, skipped.join("\n"));
 };
+
+/** A file's git blob hash (sha1, or sha256 for a repo that uses it). */
+const blobSha = (bytes: Buffer, alg: "sha1" | "sha256") =>
+  createHash(alg).update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+
+const changedAfterFetch = () => new UserError("The plugin's files changed after it was fetched");
+
+/**
+ * The copy at `dir` is the commit's tree under `prefix` (scan, 2026-11-28): every regular file there, with its blob
+ * hash, and nothing else; links and submodules aren't copied, nor files in folders noted as too deep.
+ */
+export function sameAsCommit(
+  dir: string,
+  tree: Map<string, TreeEntry>,
+  prefix: string,
+  notes: string[],
+): void {
+  const base = prefix ? `${prefix.split(sep).join("/")}/` : "";
+  const deep = notes.filter((n) => n.endsWith(" left out (too deep)")).map((n) => `${n.slice(0, -20)}/`);
+  const want = new Map(
+    [...tree]
+      .filter(([p, e]) => p.startsWith(base) && (e.mode === "100644" || e.mode === "100755"))
+      .map(([p, e]) => [p.slice(base.length), e.sha] as const)
+      .filter(([p]) => !deep.some((d) => p.startsWith(d))),
+  );
+  const have = filesUnder(dir);
+  if (have.length !== want.size) throw changedAfterFetch();
+  for (const rel of have) {
+    const sha = want.get(rel);
+    if (!sha || blobSha(readFileSync(join(dir, rel)), sha.length === 64 ? "sha256" : "sha1") !== sha)
+      throw changedAfterFetch();
+  }
+}

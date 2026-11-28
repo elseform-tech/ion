@@ -115,7 +115,7 @@ async function add(s: Shelf, o: Opts, src: Source) {
   });
   try {
     mkdirSync(o.dir, { recursive: true, mode: 0o700 });
-    const { name, notes } = await writePlugin(o.dir, got.dir, src.path);
+    const { name, notes } = await writePlugin(o.dir, got.dir, src.path, got.tree);
     return await view(s, await enter(s, o, { name, notes, src, commit: got.commit }));
   } finally {
     got.drop();
@@ -202,6 +202,7 @@ export function createPlugins(o: Opts): Plugins {
         ...{ url: source, commit, local: a.local, plugins: o.dir, sandboxFor: o.sandboxFor },
       });
       try {
+        await got.tree();
         return readCatalog(got.dir, source, got.commit);
       } finally {
         got.drop();
