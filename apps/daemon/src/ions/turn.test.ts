@@ -655,16 +655,19 @@ describe("an ion's turn", () => {
     const t = turns(undefined, { memory });
     const ask = async (text: string, inputTokens: number) => {
       inject.events = usage(inputTokens);
-      put({ chatId: "ion:storefront", runId: null, type: EV.ionHeard, data: { text } });
+      const heard = put({ chatId: "ion:storefront", runId: null, type: EV.ionHeard, data: { text } });
       const r = await t.turn("storefront", text);
-      put({ chatId: "ion:storefront", runId: r.turnId ?? null, type: EV.ionSaid, data: { text: r.reply } });
+      const data = { text: r.reply, answers: heard.id };
+      put({ chatId: "ion:storefront", runId: r.turnId ?? null, type: EV.ionSaid, data });
     };
     await ask("first", 20_000);
     const first = ionsView.session(db, "storefront")!.nativeId;
     // Grown, but within its budget: resumed.
     await ask("second", 20_000 + ION_HISTORY_TOKENS - 1_000);
     expect(starts.at(-1)?.resume).toBe(first);
-    // A thread's report: ion's line, not the ion's reply to you (review M1).
+    // A thread's report: ion's line, not the ion's reply to you (review M1), even right after your message: only a
+    // line that records the message it answers is the ion's reply (Task 4 scan).
+    put({ chatId: "ion:storefront", runId: null, type: EV.ionHeard, data: { text: "and the cart?" } });
     put({
       chatId: "ion:storefront",
       runId: "turn_r",

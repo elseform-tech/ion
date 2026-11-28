@@ -111,6 +111,9 @@ type Thread = { chatId: string; projectId: string };
  * session (IonTurns) with ion's tools: it answers, and starts threads (chats marked `by: "ion"`) for work. When a
  * thread ends, its ion says what came of it. No ion edits code. Each ion's chat is its events on "ion:<ionId>".
  */
+/** Where an ion's line belongs: its turn (whose work goes above it), and your message it answers, if it's a reply. */
+type At = { turnId: string | undefined; answers?: string };
+
 export class Ions {
   /** Threads ion chief started while ion runs (its card is said only when its turn ends, maybe after the thread). */
   private readonly fromChief = new Set<string>();
@@ -171,15 +174,19 @@ export class Ions {
     this.stopped = true;
   }
 
-  /** The ion's line; a turn's reply carries the turn's id (its work, kept under that id, goes above it). */
-  private say(ionId: string, text: string, card?: IonCard, turnId?: string): string | null {
+  /**
+   * The ion's line; a turn's reply carries the turn's id (its work, kept under that id, goes above it), and a reply to
+   * your message that message's id (`answers`).
+   */
+  private say(ionId: string, text: string, card?: IonCard, at: At = { turnId: undefined }): string | null {
     if (this.stopped) return null;
+    const { turnId, answers } = at;
     return this.d.store.append({
       chatId: `ion:${ionId}`,
       runId: turnId ?? null,
       origin: "daemon",
       type: EV.ionSaid,
-      data: { text, ...(card ? { card } : {}) },
+      data: { text, ...(card ? { card } : {}), ...(answers ? { answers } : {}) },
     }).id;
   }
 
@@ -200,7 +207,9 @@ export class Ions {
   async message(ionId: string, text: string, picks: ThreadPicks = {}): Promise<void> {
     if (!this.knows(ionId)) throw new UserError(`Unknown ion: ${ionId}`);
     const heardId = this.heard(ionId, text, picks);
-    const answering = this.answer(ionId, text, picks).then((replyId) => this.replied(heardId, replyId));
+    const answering = this.answer(ionId, text, heardId, picks).then((replyId) =>
+      this.replied(heardId, replyId),
+    );
     if (ionId === "chief") this.chiefAnswering = answering;
     await answering;
   }
@@ -213,14 +222,15 @@ export class Ions {
   }
 
   /** Your message to an ion, answered: the ion's reply line (its event id), or null when it said none of its own. */
-  private async answer(ionId: string, text: string, picks: ThreadPicks = {}): Promise<string | null> {
+  private async answer(ionId: string, text: string, heardId: string, picks: ThreadPicks = {}) {
     try {
       // What you picked is said to the ion in ion's words; the judge reads only yours.
       const told = pickLines(picks);
       const { reply, threads, turnId } = told
         ? await this.d.turns.turn(ionId, `${text}\n\n${told}`, { request: text })
         : await this.d.turns.turn(ionId, text);
-      return this.say(ionId, reply, threadsCard(threads), turnId);
+      // It records the message it answers: ion's summary tells its replies from its other lines (Task 4 scan).
+      return this.say(ionId, reply, threadsCard(threads), { turnId, answers: heardId });
     } catch (e) {
       this.say(ionId, e instanceof UserError ? e.message : NO_AGENT);
       return null;
@@ -239,7 +249,7 @@ export class Ions {
       const replied = new Set(events.filter((e) => e.type === EV.ionSaid).map((e) => e.runId));
       // Only a turn's work carries a run id on an ion's chat (its steps; its reply is an ion.said).
       const open = new Set(events.flatMap((e) => (e.runId && !replied.has(e.runId) ? [e.runId] : [])));
-      for (const turnId of open) this.say(ionId, NO_AGENT, undefined, turnId);
+      for (const turnId of open) this.say(ionId, NO_AGENT, undefined, { turnId });
       const talk = events.filter((e) => e.type === EV.ionHeard || e.type === EV.ionSaid);
       if (!open.size && talk.at(-1)?.type === EV.ionHeard) this.say(ionId, NO_AGENT);
     }
@@ -478,7 +488,7 @@ export class Ions {
 
   /** Says the report in its ion's chat, and in ion chief's when ion chief started the thread. */
   private async reported_(projectId: string, chatId: string, text: string, turnId?: string): Promise<void> {
-    this.say(projectId, text, undefined, turnId);
+    this.say(projectId, text, undefined, { turnId });
     this.ended(projectId);
     if (!this.chiefStarted(chatId)) return;
     await this.chiefAnswering;

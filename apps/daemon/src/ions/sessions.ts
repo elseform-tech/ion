@@ -90,7 +90,7 @@ export const ownStart = (dir: string, dream: boolean) => ({
 });
 
 /** Removes a turn's folder. */
-export function dropOwnFolder(dir: string): void {
+function dropOwnFolder(dir: string): void {
   rmSync(dir, { recursive: true, force: true });
 }
 

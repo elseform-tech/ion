@@ -1,5 +1,5 @@
 import type { AdapterEvent } from "@ion/adapter-kit";
-import { EV } from "@ion/schema";
+import { EV, type IonEvent } from "@ion/schema";
 import { wrapData } from "../context/index.js";
 import type { MemoryFiles } from "../memory/index.js";
 import { ScopedMemory } from "../memory/scoped.js";
@@ -34,26 +34,31 @@ type Scope = Pick<IonScope, "ionId" | "projects" | "memory">;
 
 /** One field of your, an agent's or ion's words: control characters out, cut, quoted (it can't fake another line). */
 const quoted = (s: string, max = FIELD) => {
-  const clean = s.replace(/\p{Cc}/gu, " ").trim();
+  // Cut first (Task 4 scan): a long line costs nothing more than a short one.
+  const cut = s.length > max * 2 ? s.slice(0, max * 2) : s;
+  const clean = cut.replace(/\p{Cc}/gu, " ").trim();
   return JSON.stringify(clean.length > max ? `${clean.slice(0, max)}…` : clean);
 };
 
 const textOf = (e: { data: unknown }) => String((e.data as { text?: unknown }).text ?? "");
 
 /**
- * The ion's last messages, oldest first; not the one this turn answers (it follows). "user": your message; "you": the
- * ion's reply to it; "ion": ion's other lines there (a thread's report, a flag, an offer, the briefing), which may
- * quote an agent (Task 4 review, M1).
+ * The ion's last messages, oldest first; not the one this turn answers (it follows). Labelled by what was recorded
+ * (Task 4 scan): "user": your message; "you": the ion's reply to one of yours (its line says which); "ion": any other
+ * line there (a thread's report, a flag, an offer, the briefing), which may quote an agent.
  */
 function lastMessages(store: EventStore, ionId: string, current: string): string[] {
   const talk = store.read({ chatId: `ion:${ionId}`, types: [EV.ionHeard, EV.ionSaid] });
   const end = talk.at(-1);
   if (end?.type === EV.ionHeard && textOf(end) === current) talk.pop();
-  const who = (i: number) => {
-    if (talk[i]!.type === EV.ionHeard) return "user";
-    return talk[i]!.runId && talk[i - 1]?.type === EV.ionHeard ? "you" : "ion";
+  const yours = new Set(talk.filter((e) => e.type === EV.ionHeard).map((e) => e.id));
+  const who = (e: IonEvent) => {
+    if (e.type === EV.ionHeard) return "user";
+    const answers = (e.data as { answers?: unknown }).answers;
+    return typeof answers === "string" && yours.has(answers) ? "you" : "ion";
   };
-  return talk.map((e, i) => `${who(i)}: ${quoted(textOf(e))}`).slice(-LAST_MESSAGES);
+  // Bounded first: only the last few are labelled and quoted.
+  return talk.slice(-LAST_MESSAGES).map((e) => `${who(e)}: ${quoted(textOf(e))}`);
 }
 
 /** The ion said or heard something before this turn's message. */
