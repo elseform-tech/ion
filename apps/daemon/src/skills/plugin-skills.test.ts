@@ -126,18 +126,36 @@ describe("plugin skills in a run", () => {
   });
 
   // Task 2 review, Minor 3: what's copied for the run must be what was checked. Bytes that don't match the part's hash
-  // (here: a file ion doesn't copy, so the copy differs) are refused, and the log says so.
+  // (here: a hash that isn't theirs, as if the files changed between the check and the copy) are refused, and logged.
   it("a skill whose copy doesn't match its part's hash isn't given", async () => {
+    const { plugins, skills, configFile } = setup();
+    await plugins.add(repo().dir);
+    await plugins.setPart("kit", "skill:rules", true);
+    const real = await plugins.forRun("codex", false);
+    const other = {
+      forRun: async () => ({ ...real, skills: real.skills.map((p) => ({ ...p, hash: "0".repeat(64) })) }),
+    } as unknown as Plugins;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const run = runSkillsOf(skills, configFile, other);
+    expect(await run.forRun({ runId: "r1", harness: "codex", projectId: "app" })).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/kit's skill rules was left out/));
+  });
+
+  // Coordinator, 2026-11-28: a skill holding a .gitkeep was refused: the run's copy skips dotfiles, the part's hash
+  // counted them. A skill's hash covers exactly what a run gets, so an untouched one loads, still without its dotfiles.
+  it("a skill with a dotfile loads, without the dotfile", async () => {
     const { plugins, run } = setup();
     const src = repo(".", (root) => {
       kit(root);
-      put(join(root, "skills", "rules", ".hidden"), "not copied");
+      put(join(root, "skills", "rules", ".gitkeep"), "");
+      put(join(root, "skills", "rules", "refs", ".gitkeep"), "");
+      put(join(root, "skills", "rules", "refs", "more.md"), "More.");
     });
     await plugins.add(src.dir);
     await plugins.setPart("kit", "skill:rules", true);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(await run.forRun({ runId: "r1", harness: "codex", projectId: "app" })).toBeNull();
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/kit's skill rules was left out/));
+    const dir = (await run.forRun({ runId: "r1", harness: "codex", projectId: "app" }))!;
+    expect(readdirSync(join(dir, "skills", "kit-rules")).sort()).toEqual(["SKILL.md", "refs"]);
+    expect(readdirSync(join(dir, "skills", "kit-rules", "refs"))).toEqual(["more.md"]);
   });
 
   // Task 2 review, missing test: a part whose files changed after you turned it on is off, end to end.

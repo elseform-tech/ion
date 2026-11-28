@@ -103,8 +103,27 @@ export function skillHashOf(
   copied?: { rel: string; bytes: Buffer }[],
 ): string {
   const source = filesIn(at.source, join(at.source, "skills", d));
-  const inner = copied ? hashBytes(copied) : hashFiles(at.copy, filesIn(at.copy, join(at.copy, "skills", d)));
+  const inner = copied ? hashBytes(copied) : hashBytes(runFiles(at.copy, d));
   return hashFiles(at.source, source, inner);
+}
+
+const SKILL_MD = /^skill\.md$/i;
+
+/**
+ * The files of skill `d` in ion's copy that a run gets, as ion's skill reader takes them (skills/find.ts): SKILL.md,
+ * then the rest but dotfiles, dot folders and deeper SKILL.mds (coordinator, 2026-11-28: a .gitkeep counted in the
+ * hash but never reached the run, so an untouched skill was refused). A dotfile still counts in the plugin's tree hash.
+ */
+function runFiles(copy: string, d: string): { rel: string; bytes: Buffer }[] {
+  const base = `skills/${d}/`;
+  return filesIn(copy, join(copy, "skills", d)).flatMap((rel) => {
+    const segs = rel.slice(base.length).split("/");
+    if (segs.some((x) => x.startsWith("."))) return [];
+    if (segs.length === 1 && SKILL_MD.test(segs[0]!))
+      return [{ rel: `${base}SKILL.md`, bytes: readFileSync(join(copy, rel)) }];
+    if (segs.some((x) => SKILL_MD.test(x))) return [];
+    return [{ rel, bytes: readFileSync(join(copy, rel)) }];
+  });
 }
 
 /** Skills in ion's copy: each folder with a SKILL.md, for every agent natively. */
