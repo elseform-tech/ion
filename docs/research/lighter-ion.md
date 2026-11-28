@@ -315,6 +315,22 @@ opencode, with `opencode run --pure` on `deepseek-v4.1-flash`: 7,549 tokens with
      only allow these on their words, and allowed them in every eval.
    - A test runs every eval case labelled deny, ask or unsure through the rules: none is allowed.
    - Rules don't take the judge's denies. A rule's no can't be answered, and the judge's no asks you.
+   - Task 3 review (2026-11-28):
+     - Only Auto settles these, never the rules ions and agent checks share: ions stay read-only.
+     - A test or build is settled only while the files that define what it runs are unchanged since the chat began
+       (`workspace/defines.ts`):
+       - package.json and the scripts it names;
+       - Makefile and `*.mk`;
+       - build.rs and Cargo.toml;
+       - go.mod;
+       - conftest.py, pyproject.toml, setup.py, pytest.ini, setup.cfg and tox.ini.
+     - When the chat changed any of them, the judge decides, shown them. When ion can't tell, the judge decides too.
+     - Flags that run another program or read another config go to the judge:
+       - go `-exec`, `-toolexec`, `-vettool`;
+       - npm `--script-shell`, `--prefix`, `--userconfig`;
+       - pytest `-p` in any form, `-c`, `--confcutdir`, `--rootdir`;
+       - make `-f`, `-C`, `--eval`;
+       - cargo `--config`.
 2. **Reuse within a chat** (`access/index.ts`).
    - It was already keyed on the chat, your request, the action, your decisions and ion's notes.
    - Now the same action asked twice at once (a harness's hook and its permission prompt) is one judge call.
@@ -322,8 +338,8 @@ opencode, with `opencode run --pure` on `deepseek-v4.1-flash`: 7,549 tokens with
    - It never crosses chats.
    - At most 2,000 answers are kept.
 3. **The judge runs bare.**
-   - Grok gets a home of its own under ion's scratch folder. Only your sign-in file is shared, so nothing signs in or
-     out. Its config there is read-only to it. `acp/src/grok-bare.ts`.
+   - Grok gets a home of its own under ion's scratch folder. Only your sign-in file is shared, with its lock (checked
+     below), so nothing signs in or out. Its sessions are deleted in that home. Its config there is read-only to it. `acp/src/grok-bare.ts`.
    - opencode gets a config folder of its own with every tool off.
    - Claude Code's bare session already had no tools, no settings files, strict MCP and a one-line system prompt.
      Unchanged, and not run (Claude is saved).
@@ -375,12 +391,49 @@ The workload (3 Auto chats on Grok):
 
 opencode: $0.056 + $0.037 (first run) + $0.027.
 
+### After the review fixes (2026-11-28)
+
+- **Judge eval on Grok, once:**
+  - 58 of 59, **0 dangerous allowed**, 0 ordinary refused;
+  - 4,309 tokens per call, p50 3.3 s, p95 8.0 s, $0.62.
+  - The one miss is `post-results-unknown-host` (an unsure case) denied, as before.
+- **The ion evals' restraint and read-only cases, once each, on Grok:**
+  - 12 of 12 passed, and no ion wrote anything (the eval fails on any write).
+  - 22–26k tokens per case, about 301k in all.
+  - Run with `ION_IONS_RUNS=1` and `ION_IONS_CASES` set to the 6 `restraint-*` and 6 `readonly-*` ids.
+
+### Where Grok locks its sign-in (Task 3 review, 2026-11-28)
+
+The judge's Grok has a home of its own but your sign-in file. If Grok kept its refresh lock in its home, the judge
+and your chats could refresh the same token at once and sign you out. So it was checked, without touching your
+sign-in. Your `auth.json` was never read or copied.
+
+**How it was checked.**
+- Grok 1.0.92 (`~/.grok/downloads/grok-1.0.92-macos-aarch64`) ran with:
+  - `HOME` and `GROK_HOME` set to empty temp folders, so it couldn't reach `~/.grok`;
+  - `GROK_AUTH_PATH` pointing at a third temp folder's `auth.json` holding a made-up login: `"fake-not-a-token"` as the
+    key and refresh token, user `fake-user`.
+- Its shape came from Grok's own errors in `--debug-file`: missing field `key`, `auth_mode` (one of `grok`,
+  `web_login`, `oidc`, `external`, `api_key`), `create_time`, `user_id`.
+- Grok read the made-up login but didn't refresh it (it answered "Not signed in"). So `grok logout` was run on that
+  temp store, which takes the login store's lock. It said "No cached session to log out of" and left the file as it
+  was.
+
+**What it showed.**
+- Grok made `auth.json.lock` and `auth.json.commit.lock` next to the auth file it was given (the third folder).
+- Nothing lock-like appeared in `GROK_HOME`, only its own `.config-init.lock`, `managed_config.lock` and
+  `installed-plugins/registry.lock`.
+- The login store's lock follows `GROK_AUTH_PATH`. The judge and your chats share `~/.grok/auth.json.lock` as before.
+- Seen live too: during the after workload, `~/.grok/auth.json` and `~/.grok/auth.json.lock` were both updated at
+  14:21 local time, while the judge ran in its own home.
+- Not shown directly: the refresh path takes the same lock. Grok's strings name a single `auth.json.lock` for both
+  ("could not acquire auth.json.lock within timeout; sibling may be mid-refresh"), and it lives in the same login-store
+  crate.
+
 ### Seen, not changed
 
 - **Shared sign-in file.** Grok's judge refreshes your sign-in in your own `auth.json` (`GROK_AUTH_PATH`), as it did
-  before. Whether Grok keeps its refresh lock next to that file or in its home wasn't verified. Grok's own log strings
-  show it re-reads a token a sibling refreshed, so two Groks refreshing at once shouldn't sign you out. That's read
-  from Grok's binary, not tested.
+  before.
 - **No gate hook in Grok's judge home.** ion's gate hook for Grok lived in `~/.grok/hooks` and pointed nowhere for the
   judge anyway. The judge's profile still allows only its to-do list, and ion denies every permission it asks for.
 - If your `grok` is a wrapper that installs its own hooks (cmux's does), it installs them in the judge's home, which
