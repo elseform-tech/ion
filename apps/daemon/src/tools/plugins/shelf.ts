@@ -56,7 +56,9 @@ export type Shelf = {
 };
 
 export const movingWhy = (m: Moving) =>
-  `runs ${m.name} at its newest version, which can change on every start`;
+  m.name
+    ? `runs ${m.name} at its newest version, which can change on every start`
+    : "runs a package whose version ion can't tell, which can change on every start";
 
 export function shelfOf(dir: string, sign: Sign): Shelf {
   const file = join(dir, "plugins.json");

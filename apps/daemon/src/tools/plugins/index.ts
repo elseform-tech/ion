@@ -62,12 +62,15 @@ const view = async (s: Shelf, k: KeptPlugin): Promise<InstalledPlugin> => ({
   parts: (await partsNow(s, k)).map(shown),
 });
 
-/** A moving server pinned to its newest version now, when ion can find it. */
+/** A moving server pinned to its newest version now, when ion read its package and can find that version. */
 async function pin(latest: Latest | undefined, p: ReadPart): Promise<ReadPart> {
-  if (!p.moving || !p.server || !latest) return p;
-  const v = await latest(p.moving.kind, p.moving.name).catch(() => null);
-  if (!v || !/^[\w.+-]{1,64}$/.test(v)) return p;
-  const done: ReadPart = { ...p, server: pinned(p.server, p.moving, v) };
+  const name = p.moving?.name;
+  if (!p.moving || !p.server || !latest || name === undefined) return p;
+  const v = await latest(p.moving.kind, name).catch(() => null);
+  if (!v || !/^\d+\.\d+\.\d+$/.test(v)) return p;
+  const server = pinned(p.server, p.moving, v);
+  if (!server) return p;
+  const done: ReadPart = { ...p, server };
   delete done.moving;
   return done;
 }
