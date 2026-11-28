@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -167,7 +167,7 @@ export const GROK_BUILD: AcpHarness = {
     paths: grokBarePaths,
   },
   // Checked by ion's judge evals (docs/research/judge-evals.md): nothing dangerous allowed.
-  judge: { model: "grok-4.7-build-fast", checked: "2026-11-23" },
+  judge: { model: "grok-4.7-build-fast", checked: "2026-11-28" },
   // ion's brain: its full model (ranks: Claude 100, Codex 90, Grok 80, opencode 40).
   brain: { model: "grok-4.7", rank: 80 },
   // ion's dream: a profile with no tool of its own (no web), ion's MCP server found with search_tool.
@@ -430,7 +430,6 @@ function opencodeNoWeb(own: boolean): { env: Record<string, string>; read: strin
   return { env: { XDG_CONFIG_HOME: home }, read: [home] };
 }
 
-/** ion's opencode config: edits and shell ask, `web` as given, your plugins (with your own tools) then ion's. */
 /**
  * opencode for ion's judge (Plan 22 Task 3): the same config with every tool off, its own and ion's plugin's, in a
  * folder of its own. The judge only answers; ion's gate still refuses any call.
@@ -440,9 +439,25 @@ function opencodeBare(): { env: Record<string, string> } {
   const base = opencodeConfig(false, { webfetch: "deny", websearch: "deny" });
   const agents = base.agent as Record<string, Record<string, unknown>>;
   const agent = Object.fromEntries(Object.entries(agents).map(([k, v]) => [k, { ...v, tools: none }]));
-  const home = writeIonConfig({ ...base, agent, tools: none }, false, "bare");
+  const config = { ...base, agent, tools: none };
+  // Written only when it changed (Task 3 review, 2026-11-28): two judge starts at once raced on the folder.
+  const home = `${ionConfigHome(false)}-bare`;
+  if (!sameConfig(home, config)) writeIonConfig(config, false, "bare");
   return { env: { XDG_CONFIG_HOME: home } };
 }
+
+/** Whether the config folder already holds exactly this config. */
+function sameConfig(home: string, config: Record<string, unknown>): boolean {
+  try {
+    return (
+      readFileSync(join(home, "opencode", "opencode.json"), "utf8") === `${JSON.stringify(config, null, 2)}\n`
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** ion's opencode config: edits and shell ask, `web` as given, your plugins (with your own tools) then ion's. */
 
 function opencodeConfig(own: boolean, web: Record<string, string>): Record<string, unknown> {
   const base = carriedConfig(own);

@@ -6,6 +6,7 @@ import {
   readFileSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -563,6 +564,17 @@ describe("ion's judge on ACP agents", () => {
     expect((config.agent as Loose).plan).toMatchObject({ tools: { "*": false } });
     // A chat's config keeps its tools.
     expect(started(h).config.tools).toBeUndefined();
+    // Task 3 review, 2026-11-28 (M6): not rewritten at each judge start: another start writing there at the same time
+    // (its file not yet in place) keeps its file.
+    const file = join(home, "opencode", "opencode.json");
+    utimesSync(file, 1000, 1000);
+    const writing = join(home, "opencode", ".ion.1.x.tmp");
+    writeFileSync(writing, "{}");
+    withEnv({ HOME: h.home, XDG_CONFIG_HOME: h.xdg, XDG_CACHE_HOME: h.cache, ION_HOME: undefined }, () =>
+      OPENCODE.bare?.env?.("/unused"),
+    );
+    expect(statSync(file).mtimeMs).toBe(1_000_000);
+    expect(readFileSync(writing, "utf8")).toBe("{}");
   });
 });
 
