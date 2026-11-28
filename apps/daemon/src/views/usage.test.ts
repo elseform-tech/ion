@@ -230,7 +230,7 @@ describe("upgrading the usage view", () => {
     db.exec(`CREATE TABLE view_usage (run_id TEXT, chat_id TEXT, harness TEXT NOT NULL, at TEXT NOT NULL,
       tokens INTEGER NOT NULL, total INTEGER, cost REAL NOT NULL, model TEXT, windows TEXT)`);
     db.prepare("UPDATE view_versions SET version = 5 WHERE name = 'usage'").run();
-    new EventStore(db, allViews);
+    expect(new EventStore(db, allViews)).toBeInstanceOf(EventStore);
     const rows = db.prepare("SELECT purpose, tokens FROM view_usage ORDER BY tokens").all();
     expect(rows).toEqual([
       { purpose: "other", tokens: 7 },
