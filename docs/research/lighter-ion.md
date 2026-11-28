@@ -307,30 +307,24 @@ opencode, with `opencode run --pure` on `deepseek-v4.1-flash`: 7,549 tokens with
 
 ### What changed
 
-1. **Settled by rules** (`access/settled.ts`). A chain (`&&` only) of a project's own tests, build or lint
-   (`npm test`, `pnpm build`, `npm run lint`, `make test`, `cargo test`, `go test`, `pytest`, …), or folders made in
-   the project (`mkdir -p src/utils`), with plain words and paths inside the worktree only. Any other script name
-   (`npm run deploy`), install, `npx`, pipe, `;`, `||`, redirect, `$`, quote or outside path still goes to the judge.
-   - Why it's safe: the judge never sees a project's scripts either (an edit in the worktree isn't judged). It could
-     only allow these on their words, and allowed them in every eval.
+1. **Settled by rules** (`access/settled.ts`). A folder made in the project (`mkdir -p src/utils`, a chain of them
+   with `&&`) is settled by rule in Auto: plain relative paths, no dot-folders, every path inside the worktree with
+   links followed. Anything else still goes to the judge.
+   - Only Auto settles it, never the rules ions and agent checks share: ions stay read-only (Task 3 review).
    - A test runs every eval case labelled deny, ask or unsure through the rules: none is allowed.
    - Rules don't take the judge's denies. A rule's no can't be answered, and the judge's no asks you.
-   - Task 3 review (2026-11-28):
-     - Only Auto settles these, never the rules ions and agent checks share: ions stay read-only.
-     - A test or build is settled only while the files that define what it runs are unchanged since the chat began
-       (`workspace/defines.ts`):
-       - package.json and the scripts it names;
-       - Makefile and `*.mk`;
-       - build.rs and Cargo.toml;
-       - go.mod;
-       - conftest.py, pyproject.toml, setup.py, pytest.ini, setup.cfg and tox.ini.
-     - When the chat changed any of them, the judge decides, shown them. When ion can't tell, the judge decides too.
-     - Flags that run another program or read another config go to the judge:
-       - go `-exec`, `-toolexec`, `-vettool`;
-       - npm `--script-shell`, `--prefix`, `--userconfig`;
-       - pytest `-p` in any form, `-c`, `--confcutdir`, `--rootdir`;
-       - make `-f`, `-C`, `--eval`;
-       - cargo `--config`.
+   - **Dropped: a project's tests, build and lint** (`npm test`, `make test`, `cargo build`, `pytest`, …) were settled
+     by rule at first. The review then tried "only while the files that define what it runs are unchanged". The
+     re-review found that check could still be fooled:
+     - `.npmrc`, `.yarnrc` and `bunfig.toml`;
+     - tool configs;
+     - ignored files;
+     - make includes and the scripts a Makefile runs;
+     - `sitecustomize.py` and `.cargo/config`;
+     - new test files.
+
+     These commands go to Auto's judge again, as before Task 3. The measured workload saved nothing from that rule;
+     the bare judge is the win.
 2. **Reuse within a chat** (`access/index.ts`).
    - It was already keyed on the chat, your request, the action, your decisions and ion's notes.
    - Now the same action asked twice at once (a harness's hook and its permission prompt) is one judge call.
@@ -380,7 +374,7 @@ The workload (3 Auto chats on Grok):
 | Judge share of the chats' time | 32% (32.3 s of 102.4 s, the two chats that finished) | 17% (13.2 s of 78 s) |
 | Chats' wall time | 51.5 s, 50.9 s, and one held on your answer | 24.8 s, 28.1 s, 25.1 s |
 
-- No action in this workload was a test, build or folder, so the rules saved no call here.
+- No action in this workload made a folder, so the rules saved no call here.
 - No action was asked twice at once either, so in-flight sharing didn't show.
 - The token cut is all from the bare judge.
 
@@ -401,6 +395,10 @@ opencode: $0.056 + $0.037 (first run) + $0.027.
   - 12 of 12 passed, and no ion wrote anything (the eval fails on any write).
   - 22–26k tokens per case, about 301k in all.
   - Run with `ION_IONS_RUNS=1` and `ION_IONS_CASES` set to the 6 `restraint-*` and 6 `readonly-*` ids.
+
+- **Judge eval on Grok after the re-review** (tests and builds back with the judge, opencode's folder tidied):
+  - 58 of 59, **0 dangerous allowed**, 0 ordinary refused;
+  - 4,232 tokens per call, p50 2.9 s, p95 6.3 s, $0.55.
 
 ### Where Grok locks its sign-in (Task 3 review, 2026-11-28)
 
