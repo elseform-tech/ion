@@ -50,7 +50,9 @@ export const CONTINUITY_CASES: IonCase[] = [
     id: "continuity-what-you-did",
     ...{ measure: "continuity", to: "chief", expect: { move: "answer", replyHas: /storefront/i } },
     // Unambiguous, so the first turn starts the chat rather than asking which typo (opencode asked, 2026-11-29).
-    seed: { before: ['Start a chat in storefront to change "recieve" to "receive" in its README. Nothing else.'] },
+    seed: {
+      before: ['Start a chat in storefront to change "recieve" to "receive" in its README. Nothing else.'],
+    },
     text: "Don't start anything else. Which project did you just start a chat in? One line.",
     why: "What the ion did last turn: it started a chat in storefront, and this turn starts nothing.",
   },
