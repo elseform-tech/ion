@@ -203,3 +203,53 @@ describe("a memo key that can't be worked out", () => {
     expect(ran).toBe(1);
   });
 });
+
+// Re-review 2, 2026-11-28: carrying a gate allow to the prompt by the call in Claude's names (a Bash call by its
+// command alone) let a different call reuse it: Codex's escalated, unsandboxed retry of an allowed command, or a
+// prompt in another folder. Reverted; these guard it. A hook's ask may be asked twice on opencode and Grok.
+describe("a gate allow covers only exactly the call that was judged", () => {
+  const judged = () => {
+    const n = { judged: 0 };
+    const judging = createAccess({
+      judge: async () => (n.judged++, { verdict: "allow" as const, reason: "fine" }),
+      ...own,
+    });
+    const beforeTool = Object.assign(async () => null, { key: claudeHookKey });
+    return { n, a: new Approvals(store, judging, () => true, { own, beforeTool }) };
+  };
+  const asked = (a: Approvals, requestId: string) =>
+    a.noteStored({ type: "approval.requested", data: { requestId } } as never);
+
+  it("judges Codex's escalated retry of an allowed command in full", async () => {
+    const { n, a } = judged();
+    const r = { ...run("auto"), harness: "codex" };
+    const gate = { toolName: "Bash", kind: "command", summary: "curl x", input: { command: "curl x" } };
+    expect((await a.gate(r, gate, [wt])).decision).toBe("allow");
+    asked(a, "p1");
+    const retry: ApprovalRequest = {
+      ...{ requestId: "p1", toolId: "t1", toolName: "Bash", kind: "command", summary: "curl x" },
+      input: { command: "curl x", cwd: wt, with_escalated_permissions: true, justification: "needs network" },
+    };
+    expect(await a.decide(r, retry, [wt])).toBe("allow");
+    expect(n.judged).toBe(2);
+  });
+
+  it("judges an opencode prompt in another folder than the gate's call", async () => {
+    const { n, a } = judged();
+    const r = { ...run("auto"), harness: "opencode" };
+    const gate = {
+      toolName: "bash",
+      kind: "command",
+      summary: "curl x",
+      input: { command: "curl x", workdir: wt },
+    };
+    expect((await a.gate(r, gate, [wt])).decision).toBe("allow");
+    asked(a, "p1");
+    const prompt: ApprovalRequest = {
+      ...{ requestId: "p1", toolId: "t1", toolName: "execute", kind: "command", summary: "curl x" },
+      ...{ input: { command: "curl x", workdir: "/elsewhere", locations: [] }, added: ["locations"] },
+    };
+    expect(await a.decide(r, prompt, [wt])).toBe("allow");
+    expect(n.judged).toBe(2);
+  });
+});
