@@ -26,9 +26,10 @@ import { createWorktree, removeWorktree, stillOurs } from "../workspace/index.js
 import { summarize } from "./brief.js";
 import type { GateAnswer } from "../gate/index.js";
 import { Approvals } from "./approvals.js";
+import { contextFor, FollowUps, promptHooks, sessionHooks, withContext } from "./plugin-runs.js";
 import type { RunCtx } from "./run-ctx.js";
 import type { Between } from "./retry.js";
-import { keep, type Retry, type RetryState, type RunError, retryPlan, type TryEnd } from "./retry.js";
+import { keep, pause, planRetry, type RetryState, type RunError, type TryEnd } from "./retry.js";
 import { defaultProject, projectPath } from "./projects.js";
 import { type Given, givenToRun, redactor, runMcp, type Served, yourServers } from "./servers.js";
 import { type RunKeys, runEnv, runKeys } from "./run-env.js";
@@ -55,6 +56,8 @@ type Launch = {
   handoff?: true;
   /** The harness session to continue on this try, if any. */
   resume?: string | null;
+  /** Its plugins' context for this try's instructions (a new session's, the message's). */
+  pluginContext?: string;
   /** This try's first message starts with ion's memory index (its instructions say so only then). */
   index?: boolean;
   /** Its memory, read at its start: "none" (off in its project, or a chat you said not to remember), "project". */
@@ -96,6 +99,7 @@ export class RunManager {
   private readonly launches = new Map<string, Launch>();
   /** Told when a chat's run has ended and the chat is free (its queue sends the next). */
   private readonly ends: ((chatId: string) => void)[] = [];
+  private readonly follow = new FollowUps();
 
   constructor(
     private readonly store: EventStore,
@@ -140,6 +144,7 @@ export class RunManager {
       launch = await this.prepare(h, { ...args, ...more }, chat, repo);
       if (opts.request !== undefined) launch.request = opts.request;
       this.go(launch, !!how.ions);
+      this.follow.noted(launch.chatId, opts.followUp);
     } finally {
       if (key) this.reserved.delete(key);
       agentAsks.end(h.adapter.id);
@@ -218,28 +223,15 @@ export class RunManager {
     this.launches.set(l.runId, l);
     const b: Between = { chatId: l.chatId, interrupt: false };
     this.between.set(l.runId, b);
-    const state: RetryState = { tries: 0, effortRetried: false, effort: l.args.effort ?? null };
+    let follow: Awaited<ReturnType<FollowUps["after"]>>;
     try {
-      Object.assign(l, await skillsAndOwn(this.ctx, l));
-      Object.assign(l, launchSandbox(l.h.adapter.sandbox, this.ctx, { ...l, harness: l.h.adapter.id }));
-      const yours = withOwnServers(await yourServers(this.store, this.ctx.servers, l), l.own);
-      // Every key of the run (its agent's own too): redacted from every event of the run, wherever it's stored from.
-      const redact = redactor([...yours.secrets, l.mcpKey, l.gateKey, l.cliKey]);
-      this.store.redactRun(l.runId, redact);
-      const { dataDir, configFile } = this.ctx;
-      const o = { ion: this.ionServer(l), redact, dataDir, configFile };
-      Object.assign(l, givenToRun(this.store, l, yours, o));
-      for (;;) {
-        if (this.stopping) return;
-        state.tries++;
-        const end = await this.tryInContext(
-          { ...l, args: { ...l.args, effort: state.effort ?? undefined } },
-          b,
-        );
-        const retry = this.planRetry(l, state, end, b);
-        if (!retry) return this.finish(l, end.status);
-        if (!(await this.pause(b, retry.delayS))) return this.finish(l, "interrupted");
-      }
+      const blocked = await promptHooks(this.ctx.pluginEvents, l, b);
+      if (blocked !== null) return this.endFailed(l.chatId, l.runId, "hook_blocked", blocked);
+      await this.setUp(l);
+      const status = await this.tries(l, b);
+      if (status === null) return;
+      if (status === "done") follow = await this.follow.after(this.ctx.pluginEvents, l);
+      this.finish(l, status);
     } finally {
       // A run's local servers never outlive it.
       await l.bridges?.close();
@@ -251,7 +243,43 @@ export class RunManager {
       this.launches.delete(l.runId);
       this.approvals.forget(l.runId);
       this.ended(l.chatId);
+      if (follow) void this.followUp(l, follow);
     }
+  }
+
+  /** A run's skills, its agent's own tools, its sandbox and servers, and its keys redacted. */
+  private async setUp(l: Launch): Promise<void> {
+    Object.assign(l, await skillsAndOwn(this.ctx, l));
+    Object.assign(l, launchSandbox(l.h.adapter.sandbox, this.ctx, { ...l, harness: l.h.adapter.id }));
+    const yours = withOwnServers(await yourServers(this.store, this.ctx.servers, l), l.own);
+    // Every key of the run (its agent's own too): redacted from every event of the run, wherever it's stored from.
+    const redact = redactor([...yours.secrets, l.mcpKey, l.gateKey, l.cliKey]);
+    this.store.redactRun(l.runId, redact);
+    const { dataDir, configFile } = this.ctx;
+    const o = { ion: this.ionServer(l), redact, dataDir, configFile };
+    Object.assign(l, givenToRun(this.store, l, yours, o));
+  }
+
+  /** Its tries, retried per the retry rule: how the run ended (null: ion is stopping). */
+  private async tries(l: Launch, b: Between): Promise<string | null> {
+    const state: RetryState = { tries: 0, effortRetried: false, effort: l.args.effort ?? null };
+    for (;;) {
+      if (this.stopping) return null;
+      state.tries++;
+      const end = await this.tryInContext(
+        { ...l, args: { ...l.args, effort: state.effort ?? undefined } },
+        b,
+      );
+      const retry = planRetry(this.store, { ...l, state, end, b }, this.ctx.random ?? Math.random);
+      if (!retry) return end.status;
+      if (!(await pause(b, retry.delayS, () => this.stopping))) return "interrupted";
+    }
+  }
+
+  /** A Stop hook's follow-up: a message in the plugin's name; the judge keeps your own request. */
+  private followUp(l: Launch, f: { text: string; shown: string; n: number }) {
+    const opts = { request: l.request, shown: f.shown, followUp: f.n };
+    return this.ask({ ...l.args, chatId: l.chatId, text: f.text }, opts).catch(() => {});
   }
 
   /** `fn` hears each time a chat's run ends, however it ended, once the chat is free for its next. */
@@ -274,22 +302,6 @@ export class RunManager {
     if (runId) await this.interrupt(runId);
   }
 
-  /** Whether a try that ended this way is retried; if so, records run.retrying and updates the effort. */
-  private planRetry(l: Launch, state: RetryState, end: TryEnd, b: Between): Retry | null {
-    if (end.status !== "failed" || b.interrupt) return null;
-    const retry = retryPlan(state, end.error, this.random);
-    if (!retry) return null;
-    if (retry.effort !== state.effort) state.effortRetried = true;
-    state.effort = retry.effort;
-    const { chatId, runId } = l;
-    this.store.append({ chatId, runId, origin: "daemon", type: EV.runRetrying, data: retry });
-    return retry;
-  }
-
-  private get random(): () => number {
-    return this.ctx.random ?? Math.random;
-  }
-
   /** ion's own MCP server for a run: its URL and the run's key (also the key for ion's gateway). */
   private ionServer(l: Launch): { url: string; key: string; index: boolean; memory: boolean } | null {
     if (!this.ctx.mcp || !l.mcpKey) return null;
@@ -306,18 +318,6 @@ export class RunManager {
     if (!this.stopping) this.store.append({ chatId, runId, origin: "daemon", type: EV.runFinished, data });
   }
 
-  /** Waits a retry's delay; false if interrupted (or ion stopped) meanwhile. */
-  private pause(b: Between, delayS: number): Promise<boolean> {
-    if (b.interrupt || this.stopping) return Promise.resolve(false);
-    return new Promise((resolve) => {
-      const t = setTimeout(() => resolve(true), delayS * 1000);
-      b.wake = () => {
-        clearTimeout(t);
-        resolve(false);
-      };
-    });
-  }
-
   /**
    * One try with the chat's context: resume the chat's last session on this harness when there is one, else a
    * new session with the chat's history before your message. A session the harness can't resume falls back to
@@ -329,10 +329,11 @@ export class RunManager {
     const brief = () => summarize({ store: this.store, configFile: this.ctx.configFile }, l, b);
     const fresh = async () => {
       const first = freshText(await brief(), this.ctx.mcp?.memory);
-      return { ...l, resume: null, index: first.index, args: { ...l.args, text: first.text } };
+      const pluginContext = contextFor(b, await sessionHooks(this.ctx.pluginEvents, l, b));
+      return { ...l, resume: null, index: first.index, args: { ...l.args, text: first.text }, pluginContext };
     };
     if (!resume) return this.tryOnce(await fresh(), b);
-    const end = await this.tryOnce({ ...l, resume }, b);
+    const end = await this.tryOnce({ ...l, resume, pluginContext: contextFor(b) }, b);
     if (end.error?.code !== "resume_failed") {
       // A resumed session that fails for real (e.g. its context is too long) isn't resumed again.
       if (end.status === "failed" && end.error && !end.error.retryable) b.noResume = true;
@@ -449,7 +450,7 @@ export class RunManager {
       env: runEnv(l, this.ctx.ionBin, this.ctx.port?.()),
       ...(l.sandbox ? { sandbox: l.sandbox } : {}),
       ...(this.ctx.gate && l.gateKey ? { gate: { url: `${this.ctx.gate.url()}/${l.gateKey}` } } : {}),
-      ...runMcp(this.ionServer(l), l.servers, l.envDrop),
+      ...withContext(runMcp(this.ionServer(l), l.servers, l.envDrop), l.pluginContext),
       ...(l.pluginDir ? { pluginDir: l.pluginDir } : {}),
       ...ownOpts(l.own),
       signal: new AbortController().signal,

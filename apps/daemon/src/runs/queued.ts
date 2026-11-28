@@ -22,6 +22,8 @@ export type AskOpts = {
   /** "Pick up where you left off" (ion chief's resume of a stalled chat). */
   resume?: true;
   routed?: string;
+  /** A Stop hook's follow-up, and its place in the row (Plan 24 Task 4). */
+  followUp?: number;
 };
 
 type Queue = ReturnType<typeof createRunQueue>;

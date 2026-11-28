@@ -66,7 +66,7 @@ export type PluginSay =
 /** The most a plugin's hook may take, in seconds (Global Constraints), and what it gets when it asks for none. */
 const CAP_S = 60;
 /** How long all of one call's plugin hooks may take together (Task 3 review, Minor 1). */
-const BUDGET_MS = 60_000;
+export const BUDGET_MS = 60_000;
 const REASON_MAX = 300;
 /** How much of a step's note is kept (approval.resolved's limit). */
 const NOTE_MAX = 1000;
@@ -89,21 +89,27 @@ export function matches(matcher: string | undefined, tool: string): boolean {
  * access as Claude's permission mode) and null for Claude's transcript, which ion doesn't have (Review Focus 5).
  */
 export const payloadOf = (call: ClaudeCall, run: CompatRun) => ({
-  session_id: run.runId,
-  transcript_path: null,
-  cwd: run.cwd,
-  permission_mode: run.access === "full" ? "bypassPermissions" : "default",
-  hook_event_name: "PreToolUse",
+  ...basePayload(run, "PreToolUse"),
   tool_name: call.tool_name,
   tool_input: call.tool_input,
 });
 
-const said = (s: unknown): string | undefined => {
+/** What every event's payload starts with (Claude's common fields, honest values or null). */
+export const basePayload = (run: CompatRun, event: string) => ({
+  session_id: run.runId,
+  transcript_path: null,
+  cwd: run.cwd,
+  permission_mode: run.access === "full" ? "bypassPermissions" : "default",
+  hook_event_name: event,
+});
+
+export const said = (s: unknown): string | undefined => {
   if (typeof s !== "string") return undefined;
   const t = stripControl(s).replace(/\s+/g, " ").trim().slice(0, REASON_MAX);
   return t || undefined;
 };
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+export const isObj = (x: unknown): x is Record<string, unknown> =>
+  !!x && typeof x === "object" && !Array.isArray(x);
 
 function jsonOf(text: string): Record<string, unknown> | null {
   try {
@@ -132,7 +138,7 @@ export function answerOf(
  * Its JSON on stdout; an answer ion can't read whole (cut, or `{` but not JSON) is a check that didn't finish, never
  * a plain allow (Task 3 review, Important 1). `strict` (a part set to refuse when it fails): any output not JSON.
  */
-function readOut(
+export function readOut(
   r: Pick<HookResult, "stdout" | "stdoutCut">,
   strict: boolean,
 ): CompatAnswer | { json: Record<string, unknown> } {
@@ -194,14 +200,14 @@ function sandboxOf(part: HookPart, box: CompatBox): RunSandbox | undefined {
 }
 
 /** The note for a hook that didn't finish: cut at its time, or failed. */
-function failedNote(part: HookPart, r: HookResult): string {
+export function failedNote(part: HookPart, r: HookResult): string {
   const name = `${part.plugin} ${part.id}`;
   if (r.timedOut) return `${name} was stopped after ${limitOf(part) / 1000} s`;
   return r.code === null ? `${name} couldn't start` : `${name} failed (exit ${r.code})`;
 }
 
 /** The note when the call's time for plugin hooks ran out (Task 3 review, Minor 1). */
-const budgetNote = (box: CompatBox) =>
+export const budgetNote = (box: CompatBox) =>
   `plugin hooks were stopped after ${(box.budgetMs ?? BUDGET_MS) / 1000} s in all`;
 const outOfTime = (box: CompatBox): CompatAnswer => ({
   decision: "allow",
@@ -214,20 +220,30 @@ const outOfTime = (box: CompatBox): CompatAnswer => ({
  * note when it didn't finish. None left: it isn't run (`result` null).
  */
 async function runOnce(part: HookPart, call: ClaudeCall, run: CompatRun, box: CompatBox) {
+  const ran = await runPart(part, payloadOf(call, run), run, box);
+  if (!ran) return { answer: closed(part, outOfTime(box)), result: null };
+  const answer = ran.outOfTime ? outOfTime(box) : answerFor(part, ran.result);
+  return { answer: closed(part, answer), result: ran.result };
+}
+
+/**
+ * Runs a plugin's hook with this payload on stdin, in its sandbox and env, within its own time and what's left of
+ * the call's (`box.deadline`): its result, and whether that ran out (`outOfTime`); null when none was left.
+ */
+export async function runPart(part: HookPart, payload: object, run: CompatRun, box: CompatBox) {
   const left = (box.deadline ?? Number.POSITIVE_INFINITY) - Date.now();
-  if (left <= 0) return { answer: closed(part, outOfTime(box)), result: null };
+  if (left <= 0) return null;
   const limitMs = Math.min(limitOf(part), left);
-  const r = await runHook({
+  const result = await runHook({
     run: part.command,
-    stdin: JSON.stringify(payloadOf(call, run)),
+    stdin: JSON.stringify(payload),
     env: envOf(part, run),
     cwd: run.cwd,
     limitMs,
     ...(box.live ? { live: box.live } : {}),
     ...withSandbox(sandboxOf(part, box)),
   });
-  const answer = r.timedOut && limitMs < limitOf(part) ? outOfTime(box) : answerFor(part, r);
-  return { answer: closed(part, answer), result: r };
+  return { result, outOfTime: result.timedOut && limitMs < limitOf(part) };
 }
 
 /** A failure of a hook set to refuse when it fails is its refusal, with the note as its reason (Minor 8). */

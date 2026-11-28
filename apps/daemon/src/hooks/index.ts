@@ -9,6 +9,7 @@ import { chatsView } from "../views/chats.js";
 import { hookEnv, type HookResult, stopHooks } from "../workspace/hooks.js";
 import { pluginsDirOf } from "../tools/plugins/paths.js";
 import { type HookPart, type PluginSay, runPluginHooks } from "./compat.js";
+import { type EventInput, type EventSay, runEventHooks } from "./compat-events.js";
 import { ownWorktree } from "./folder.js";
 import { type HookBox, runBoxed } from "./reach.js";
 import { hookEventOf } from "./catalog.js";
@@ -207,6 +208,26 @@ export class Hooks {
       mask: (t: string) => this.mask(t),
     };
     return runPluginHooks(o.parts, o.translate(call), { run: at, box }, keeper);
+  }
+
+  /**
+   * Plugins' hooks on a message, a new agent session or a turn's end (Plan 24 Task 4), where and as their PreToolUse
+   * hooks run; never on an ion's turn.
+   */
+  pluginsOn(run: PluginRun, input: EventInput, parts: HookPart[]): Promise<EventSay> {
+    if (run.chatId.startsWith("ion:") || !parts.length || this.stopped) return Promise.resolve({});
+    const { cwd, sandbox } = this.pluginPlace(run);
+    const box = {
+      plugins: pluginsDirOf(this.o.configFile),
+      live: this.live,
+      ...(sandbox ? { sandbox } : {}),
+    };
+    const at = { runId: run.runId, chatId: run.chatId, cwd, agent: run.harness ?? "", ...accessOf(run) };
+    const keeper = {
+      keep: (id: string, r: HookResult) => this.keep(id, r, true),
+      mask: (t: string) => this.mask(t),
+    };
+    return this.track(runEventHooks(parts, input, { run: at, box }, keeper));
   }
 
   /**
