@@ -20,9 +20,11 @@ import { needsView } from "../views/needs.js";
 /** How many of the ion's last messages the summary carries verbatim. */
 const LAST_MESSAGES = 12;
 const FIELD = 600;
+/** The ion's last reply goes whole, up to this (Plan 22 final review, I2: "do item 6" needs item 6). */
+const LAST_REPLY = 8000;
 const DECISIONS = 5;
 /** The whole summary's most, in characters. */
-const SUMMARY_CHARS = 12_000;
+const SUMMARY_CHARS = 20_000;
 /** Why a session is told the summary: it grew long, or (a lean start that keeps nothing) every turn is a new one. */
 const LONG =
   "This conversation grew long, so it goes on in a new session: the summary above is what came before.";
@@ -57,8 +59,10 @@ function lastMessages(store: EventStore, ionId: string, current: string): string
     const answers = (e.data as { answers?: unknown }).answers;
     return typeof answers === "string" && yours.has(answers) ? "you" : "ion";
   };
-  // Bounded first: only the last few are labelled and quoted.
-  return talk.slice(-LAST_MESSAGES).map((e) => `${who(e)}: ${quoted(textOf(e))}`);
+  // Bounded first: only the last few are labelled and quoted; the ion's last reply whole.
+  const last = talk.slice(-LAST_MESSAGES);
+  const lastReply = last.findLast((e) => who(e) === "you");
+  return last.map((e) => `${who(e)}: ${quoted(textOf(e), e === lastReply ? LAST_REPLY : FIELD)}`);
 }
 
 /** The ion said or heard something before this turn's message. */

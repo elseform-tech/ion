@@ -818,6 +818,48 @@ describe("an ion's turn", () => {
     }
   });
 
+  // Plan 22 final review (I2), 2026-11-28: each Grok ion turn is a new session, and the summary cut the ion's last
+  // reply at 600 characters, so "start the sixth one" after a long list lost the sixth item. The last reply goes whole.
+  it("a fresh turn is told the ion's last reply whole", async () => {
+    leanFresh.on = true;
+    try {
+      const t = turns();
+      const items = Array.from(
+        { length: 8 },
+        (_, i) => `${i + 1}. Chat number ${i + 1}: ${"detail ".repeat(20)}`,
+      );
+      const long = items.join("\n");
+      const heard = store.append({
+        chatId: "ion:chief",
+        runId: null,
+        origin: "daemon",
+        type: EV.ionHeard,
+        data: { text: "what's going on?" },
+      });
+      store.append({
+        chatId: "ion:chief",
+        runId: "turn_x",
+        origin: "daemon",
+        type: EV.ionSaid,
+        data: { text: long, answers: heard.id },
+      });
+      sent.length = 0;
+      store.append({
+        chatId: "ion:chief",
+        runId: null,
+        origin: "daemon",
+        type: EV.ionHeard,
+        data: { text: "start the sixth one" },
+      });
+      await t.turn("chief", "start the sixth one");
+      const text = sent.at(-1) ?? "";
+      expect(long.length).toBeGreaterThan(1000);
+      expect(text).toContain("8. Chat number 8");
+    } finally {
+      leanFresh.on = false;
+    }
+  });
+
   // Security scan, 2026-11-28: an ion's or a turn's id goes into a folder's path only when it's a plain name.
   it("an id that isn't a plain name never makes a folder", () => {
     const data = join(home, "data");
