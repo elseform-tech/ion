@@ -78,8 +78,13 @@ async function afterTool(
 ): Promise<object> {
   if (!ev) return {};
   const servers = [...(l.viaIon ?? []), "ion"];
-  const claude = claudeCalls(l.harness ?? "", call, { servers })[0];
-  const context = claude ? await ev.after(l, claude, call.output).catch(() => undefined) : undefined;
+  // Each of its Claude calls: a patch, one per file, as before it ran (Task 5 review, Minor 8).
+  const said: string[] = [];
+  for (const claude of claudeCalls(l.harness ?? "", call, { servers })) {
+    const context = await ev.after(l, claude, call.output).catch(() => undefined);
+    if (context) said.push(context);
+  }
+  const context = said.join("\n\n");
   return context ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: context } } : {};
 }
 
