@@ -96,6 +96,8 @@ export type Between = {
   summarized?: boolean;
   /** What its plugins' hooks gave it (Plan 24 Task 4). */
   plugins?: PluginRunState;
+  /** The run has ended (its run.finished is stored): ion stopping leaves it alone. */
+  ended?: boolean;
 };
 
 /**
@@ -116,8 +118,8 @@ export function planRetry(
 }
 
 /** Waits a retry's delay; false if interrupted (or ion stopped) meanwhile. */
-export function pause(b: Between, delayS: number, stopping: () => boolean): Promise<boolean> {
-  if (b.interrupt || stopping()) return Promise.resolve(false);
+export function pause(b: Between, delayS: number, stopping: boolean): Promise<boolean> {
+  if (b.interrupt || stopping) return Promise.resolve(false);
   return new Promise((resolve) => {
     const t = setTimeout(() => resolve(true), delayS * 1000);
     b.wake = () => {

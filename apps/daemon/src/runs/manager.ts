@@ -272,7 +272,7 @@ export class RunManager {
       );
       const retry = planRetry(this.store, { ...l, state, end, b }, this.ctx.random ?? Math.random);
       if (!retry) return end.status;
-      if (!(await pause(b, retry.delayS, () => this.stopping))) return "interrupted";
+      if (!(await pause(b, retry.delayS, this.stopping))) return "interrupted";
     }
   }
 
@@ -315,6 +315,8 @@ export class RunManager {
   }
 
   private finish(l: Launch, status: string): void {
+    // From here a stop must not end this run a second time (found 2026-11-28; its servers still close after this).
+    Object.assign(this.between.get(l.runId) ?? {}, { ended: true });
     const [{ chatId, runId }, data] = [l, { status }];
     if (!this.stopping) this.store.append({ chatId, runId, origin: "daemon", type: EV.runFinished, data });
   }
@@ -412,7 +414,7 @@ export class RunManager {
     for (const [runId, { chatId, item }] of this.queued)
       if (item.cancel()) this.endFailed(chatId, runId, "daemon_stopped", "ion stopped");
     this.queued.clear();
-    for (const [runId, b] of this.between) {
+    for (const [runId, b] of [...this.between].filter(([, x]) => !x.ended)) {
       b.wake?.();
       this.needs.supersedeRun(runId);
       this.endFailed(b.chatId, runId, "daemon_stopped", "ion stopped");

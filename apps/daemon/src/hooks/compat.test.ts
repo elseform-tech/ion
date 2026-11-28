@@ -221,28 +221,32 @@ describe("a plugin's hook run in ion", () => {
     ]);
   });
 
-  it("gets the worktree as cwd, CLAUDE_PLUGIN_ROOT, Claude's payload, and no ion keys", async () => {
-    const out = join(home, "seen.txt");
-    process.env.ION_RUN_KEY = ["k", "e", "y"].join("");
-    try {
-      const h = new Hooks({ store, db, configFile, sign });
-      const r = chat();
-      const env = `{ cat; echo; pwd; echo "$CLAUDE_PLUGIN_ROOT|$CLAUDE_PROJECT_DIR|$PYTHONDONTWRITEBYTECODE"; env | grep -c '^ION_' || true; } > "${out}"`;
-      expect(await ask(h, r, bash("ls"), [part(env)])).toBeNull();
-      const [json, cwd, line, ions] = readFileSync(out, "utf8").trim().split("\n");
-      expect(JSON.parse(json!)).toMatchObject({
-        tool_name: "Bash",
-        tool_input: { command: "ls" },
-        transcript_path: null,
-        cwd: r.cwd,
-      });
-      expect(cwd).toBe(r.cwd);
-      expect(line).toBe(`${source}|${r.cwd}|1`);
-      expect(ions).toBe("0");
-    } finally {
-      delete process.env.ION_RUN_KEY;
-    }
-  });
+  // #58: a hook runs in the chat's worktree only in a sandbox (without one, in the project's folder).
+  it.runIf(process.platform === "darwin")(
+    "gets the worktree as cwd, CLAUDE_PLUGIN_ROOT, Claude's payload, and no ion keys",
+    async () => {
+      process.env.ION_RUN_KEY = ["k", "e", "y"].join("");
+      try {
+        const h = boxed();
+        const r = chat();
+        const out = join(r.cwd, "seen.txt");
+        const env = `{ cat; echo; pwd; echo "$CLAUDE_PLUGIN_ROOT|$CLAUDE_PROJECT_DIR|$PYTHONDONTWRITEBYTECODE"; env | grep -c '^ION_' || true; } > seen.txt`;
+        expect(await ask(h, r, bash("ls"), [part(env)])).toBeNull();
+        const [json, cwd, line, ions] = readFileSync(out, "utf8").trim().split("\n");
+        expect(JSON.parse(json!)).toMatchObject({
+          tool_name: "Bash",
+          tool_input: { command: "ls" },
+          transcript_path: null,
+          cwd: r.cwd,
+        });
+        expect(cwd).toBe(r.cwd);
+        expect(line).toBe(`${source}|${r.cwd}|1`);
+        expect(ions).toBe("0");
+      } finally {
+        delete process.env.ION_RUN_KEY;
+      }
+    },
+  );
 
   it("a deny repeating a 70 kB command is a failed check with a note", async () => {
     const h = new Hooks({ store, db, configFile, sign });
