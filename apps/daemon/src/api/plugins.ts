@@ -2,7 +2,7 @@ import { loadUserConfig } from "@ion/config";
 import { agentsHomeOf, ownSwitches } from "../tools/own-run.js";
 import { readPlugins } from "../tools/plugins.js";
 import { parseSource } from "../tools/plugins/install.js";
-import { alongside } from "../tools/plugins/native.js";
+import { withLabels } from "../tools/plugins/native.js";
 import type { Handlers } from "./commands.js";
 import { UserError } from "./errors.js";
 import { projectDirs } from "./tools-entries.js";
@@ -20,14 +20,15 @@ export const pluginHandlers: Pick<
   "plugins.list" | "plugins.add" | "plugins.catalog" | "plugins.setPart" | "plugins.remove"
 > = {
   // Each with what agents and your projects' repos already have beside it (installed twice, the repo's own).
-  "plugins.list": async (_a, ctx) => {
-    const { config } = loadUserConfig(ctx.configFile);
-    const projects = projectDirs(config);
-    return alongside(await ctx.plugins.list(), {
-      skills: await ctx.skills.list(config.tools.skills.on, projects, ownSwitches(config)),
-      plugins: readPlugins({ ...agentsHomeOf(ctx.skills), projects }),
-    });
-  },
+  "plugins.list": async (_a, ctx) =>
+    withLabels(await ctx.plugins.list(), async () => {
+      const { config } = loadUserConfig(ctx.configFile);
+      const projects = projectDirs(config);
+      return {
+        skills: await ctx.skills.list(config.tools.skills.on, projects, ownSwitches(config)),
+        plugins: readPlugins({ ...agentsHomeOf(ctx.skills), projects }),
+      };
+    }),
   // `<git-url>@<sha>` pins it there; a commit given on its own wins.
   "plugins.add": (a, ctx) => {
     const { url, commit } = parseSource(named(a.source, "source"));

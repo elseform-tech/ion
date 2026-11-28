@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { alongside } from "./native.js";
+import { describe, expect, it, vi } from "vitest";
+import { alongside, withLabels } from "./native.js";
 import { home, part, repo } from "./test/repos.js";
 
 // Plan 24 Task 2, Review Focus 3 and 4: what an agent already has, or a repo brings, beside a plugin in ion. ion lists
@@ -40,5 +40,17 @@ describe("a plugin beside what agents and repos already have", () => {
     expect(part(kit!, "skill:rules").twice).toBeUndefined();
     expect(kit!.twice).toBeUndefined();
     expect(kit!.parts.filter((p) => p.kind === "skill")).toHaveLength(1);
+  });
+
+  // Task 2 review, Minor 8: an agent folder ion can't read (or a bad config) failed the whole list. The labels are
+  // left out instead.
+  it("the list stays when what's beside it can't be read", async () => {
+    const { plugins } = home();
+    await plugins.add(repo().dir);
+    const list = await plugins.list();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await withLabels(list, () => Promise.reject(new Error("EACCES")))).toEqual(list);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/left out/));
+    warn.mockRestore();
   });
 });

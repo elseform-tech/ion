@@ -32,3 +32,16 @@ export function alongside(list: InstalledPlugin[], b: Beside): InstalledPlugin[]
     return { ...k, parts: k.parts.map((p) => partBeside(p, b)), ...(twice.length ? { twice } : {}) };
   });
 }
+
+/** The list with its labels, or without them when what's beside it can't be read (Task 2 review, Minor 8). */
+export async function withLabels(
+  list: InstalledPlugin[],
+  read: () => Promise<Beside>,
+): Promise<InstalledPlugin[]> {
+  try {
+    return alongside(list, await read());
+  } catch (e) {
+    console.warn(`plugins: what agents and repos already have was left out: ${(e as Error).name}`);
+    return list;
+  }
+}
