@@ -28,7 +28,7 @@ export type PluginEvents = {
    */
   session(r: EventRun, source: "startup" | "resume"): Promise<string | undefined>;
   /** The run's turn ended done: a follow-up message from a hook that blocked the stop, or nothing. */
-  stop(r: EventRun, active: boolean): Promise<{ text: string; shown: string } | undefined>;
+  stop(r: EventRun, active: boolean): Promise<{ text: string; shown: string; plugin: string } | undefined>;
 };
 
 /** A plugin's name as an attribute: no quote or angle bracket. */
@@ -76,6 +76,7 @@ export function pluginEvents(hooks: Hooks, from: { plugins?: Plugins }): PluginE
       return {
         text: `From the plugin ${who} (its Stop hook), not from the user: ${s.block}`,
         shown: `${who}: ${s.block}`,
+        plugin: who,
       };
     },
   };

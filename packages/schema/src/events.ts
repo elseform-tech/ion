@@ -229,6 +229,11 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     ...PICKED,
     /** ion's brief handing the chat to another agent, or back after a limit: the chat shows its one line instead. */
     handoff: z.literal(true).optional(),
+    /**
+     * A plugin's hook's message, not yours (a Stop hook's follow-up, Plan 24): the chat shows it as the plugin's,
+     * and history, search, ions and memory never read it as yours.
+     */
+    plugin: z.strictObject({ name: z.string().max(200), hook: z.literal("Stop") }).optional(),
   }),
   /** A memory file made or changed, or a note from before memory was files; and one forgotten. */
   ...memoryEventSchemas,

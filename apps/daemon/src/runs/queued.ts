@@ -24,6 +24,8 @@ export type AskOpts = {
   routed?: string;
   /** A Stop hook's follow-up, and its place in the row (Plan 24 Task 4). */
   followUp?: number;
+  /** The message is a plugin's hook's, not yours (stored so: never read as yours). */
+  plugin?: { name: string; hook: "Stop" };
 };
 
 type Queue = ReturnType<typeof createRunQueue>;
@@ -59,4 +61,21 @@ export function queuedLines(
   // Its agent too: the chat shows the agent the queued run will use, before it starts.
   const queued = { access: r.access, harness: r.harness, ...(how.waiting ? { waiting: how.waiting } : {}) };
   store.append({ chatId, runId, origin: "daemon", type: EV.runQueued, data: queued });
+}
+
+/** Your message as stored (`message.sent`): its text, and only the marks it has. */
+export function sentData(m: {
+  text: string;
+  shown: string | undefined;
+  answers: string | undefined;
+  handoff: true | undefined;
+  plugin: AskOpts["plugin"] | undefined;
+}) {
+  return {
+    text: m.text,
+    ...(m.shown ? { shown: m.shown } : {}),
+    ...(m.answers ? { answers: m.answers } : {}),
+    ...(m.handoff ? { handoff: m.handoff } : {}),
+    ...(m.plugin ? { plugin: m.plugin } : {}),
+  };
 }

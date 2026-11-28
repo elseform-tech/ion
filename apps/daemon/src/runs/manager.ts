@@ -17,7 +17,7 @@ import { ionDirsOf } from "../access/index.js";
 import type { NeedsService } from "../needs/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { createRunQueue, maxRuns, type Queued } from "../scheduler/index.js";
-import { type AskOpts, type How, howOf, queuedLines, waitLine } from "./queued.js";
+import { type AskOpts, type How, howOf, queuedLines, sentData, waitLine } from "./queued.js";
 import { chatsView } from "../views/chats.js";
 import type { HistoryMessage } from "../views/messages.js";
 import { freshText, historyOf } from "./history.js";
@@ -140,7 +140,7 @@ export class RunManager {
       await this.ready.check(h, args.model);
       const picks = await picksOfRun(this.ctx.picks, h.adapter.id, args, projectId);
       const how = howOf(opts, this.ionThread(key));
-      const more = { shown: opts.shown, answers: opts.answers, picks, ...how };
+      const more = { shown: opts.shown, answers: opts.answers, picks, plugin: opts.plugin, ...how };
       launch = await this.prepare(h, { ...args, ...more }, chat, repo);
       if (opts.request !== undefined) launch.request = opts.request;
       this.go(launch, !!how.ions);
@@ -172,11 +172,11 @@ export class RunManager {
   /** `ask.shown`: what the chat shows as yours, when the text is ion's wording (your answer to a question). */
   private async prepare(
     h: HarnessEntry,
-    ask: AskArgs & { shown?: string; answers?: string; picks?: RunPicks } & How,
+    ask: AskArgs & { shown?: string; answers?: string; picks?: RunPicks; plugin?: AskOpts["plugin"] } & How,
     chat: Chat,
     repo: string,
   ): Promise<Launch> {
-    const { shown, answers, by, handoff, picks, routed, ions, ...args } = ask;
+    const { shown, answers, by, handoff, picks, routed, ions, plugin, ...args } = ask;
     const chatId = chat.chatId ?? `chat_${randomUUID()}`;
     const wt = await createWorktree(repo, this.ctx.dataDir, chatId, chat.title).catch((e: Error) => {
       throw new UserError(e.message);
@@ -191,11 +191,7 @@ export class RunManager {
       by === "ion" || chatsView.list(this.db).some((c) => c.chatId === chatId && c.by === "ion");
     const access = ionThread ? "auto" : (args.access ?? "auto");
     const runId = `run_${randomUUID()}`;
-    const data = {
-      ...{ text: args.text, ...(shown ? { shown } : {}), ...(answers ? { answers } : {}) },
-      ...(handoff ? { handoff } : {}),
-    };
-    const sent = { ...data, ...shownPicks(picks) };
+    const sent = { ...sentData({ text: args.text, shown, answers, handoff, plugin }), ...shownPicks(picks) };
     this.store.append({ chatId, runId, origin: "daemon", type: EV.messageSent, data: sent });
     // Why it waits is decided now, once the worktree is made (the slots may have freed meanwhile).
     const waiting = ions ? waitLine(this.queue) : undefined;
@@ -277,8 +273,9 @@ export class RunManager {
   }
 
   /** A Stop hook's follow-up: a message in the plugin's name; the judge keeps your own request. */
-  private followUp(l: Launch, f: { text: string; shown: string; n: number }) {
-    const opts = { request: l.request, shown: f.shown, followUp: f.n };
+  private followUp(l: Launch, f: { text: string; shown: string; plugin: string; n: number }) {
+    const plugin = { name: f.plugin, hook: "Stop" as const };
+    const opts = { request: l.request, shown: f.shown, followUp: f.n, plugin };
     return this.ask({ ...l.args, chatId: l.chatId, text: f.text }, opts).catch(() => {});
   }
 

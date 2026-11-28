@@ -59,6 +59,7 @@ function events(o: { block?: string; prompt?: string; session?: string; stop?: s
         ? {
             text: `From the plugin notes (its Stop hook), not from the user: ${o.stop}`,
             shown: `notes: ${o.stop}`,
+            plugin: "notes",
           }
         : undefined;
     },
@@ -192,6 +193,9 @@ describe("plugins' hooks on a message, a session's start and a turn's end", () =
         .map((e) => (e.data as { shown?: string }).shown),
     ).toEqual(["notes: Run the tests", "notes: Run the tests", "notes: Run the tests"]);
     expect((sent()[1]?.data as { text: string }).text).toContain("not from the user");
+    // Stored as the plugin's, never yours (Task 4 review, Important 1).
+    expect((sent()[1]?.data as { plugin?: unknown }).plugin).toEqual({ name: "notes", hook: "Stop" });
+    expect((sent()[0]?.data as { plugin?: unknown }).plugin).toBeUndefined();
     expect(asked.stop).toEqual([false, true, true]);
     // A message of yours starts the count again.
     await finished((await ask(runs, "echo more", chatId)).runId);

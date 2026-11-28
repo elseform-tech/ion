@@ -26,6 +26,15 @@ describe("timeline", () => {
     ]);
   });
 
+  // Task 4 review, Important 1: a plugin's Stop follow-up is the plugin's, never shown as your message.
+  it("shows a plugin's follow-up as the plugin's line, not yours", () => {
+    const plugin = { name: "notes", hook: "Stop" };
+    const t = play(
+      ev("message.sent", { text: "From the plugin notes…", shown: "notes: Run the tests", plugin }),
+    );
+    expect(t.items).toEqual([{ kind: "ion", tone: "note", text: "notes: Run the tests" }]);
+  });
+
   // The user, 2026-11-21: "/" and "@" picks show as chips on your message, not as text.
   it("keeps your message's picks for its chips", () => {
     const t = play(ev("message.sent", { text: "Fill it", skills: ["pdf"], mentions: ["github"] }));

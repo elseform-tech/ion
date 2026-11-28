@@ -119,6 +119,7 @@ describe("plugins' hooks on a message, a session's start and a turn's end", () =
     expect(await ev.stop(run(), false)).toEqual({
       text: "From the plugin notes (its Stop hook), not from the user: Run the tests",
       shown: "notes: Run the tests",
+      plugin: "notes",
     });
     expect(await ev.stop(run(), true)).toBeUndefined();
   });

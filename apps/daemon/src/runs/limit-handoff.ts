@@ -140,9 +140,10 @@ export class Handoffs {
   private seen(e: IonEvent): void {
     const { chatId, runId } = e;
     if (!chatId) return;
-    const d = e.data as { limit?: { resetsAt?: string }; status?: string; handoff?: true };
+    const d = e.data as { limit?: { resetsAt?: string }; status?: string; handoff?: true; plugin?: unknown };
     // Your own message in a waiting chat (it goes on now), or the chat archived: the wait is off.
-    if ((e.type === EV.messageSent && !d.handoff) || e.type === EV.chatArchived) this.cancel(chatId);
+    if ((e.type === EV.messageSent && !d.handoff && !d.plugin) || e.type === EV.chatArchived)
+      this.cancel(chatId);
     if (!runId) return;
     if (e.type === EV.error && d.limit) this.hit.set(runId, this.hitOf(runId, d.limit, e.ts));
     else if (e.type === EV.runFinished) this.ended(chatId, runId, d.status);
@@ -372,7 +373,12 @@ export class Handoffs {
   private request(chatId: string, events: IonEvent[], had: string | undefined): string {
     if (had !== undefined) return had;
     if (chatsView.list(this.d.db).find((c) => c.chatId === chatId)?.by === "ion") return "";
-    const first = events.find((e) => e.type === EV.messageSent && !(e.data as { handoff?: true }).handoff);
+    const first = events.find(
+      (e) =>
+        e.type === EV.messageSent &&
+        !(e.data as { handoff?: true; plugin?: unknown }).handoff &&
+        !(e.data as { plugin?: unknown }).plugin,
+    );
     return String((first?.data as { text?: string } | undefined)?.text ?? "");
   }
 

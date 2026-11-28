@@ -30,7 +30,7 @@ export const asksView: View & { list(db: Db, projectId: string): Asked[] } = {
       add(e.chatId.slice(4), String(d.text), null, null);
     else if (e.type === EV.chatCreated && d.by !== "ion" && typeof d.projectId === "string")
       add(d.projectId, null, String(d.title), e.chatId);
-    else if (e.type === EV.messageSent)
+    else if (e.type === EV.messageSent && !d.plugin)
       db.prepare("UPDATE view_asks SET text = ? WHERE chat_id = ? AND text IS NULL").run(
         String(d.text),
         e.chatId,
