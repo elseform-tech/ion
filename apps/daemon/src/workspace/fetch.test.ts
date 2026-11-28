@@ -47,4 +47,10 @@ describe("fetching a plugin's source at a commit", () => {
     await expect(fetchAt(`ext::sh -c touch% ${marker}`, undefined, scratch())).rejects.toThrow();
     expect(existsSync(marker)).toBe(false);
   });
+
+  // Task 1 review, 2026-11-28 (Minor 5): only the 60 s timeout bounded a fetch; the size caps applied after it.
+  it("refuses a fetch over its size", async () => {
+    const src = twoCommits();
+    await expect(fetchAt(src.dir, undefined, scratch(), { maxKiB: 0 })).rejects.toThrow(/too big/);
+  });
 });

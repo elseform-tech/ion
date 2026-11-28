@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { home, part, put, repo } from "./test/repos.js";
+import { home, kit, part, put, repo } from "./test/repos.js";
 
 // Task 1 review, 2026-11-28 (Important 1, automated scan a): a hook's hash left out source/skills, so a turned-on
 // SessionStart hook that reads a skill (superpowers' does) stayed on after that skill was changed; and the plugin's
@@ -229,4 +229,20 @@ it("an install that fails halfway leaves nothing behind", async () => {
   await expect(plugins.add(repo().dir)).rejects.toThrow(/registry broke/);
   expect(existsSync(join(dir, "kit"))).toBe(false);
   expect(await plugins.list()).toEqual([]);
+});
+
+// Task 1 review, 2026-11-28 (Minor 5): folders deeper than ion walks were left out silently: not copied, hashed or said.
+it("a folder too deep is said, and one added later turns the parts off", async () => {
+  const deep = ["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "d10", "d11", "d12", "d13"];
+  const { dir, plugins } = home();
+  const p = await plugins.add(
+    repo(".", (root) => {
+      kit(root);
+      put(join(root, ...deep, "x.txt"), "deep");
+    }).dir,
+  );
+  expect(p.notes?.some((n) => /too deep/.test(n))).toBe(true);
+  await plugins.setPart("kit", "skill:rules", true);
+  put(join(dir, "kit", "source", "lib", ...deep, "planted.py"), "print(1)");
+  expect(part((await plugins.list())[0]!, "skill:rules").on).toBe(false);
 });

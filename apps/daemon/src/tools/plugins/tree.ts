@@ -9,8 +9,8 @@ const MAX_PLUGIN = 100 * 1024 * 1024;
 const MAX_DEPTH = 12;
 
 /**
- * Every regular file under `dir`, as paths relative to it ("/"-separated), sorted; `.git` and links are left out (a
- * link is said in `skipped`: it could lead outside the plugin).
+ * Every regular file under `dir`, as paths relative to it ("/"-separated), sorted; `.git`, links and folders deeper
+ * than ion walks are left out, each said in `skipped` (a link could lead outside the plugin).
  */
 export function filesUnder(dir: string, skipped: string[] = []): string[] {
   const out: string[] = [];
@@ -20,7 +20,9 @@ export function filesUnder(dir: string, skipped: string[] = []): string[] {
       const st = lstatSync(p);
       const rel = relative(dir, p).split(sep).join("/");
       if (st.isSymbolicLink()) skipped.push(`${rel} left out (a link)`);
-      else if (st.isDirectory() && n !== ".git" && depth < MAX_DEPTH) walk(p, depth + 1);
+      else if (st.isDirectory() && n === ".git") continue;
+      else if (st.isDirectory() && depth >= MAX_DEPTH) skipped.push(`${rel} left out (too deep)`);
+      else if (st.isDirectory()) walk(p, depth + 1);
       else if (st.isFile()) out.push(rel);
     }
   };
@@ -61,5 +63,9 @@ export function hashFiles(dir: string, rels: string[], extra = ""): string {
   return h.digest("hex");
 }
 
-/** A hash of everything under `dir` (but `.git`). */
-export const hashTree = (dir: string): string => hashFiles(dir, filesUnder(dir));
+/** A hash of everything under `dir` (but `.git`), and of what was left out: a link or a deep folder added counts. */
+export const hashTree = (dir: string): string => {
+  const skipped: string[] = [];
+  const files = filesUnder(dir, skipped);
+  return hashFiles(dir, files, skipped.join("\n"));
+};

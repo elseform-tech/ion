@@ -1,12 +1,24 @@
 import { git } from "./git.js";
 
+/** The most a plugin's fetch may bring (git's packs and loose objects), in KiB. */
+const MAX_FETCH_KIB = 200 * 1024;
+
+/** git's objects in the folder, in KiB (`count-objects -v`: `size` loose, `size-pack` packed). */
+const kibOf = (out: string) =>
+  [...out.matchAll(/^(size|size-pack): (\d+)$/gm)].reduce((n, m) => n + Number(m[2]), 0);
+
 /**
  * Fetches a git source into an empty folder at one commit (Plan 24: plugins are pinned): a full SHA in one shallow
  * fetch; a short one from the whole history; none, the default branch's tip, pinned now. ion's git runs as always (no
  * shell, no prompt, hooks and fsmonitor off, no global config), with ssh never asking and git's `ext::` transport off.
  * Returns the full SHA checked out.
  */
-export async function fetchAt(url: string, commit: string | undefined, dir: string): Promise<string> {
+export async function fetchAt(
+  url: string,
+  commit: string | undefined,
+  dir: string,
+  o: { maxKiB?: number } = {},
+): Promise<string> {
   const safe = ["-c", "protocol.ext.allow=never", "-c", "core.sshCommand=ssh -o BatchMode=yes"];
   const run = async (args: string[], what: string) => {
     const r = await git([...safe, ...args], dir);
@@ -25,6 +37,9 @@ export async function fetchAt(url: string, commit: string | undefined, dir: stri
     );
     await run(["checkout", "-q", `${commit}^{commit}`], `No commit ${commit} there`);
   }
+  // Over its size: refused before anything is read from it (Task 1 review, Minor 5).
+  const kib = kibOf(await run(["count-objects", "-v"], "ion couldn't measure it"));
+  if (kib > (o.maxKiB ?? MAX_FETCH_KIB)) throw new Error(`It's too big (${Math.ceil(kib / 1024)} MB)`);
   const got = (await run(["rev-parse", "HEAD"], "ion couldn't read the commit")).toLowerCase();
   // What was checked out is the commit asked for (Task 1 review, Minor 4).
   if (commit !== undefined && !got.startsWith(commit.toLowerCase()))
