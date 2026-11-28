@@ -15,7 +15,7 @@ import { randomBytes } from "node:crypto";
 import { UserError } from "../../api/errors.js";
 import { fetchAt } from "../../workspace/index.js";
 import { copyWithoutHooks } from "../plugin-copy.js";
-import { manifestOf } from "./parts.js";
+import { manifestNotes, manifestOf } from "./parts.js";
 import { scratchOf } from "./paths.js";
 import { copyTree } from "./tree.js";
 
@@ -152,6 +152,7 @@ export async function writePlugin(
   const notes: string[] = [];
   try {
     copyTree(root, join(staged, "source"), notes);
+    notes.push(...manifestNotes(join(staged, "source")));
     await copyWithoutHooks(join(staged, "source"), join(staged, "copy"), name, notes);
     renameSync(staged, to);
   } finally {

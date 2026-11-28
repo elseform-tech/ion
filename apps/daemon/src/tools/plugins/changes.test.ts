@@ -322,3 +322,31 @@ it("fetches into a scratch folder in ion's plugins folder, removed after", async
   expect(seen[0]?.startsWith(join(dir, ".fetch") + sep)).toBe(true);
   expect(existsSync(seen[0]!)).toBe(false);
 });
+
+// Task 1 review, 2026-11-28 (Minor 7): paths the manifest names that ion doesn't take were dropped without a word.
+it("a manifest path ion doesn't take is said; every server file it names is read", async () => {
+  const p = await home().plugins.add(
+    repo(".", (root) => {
+      put(
+        join(root, ".claude-plugin", "plugin.json"),
+        JSON.stringify({
+          name: "named",
+          commands: ["../out.md", "./missing.md"],
+          mcpServers: ["./a.json", "./b.json"],
+        }),
+      );
+      put(
+        join(root, "a.json"),
+        JSON.stringify({ mcpServers: { a: { type: "http", url: "https://a.dev/mcp" } } }),
+      );
+      put(join(root, "b.json"), JSON.stringify({ b: { type: "http", url: "https://b.dev/mcp" } }));
+    }).dir,
+  );
+  expect(p.parts.map((x) => x.id)).toEqual(["mcp:a", "mcp:b"]);
+  expect(p.notes).toEqual(
+    expect.arrayContaining([
+      "commands ../out.md left out (outside the plugin)",
+      "commands ./missing.md left out (not there)",
+    ]),
+  );
+});

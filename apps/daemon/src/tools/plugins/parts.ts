@@ -201,11 +201,16 @@ function hookParts(source: string, manifest: Obj, whole: string): ReadPart[] {
 
 /** The plugin's MCP servers (the manifest's, else `.mcp.json`), each run in ion's gateway for every agent. */
 function mcpParts(source: string, manifest: Obj, whole: string): ReadPart[] {
-  const file = isObj(manifest.mcpServers)
-    ? manifest.mcpServers
-    : readJson(within(source, strings(manifest.mcpServers)[0] ?? ".mcp.json") ?? "");
-  const servers = isObj(file) && isObj(file.mcpServers) ? file.mcpServers : file;
-  if (!isObj(servers)) return [];
+  const named = strings(manifest.mcpServers);
+  const paths = named.length ? named : [".mcp.json"];
+  // Written in the manifest, else every file it names (Task 1 review, Minor 7: only the first was read), else .mcp.json.
+  const files = isObj(manifest.mcpServers)
+    ? [manifest.mcpServers]
+    : paths.map((f) => readJson(within(source, f) ?? ""));
+  const servers = Object.assign(
+    {},
+    ...files.map((f) => (isObj(f) && isObj(f.mcpServers) ? f.mcpServers : f)).filter(isObj),
+  ) as Obj;
   return Object.entries(servers)
     .filter((e): e is [string, Obj] => isObj(e[1]))
     .map(([name, server]) => {
@@ -260,6 +265,21 @@ function otherParts(source: string, manifest: Obj): ReadPart[] {
       hash: hashFiles(source, [], JSON.stringify(manifest[k] ?? k)),
     },
   }));
+}
+
+/** The manifest's component keys that name paths. */
+const PATH_KEYS = ["commands", "agents", "skills", "hooks", "mcpServers", "outputStyles"];
+
+/** Each path the manifest names that ion doesn't take: outside the plugin, or not there (Task 1 review, Minor 7). */
+export function manifestNotes(source: string): string[] {
+  const manifest = manifestOf(source);
+  return PATH_KEYS.flatMap((key) =>
+    strings(Array.isArray(manifest[key]) ? manifest[key] : [manifest[key]]).flatMap((p) => {
+      const at = within(source, p);
+      if (!at) return [`${key} ${p} left out (outside the plugin)`];
+      return existsSync(at) ? [] : [`${key} ${p} left out (not there)`];
+    }),
+  );
 }
 
 /** Every part of the plugin fetched to `source`, whose copy for agents is `copy`. */
