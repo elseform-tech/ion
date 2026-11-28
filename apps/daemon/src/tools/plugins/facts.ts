@@ -1,0 +1,136 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { type PluginPart, promptTokens } from "@ion/schema";
+import type { Obj } from "./parts.js";
+
+/**
+ * What Settings → Tools → Plugins shows of a part besides its switch (Plan 24 Task 6): a hook's event and matcher, what a
+ * server runs and the keys it needs, its size in each agent's prompt (Plan 22 Task 5), the agents it can't fully run
+ * on, and "Not used lately". Read from its files; nothing is run.
+ */
+
+/** The agents ion runs (their harness ids), as parts.ts names them. */
+const AGENT_IDS = ["claude-code", "codex", "grok-build", "opencode"];
+const DAY_MS = 86_400_000;
+/** "Not used lately": on, installed this long ago, and not used in a chat since. */
+const STALE_MS = 30 * DAY_MS;
+
+/** A part as facts are read from it: its kind, where it runs, its folder, and what it runs. */
+type Source = Pick<PluginPart, "id" | "kind" | "runsIn" | "on" | "why"> & {
+  folder: string;
+  hook?: { event: string; matcher?: string };
+  server?: Obj;
+};
+
+/** Where facts come from: when its plugin was installed, when a chat last used a name, where after-hooks don't run. */
+export type FactsAt = {
+  installedAt?: string;
+  lastUsed?: (name: string) => string | null;
+  afterless?: string[];
+  now?: Date;
+};
+
+/** A markdown file's `description:` from its front matter, or "". */
+function descriptionOf(file: string): string {
+  try {
+    const text = readFileSync(file, "utf8").slice(0, 16_384);
+    const lines = text.split(/\r?\n/);
+    if (lines[0] !== "---") return "";
+    const end = lines.indexOf("---", 1);
+    const line = lines.slice(1, end < 0 ? 0 : end).find((l) => l.startsWith("description:")) ?? "";
+    return line
+      .slice("description:".length)
+      .trim()
+      .replace(/^["']|["']$/g, "");
+  } catch {
+    return "";
+  }
+}
+
+/** Its name as it's called: a skill's or subagent's, a command's (first part), a server's. */
+function nameOf(id: string): string {
+  const rest = id.slice(id.indexOf(":") + 1);
+  return id.startsWith("command:") ? rest.split(":")[0]! : rest;
+}
+
+/** What it puts in an agent's prompt: a skill's, command's or subagent's name and description. */
+function promptText(p: Source): string | null {
+  if (p.kind === "skill") return `${nameOf(p.id)}: ${descriptionOf(join(p.folder, "SKILL.md"))}`;
+  if (p.kind === "command" || p.kind === "agent") return `${p.id}: ${descriptionOf(p.folder)}`;
+  return null;
+}
+
+/** Its size in each prompt, by the agents that load it; none for what ion can't size (a server, a hook). */
+function tokensOf(p: Source): Record<string, number> | undefined {
+  const text = promptText(p);
+  if (text === null) return undefined;
+  const agents = p.runsIn === "ion" ? AGENT_IDS : p.runsIn;
+  return agents.length ? Object.fromEntries(agents.map((a) => [a, promptTokens(text)])) : undefined;
+}
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+
+/** What a server runs ("npx @playwright/mcp@0.0.41"), or its host. */
+function lineOf(server: Obj): string | undefined {
+  if (typeof server.url === "string") {
+    try {
+      return new URL(server.url).host;
+    } catch {
+      return server.url.slice(0, 80);
+    }
+  }
+  if (typeof server.command !== "string") return undefined;
+  return [server.command, ...strings(server.args)].join(" ").slice(0, 200);
+}
+
+/** The `${NAME}`s a server is written with (its env, headers, args, URL). */
+function keysOf(server: Obj): string[] {
+  const all = JSON.stringify([
+    server.env ?? null,
+    server.headers ?? null,
+    server.args ?? null,
+    server.url ?? null,
+  ]);
+  return [...new Set([...all.matchAll(/\$\{([A-Z][A-Z0-9_]{1,63})\}/g)].map((m) => m[1]!))];
+}
+
+/** The agents a hook ion runs can't fully run on: all but Claude Code when it reads the transcript; afterless ones. */
+function partialOf(p: Source, at: FactsAt): string[] | undefined {
+  if (p.kind !== "hook" || p.runsIn !== "ion") return undefined;
+  if (p.why?.includes("transcript_path")) return AGENT_IDS.filter((a) => a !== "claude-code");
+  if (p.hook?.event === "PostToolUse" && at.afterless?.length) return at.afterless;
+  return undefined;
+}
+
+/** On, installed over 30 days ago, and no chat used it in 30 days. */
+function staleOf(p: Source, at: FactsAt): boolean {
+  if (!p.on || !at.lastUsed || !at.installedAt) return false;
+  if (p.kind === "hook" || p.kind === "other" || p.kind === "output-style") return false;
+  const now = (at.now ?? new Date()).getTime();
+  if (now - Date.parse(at.installedAt) < STALE_MS) return false;
+  const last = at.lastUsed(nameOf(p.id));
+  return !last || now - Date.parse(last) >= STALE_MS;
+}
+
+/** What the screen shows of a part besides what `plugins.list` always had. */
+export function factsOf(p: Source, at: FactsAt): Partial<PluginPart> {
+  const tokens = tokensOf(p);
+  const partial = partialOf(p, at);
+  const line = p.server ? lineOf(p.server) : undefined;
+  const keys = p.server ? keysOf(p.server) : [];
+  return {
+    ...(p.hook ? { event: p.hook.event, ...(p.hook.matcher ? { matcher: p.hook.matcher } : {}) } : {}),
+    ...(line ? { line } : {}),
+    ...(keys.length ? { keys } : {}),
+    ...(tokens ? { tokens } : {}),
+    ...(partial?.length ? { partial } : {}),
+    ...(staleOf(p, at) ? { stale: true as const } : {}),
+  };
+}
+
+/** When a plugin came in: its record, else its folder's time. */
+export function installedAtOf(at: string | undefined, folder: string): string | undefined {
+  if (at) return at;
+  if (!existsSync(folder)) return undefined;
+  return statSync(folder).mtime.toISOString();
+}

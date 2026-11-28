@@ -139,7 +139,7 @@ function nameOf(root: string): string {
   const name = typeof named === "string" ? named : (root.split(sep).at(-1) ?? "");
   if (!NAME.test(name)) throw new UserError("The plugin's name can't be a folder name");
   // Task 1 review (Minor 2): never one of ion's own files beside the plugins (its list, the list being written).
-  if (/^plugins\.json/i.test(name)) throw new UserError(`ion keeps its own file by that name: ${name}`);
+  if (/^plugins\./i.test(name)) throw new UserError(`ion keeps its own file by that name: ${name}`);
   return name;
 }
 

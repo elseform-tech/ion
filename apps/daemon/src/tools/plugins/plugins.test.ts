@@ -186,6 +186,8 @@ describe("plugins in ion's home", () => {
           source: src.dir,
           commit: src.sha,
           path: "plugins/kit",
+          // Its parts by kind, read from its folder in the repo (Task 6: Discover shows them).
+          counts: { mcp: 2, skill: 1, hook: 3, command: 1, agent: 1, "output-style": 1, other: 1 },
         },
         {
           name: "far",

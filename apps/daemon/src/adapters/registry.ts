@@ -97,9 +97,14 @@ const refuseInTests = (): never => {
  * (Codex not trusting it). Plugins' after-tool hooks are not on them (Plan 24 Task 5).
  */
 export function agentsWithoutAfter(): string[] {
-  return listedHarnessIds().flatMap((id) => {
+  return agentIdsWithoutAfter().map((id) => getHarness(id)!.label);
+}
+
+/** The same agents, by id (Plan 24 Task 6: Settings shows their faces). */
+export function agentIdsWithoutAfter(): string[] {
+  return listedHarnessIds().filter((id) => {
     const h = getHarness(id);
-    return h && (!h.adapter.afterCall || h.adapter.afterOn?.() === false) ? [h.label] : [];
+    return h && (!h.adapter.afterCall || h.adapter.afterOn?.() === false);
   });
 }
 

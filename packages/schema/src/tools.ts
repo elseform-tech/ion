@@ -9,6 +9,11 @@ export const HOOK_EVENTS = [
   "routine.ran",
   "chat.archived",
   "briefing.posted",
+  // A chat's own events (Plan 24 Task 6): run in ion's hook runner with Claude's payload, as plugins' hooks are.
+  "tool.after",
+  "message.before",
+  "session.started",
+  "turn.ended",
 ] as const;
 export type HookEvent = (typeof HOOK_EVENTS)[number];
 

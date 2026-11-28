@@ -25,6 +25,8 @@ export type KeptPlugin = {
   /** A folder or file:// source you asked for: not pinned. */
   local?: true;
   commit: string;
+  /** When it was installed (or last updated). */
+  at?: string;
   hash: string;
   notes: string[];
   parts: Kept[];

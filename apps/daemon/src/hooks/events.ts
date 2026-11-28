@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type AfterCall, type ClaudeCall, claudeResponse } from "@ion/adapter-kit";
 import { claudeCalls } from "../adapters/registry.js";
+import type { YourHooks } from "./yours.js";
 import type { Plugins } from "../tools/plugins/index.js";
 import { beforeTools, type RunParts, runParts } from "./before.js";
 import { basePayload, type CompatRun } from "./compat.js";
@@ -111,8 +112,8 @@ function sayer(hooks: Hooks, cache: RunParts) {
 /** Your plugins' hooks on these events, through ion's hook runner; none with no plugins, or on an ion's turn. */
 export function pluginEvents(
   hooks: Hooks,
-  from: { plugins?: Plugins },
-  cache: RunParts = runParts(from.plugins),
+  from: { plugins?: Plugins; yours?: YourHooks },
+  cache: RunParts = runParts(from.plugins, from.yours),
 ): PluginEvents {
   const say = sayer(hooks, cache);
   return {
@@ -132,7 +133,11 @@ export function pluginEvents(
       if (!("block" in s) || !s.block) return undefined;
       const who = ("by" in s && s.by) || "a plugin";
       return {
-        text: `From the plugin ${who} (its Stop hook), not from the user: ${s.block}`,
+        // Your own Stop hook is yours, not a plugin's (Task 6).
+        text:
+          who === "your hook"
+            ? `From the user's own Stop hook (not a message from the user): ${s.block}`
+            : `From the plugin ${who} (its Stop hook), not from the user: ${s.block}`,
         shown: `${who}: ${s.block}`,
         plugin: who,
       };
@@ -153,8 +158,8 @@ export function pluginEvents(
 }
 
 /** Plugins' hooks for chats' runs: before each tool call (with your hooks), and on these events. */
-export function pluginHooks(hooks: Hooks, from: { plugins?: Plugins }) {
-  const cache = runParts(from.plugins);
+export function pluginHooks(hooks: Hooks, from: { plugins?: Plugins; yours?: YourHooks }) {
+  const cache = runParts(from.plugins, from.yours);
   return { before: beforeTools(hooks, from, cache), events: pluginEvents(hooks, from, cache) };
 }
 

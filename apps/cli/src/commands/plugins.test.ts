@@ -22,6 +22,9 @@ describe("ion plugins", () => {
           on: true,
           uses: [],
           hash: "h",
+          // Its size in a prompt (Plan 24 Task 6).
+          tokens: { "claude-code": 12, codex: 12 },
+          stale: true,
         },
         {
           id: "hook:PreToolUse",
@@ -52,10 +55,10 @@ describe("ion plugins", () => {
     });
     expect(text.split("\n")).toEqual([
       "kit  0fbfda5  https://x.dev/r.git plugins/kit",
-      "  skill:rules       on   every agent",
+      "  skill:rules       on   every agent                      12 tokens  not used lately",
       "  hook:PreToolUse   off  ion                      python",
       "  command:kit       off  Claude Code, Grok Build",
-      "  other:lspServers  off  nowhere                          ion doesn't read lspServers",
+      "  other:lspServers  off  nowhere                                     ion doesn't read lspServers",
       "  kit: x left out (a link)",
     ]);
   });

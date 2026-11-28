@@ -1,18 +1,21 @@
-import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type SandboxKind, sandboxKind } from "@ion/adapter-kit";
-import type { InstalledPlugin, PluginCatalog, PluginPart } from "@ion/schema";
-import { agentsWithoutAfter } from "../../adapters/registry.js";
+import type { InstalledPlugin, PartReview, PluginCatalog, PluginPart, SavedCatalog } from "@ion/schema";
+import { agentIdsWithoutAfter, agentsWithoutAfter } from "../../adapters/registry.js";
 import { AskFirst, UserError } from "../../api/errors.js";
 import type { Sign } from "../../secrets/consent-key.js";
 import type { Net } from "../../secrets/oauth-net.js";
 import { latestVersion } from "../registry.js";
 import { fetchSandbox } from "../../runs/sandbox.js";
+import { add } from "./add.js";
 import { readCatalog } from "./catalog.js";
+import { catalogsOf, sameSource } from "./catalogs.js";
+import { factsOf, installedAtOf } from "./facts.js";
 import { pluginsDirOf } from "./paths.js";
-import { type Fetch, fetched, gitFetch, type SandboxFor, writePlugin } from "./install.js";
-import { pinned } from "./moving.js";
-import { type ReadPart, readParts } from "./parts.js";
+import { type Fetch, fetched, gitFetch, type SandboxFor } from "./install.js";
+import { readParts } from "./parts.js";
+import { reviewPart } from "./review.js";
 import {
   type Kept,
   type KeptPlugin,
@@ -27,6 +30,7 @@ import {
   shelfOf,
 } from "./shelf.js";
 import { hashTree, statTree } from "./tree.js";
+import { applyUpdate, checkOne, type Updates, updatesOf } from "./updates.js";
 
 export type { Latest, SkillPart } from "./shelf.js";
 export type { SandboxFor } from "./install.js";
@@ -51,7 +55,19 @@ export type Plugins = {
   ): Promise<InstalledPlugin>;
   remove(name: string): Promise<void>;
   /** Sets a hook part to refuse the call when it fails, or not (the default). */
-  setFailClosed(name: string, partId: string, on: boolean): Promise<void>;
+  setFailClosed(name: string, partId: string, on: boolean): Promise<InstalledPlugin>;
+  /** A changed part's files against the commit you installed, and what it newly uses (Task 6). */
+  review(name: string, partId: string): Promise<PartReview>;
+  /** Looks for a newer commit of each plugin now; what each would change is kept until you update. */
+  checkUpdates(): Promise<InstalledPlugin[]>;
+  /** Moves a plugin to the newer commit found; unchanged parts stay as they were, the rest start off. */
+  update(name: string): Promise<InstalledPlugin>;
+  /** The catalogs you added (Discover): read and kept by URL, removed by URL. */
+  catalogs: {
+    list(): SavedCatalog[];
+    add(source: string, o?: { local?: boolean }): Promise<SavedCatalog>;
+    remove(source: string): void;
+  };
   /**
    * A cheap stamp of what a run's hook parts come from: plugins.json (written by ion, or as it is on disk) and the
    * files of each plugin with a hook part on. When it changes, `forRun` checks them again (re-review, 2026-11-28).
@@ -67,7 +83,7 @@ export type Plugins = {
  * Where hooks run here: this computer's sandbox, and the agents (their names) with no after-tool hook of their own for
  * ion (Plan 24 Task 5).
  */
-export type Place = () => { sandbox: SandboxKind; afterless: string[] };
+export type Place = () => { sandbox: SandboxKind; afterless: string[]; afterlessIds?: string[] };
 
 type Opts = {
   dir: string;
@@ -76,10 +92,16 @@ type Opts = {
   fetch?: Fetch;
   sandboxFor?: SandboxFor;
   place?: Place;
+  /** When a chat last used a name ("Not used lately", Task 6); absent: never marked. */
+  lastUsed?: (name: string) => string | null;
 };
 
 /** This computer's sandbox, and the agents ion knows that have no after-tool hook for it. */
-const herePlace: Place = () => ({ sandbox: sandboxKind(), afterless: agentsWithoutAfter() });
+const herePlace: Place = () => ({
+  sandbox: sandboxKind(),
+  afterless: agentsWithoutAfter(),
+  afterlessIds: agentIdsWithoutAfter(),
+});
 
 /**
  * A hook part ion runs, as it runs here: an after-tool hook is "not on" an agent without its own after-tool hook for
@@ -96,77 +118,42 @@ function placed(withEvent: PluginPart & { event?: string }, place: ReturnType<Pl
   return whys.length ? { ...p, why: whys.join("; ") } : p;
 }
 
-const view = async (s: Shelf, k: KeptPlugin): Promise<InstalledPlugin> => ({
-  ...{
-    name: k.name,
-    source: k.source,
-    ...(k.path ? { path: k.path } : {}),
-    ...(k.local ? { local: true as const } : {}),
-    commit: k.commit,
-    hash: k.hash,
-  },
-  ...(k.notes.length ? { notes: k.notes } : {}),
-  parts: (await partsNow(s, k)).map((p) => placed({ ...shown(p), ...eventOf(p) }, (s.place ?? herePlace)())),
-});
+/** Where a list is read from: the shelf, and what the screen shows besides (Task 6). */
+type Here = Shelf & { lastUsed?: (name: string) => string | null; updates: Updates };
+
+/** A part as the list shows it: where it runs here, the screen's facts, your fail-closed setting. */
+function partView(p: Now, k: KeptPlugin, at: { place: ReturnType<Place>; installedAt?: string; s: Here }) {
+  const facts = factsOf(p, {
+    ...(at.installedAt ? { installedAt: at.installedAt } : {}),
+    ...(at.s.lastUsed ? { lastUsed: at.s.lastUsed } : {}),
+    afterless: at.place.afterlessIds ?? [],
+  });
+  const closed = p.kind === "hook" && k.failClosed?.includes(p.id) ? { failClosed: true as const } : {};
+  return { ...placed({ ...shown(p), ...eventOf(p) }, at.place), ...facts, ...closed };
+}
+
+const view = async (s: Here, k: KeptPlugin): Promise<InstalledPlugin> => {
+  const place = (s.place ?? herePlace)();
+  const installedAt = installedAtOf(k.at, s.folderOf(k.name));
+  const update = s.updates.get(k.name);
+  return {
+    ...{
+      name: k.name,
+      source: k.source,
+      ...(k.path ? { path: k.path } : {}),
+      ...(k.local ? { local: true as const } : {}),
+      commit: k.commit,
+      hash: k.hash,
+    },
+    ...(k.notes.length ? { notes: k.notes } : {}),
+    parts: (await partsNow(s, k)).map((p) =>
+      partView(p, k, { place, s, ...(installedAt ? { installedAt } : {}) }),
+    ),
+    ...(update && update.commit !== k.commit ? { update } : {}),
+  };
+};
 
 const eventOf = (p: Now) => (p.hook?.event ? { event: p.hook.event } : {});
-
-/** A moving server pinned to its newest version now, when ion read its package and can find that version. */
-async function pin(latest: Latest | undefined, p: ReadPart): Promise<ReadPart> {
-  const name = p.moving?.name;
-  if (!p.moving || !p.server || !latest || name === undefined || p.moving.kind === "docker") return p;
-  const kind = p.moving.kind;
-  const v = await latest(kind, name).catch(() => null);
-  if (!v || !/^\d+\.\d+\.\d+$/.test(v)) return p;
-  const server = pinned(p.server, p.moving, v);
-  if (!server) return p;
-  const done: ReadPart = { ...p, server };
-  delete done.moving;
-  return done;
-}
-
-/** Its parts read and pinned, and its entry written; an install that fails here leaves no folder (Minor 3). */
-async function enter(s: Shelf, o: Opts, at: { name: string; notes: string[]; src: Source; commit: string }) {
-  const folder = s.folderOf(at.name);
-  try {
-    const parts = await Promise.all(
-      readParts(join(folder, "source"), join(folder, "copy")).map((p) => pin(o.latest, p)),
-    );
-    const kept: KeptPlugin = {
-      ...{
-        name: at.name,
-        source: at.src.source,
-        ...(at.src.path ? { path: at.src.path } : {}),
-        ...(at.src.local ? { local: true as const } : {}),
-        commit: at.commit,
-      },
-      ...{ hash: hashTree(folder), notes: at.notes, parts: parts.map(keptOf), on: {} },
-    };
-    s.write([...s.read().filter((p) => p.name !== at.name), kept]);
-    return kept;
-  } catch (e) {
-    rmSync(folder, { recursive: true, force: true });
-    throw e;
-  }
-}
-
-type Source = { source: string; commit?: string; path?: string; local?: boolean };
-
-async function add(s: Shelf, o: Opts, src: Source) {
-  const got = await fetched(o.fetch ?? gitFetch, {
-    url: src.source,
-    ...src,
-    plugins: o.dir,
-    sandboxFor: o.sandboxFor,
-  });
-  try {
-    mkdirSync(o.dir, { recursive: true, mode: 0o700 });
-    const { name, notes } = await writePlugin(o.dir, got.dir, src.path, got.tree);
-    return await view(s, await enter(s, o, { name, notes, src, commit: got.commit }));
-  } finally {
-    got.drop();
-  }
-}
 
 const find = (s: Shelf, name: string): KeptPlugin => {
   const k = s.read().find((p) => p.name === name);
@@ -195,7 +182,7 @@ function approved(s: Shelf, name: string, was: Kept, shownHash?: string): Kept {
 
 type PartChange = { name: string; partId: string; on: boolean; confirm?: boolean; hash?: string };
 
-async function setPart(s: Shelf, a: PartChange) {
+async function setPart(s: Here, a: PartChange) {
   const k = find(s, a.name);
   const i = k.parts.findIndex((p) => p.id === a.partId);
   if (i < 0) throw new UserError(`${a.name} has no part ${a.partId}`);
@@ -234,13 +221,14 @@ const closedOf = (s: Shelf, p: Now): { failClosed?: true } =>
     ? { failClosed: true }
     : {};
 
-async function setFailClosed(s: Shelf, name: string, partId: string, on: boolean): Promise<void> {
+async function setFailClosed(s: Here, name: string, partId: string, on: boolean): Promise<InstalledPlugin> {
   const k = find(s, name);
   if (k.parts.find((p) => p.id === partId)?.kind !== "hook")
     throw new UserError(`${partId} isn't a hook of ${name}`);
   const rest = (k.failClosed ?? []).filter((id) => id !== partId);
   const next: KeptPlugin = { ...k, failClosed: on ? [...rest, partId] : rest };
   s.write(s.read().map((p) => (p.name === name ? next : p)));
+  return view(s, next);
 }
 
 async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlugins> {
@@ -268,31 +256,82 @@ async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlu
   };
 }
 
+/** A catalog read at a commit (none: its default branch now); nothing installed. */
+async function readOne(o: Opts, source: string, commit?: string, local?: boolean): Promise<PluginCatalog> {
+  const got = await fetched(o.fetch ?? gitFetch, {
+    ...{ url: source, commit, local, plugins: o.dir, sandboxFor: o.sandboxFor },
+  });
+  try {
+    await got.tree();
+    return readCatalog(got.dir, source, got.commit);
+  } finally {
+    got.drop();
+  }
+}
+
+/** Each plugin's source looked at now; a newer commit's changes are kept, one that can't be read is skipped. */
+async function checkAll(s: Here, o: Opts): Promise<InstalledPlugin[]> {
+  for (const k of s.read()) {
+    const u = await checkOne(o, k).catch((e: Error) => {
+      console.warn(`plugins: ${k.name}: couldn't look for an update: ${e.message}`);
+      return undefined;
+    });
+    if (u !== undefined) s.updates.set(k.name, u);
+  }
+  return Promise.all(s.read().map((k) => view(s, k)));
+}
+
+async function update(s: Here, o: Opts, name: string): Promise<InstalledPlugin> {
+  const k = find(s, name);
+  const u = s.updates.get(name);
+  if (!u || u.commit === k.commit) throw new UserError(`No update for ${name}: check again`);
+  const next = await applyUpdate(s, o, k, u);
+  s.updates.set(name, null);
+  return view(s, next);
+}
+
+function catalogsFor(o: Opts): Plugins["catalogs"] {
+  const kept = catalogsOf(o.dir);
+  return {
+    list: () => kept.list(),
+    async add(source, a = {}) {
+      const c = { ...(await readOne(o, source, undefined, a.local)), source };
+      kept.save(c);
+      return c;
+    },
+    remove(source) {
+      if (!kept.list().some((c) => sameSource(c.source, source))) throw new UserError(`No catalog ${source}`);
+      kept.remove(source);
+    },
+  };
+}
+
 export function createPlugins(o: Opts): Plugins {
-  const s = { ...shelfOf(o.dir, o.sign), ...(o.place ? { place: o.place } : {}) };
+  const s: Here = {
+    ...shelfOf(o.dir, o.sign),
+    ...(o.place ? { place: o.place } : {}),
+    ...(o.lastUsed ? { lastUsed: o.lastUsed } : {}),
+    updates: updatesOf(o.dir),
+  };
   return {
     dir: o.dir,
     list: async () => Promise.all(s.read().map((k) => view(s, k))),
-    add: (source, commit, a = {}) => add(s, o, { source, ...(commit ? { commit } : {}), ...a }),
-    async catalog(source, commit, a = {}) {
-      const got = await fetched(o.fetch ?? gitFetch, {
-        ...{ url: source, commit, local: a.local, plugins: o.dir, sandboxFor: o.sandboxFor },
-      });
-      try {
-        await got.tree();
-        return readCatalog(got.dir, source, got.commit);
-      } finally {
-        got.drop();
-      }
-    },
+    add: async (source, commit, a = {}) =>
+      view(s, await add(s, o, { source, ...(commit ? { commit } : {}), ...a })),
+    catalog: (source, commit, a = {}) => readOne(o, source, commit, a.local),
     setPart: (name, partId, on, a = {}) => setPart(s, { name, partId, on, ...a }),
     async remove(name) {
       find(s, name);
       rmSync(s.folderOf(name), { recursive: true, force: true });
       s.write(s.read().filter((p) => p.name !== name));
+      s.updates.set(name, null);
     },
     forRun: (agent, ionTurn) => forRun(s, agent, ionTurn),
     setFailClosed: (name, partId, on) => setFailClosed(s, name, partId, on),
+    review: (name, partId) => reviewPart(s, o, find(s, name), partId),
+    checkUpdates: () => checkAll(s, o),
+    update: (name) => update(s, o, name),
+    catalogs: catalogsFor(o),
     hookStamp: () => hookStamp(s, o.dir),
     hooksOn: () =>
       s.read().some((k) => k.parts.some((p) => p.kind === "hook" && p.runsIn === "ion" && k.on[p.id])),
@@ -300,8 +339,15 @@ export function createPlugins(o: Opts): Plugins {
 }
 
 /** ion's plugins: beside your skills in ion's home; a server at its newest version is pinned at install. */
-export const ionPlugins = (o: { configFile: string; dataDir: string; sign: Sign; net: Net }): Plugins =>
+export const ionPlugins = (o: {
+  configFile: string;
+  dataDir: string;
+  sign: Sign;
+  net: Net;
+  lastUsed?: (name: string) => string | null;
+}): Plugins =>
   createPlugins({
+    ...(o.lastUsed ? { lastUsed: o.lastUsed } : {}),
     dir: pluginsDirOf(o.configFile),
     sign: o.sign,
     latest: (kind, name) => latestVersion(o.net, kind, name),

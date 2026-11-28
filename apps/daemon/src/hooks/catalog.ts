@@ -3,6 +3,11 @@ import { AUTO_APPROVAL, EV, type HookEvent, type IonEvent } from "@ion/schema";
 /** Every ion event a hook can run on, in the order the Hooks tab shows them, with its plain name. */
 export const CATALOG: readonly { event: HookEvent; name: string }[] = [
   { event: "tool.before", name: "Before a tool runs" },
+  // A chat's own events (Plan 24 Task 6): your hooks there run as plugins' hooks do.
+  { event: "tool.after", name: "After a tool runs" },
+  { event: "message.before", name: "Before a message is sent" },
+  { event: "session.started", name: "A session starts" },
+  { event: "turn.ended", name: "A turn ends" },
   { event: EV.runStarted, name: "A chat starts" },
   { event: EV.runFinished, name: "A chat finishes" },
   { event: "run.failed", name: "A chat fails" },

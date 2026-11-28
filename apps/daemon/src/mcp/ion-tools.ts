@@ -1,4 +1,5 @@
 import type { EffortLevel } from "@ion/schema";
+import type { Sign } from "../secrets/consent-key.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   DEFAULT_PROJECT,
@@ -23,6 +24,7 @@ import { decisionLine } from "./ask.js";
 import type { IonScope } from "./grants.js";
 import { registerYourTools, type YourTools } from "./ion-your-tools.js";
 import { brainArgs, registerChatsTool } from "./ion-chats-tool.js";
+import { addHookWith, registerHookTool } from "./ion-hook-tool.js";
 import type { Confirm } from "../ions/confirms.js";
 import { guard, ok, q } from "./result.js";
 import { registerMemoryTools } from "./memory-tools.js";
@@ -60,6 +62,8 @@ export type IonDeps = Deps & {
   agent?: (id: string) => Promise<HarnessInfo | undefined>;
   /** A one-click confirm in the ion's thread (security scan, 2026-11-24); only your click does it. */
   confirm?: (ionId: string, c: Confirm) => void;
+  /** ion's key: a hook you confirmed (propose_hook, Plan 24 Task 6) is added as Settings adds it, on. */
+  sign?: Sign;
 };
 
 const HISTORY_MAX = 200;
@@ -115,6 +119,11 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
     configFile: d.configFile,
     need: ion.need,
     ...(d.agent ? { agent: d.agent } : {}),
+  });
+  registerHookTool(server, {
+    scope,
+    ...(d.confirm ? { confirm: d.confirm } : {}),
+    ...(d.sign ? { addHook: addHookWith(d.configFile, d.sign) } : {}),
   });
   registerYourTools(server, {
     chief: scope.ionId === "chief",

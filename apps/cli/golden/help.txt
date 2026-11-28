@@ -313,7 +313,8 @@ Add one, off
 Options:
   --on <event>     When it runs: tool.before, run.started, run.finished,
                    run.failed, need.raised, need.resolved, routine.ran,
-                   chat.archived, briefing.posted
+                   chat.archived, briefing.posted, tool.after, message.before,
+                   session.started, turn.ended
   --run <command>  What it runs
   --name <name>    Its name
   --from <link>    Where it came from

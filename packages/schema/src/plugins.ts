@@ -33,6 +33,47 @@ export type PluginPart = {
   twice?: { whose: SkillWhose; where: string }[];
   /** A skill of the same name a project's repo brings (Review Focus 4): the repo's, never this plugin's or on by it. */
   repo?: { project: string; where: string }[];
+  /** A hook's event (Claude's name) and matcher. */
+  event?: string;
+  matcher?: string;
+  /** A server: what it runs, or its host. */
+  line?: string;
+  /** The `${NAME}`s a server needs. */
+  keys?: string[];
+  /**
+   * Its size in each prompt, in tokens, by agent: only the agents that load it (Plan 22 Task 5). Shown, never used to
+   * turn anything off.
+   */
+  tokens?: Record<string, number>;
+  /** On, installed over 30 days ago and not used in a chat for 30 days: shown, never turned off for you. */
+  stale?: true;
+  /** The agents it can't fully run on (a hook reading Claude's transcript; an after-tool hook on an agent without one). */
+  partial?: string[];
+  /** A hook that refuses the call when it fails (`plugins.setFailClosed`). */
+  failClosed?: true;
+};
+
+/** What an update changes in one part: changed, new or removed, and anything it newly uses. */
+export type PartChange = {
+  id: string;
+  kind: PluginPartKind;
+  change: "changed" | "new" | "removed";
+  runsIn: string[] | "ion";
+  newUses?: PluginUse[];
+  line?: string;
+  tokens?: Record<string, number>;
+};
+
+/** A newer commit of a plugin's source, found by ion's quiet check: what it changes, part by part. */
+export type PluginUpdate = { commit: string; checkedAt: string; parts: PartChange[] };
+
+/** A part's files as they are now against the commit you installed (or what ion can say), and what it newly uses. */
+export type PartReview = {
+  hash: string;
+  files: { path: string; diff: string }[];
+  newUses: PluginUse[];
+  /** Why there's no diff to show (the commit can't be fetched again). */
+  note?: string;
 };
 
 /**
@@ -51,6 +92,8 @@ export type InstalledPlugin = {
   parts: PluginPart[];
   /** The agents that have a plugin of this name installed themselves (Review Focus 3): installed twice. */
   twice?: string[];
+  /** A newer commit with changes, found by ion's quiet check; nothing changes until you update. */
+  update?: PluginUpdate;
 };
 
 /** One plugin a marketplace lists: where it comes from, as `plugins.add` takes it. */
@@ -60,6 +103,10 @@ export type CatalogEntry = {
   source: string;
   path?: string;
   commit?: string;
+  category?: string;
+  keywords?: string[];
+  /** Its parts by kind, when its folder is in the catalog's repo. */
+  counts?: Partial<Record<PluginPartKind, number>>;
 };
 
 /**
@@ -73,6 +120,12 @@ export type PluginCatalog = {
   notes?: string[];
 };
 
+/** A catalog you added: where it's from, as read last. */
+export type SavedCatalog = PluginCatalog & { source: string };
+
+/** A well-known public catalog ion suggests: nothing is added until you click. ion doesn't vet them. */
+export type SuggestedCatalog = { name: string; source: string; description: string };
+
 /** The plugin commands, in the contract's order. */
 export const PLUGIN_COMMANDS = [
   "plugins.list",
@@ -80,6 +133,14 @@ export const PLUGIN_COMMANDS = [
   "plugins.catalog",
   "plugins.setPart",
   "plugins.remove",
+  "plugins.setFailClosed",
+  "plugins.review",
+  "plugins.checkUpdates",
+  "plugins.update",
+  "plugins.catalogs",
+  "plugins.addCatalog",
+  "plugins.removeCatalog",
+  "plugins.useInAll",
 ] as const;
 
 /** `ion plugins …` (part of Commands). */
@@ -105,4 +166,22 @@ export type PluginCommands = {
     result: InstalledPlugin;
   };
   "plugins.remove": { args: { name: string }; result: { ok: true } };
+  /** A hook part refuses the call when it fails, or not (the default). */
+  "plugins.setFailClosed": { args: { name: string; part: string; on: boolean }; result: InstalledPlugin };
+  /** A changed part: its files against the commit you installed, and what it newly uses. */
+  "plugins.review": { args: { name: string; part: string }; result: PartReview };
+  /** Looks for a newer commit of each plugin's source now (ion also looks on quiet nights). */
+  "plugins.checkUpdates": { args: Record<string, never>; result: InstalledPlugin[] };
+  /** Moves a plugin to the newer commit found: unchanged parts stay as they were, changed and new ones start off. */
+  "plugins.update": { args: { name: string }; result: InstalledPlugin };
+  /** The catalogs you added, and a few well-known ones ion suggests. */
+  "plugins.catalogs": {
+    args: Record<string, never>;
+    result: { added: SavedCatalog[]; suggested: SuggestedCatalog[] };
+  };
+  /** Adds a catalog by URL (read again: newer commit). */
+  "plugins.addCatalog": { args: { source: string; local?: boolean }; result: SavedCatalog };
+  "plugins.removeCatalog": { args: { source: string }; result: { ok: true } };
+  /** Installs ion's copy of an agent's own plugin (all parts off); the agent's own stays as it is. */
+  "plugins.useInAll": { args: { agent: string; name: string }; result: InstalledPlugin };
 };

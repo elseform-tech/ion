@@ -29,13 +29,27 @@ const rows = (r: string[][], indent = "") =>
     .map((l) => `${indent}${l}`.trimEnd())
     .join("\n");
 
+/** Its size in an agent's prompt (the most any agent loads), Plan 22 Task 5: shown, nothing turned off. */
+const sizeOf = (p: PluginPart) => {
+  const n = Math.max(0, ...Object.values(p.tokens ?? {}));
+  return n ? `${n} tokens` : "";
+};
+
 const partRow = (p: PluginPart) =>
-  [p.id, p.on ? "on" : "off", runsInLine(p), p.uses.join(", "), p.why ?? ""].map(clean);
+  [
+    p.id,
+    p.on ? "on" : "off",
+    runsInLine(p),
+    p.uses.join(", "),
+    sizeOf(p),
+    [p.stale ? "not used lately" : "", p.why ?? ""].filter(Boolean).join("; "),
+  ].map(clean);
 
 /** A plugin: its name, commit and source, then a line per part, then what ion left out. */
 export function pluginLines(p: InstalledPlugin): string {
   const where = p.path ? `${p.source} ${p.path}` : p.source;
-  const head = [p.name, p.commit.slice(0, 7), where, ...(p.local ? ["local, not pinned"] : [])]
+  const update = p.update ? [`update: ${p.update.commit.slice(0, 7)}`] : [];
+  const head = [p.name, p.commit.slice(0, 7), where, ...(p.local ? ["local, not pinned"] : []), ...update]
     .map(clean)
     .join("  ");
   const notes = (p.notes ?? []).map((n) => `  ${clean(n)}`);
@@ -133,6 +147,17 @@ export function pluginsCommands(program: Command, out: () => Out) {
       print(out(), catalogLines(r), r);
     });
   partCommand(p, out);
+  p.command("update [plugin]")
+    .description("Look for newer commits, or move one plugin to its newer commit")
+    .action(async (name?: string) => {
+      if (name) {
+        const r = await withClient((c) => c.call("plugins.update", { name }));
+        return print(out(), pluginLines(r), r);
+      }
+      const all = await withClient((c) => c.call("plugins.checkUpdates", {}));
+      const found = all.filter((x) => x.update);
+      print(out(), found.length ? found.map(pluginLines).join("\n\n") : "No updates", all);
+    });
   p.command("remove <plugin>")
     .description("Remove it from ion")
     .action(async (name: string) => {

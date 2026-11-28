@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
-import { type CatalogEntry, type PluginCatalog, stripControl } from "@ion/schema";
+import { type CatalogEntry, type PluginCatalog, type PluginPartKind, stripControl } from "@ion/schema";
 import { UserError } from "../../api/errors.js";
+import { readParts } from "./parts.js";
 
 /**
  * A Claude marketplace (`.claude-plugin/marketplace.json`) read as a catalog only (research, 2026-11-28: "a list of
@@ -51,6 +52,30 @@ function sourceOf(s: unknown, here: Here): Source | string {
   return { source: gitUrl(where), ...(pin ? { commit: pin.toLowerCase() } : {}), ...(path ? { path } : {}) };
 }
 
+/** Its category and keywords, where the marketplace gives them (Discover's filter). */
+function tagsOf(p: Obj): Pick<CatalogEntry, "category" | "keywords"> {
+  const category = clip(p.category, 40).toLowerCase();
+  const given = Array.isArray(p.keywords) ? p.keywords : p.tags;
+  const words = (Array.isArray(given) ? given : [])
+    .map((k) => clip(k, 40).toLowerCase())
+    .filter(Boolean)
+    .slice(0, 12);
+  return { ...(category ? { category } : {}), ...(words.length ? { keywords: words } : {}) };
+}
+
+/** Its parts by kind, read from its folder when that's in this repo (nothing is run). */
+function countsOf(dir: string, s: Source, url: string): Pick<CatalogEntry, "counts"> {
+  if (s.source !== url) return {};
+  try {
+    const at = join(dir, s.path ?? ".");
+    const counts: Partial<Record<PluginPartKind, number>> = {};
+    for (const p of readParts(at, at)) counts[p.kind] = (counts[p.kind] ?? 0) + 1;
+    return Object.keys(counts).length ? { counts } : {};
+  } catch {
+    return {};
+  }
+}
+
 /** The marketplace in the repo fetched to `dir` at `commit`; each entry left out is a line in `notes`. */
 export function readCatalog(dir: string, url: string, commit: string): PluginCatalog {
   let raw: unknown;
@@ -74,7 +99,15 @@ export function readCatalog(dir: string, url: string, commit: string): PluginCat
         return [];
       }
       const description = clip(p.description, 300);
-      return [{ name, ...(description ? { description } : {}), ...source }];
+      return [
+        {
+          name,
+          ...(description ? { description } : {}),
+          ...source,
+          ...tagsOf(p),
+          ...countsOf(dir, source, url),
+        },
+      ];
     });
   return { name: clip(raw.name, 64) || "marketplace", commit, plugins, ...(notes.length ? { notes } : {}) };
 }

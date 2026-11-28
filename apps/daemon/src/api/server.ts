@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
-import type { EventStore } from "../store/index.js";
+import type { Db, EventStore } from "../store/index.js";
 import { runsView } from "../views/runs.js";
 import { createAuth } from "./auth.js";
 import { cliOf, wsAccess } from "./run-calls.js";
@@ -179,7 +179,8 @@ function httpServer(ctx: Ctx, turns: IonTurns) {
   const { store, db, grants, decisions, configFile, memory } = ctx;
   // An ion's turn starts threads with its start_thread tool.
   const mcp = createMcpHandler({
-    ...{ store, db, grants, decisions, configFile, memory },
+    // ion's key adds a hook ion proposed, once you click Add (Plan 24 Task 6).
+    ...{ store, db, grants, decisions, configFile, memory, sign: ctx.tools.sign },
     startThread: turns.startThread,
     agent: (id: string) => harnessInfos.one(id),
     // "From now on …" and a chat on an agent you avoid wait for your click in the ion's thread.
@@ -345,14 +346,14 @@ const oauthOf = (tools: Tools, store: EventStore, net?: Net): OAuth =>
 /** Your connections (mcp.json, keys) and signing in to them. */
 function connectionsOf(
   opts: { configFile: string; dataDir: string; secrets?: Secrets; net?: Net; home?: string },
-  store: EventStore,
+  { store, db }: { store: EventStore; db: Db },
   late: { decisions?: Decisions },
 ) {
   const tools = toolsOf(opts);
   // Your keys, as filling reads them (keychain, then ion's environment), for what no agent may inherit.
   setDropLookup(tools.lookup);
   const skills = skillsOf(opts, tools);
-  const cli = cliOf({ ...opts, sign: tools.sign });
+  const cli = cliOf({ ...opts, sign: tools.sign, db, store });
   // What a chat's run gets besides your servers: your skills and plugin skills, and its agent's own tools.
   const forRuns = {
     skills: runSkillsOf(skills, opts.configFile, cli.plugins),
@@ -462,7 +463,7 @@ function openState(
   const { db, store, memory, record } = openStore(opts.dataDir);
   // Made after the run manager it needs; the judge, the gate and runs' questions reach it through this holder.
   const late: { decisions?: Decisions } = {};
-  const { tools, oauth, skills, forRuns, cli, ionBin } = connectionsOf(opts, store, late);
+  const { tools, oauth, skills, forRuns, cli, ionBin } = connectionsOf(opts, { store, db }, late);
   const needs = new NeedsService(store, db);
   const grants = createGrants();
   // The judge, ion's quick model (low-decision work), ion's brain at Medium, and ion's checks of judge models.

@@ -52,6 +52,11 @@ describe("hooks in Settings → Tools", () => {
     const t = await client.call("tools.list", {});
     expect(t.hooks.map((g) => [g.event, g.name])).toEqual([
       ["tool.before", "Before a tool runs"],
+      // A chat's own events (Plan 24 Task 6): your hooks there run as plugins' hooks do.
+      ["tool.after", "After a tool runs"],
+      ["message.before", "Before a message is sent"],
+      ["session.started", "A session starts"],
+      ["turn.ended", "A turn ends"],
       ["run.started", "A chat starts"],
       ["run.finished", "A chat finishes"],
       ["run.failed", "A chat fails"],
