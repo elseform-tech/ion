@@ -79,8 +79,11 @@ export function shelfOf(dir: string, sign: Sign): Shelf {
       writeFileSync(tmp, JSON.stringify({ plugins }, null, 2), { mode: 0o600 });
       renameSync(tmp, file);
     },
+    // All a run is given by: what it is, where it runs, what it uses, its files, what it runs (Task 1 review, Minor 1).
     markOf: (name, p, tree) =>
-      sign(`plugin:${JSON.stringify([name, p.id, p.hash, p.server ?? null, p.hook ?? null, tree])}`),
+      sign(
+        `plugin:${JSON.stringify([name, p.id, p.kind, p.runsIn, p.uses, p.hash, p.server ?? null, p.hook ?? null, p.moving ?? null, tree])}`,
+      ),
     folderOf: (name) => join(dir, name),
   };
 }

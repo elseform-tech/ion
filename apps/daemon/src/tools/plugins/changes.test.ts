@@ -7,6 +7,7 @@ import {
   readFileSync,
   statSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
@@ -152,3 +153,53 @@ describe("turning a changed part on again", () => {
     expect(part(p, "skill:using").on).toBe(true);
   });
 });
+
+// Task 1 review, 2026-11-28 (Minor 1): the signed record left out where a part runs, so a hand-edited plugins.json
+// could move a Claude-only hook into ion's runner, or change what it says it uses, and stay on.
+describe("a hand-edited plugins.json", () => {
+  const forge = (dir: string, id: string, change: Record<string, unknown>) => {
+    const file = join(dir, "plugins.json");
+    const j = JSON.parse(readFileSync(file, "utf8")) as { plugins: { parts: { id: string }[] }[] };
+    const p = j.plugins[0]!.parts.find((x) => x.id === id)!;
+    Object.assign(p, change);
+    writeFileSync(file, JSON.stringify(j));
+  };
+
+  it.each([[{ runsIn: "ion" }], [{ kind: "skill" }], [{ uses: [] }]])(
+    "never keeps a part on after %o",
+    async (change) => {
+      const { dir, plugins } = home();
+      await plugins.add(repo(".", stop).dir);
+      await plugins.setPart("stopper", "hook:Stop", true);
+      expect((await plugins.forRun("claude-code", false)).native).toHaveLength(1);
+      forge(dir, "hook:Stop", change);
+      expect(part((await plugins.list())[0]!, "hook:Stop").on).toBe(false);
+      const run = await plugins.forRun("claude-code", false);
+      expect([...run.hooks, ...run.native, ...run.mcp]).toEqual([]);
+    },
+  );
+});
+
+/** A plugin with one Claude-only hook (it uses asyncRewake) that runs Python. */
+function stop(root: string): void {
+  put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "stopper" }));
+  put(join(root, "hooks", "stop.py"), "print('{}')\n");
+  put(
+    join(root, "hooks", "hooks.json"),
+    JSON.stringify({
+      hooks: {
+        Stop: [
+          {
+            hooks: [
+              {
+                type: "command",
+                command: 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/stop.py"',
+                asyncRewake: true,
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+}
