@@ -64,6 +64,16 @@ export function hashFiles(dir: string, rels: string[], extra = ""): string {
   return h.digest("hex");
 }
 
+/** `hashFiles` of bytes in hand (what was read, not what's on disk now): the same hash for the same files. */
+export function hashBytes(entries: { rel: string; bytes: Buffer }[], extra = ""): string {
+  const h = createHash("sha256").update(extra);
+  // The order hashFiles uses (its rels sorted as strings).
+  const order = new Map([...entries.map((e) => e.rel)].sort().map((rel, i) => [rel, i]));
+  for (const e of [...entries].sort((a, b) => order.get(a.rel)! - order.get(b.rel)!))
+    h.update(`\0${e.rel}\0`).update(createHash("sha256").update(e.bytes).digest("hex"));
+  return h.digest("hex");
+}
+
 /** A hash of everything under `dir` (but `.git`), and of what was left out: a link or a deep folder added counts. */
 export const hashTree = (dir: string): string => {
   const skipped: string[] = [];

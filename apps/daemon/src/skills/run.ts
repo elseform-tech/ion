@@ -1,6 +1,8 @@
 import { loadUserConfig, ownToolsOn } from "@ion/config";
 import { takesPluginSkills, takesSkills } from "../adapters/registry.js";
-import type { Plugins } from "../tools/plugins/index.js";
+import { basename, dirname, join } from "node:path";
+import type { Plugins, SkillPart } from "../tools/plugins/index.js";
+import { skillHashOf } from "../tools/plugins/parts.js";
 import { type FoundSkill, readSkillFolder } from "./find.js";
 import type { Skills } from "./index.js";
 
@@ -11,8 +13,25 @@ export type RunSkills = {
 };
 
 /**
- * The plugin skills you turned on for this agent (a chat's run, never an ion's turn), each read from ion's copy as ion
- * reads any skill (no links out, size caps); one that can't be read is left out.
+ * A plugin skill as the run gets it: read from ion's copy as ion reads any skill (no links out, size caps), only when
+ * the bytes read are what you turned on (Task 2 review, Minor 3: the part's hash), and named after its plugin
+ * ("kit-rules", Minor 1), so it never passes for a skill of yours. Else null, said in the log (Minor 2).
+ */
+function copied(p: SkillPart, home: string): FoundSkill | null {
+  const s = readSkillFolder(p.folder, home);
+  const d = basename(p.folder);
+  const copy = dirname(dirname(p.folder));
+  const bytes =
+    s && [{ rel: "SKILL.md", bytes: s.md }, ...s.files].map((f) => ({ ...f, rel: `skills/${d}/${f.rel}` }));
+  if (s && bytes && skillHashOf({ source: join(dirname(copy), "source"), copy }, d, bytes) === p.hash)
+    return { ...s, name: `${p.plugin}-${s.name}` };
+  console.warn(`skills: ${p.plugin}'s skill ${d} was left out (too big, or not what you turned on)`);
+  return null;
+}
+
+/**
+ * The plugin skills you turned on for this agent (a chat's run, never an ion's turn). Plugins that can't be read cost
+ * only their skills, never yours (Task 2 review, Minor 4).
  */
 async function pluginSkills(
   plugins: Plugins | undefined,
@@ -20,8 +39,13 @@ async function pluginSkills(
   home: string,
 ): Promise<FoundSkill[]> {
   if (!plugins || !takesPluginSkills(harness)) return [];
-  const { skillRoots } = await plugins.forRun(harness, false);
-  return skillRoots.map((dir) => readSkillFolder(dir, home)).filter((s): s is FoundSkill => s !== null);
+  try {
+    const { skills } = await plugins.forRun(harness, false);
+    return skills.map((p) => copied(p, home)).filter((s): s is FoundSkill => s !== null);
+  } catch (e) {
+    console.warn(`skills: plugin skills couldn't be read: ${(e as Error).name}`);
+    return [];
+  }
 }
 
 /**

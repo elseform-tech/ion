@@ -26,7 +26,7 @@ import {
 } from "./shelf.js";
 import { hashTree } from "./tree.js";
 
-export type { Latest } from "./shelf.js";
+export type { Latest, SkillPart } from "./shelf.js";
 export type { SandboxFor } from "./install.js";
 import type { RunPlugins } from "./shelf.js";
 
@@ -181,11 +181,15 @@ async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlu
     plugin: p.plugin,
     folder: p.folder,
   });
+  const skills = ionTurn
+    ? []
+    : all.filter((p) => p.kind === "skill" && here(p)).map((p) => ({ ...place(p), kind: "skill" as const }));
   const hooks = all.filter((p) => p.kind === "hook" && p.runsIn === "ion" && p.hook);
   const native = all.filter((p) => p.kind !== "skill" && p.kind !== "mcp" && p.runsIn !== "ion" && here(p));
   return {
     // No plugin skills on an ion's turn either (Task 2 ruling): ion's own turns stay plain.
-    skillRoots: ionTurn ? [] : all.filter((p) => p.kind === "skill" && here(p)).map((p) => p.folder),
+    skillRoots: skills.map((p) => p.folder),
+    skills,
     mcp: all
       .filter((p) => p.kind === "mcp" && p.server)
       .map((p) => ({ ...place(p), kind: "mcp", server: p.server! })),

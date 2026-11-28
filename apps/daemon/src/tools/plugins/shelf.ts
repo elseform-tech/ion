@@ -36,9 +36,15 @@ export type KeptPlugin = {
 export type Placed = PluginPart & { plugin: string; folder: string };
 type HookPart = Placed & { kind: "hook" } & HookSpec;
 type McpPart = Placed & { kind: "mcp"; server: Obj };
-/** `native`: the parts an agent loads itself (commands, subagents, output styles, Claude-only hooks). */
+/** A skill part as a run gets it: its plugin, its folder in ion's copy and its hash, as checked now. */
+export type SkillPart = Placed & { kind: "skill" };
+/**
+ * `native`: the parts an agent loads itself (commands, subagents, output styles, Claude-only hooks). `skills`: the
+ * skill parts whose folders `skillRoots` lists.
+ */
 export type RunPlugins = {
   skillRoots: string[];
+  skills: SkillPart[];
   hooks: HookPart[];
   mcp: McpPart[];
   native: Placed[];

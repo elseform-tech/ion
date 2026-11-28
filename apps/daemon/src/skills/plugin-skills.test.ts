@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, saveUserConfig } from "@ion/config";
-import { describe, expect, it } from "vitest";
-import { home as pluginsHome, put, repo } from "../tools/plugins/test/repos.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Plugins } from "../tools/plugins/index.js";
+import { home as pluginsHome, kit, put, repo } from "../tools/plugins/test/repos.js";
 import { createSkills, type SkillReaders } from "./index.js";
 import { runSkillsOf } from "./run.js";
 
@@ -35,6 +36,8 @@ function setup() {
   return { home, project, configFile, skills, plugins, run: runSkillsOf(skills, configFile, plugins) };
 }
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("plugin skills in a run", () => {
   it("each agent's start gets the plugin skills you turned on", async () => {
     const { plugins, run } = setup();
@@ -43,7 +46,7 @@ describe("plugin skills in a run", () => {
     for (const [i, harness] of AGENTS.entries()) {
       const dir = await run.forRun({ runId: `r${i}`, harness, projectId: "app" });
       expect(dir, harness).toMatch(new RegExp(`skills/r${i}$`));
-      expect(readFileSync(join(dir!, "skills", "rules", "SKILL.md"), "utf8")).toContain("Write rules.");
+      expect(readFileSync(join(dir!, "skills", "kit-rules", "SKILL.md"), "utf8")).toContain("Write rules.");
     }
     // An agent that loads no skills gets no folder.
     expect(await run.forRun({ runId: "rf", harness: "fake", projectId: "app" })).toBeNull();
@@ -63,13 +66,13 @@ describe("plugin skills in a run", () => {
     const dir = (await run.forRun({ runId: "r1", harness: "grok-build", projectId: "app" }))!;
     // Only a manifest and the skills: no hooks, commands, subagents or servers ion didn't give it.
     expect(readdirSync(dir).sort()).toEqual([".claude-plugin", "skills"]);
-    expect(readdirSync(join(dir, "skills"))).toEqual(["rules"]);
+    expect(readdirSync(join(dir, "skills"))).toEqual(["kit-rules"]);
     expect(existsSync(join(dir, "hooks"))).toBe(false);
     expect(Object.keys(JSON.parse(readFileSync(join(dir, ".claude-plugin", "plugin.json"), "utf8")))).toEqual(
       ["name", "version", "description"],
     );
     // Its allowed-tools are gone too: every call it leads to still asks.
-    expect(readFileSync(join(dir, "skills", "rules", "SKILL.md"), "utf8")).not.toContain("allowed-tools");
+    expect(readFileSync(join(dir, "skills", "kit-rules", "SKILL.md"), "utf8")).not.toContain("allowed-tools");
   });
 
   // Review Focus 4: a repo's own skill is the repo's. Installing a plugin with a skill of the same name never turns
@@ -80,9 +83,90 @@ describe("plugin skills in a run", () => {
     await plugins.add(repo().dir);
     await plugins.setPart("kit", "skill:rules", true);
     const dir = (await run.forRun({ runId: "r1", harness: "claude-code", projectId: "app" }))!;
-    expect(readdirSync(join(dir, "skills"))).toEqual(["rules"]);
-    expect(readFileSync(join(dir, "skills", "rules", "SKILL.md"), "utf8")).not.toContain("repo's text");
+    expect(readdirSync(join(dir, "skills"))).toEqual(["kit-rules"]);
+    expect(readFileSync(join(dir, "skills", "kit-rules", "SKILL.md"), "utf8")).not.toContain("repo's text");
     const listed = (await skills.list([], [project])).find((s) => s.project);
     expect(listed).toMatchObject({ name: "rules", project: "app", on: false });
+  });
+
+  // Task 2 review, Minor 1: a plugin skill named like one of yours became "rules-2", and nothing said whose it was.
+  // It's named after its plugin: "kit-rules" beside your "rules".
+  it("a plugin skill named like yours is named after its plugin", async () => {
+    const { home, plugins, run, skills, configFile } = setup();
+    put(
+      join(home, ".claude", "skills", "rules", "SKILL.md"),
+      "---\nname: rules\ndescription: Mine\n---\nMy rules.",
+    );
+    const on = await skills.turn([], (await skills.list([], []))[0]!.id, true, { projects: [] });
+    saveUserConfig(configFile, {
+      ...DEFAULT_CONFIG,
+      projects: [{ id: "app", path: join(home, "code", "app"), starred: false }],
+      tools: { ...DEFAULT_CONFIG.tools, skills: { on } },
+    });
+    await plugins.add(repo().dir);
+    await plugins.setPart("kit", "skill:rules", true);
+    const dir = (await run.forRun({ runId: "r1", harness: "claude-code", projectId: "app" }))!;
+    expect(readdirSync(join(dir, "skills")).sort()).toEqual(["kit-rules", "rules"]);
+    expect(readFileSync(join(dir, "skills", "rules", "SKILL.md"), "utf8")).toContain("My rules.");
+    expect(readFileSync(join(dir, "skills", "kit-rules", "SKILL.md"), "utf8")).toContain("name: kit-rules");
+  });
+
+  // Task 2 review, Minor 2: a skill turned on but over ion's caps was dropped without a word.
+  it("a turned-on skill too big to give is left out, and the log says so", async () => {
+    const { plugins, run } = setup();
+    const src = repo(".", (root) => {
+      kit(root);
+      for (let i = 0; i < 101; i++) put(join(root, "skills", "rules", "refs", `r${i}.md`), "x");
+    });
+    await plugins.add(src.dir);
+    await plugins.setPart("kit", "skill:rules", true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await run.forRun({ runId: "r1", harness: "grok-build", projectId: "app" })).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/kit's skill rules was left out/));
+  });
+
+  // Task 2 review, Minor 3: what's copied for the run must be what was checked. Bytes that don't match the part's hash
+  // (here: a file ion doesn't copy, so the copy differs) are refused, and the log says so.
+  it("a skill whose copy doesn't match its part's hash isn't given", async () => {
+    const { plugins, run } = setup();
+    const src = repo(".", (root) => {
+      kit(root);
+      put(join(root, "skills", "rules", ".hidden"), "not copied");
+    });
+    await plugins.add(src.dir);
+    await plugins.setPart("kit", "skill:rules", true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await run.forRun({ runId: "r1", harness: "codex", projectId: "app" })).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/kit's skill rules was left out/));
+  });
+
+  // Task 2 review, missing test: a part whose files changed after you turned it on is off, end to end.
+  it("a skill changed after you turned it on doesn't reach the run", async () => {
+    const { plugins, run } = setup();
+    await plugins.add(repo().dir);
+    await plugins.setPart("kit", "skill:rules", true);
+    put(join(plugins.dir, "kit", "copy", "skills", "rules", "SKILL.md"), "---\nname: rules\n---\nChanged.");
+    expect(await run.forRun({ runId: "r1", harness: "opencode", projectId: "app" })).toBeNull();
+  });
+
+  // Task 2 review, Minor 4: plugins that can't be read cost a Claude run your own skills too. Now only plugin skills
+  // are left out.
+  it("plugins that can't be read leave your own skills in place", async () => {
+    const { home, skills, configFile } = setup();
+    put(
+      join(home, ".claude", "skills", "pdf", "SKILL.md"),
+      "---\nname: pdf\ndescription: PDFs\n---\nRead PDFs.",
+    );
+    const on = await skills.turn([], (await skills.list([], []))[0]!.id, true, { projects: [] });
+    saveUserConfig(configFile, { ...DEFAULT_CONFIG, tools: { ...DEFAULT_CONFIG.tools, skills: { on } } });
+    const broken = { forRun: () => Promise.reject(new Error("plugins.json")) } as unknown as Plugins;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dir = await runSkillsOf(skills, configFile, broken).forRun({
+      runId: "r1",
+      harness: "claude-code",
+      projectId: "app",
+    });
+    expect(readdirSync(join(dir!, "skills"))).toEqual(["pdf"]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/plugin skills couldn't be read/));
   });
 });

@@ -53,11 +53,11 @@ describe.skipIf(sandboxKind() !== "seatbelt")("plugin skills under Seatbelt", ()
         harness: "grok-build",
       });
 
-      const md = join(pluginDir!, "skills", "rules", "SKILL.md");
+      const md = join(pluginDir!, "skills", "kit-rules", "SKILL.md");
       const read = inBox(sb, "/bin/cat", md);
       expect(read.status).toBe(0);
       expect(read.stdout).toContain("Write rules.");
-      const planted = join(pluginDir!, "skills", "rules", "planted.md");
+      const planted = join(pluginDir!, "skills", "kit-rules", "planted.md");
       expect(inBox(sb, "/usr/bin/touch", planted).status).not.toBe(0);
       expect(existsSync(planted)).toBe(false);
 

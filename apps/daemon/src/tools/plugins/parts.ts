@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import type { PluginPart } from "@ion/schema";
-import { filesUnder, hashFiles, hashTree } from "./tree.js";
+import { filesUnder, hashBytes, hashFiles, hashTree } from "./tree.js";
 import { usesOfCommand, usesOfFiles, usesOfServer } from "./uses.js";
 import { movingOf, type Moving } from "./moving.js";
 
@@ -93,6 +93,20 @@ const filesIn = (root: string, dir: string): string[] =>
 const bothHash = (source: string, copy: string, rels: { copy: string[]; source: string[] }) =>
   hashFiles(source, rels.source, hashFiles(copy, rels.copy));
 
+/**
+ * A skill part's hash (skill folder `d`): its files in ion's copy, or `copied`, the bytes read from there for a run
+ * (Task 2 review, Minor 3: what a run gets is checked against what you turned on), and in the plugin as fetched.
+ */
+export function skillHashOf(
+  at: { source: string; copy: string },
+  d: string,
+  copied?: { rel: string; bytes: Buffer }[],
+): string {
+  const source = filesIn(at.source, join(at.source, "skills", d));
+  const inner = copied ? hashBytes(copied) : hashFiles(at.copy, filesIn(at.copy, join(at.copy, "skills", d)));
+  return hashFiles(at.source, source, inner);
+}
+
 /** Skills in ion's copy: each folder with a SKILL.md, for every agent natively. */
 function skillParts(source: string, copy: string): ReadPart[] {
   const dir = join(copy, "skills");
@@ -110,7 +124,7 @@ function skillParts(source: string, copy: string): ReadPart[] {
           uses: usesOfFiles(files),
         },
         ...{
-          hash: bothHash(source, copy, { copy: files, source: filesIn(source, join(source, "skills", d)) }),
+          hash: skillHashOf({ source, copy }, d),
           folder: join(dir, d),
         },
       };
