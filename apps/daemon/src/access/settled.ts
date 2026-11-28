@@ -1,4 +1,6 @@
 import type { ApprovalRequest } from "@ion/adapter-kit";
+import { realish } from "../runs/policy.js";
+import { pathsIn, type RuleCtx, under } from "./paths.js";
 import type { Verdict } from "./rules.js";
 
 /**
@@ -74,7 +76,7 @@ const makesFolder = (words: string[]) => {
  * other shell syntax (pipes, `;`, `||`, redirects, `$`, quotes, globs, braces, a background `&`) leaves it to the
  * judge. Null: not settled here.
  */
-export function settled(req: ApprovalRequest): Verdict | null {
+function settled(req: ApprovalRequest): Verdict | null {
   const command = typeof req.input.command === "string" ? req.input.command : null;
   if (req.kind !== "command" || !command || /[\n\r<>`$(){}*?[\]'"\\|;=~]/.test(command)) return null;
   const parts = command.split("&&").map((p) => p.trim().split(/\s+/));
@@ -82,4 +84,14 @@ export function settled(req: ApprovalRequest): Verdict | null {
   if (parts.every(projectTask)) return { decision: "allow", reason: "Runs the project's tests or build" };
   if (parts.every(makesFolder)) return { decision: "allow", reason: "Makes a folder in the project" };
   return null;
+}
+
+/**
+ * Auto's settled work, naming only paths inside the worktree (links followed). Only Auto asks (`createAccess`): never
+ * `ruleFor`, which is also the read-only floor of ions and agent checks (Task 3 review, 2026-11-28: an ion could run
+ * a build in your checkout).
+ */
+export function settledFor(req: ApprovalRequest, c: RuleCtx): Verdict | null {
+  const v = settled(req);
+  return v && pathsIn(req, c).every((p) => c.roots.some((r) => under(p, realish(r)))) ? v : null;
 }

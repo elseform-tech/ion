@@ -190,6 +190,13 @@ describe("an agent's nightly check", () => {
     expect(live.verdict(t, req("mcp__ion__check", "mcp"))).toEqual({ decision: "allow" });
     expect(live.verdict(t, req("mcp__ion__projects", "mcp"))).toEqual({ decision: "deny" });
     expect(live.verdict(t, req("bash", "command"))).toEqual({ decision: "deny" });
+    // Task 3 review, 2026-11-28 (C1): a check reads only; never a project's tests, build or a new folder.
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "ion-check-")));
+    const inRoot = { ...t, rules: { roots: [root], home: "/nope", ionDirs: [] } };
+    for (const command of ["pnpm format", "npm test", "make build", "mkdir -p x", "go test -exec ./x.sh"])
+      expect(live.verdict(inRoot, { ...req("bash", "command"), input: { command } }), command).toEqual({
+        decision: "deny",
+      });
     // A call from no check going: ion can't read it.
     expect(smoke.gate(scope, { toolName: "Read", kind: "read", summary: "", input: {} })).toBeNull();
   });

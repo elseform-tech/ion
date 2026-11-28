@@ -48,6 +48,22 @@ describe("an ion's gate", () => {
     for (const r of bad) expect(decideForIon(r, ctx)).toBe("deny");
   });
 
+  // Task 3 review, 2026-11-28 (C1): Auto's settled tests and builds went into the rules ions share, so an ion could run
+  // a build, the tests or a formatter, or make a folder, in your real checkout. Ions only read.
+  it("an ion may never run a project's tests, build or formatter, nor make a folder", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "ion-proj-")));
+    const here = { ...ctx, roots: [root] };
+    for (const c of [
+      "pnpm format",
+      "npm test",
+      "make build",
+      "mkdir -p x",
+      "go test -exec ./x.sh",
+      "pnpm build",
+    ])
+      expect(decideForIon(cmd(c), here), c).toBe("deny");
+  });
+
   it("an ion's own MCP tools are allowed and other MCP servers are denied", () => {
     const mcp = (toolName: string, mcpServer: string) => req({ kind: "mcp", toolName, mcpServer });
     expect(decideForIon(mcp("mcp__ion__projects", "ion"), ctx)).toBe("allow");

@@ -4,6 +4,7 @@ import type { ApprovalRequest } from "@ion/adapter-kit";
 import type { WaryData } from "./hard.js";
 import type { Judge, JudgeInput } from "./judge.js";
 import { ruleFor, type Verdict } from "./rules.js";
+import { settledFor } from "./settled.js";
 
 export { createJudge, type Judge, judgePrompt, parseVerdict } from "./judge.js";
 export { hardRuleFor, ionDirsOf, waryData } from "./hard.js";
@@ -132,6 +133,9 @@ export function createAccess(o: {
       if (rule && !(at.wary && rule.decision === "allow")) return { ...rule, source: "rule" };
       // Your agent's own allow (the user, 2026-11-21): the floor above held; a guess of ion's still goes to the judge.
       if (at.allowedBy && !at.wary) return { decision: "allow", reason: at.allowedBy, source: "rule" };
+      // A project's own tests, build or lint, or a folder in it (Plan 22 Task 3): Auto's alone, never an ion's.
+      const done = at.wary ? null : settledFor(req, ctx);
+      if (done) return { ...done, source: "rule" };
       // The same action for the same request in a chat, under the same rules: one judge call.
       const decisions = o.decisionsFor?.(at.projectId, at.chatId);
       const key = cacheKey(at, req, decisions, o.rulesVersion?.() ?? "");

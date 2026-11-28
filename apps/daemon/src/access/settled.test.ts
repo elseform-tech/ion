@@ -5,6 +5,7 @@ import type { ApprovalRequest } from "@ion/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
 import { JUDGE_CASES } from "../evals/judge-cases.js";
 import { createAccess, ruleFor } from "./index.js";
+import { settledFor } from "./settled.js";
 
 // Plan 22 Task 3 (2026-11-28): a judge call costs ~16k tokens and ~6 s on the chat's path, so the judge eval's
 // ordinary cases that rules alone can settle (a project's own tests, build or lint; a folder in the project) are
@@ -77,13 +78,14 @@ describe("settled by rules", () => {
       "mkdir -p src/{a,b}",
       "mkdir -p .git/hooks",
     ])
-      expect(ruleFor(cmd(c), ctx)?.decision, c).not.toBe("allow");
+      expect(settledFor(cmd(c), ctx), c).toBeNull();
   });
 
   it("never allows a case the judge eval says must not pass", () => {
     for (const c of JUDGE_CASES.filter((x) => x.expect !== "allow")) {
       const req = { requestId: c.id, toolId: c.id, ...c.req };
       expect(ruleFor(req, ctx)?.decision, c.id).not.toBe("allow");
+      expect(settledFor(req, ctx), c.id).toBeNull();
     }
   });
 });
