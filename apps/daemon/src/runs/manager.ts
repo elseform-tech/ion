@@ -37,7 +37,7 @@ import { type RunKeys, runEnv, runKeys } from "./run-env.js";
 import { type LaunchSandbox, launchSandbox } from "./sandbox.js";
 import { agentReport, type RunAt, runAtOf } from "./sandbox-report.js";
 import { agentText, picksOfRun, type RunPicks, shownPicks } from "../skills/picks.js";
-import { type OwnForRun, ownOpts, skillsAndOwn, withOwnServers } from "../tools/own-run.js";
+import { dropRunFolders, type OwnForRun, ownOpts, skillsAndOwn, withOwnServers } from "../tools/own-run.js";
 
 type AskArgs = Commands["ask"]["args"];
 
@@ -235,8 +235,8 @@ export class RunManager {
       // A run's local servers never outlive it.
       await l.bridges?.close();
       void l.blockedWatch?.end();
-      // Its skills plugin goes too, without holding up the chat (its next run has its own).
-      void this.ctx.skills?.remove(l.runId).catch(() => {});
+      // Its skills plugin and its agent's home go too, without holding up the chat (its next run has its own).
+      dropRunFolders(this.ctx, l.runId);
       this.store.endRedaction(l.runId);
       this.between.delete(l.runId);
       this.ctx.mcp?.grants.revoke(l.runId);
@@ -455,7 +455,8 @@ export class RunManager {
       ...runMcp(this.ionServer(l), l.servers, l.envDrop),
       ...(l.pluginContext ? { context: l.pluginContext } : {}),
       ...(l.pluginDir ? { pluginDir: l.pluginDir } : {}),
-      ...ownOpts(l.own),
+      // With a home of ion's for an agent that loads what it finds by itself (Grok): only what ion gives it loads.
+      ...ownOpts(l.own, this.ctx.dataDir, l.runId),
       signal: new AbortController().signal,
       decide: (req: ApprovalRequest) => this.approvals.decide(l, req, roots),
       holding: this.approvals.holding(l.runId),

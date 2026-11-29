@@ -121,13 +121,18 @@ export type StartOpts = {
    */
   pluginDir?: string;
   /**
-   * The agent brings its own MCP servers, skills and plugins (a chat's run with "Use its own tools" on; the user,
-   * 2026-11-21). Its own hooks and permission rules stay off wherever the agent can turn them off: ion's gate judges
-   * every call. Absent or false: ion's tools only.
+   * The agent brings its own MCP servers and skills (a chat's run with "Use its own tools" on; the user, 2026-11-21).
+   * Never its plugins, nor another agent's (the user, 2026-11-29: only what ion's Plugins page has on). Its own hooks
+   * and permission rules stay off wherever the agent can turn them off: ion's gate judges every call. Absent or false:
+   * ion's tools only.
    */
   ownTools?: boolean;
-  /** With `ownTools`, Claude Code's own enabled plugins: folders (a plugin with hooks is ion's copy without them). */
-  ownPlugins?: string[];
+  /**
+   * A chat's run: a daemon-only folder (in ion's data folder, gone when the run ends) where an agent that can't
+   * otherwise leave out what it loads by itself makes a home of its own for this run, so only what ion gives it loads
+   * (Grok; the user, 2026-11-29: a worker chat gets what ion's Plugins page has on, nothing more).
+   */
+  agentHome?: string;
   /**
    * Plugins' context for this session (their SessionStart and UserPromptSubmit hooks, Plan 24): the plugins' text,
    * each block fenced and marked as theirs. It goes after ion's instructions, outside ion's own block.

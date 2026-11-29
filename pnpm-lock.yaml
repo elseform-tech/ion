@@ -224,6 +224,9 @@ importers:
       '@ion/schema':
         specifier: workspace:*
         version: link:../../schema
+      smol-toml:
+        specifier: ^1.9.1
+        version: 1.9.1
     devDependencies:
       vitest:
         specifier: ^5.1.1

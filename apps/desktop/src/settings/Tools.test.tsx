@@ -778,20 +778,22 @@ describe("Settings → Tools: each agent's own", () => {
     expect(facesOf(await findRow("pdf"))).toEqual(["From Claude Code", "From opencode"]);
   });
 
-  it("a plugin two agents have shows each one's hooks", async () => {
-    const plug = (agent0: string, hooks: "off" | "run") => ({
+  // The user, 2026-11-29: a worker chat gets exactly what ion's Plugins page has on. None of an agent's own plugins
+  // loads in ion's chats (Grok ran your Claude Code plugins' hooks), so each such row is dimmed, its hooks not said.
+  it("a plugin two agents have is one row, dimmed: it doesn't load in ion's chats", async () => {
+    const plug = (agent0: string) => ({
       agent: agent0,
       name: "kit",
       version: "1.0.0",
       bundles: { skills: 1, servers: 0, commands: 0, agents: 0 },
-      hooks,
+      hooks: "off" as const,
     });
-    await open(withOwn({ plugins: [plug("claude-code", "off"), plug("grok-build", "run")] }));
+    await open(withOwn({ plugins: [plug("codex"), plug("grok-build")] }));
     fireEvent.click(screen.getByRole("button", { name: "Plugins" }));
     const r = await findRow("kit");
-    expect(
-      within(r).getByText("Its hooks don't run in ion (Claude Code), run too (Grok Build)"),
-    ).toBeTruthy();
+    expect(r.className).toContain("dim");
+    expect(within(r).getByText("Off in ion")).toBeTruthy();
+    expect(within(r).queryByText(/hooks/)).toBeNull();
   });
 
   it("the Plugins tab lists each agent's plugins and what they bundle", async () => {
@@ -809,13 +811,13 @@ describe("Settings → Tools: each agent's own", () => {
           name: "frontend-design",
           version: "1.0.0",
           bundles: { skills: 1, servers: 0, commands: 0, agents: 0 },
-          hooks: "run",
+          hooks: "off",
         },
         {
           agent: "opencode",
           name: "guard",
           bundles: { skills: 0, servers: 0, commands: 0, agents: 0 },
-          hooks: "run",
+          hooks: "off",
         },
       ],
     });
@@ -823,11 +825,13 @@ describe("Settings → Tools: each agent's own", () => {
     fireEvent.click(screen.getByRole("button", { name: "Plugins" }));
     const sp = await findRow("superpowers");
     expect(within(sp).getByText("4 skills, 1 server")).toBeTruthy();
-    expect(within(sp).getByText("Its hooks don't run in ion")).toBeTruthy();
     expect(facesOf(sp)).toEqual(["From Claude Code"]);
+    // Not in ion's chats: dimmed; Claude Code's offers ion's copy, the others say so.
+    expect(sp.className).toContain("dim");
+    expect(within(sp).getByRole("button", { name: "Use in all agents" })).toBeTruthy();
     expect(within(row("frontend-design")).getByText("1 skill")).toBeTruthy();
-    expect(within(row("frontend-design")).getByText("Its hooks run too")).toBeTruthy();
-    expect(within(row("guard")).getByText("Its hooks run too")).toBeTruthy();
+    expect(within(row("frontend-design")).getByText("Off in ion")).toBeTruthy();
+    expect(within(row("guard")).getByText("Off in ion")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
   });
 

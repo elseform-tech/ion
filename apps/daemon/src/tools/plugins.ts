@@ -12,8 +12,8 @@ import { readFile } from "./import.js";
 type Bundles = { skills: number; servers: number; commands: number; agents: number };
 
 /**
- * One plugin an agent loads. `hooks`: it bundles hooks, and whether they run in ion's chats ("off": ion leaves them
- * out; "run": the agent has no switch for them). `path`: its folder; `servers`: its MCP servers as written.
+ * One plugin an agent loads by itself. `hooks`: it bundles hooks; none of an agent's own plugins loads in ion's chats
+ * (the user, 2026-11-29), so they're "off". `path`: its folder; `servers`: its MCP servers as written.
  */
 export type FoundPlugin = {
   agent: string;
@@ -133,12 +133,12 @@ function codexPlugins(o: ReadOpts): FoundPlugin[] {
   });
 }
 
-/** Grok's: each folder in its installed-plugins (Grok has no switch for their hooks). */
+/** Grok's: each folder in its installed-plugins (a Grok chat runs in a home of ion's: none of them loads there). */
 function grokPlugins(o: ReadOpts): FoundPlugin[] {
   const dir = join(o.env.GROK_HOME || join(o.home, ".grok"), "installed-plugins");
   return list(dir)
     .filter((d) => existsSync(join(dir, d, ".grok-plugin", "plugin.json")))
-    .map((d) => inFolder("grok-build", join(dir, d), "run"));
+    .map((d) => inFolder("grok-build", join(dir, d), "off"));
 }
 
 const NONE: Bundles = { skills: 0, servers: 0, commands: 0, agents: 0 };
@@ -155,11 +155,11 @@ function opencodeEntry(entry: string): FoundPlugin {
     name,
     ...(named ? { version: entry.slice(at + 1) } : {}),
     bundles: NONE,
-    hooks: "run",
+    hooks: "off",
   };
 }
 
-/** opencode's: its config's `plugin` list and its folder's plugin files; every one is hook code, which runs too. */
+/** opencode's: its config's `plugin` list and its folder's plugin files; every one is hook code, never carried. */
 function opencodePlugins(o: ReadOpts): FoundPlugin[] {
   const dir = join(o.env.XDG_CONFIG_HOME || join(o.home, ".config"), "opencode");
   const listed = ["config.json", "opencode.json", "opencode.jsonc"].flatMap((f) => {

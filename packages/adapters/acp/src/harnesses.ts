@@ -12,6 +12,7 @@ import {
 } from "@ion/adapter-kit";
 import type { Billing, EffortLevel } from "@ion/schema";
 import { grokBareEnv, grokBarePaths, grokHome, grokLean, writeFresh } from "./grok-bare.js";
+import { grokChatHome } from "./grok-home.js";
 import {
   type GateEnv,
   grokAfterCall,
@@ -127,6 +128,17 @@ export type AcpHarness = {
    * environment (after the harness's own) and what of that folder its sandbox may write, and may not.
    */
   lean?: (dir: string, gate?: GateEnv) => { env: Record<string, string>; paths: Partial<SandboxPaths> };
+  /**
+   * A chat's run in a home of ion's making (`StartOpts.agentHome`), so only what ion gives it loads (the user,
+   * 2026-11-29): its environment (after the harness's own) and what of that folder its sandbox may read and write.
+   */
+  chat?: (
+    dir: string,
+    o: { own: boolean; gate?: GateEnv },
+  ) => {
+    env: Record<string, string>;
+    paths: Partial<SandboxPaths>;
+  };
   /** ion's judge's pinned model and when ion's judge evals checked it (HarnessAdapter.judge). */
   judge?: { model: string; checked?: string };
   /** Its strongest model for ion's brain and its rank (HarnessAdapter.brain). */
@@ -188,12 +200,10 @@ export const GROK_BUILD: AcpHarness = {
   toCall: grokToCall,
   toClaude: grokClaudeCall,
   toAfter: grokAfterCall,
-  // Its own config.toml servers, ~/.grok/hooks and plugins have no switch (GROK_CONFIG can't set them; GROK_HOME
-  // moves its sign-in too). Checked on Grok 1.0.92: docs/research/acp-and-harnesses.md.
-  ownTools: true,
-  ownHooks: true,
-  // Only what it reads from Claude Code and Cursor can be turned off; its own servers, skills and plugins stay.
-  ownOff: { servers: false, skills: false, plugins: false },
+  // A chat runs in a home ion makes for it (grok-home.ts; the user, 2026-11-29): no plugin, hook or other agent's
+  // skill ion didn't give it, whatever the switch; with it off, its own servers and skills stay out too.
+  chat: grokChatHome,
+  ownOff: { servers: true, skills: true, plugins: true },
   // A project's own .grok config loads by its folder trust.
   ownTrust: true,
   // Its hooks (ion's gate among them), config, skills and plugins (installed-plugins holds an enabled plugin's files and
@@ -272,12 +282,12 @@ function grokProfileArgs(dir: string, name: string, lines: string[]): string[] {
 
 /**
  * Grok's switches for what it reads from Claude Code (~/.claude.json servers and skills, ~/.claude/settings.json hooks)
- * and Cursor. Hooks stay ion's always (the user, 2026-11-21); servers and skills only with "Use its own tools" off.
+ * and Cursor. Hooks stay ion's always (the user, 2026-11-21), and another agent's skills never come (the user,
+ * 2026-11-29: only what ion turned on); their servers only with "Use its own tools" on.
  */
 function grokOwnToolsEnv(own?: boolean): Record<string, string> {
-  const hooks = ["CLAUDE_HOOKS", "CURSOR_HOOKS"];
-  // Skills too (task review, 2026-11-21): Grok's own ~/.grok skills stay; Claude's and Cursor's aren't read.
-  const off = own ? hooks : [...hooks, "CLAUDE_MCPS", "CLAUDE_SKILLS", "CURSOR_MCPS", "CURSOR_SKILLS"];
+  const always = ["CLAUDE_HOOKS", "CURSOR_HOOKS", "CLAUDE_SKILLS", "CURSOR_SKILLS"];
+  const off = own ? always : [...always, "CLAUDE_MCPS", "CURSOR_MCPS"];
   return Object.fromEntries(off.map((k) => [`GROK_${k}_ENABLED`, "false"]));
 }
 
@@ -426,7 +436,8 @@ export const OPENCODE: AcpHarness = {
   // ~/.opencode/plugin and the plugins listed in ~/.opencode's config still load: opencode has no switch for that
   // folder short of moving HOME (which moves its sign-in). Task review, 2026-11-21.
   ownTools: true,
-  // opencode's plugins are hook code: with your own tools, yours run too.
+  // opencode's plugins are hook code: those in your config never come (the user, 2026-11-29), but ~/.opencode's still
+  // load, whatever the switch says.
   ownHooks: true,
   // Off: its servers and skills stay out; ~/.opencode's plugins still load.
   ownOff: { servers: true, skills: true, plugins: false },
@@ -525,7 +536,7 @@ function opencodeBare(): { env: Record<string, string> } {
   return { env: { XDG_CONFIG_HOME: home } };
 }
 
-/** ion's opencode config: edits and shell ask, `web` as given, your plugins (with your own tools) then ion's. */
+/** ion's opencode config: edits and shell ask, `web` as given, ion's plugin its only plugin. */
 
 function opencodeConfig(own: boolean, web: Record<string, string>): Record<string, unknown> {
   const base = carriedConfig(own);
@@ -540,10 +551,8 @@ function opencodeConfig(own: boolean, web: Record<string, string>): Record<strin
   };
   // ion's plugin reports every tool call to ion before it runs (with a gate; without one it does nothing). Listed
   // always, so the config is the same for every start and the daemon's first sign-in check installs what opencode needs
-  // for it, not a chat's start (live, 2026-11-21: a first chat timed out waiting on that install).
-  // Your own plugins (with your own tools), then ion's, always there and last, so it judges a call as your plugins
-  // left it (task review, 2026-11-21; opencode loads plugins in the order listed: not checked live).
-  const yours = (Array.isArray(base.plugin) ? base.plugin : []).filter((p) => p !== OPENCODE_PLUGIN);
+  // for it, not a chat's start (live, 2026-11-21: a first chat timed out waiting on that install). Your own plugins
+  // never come (the user, 2026-11-29: a worker chat gets what ion's Plugins page has on, nothing more).
   const skills = own ? { skills: { ...(base.skills as object), paths: ownSkillPaths(base) } } : {};
-  return { ...base, permission, agent, ...skills, plugin: [...yours, OPENCODE_PLUGIN] };
+  return { ...base, permission, agent, ...skills, plugin: [OPENCODE_PLUGIN] };
 }

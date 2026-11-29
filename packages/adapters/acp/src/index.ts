@@ -22,6 +22,7 @@ import {
   setUpOutside,
 } from "./connection.js";
 import { bareConnect, closeWarm, REFUSE_ALL } from "./bare.js";
+import type { GateEnv } from "./gate.js";
 import type { AcpHarness } from "./harnesses.js";
 import { startAcpSession } from "./session.js";
 
@@ -215,7 +216,7 @@ function noWebOpts(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
 function ownStart(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
   const nw = noWebOpts(h, opts);
   const gate = opts.gate ? { url: opts.gate.url, cwd: opts.cwd } : undefined;
-  const lean = opts.lean ? h.lean?.(opts.lean, gate) : undefined;
+  const lean = opts.lean ? h.lean?.(opts.lean, gate) : chatHome(h, opts, gate);
   if (!lean) return nw;
   const sandbox = nw.sandbox ?? opts.sandbox;
   return {
@@ -223,6 +224,12 @@ function ownStart(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
     lastEnv: { ...nw.lastEnv, ...lean.env },
     ...(sandbox ? { sandbox: withPaths(sandbox, lean.paths) } : {}),
   };
+}
+
+/** A chat's run in a home of ion's making, where the harness has one (Grok; the user, 2026-11-29). */
+function chatHome(h: AcpHarness, opts: StartOpts, gate: GateEnv | undefined) {
+  if (!opts.agentHome || !h.chat || opts.bare) return undefined;
+  return h.chat(opts.agentHome, { own: !!opts.ownTools, ...(gate ? { gate } : {}) });
 }
 
 /** The model and effort a start asks for: yours, else (ion's judge) the harness's fast model and low effort. */

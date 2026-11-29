@@ -188,8 +188,8 @@ export type OwnServerInfo = {
 export type PluginBundles = { skills: number; servers: number; commands: number; agents: number };
 
 /**
- * One plugin an agent has installed and on. `hooks`: it bundles hooks; "off": they don't run in ion's chats, "run":
- * they run too (the agent has no switch for them).
+ * One plugin an agent has installed and on. `hooks`: it bundles hooks; "off": they don't run in ion's chats (none of an
+ * agent's own plugins loads there since 2026-11-29), "run": they run too (kept for older daemons).
  */
 export type OwnPluginInfo = {
   agent: string;

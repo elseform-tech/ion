@@ -36,8 +36,9 @@ vi.mock("@ion/adapter-fake", async (real) => {
       };
       const start = adapter.start.bind(adapter);
       adapter.start = (opts) => {
-        const { mcpServers, env, pluginDir, ownTools } = opts;
-        started.push(structuredClone({ mcpServers, env, pluginDir, ownTools }));
+        const { mcpServers, env, pluginDir, ownTools, agentHome } = opts;
+        if (agentHome) mkdirSync(agentHome, { recursive: true });
+        started.push(structuredClone({ mcpServers, env, pluginDir, ownTools, agentHome }));
         return start(opts);
       };
       return adapter;
@@ -153,6 +154,17 @@ describe("RunManager", () => {
     expect((await finished(two.runId)).at(-1)?.data).toEqual({ status: "done" });
     // No own tools for the run ("Use its own tools" off, or none to read): ion's tools only.
     expect(started.at(-1)).toMatchObject({ pluginDir: undefined, ownTools: undefined });
+  });
+
+  // The user, 2026-11-29: a worker chat gets exactly what ion's Plugins page has on. Grok loads what it finds by itself
+  // in its home, so each run gets a folder of ion's for its agent's own home (in ion's scratch folder), gone at its end.
+  it("gives a run a folder for its agent's own home and removes it at run end", async () => {
+    const { runId } = await ask("hello");
+    await finished(runId);
+    const home = started.at(-1)?.agentHome;
+    expect(home).toBe(join(dataDir, "scratch", "agent-homes", runId));
+    await until(() => !existsSync(home!) || undefined);
+    expect(existsSync(home!)).toBe(false);
   });
 
   it("creates a chat with its own worktree and stores the run's events in order", async () => {

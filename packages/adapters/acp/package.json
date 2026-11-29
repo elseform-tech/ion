@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@ion/adapter-kit": "workspace:*",
-    "@ion/schema": "workspace:*"
+    "@ion/schema": "workspace:*",
+    "smol-toml": "^1.9.1"
   },
   "devDependencies": {
     "vitest": "^5.1.1"

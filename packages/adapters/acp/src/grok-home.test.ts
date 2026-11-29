@@ -1,0 +1,118 @@
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parse } from "smol-toml";
+import { describe, expect, it } from "vitest";
+import { grokChatHome } from "./grok-home.js";
+
+type Conf = Record<string, Record<string, unknown> | undefined>;
+
+/** A made-up ~/.grok and home: Grok's own config, plugins, hooks and sessions; Claude Code's plugins and skills. */
+function homes() {
+  const root = mkdtempSync(join(tmpdir(), "ion-grokhome-"));
+  const home = join(root, "me");
+  const grok = join(home, ".grok");
+  const put = (p: string, t: string) => {
+    mkdirSync(join(p, ".."), { recursive: true });
+    writeFileSync(p, t);
+  };
+  put(
+    join(grok, "config.toml"),
+    [
+      "[ui]",
+      'permission_mode = "always-approve"',
+      "[[marketplace.sources]]",
+      'name = "plugins"',
+      'git = "https://example.com/plugins.git"',
+      "[plugins]",
+      'enabled = ["browser-use"]',
+      "[mcp_servers.docs]",
+      'url = "https://docs.example.com/mcp"',
+      "[skills]",
+      'paths = ["~/my-skills"]',
+      "",
+    ].join("\n"),
+  );
+  put(join(grok, "auth.json"), "{}");
+  put(join(grok, "hooks", "cmux.json"), "{}");
+  put(join(grok, "installed-plugins", "registry.json"), "{}");
+  put(join(grok, "skills", "mine", "SKILL.md"), "---\nname: mine\n---\n");
+  put(join(grok, "sessions", "s.json"), "{}");
+  put(join(grok, "trusted_folders.toml"), "");
+  put(
+    join(home, ".claude", "settings.json"),
+    JSON.stringify({
+      enabledPlugins: { "security-guidance@claude-plugins-official": true, "ion-skills@x": true },
+    }),
+  );
+  put(
+    join(home, ".claude", "plugins", "installed_plugins.json"),
+    JSON.stringify({ version: 2, plugins: { "hookify@claude-plugins-official": [] } }),
+  );
+  return { grok, home, dir: join(root, "data", "agent-homes", "r1") };
+}
+
+// The user, 2026-11-29: a worker chat gets exactly what ion's Plugins page has on, on every agent, nothing more. Grok
+// loaded the plugins you installed for Claude Code (security-guidance's hook started `claude` on every Grok tool call,
+// ~130 times in a day's evals) and its own installed plugins and hooks, and has no switch for them but its config.toml.
+describe("a Grok chat's home of ion's making", () => {
+  it("links your sessions and caches, never your config, hooks, skills, plugins, trust or sign-in", () => {
+    const h = homes();
+    const { env, paths } = grokChatHome(h.dir, { own: false, grok: h.grok, home: h.home });
+    const home = join(h.dir, "home");
+    expect(env.GROK_HOME).toBe(home);
+    expect(env.GROK_AUTH_PATH).toBe(join(h.grok, "auth.json"));
+    expect(env.GROK_OFFICIAL_MARKETPLACE_AUTO_REGISTER).toBe("false");
+    expect(readlinkSync(join(home, "sessions"))).toBe(join(h.grok, "sessions"));
+    for (const f of ["hooks", "skills", "installed-plugins", "trusted_folders.toml", "auth.json"])
+      expect(existsSync(join(home, f))).toBe(false);
+    expect(lstatSync(join(home, "config.toml")).isSymbolicLink()).toBe(false);
+    expect(paths.read).toEqual([home]);
+    expect(paths.write).toContain(join(home, "sessions"));
+    expect(paths.write).not.toContain(join(home, "config.toml"));
+    expect(paths.write?.some((p) => p.startsWith(join(home, "hooks")))).toBe(false);
+  });
+
+  it("turns every Claude Code plugin off by name and ignores other agents' skills; your plugins and catalogs never come", () => {
+    const h = homes();
+    grokChatHome(h.dir, { own: true, grok: h.grok, home: h.home });
+    const c = parse(readFileSync(join(h.dir, "home", "config.toml"), "utf8")) as Conf;
+    expect(c.plugins).toEqual({ disabled: ["hookify", "security-guidance"] });
+    expect(c.marketplace).toBeUndefined();
+    expect(c.ui).toEqual({ permission_mode: "always-approve" });
+    // With your own tools: your servers and skill folders, and your ~/.grok skills, linked.
+    expect(c.mcp_servers).toEqual({ docs: { url: "https://docs.example.com/mcp" } });
+    expect(c.skills?.paths).toEqual(["~/my-skills"]);
+    expect(c.skills?.ignore).toEqual([".claude", ".cursor", ".codex"].map((d) => join(h.home, d, "skills")));
+    expect(readlinkSync(join(h.dir, "home", "skills"))).toBe(join(h.grok, "skills"));
+  });
+
+  it("without your own tools, leaves out your servers and skills too, ~/.agents' as well", () => {
+    const h = homes();
+    grokChatHome(h.dir, { own: false, grok: h.grok, home: h.home });
+    const c = parse(readFileSync(join(h.dir, "home", "config.toml"), "utf8")) as Conf;
+    expect(c.mcp_servers).toBeUndefined();
+    expect(c.skills).toEqual({
+      ignore: [".claude", ".cursor", ".codex", ".agents"].map((d) => join(h.home, d, "skills")),
+    });
+  });
+
+  it("writes ion's gate hook there, and starts fresh at each start (a retry's too)", () => {
+    const h = homes();
+    const gate = { url: "http://127.0.0.1:1/gate/k", cwd: "/w" };
+    grokChatHome(h.dir, { own: false, gate, grok: h.grok, home: h.home });
+    writeFileSync(join(h.dir, "home", "planted.txt"), "x");
+    grokChatHome(h.dir, { own: false, gate, grok: h.grok, home: h.home });
+    expect(existsSync(join(h.dir, "home", "planted.txt"))).toBe(false);
+    expect(readFileSync(join(h.dir, "home", "hooks", "ion-gate.json"), "utf8")).toContain("PreToolUse");
+    expect(existsSync(join(h.grok, "hooks", "ion-gate.json"))).toBe(false);
+  });
+});

@@ -18,7 +18,7 @@ import { AFTER_HOOK, type HookTrust, hookArgs, hookCommand } from "./gate.js";
 
 /** How to start Codex: its binary, and anything before ion's own arguments (tests run a script with Node). */
 /** `envDrop`: what a chat's Codex may not inherit from ion's environment (your keys). */
-/** `ownTools`: Codex brings its own servers and plugins (a chat with "Use its own tools" on); its hooks stay off. */
+/** `ownTools`: Codex brings its own servers (a chat with "Use its own tools" on); its hooks and plugins stay off. */
 export type Launch = {
   bin: string;
   prefix: string[];
@@ -45,14 +45,11 @@ type Io = Pick<Connection, "child" | "rpc">;
  */
 const BASE_ARGS = ["-c", "features.memories=false", "-c", "features.default_mode_request_user_input=false"];
 /**
- * "Use its own tools" off: ion's tools only, so Codex's plugins (their servers and skills) stay Codex's own. On (the
- * user, 2026-11-21), they load; their hooks are turned off with Codex's others (withGate).
+ * Codex's own plugins (their servers and skills) never load under ion, whatever "Use its own tools" says (the user,
+ * 2026-11-29: a worker chat gets what ion's Plugins page has on, nothing more); ion's plugin skills come as an extra
+ * skill root (`skills/extraRoots/set`).
  */
-const baseArgs = (l: Launch) => [
-  ...BASE_ARGS,
-  ...(l.ownTools ? [] : ["-c", "features.plugins=false"]),
-  ...sandboxArgs(l.sandbox),
-];
+const baseArgs = (l: Launch) => [...BASE_ARGS, "-c", "features.plugins=false", ...sandboxArgs(l.sandbox)];
 
 const PROFILE = "ion-run";
 

@@ -12,14 +12,13 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { parseJsonc, readSmallFile } from "@ion/adapter-kit";
 
 /**
  * opencode's own config, carried into a file of ion's. With "Use its own tools" on (the user, 2026-11-21: agents bring
- * their own), your servers (`mcp`), plugins (the `plugin` list and your config folder's plugin files), agents, commands
- * and instructions come along, ion's gate plugin first; opencode plugins are hook code, so theirs run too (Settings
- * says so). Off: only ion's tools (the user, 2026-11-21: "Only ion's, plus Import"). opencode loads servers and
+ * their own), your servers (`mcp`), skill folders, agents, commands and instructions come along; never your plugins
+ * (the `plugin` list, your config folder's plugin files: hook code; the user, 2026-11-29, a worker chat gets what
+ * ion's Plugins page has on, nothing more), only ion's gate plugin. Off: only ion's tools (the user, 2026-11-21: "Only ion's, plus Import"). opencode loads servers and
  * plugins from its own config folder (`$XDG_CONFIG_HOME/opencode`: opencode.json(c), config.json, plugin/), from
  * `~/.opencode`, and from OPENCODE_CONFIG / OPENCODE_CONFIG_DIR. Its `--pure` drops every plugin, ion's gate too, and
  * an inline config can't take servers or plugins away (it merges; plugins add up), checked on opencode 1.18.8. So
@@ -48,6 +47,13 @@ function readConfig(path: string): Record<string, unknown> {
 /** Your config folder for opencode, as opencode finds it. */
 export const userConfigHome = (): string => process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
 
+/** Without its plugins (hook code; the user, 2026-11-29: never carried into ion's chats). */
+function withoutPlugins(c: Record<string, unknown>): Record<string, unknown> {
+  const rest = { ...c };
+  delete rest.plugin;
+  return rest;
+}
+
 /** Without its servers, plugins and skill folders. */
 function withoutTools(c: Record<string, unknown>): Record<string, unknown> {
   const rest = { ...c };
@@ -64,11 +70,8 @@ function withoutTools(c: Record<string, unknown>): Record<string, unknown> {
  */
 export function ownSkillPaths(base: Record<string, unknown>): string[] {
   const yours = isObject(base.skills) && Array.isArray(base.skills.paths) ? base.skills.paths : [];
-  const home = [
-    join(userConfigHome(), "opencode", "skills"),
-    join(homedir(), ".claude", "skills"),
-    join(homedir(), ".agents", "skills"),
-  ];
+  // Never Claude Code's (~/.claude/skills): another agent's skills come only as ion turns them on (the user, 2026-11-29).
+  const home = [join(userConfigHome(), "opencode", "skills"), join(homedir(), ".agents", "skills")];
   return [...new Set([...home, ...yours.filter((p): p is string => typeof p === "string")])];
 }
 
@@ -91,39 +94,15 @@ function wholeFiles(v: unknown, dir: string): unknown {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, wholeFiles(x, dir)]));
 }
 
-/** A plugin entry: an npm name as written; a relative path made a whole file URL against your folder. */
-const pluginEntry = (x: string, dir: string) => (/^\.{1,2}\//.test(x) ? pathToFileURL(join(dir, x)).href : x);
-
-/** Your config file as ion carries it (servers and plugins only with your own tools), paths made whole. */
+/**
+ * Your config file as ion carries it (servers and skill folders only with your own tools; never your plugins: the
+ * user, 2026-11-29, a worker chat gets what ion's Plugins page has on, nothing more), paths made whole.
+ */
 function carried(c: Record<string, unknown>, dir: string, own: boolean): Record<string, unknown> {
-  const out = wholeFiles(own ? c : withoutTools(c), dir) as Record<string, unknown>;
+  const out = wholeFiles(own ? withoutPlugins(c) : withoutTools(c), dir) as Record<string, unknown>;
   if (Array.isArray(out.instructions))
     out.instructions = out.instructions.map((x) => (typeof x === "string" && relative(x) ? join(dir, x) : x));
-  if (Array.isArray(out.plugin))
-    out.plugin = out.plugin.filter((x) => typeof x === "string").map((x) => pluginEntry(x, dir));
   return out;
-}
-
-/** Plugin lists add up across opencode's config files (each once); other sections merge. */
-function mergeOwn(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
-  const out = merge(a, b);
-  const plugins = [a.plugin, b.plugin].flatMap((p) => (Array.isArray(p) ? p : []));
-  if (plugins.length) out.plugin = [...new Set(plugins)];
-  return out;
-}
-
-/** The plugin files in your config folder (`plugin/` and `plugins/`, .js and .ts), which opencode loads by itself. */
-function folderPlugins(dir: string): string[] {
-  return ["plugin", "plugins"].flatMap((sub) => {
-    try {
-      return readdirSync(join(dir, sub))
-        .filter((f) => /\.(js|ts|mjs)$/.test(f))
-        .sort()
-        .map((f) => pathToFileURL(join(dir, sub, f)).href);
-    } catch {
-      return [];
-    }
-  });
 }
 
 /**
@@ -134,21 +113,17 @@ function folderPlugins(dir: string): string[] {
 export function carriedConfig(own = false): Record<string, unknown> {
   const dir = join(userConfigHome(), "opencode");
   let base: Record<string, unknown> = {};
-  for (const f of FILES) base = mergeOwn(base, carried(readConfig(join(dir, f)), dir, own));
+  for (const f of FILES) base = merge(base, carried(readConfig(join(dir, f)), dir, own));
   let inline: unknown = null;
   try {
     inline = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? "{}");
   } catch {
     // ignore an unreadable inline config; ion's permissions still apply
   }
-  if (isObject(inline)) base = mergeOwn(base, own ? inline : withoutTools(inline));
-  return own ? withFolderPlugins(base, dir) : withLegacyOff(base);
-}
-
-/** Your config folder's plugin files after the plugins your config lists. */
-function withFolderPlugins(base: Record<string, unknown>, dir: string): Record<string, unknown> {
-  const plugins = [...(Array.isArray(base.plugin) ? base.plugin : []), ...folderPlugins(dir)];
-  return { ...base, ...(plugins.length ? { plugin: [...new Set(plugins)] } : {}) };
+  if (isObject(inline)) {
+    base = merge(base, own ? withoutPlugins(inline) : withoutTools(inline));
+  }
+  return own ? base : withLegacyOff(base);
 }
 
 /** `~/.opencode`'s servers (which still load) each turned off. */
