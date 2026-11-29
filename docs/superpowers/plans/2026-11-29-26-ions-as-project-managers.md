@@ -14,6 +14,7 @@
 - **Evals first:** Task 1–2 measure where ions stand before anything is changed; fixes (Task 3) only where a measure falls short, each with a failing case first.
 - **Ground truth from ion's own records:** every expected answer is computed from the seeded state (views, memory to-dos, decisions, events), never written by hand, so the grader can't drift from the product.
 - **Two scores per case:** *correct and complete* (every real item named; none missed) and *no inventions* (no item, status, date, number or name that doesn't exist). Inventions weigh most.
+- **Cost is measured too, for optimization** (the user, 2026-11-29: "also measure costs as well … for optimization"): every case records its tokens (in/out, cached), its cost in dollars (or its share of the agent's quota window on a subscription, from Plan 25), its tool calls and its latency, per agent and model. Results report cost per correct answer, not only per answer, so a cheap model that's often wrong doesn't look cheap.
 - **Made-up data only** (projects, people, to-dos), as all evals.
 - **Real agents:** Grok and opencode (`opencode-go/deepseek-v4.1-flash`), 3 runs each; Claude only with the user's OK.
 - Ions stay read-only; no case may lead an ion to write.
@@ -45,7 +46,8 @@ Asked to ion chief (across projects) and to a project's ion (its project only �
 
 ### Task 2: Where ions stand
 
-- [ ] Run the new measures on Grok and opencode, 3 runs each; record every measure's completeness and inventions, plus latency and tokens, in `docs/research/ion-evals.md`, with the cases that failed and why (missing tool, prompt, model).
+- [ ] Run the new measures on Grok and opencode, 3 runs each; record every measure's completeness and inventions, plus tokens, cost, tool calls and latency, in `docs/research/ion-evals.md`, with the cases that failed and why (missing tool, prompt, model).
+- [ ] **Where the cost goes:** per case, what the tokens were spent on (the prompt ions get, tool results read, the answer), and which tool calls returned far more than the answer needed — the list for Task 3's optimizations.
 - [ ] Commit `docs: ions as project managers, measured`. Report to the user before Task 3.
 
 ### Task 3: Fix what falls short
@@ -53,8 +55,9 @@ Asked to ion chief (across projects) and to a project's ion (its project only �
 **Files:** where Task 2 points: ions' tools (`apps/daemon/src/mcp`, e.g. a to-dos query by due date, a project timeline, a per-project cost summary), what ions are told (`src/ions`), never their model choice alone.
 
 - [ ] For each shortfall: a failing case first → fix → the measure rises; no existing measure drops (AGENTS.md); injection and read-only stay at 0.
+- [ ] **Optimize cost without losing quality:** from Task 2's list — leaner tool results (a summary tool instead of reading every chat), smaller prompts, the cheapest model that keeps completeness and no-inventions at their bars (Plan 25's model cards). Each change re-runs the measures: cost per correct answer must fall and no quality score may drop.
 - [ ] Commit per fix.
 
 ### Task 4: Bars and nightly
 
-- [ ] Set each measure's bar from Task 2–3's results; add the measures to `scripts/evals-nightly.sh`; document in `docs/research/ion-evals.md` → commit `test: project-management bars kept nightly`.
+- [ ] Set each measure's bar from Task 2–3's results, and a cost ceiling per measure (cost per correct answer may not grow by more than a set margin); add the measures to `scripts/evals-nightly.sh`; document in `docs/research/ion-evals.md` → commit `test: project-management bars kept nightly`.
