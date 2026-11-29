@@ -53,7 +53,7 @@ export type AgentChecksDeps = {
   judgeCost?: (agent: string, billing: Billing | null) => string | null;
   /**
    * The night's upkeep, which starts no turn and costs nothing: every agent's model list read again (opencode's own
-   * model cache refreshed first). Once a night in the same hours, whether or not the checks are on (the user, 2026-11-29).
+   * model cache refreshed first). Once a night in the same hours, only with the nightly check on (the user, 2026-11-29).
    */
   upkeep?: () => Promise<void>;
   /** A "needs you" note (held by the caller until quiet hours end: it's only called outside them). */
@@ -155,10 +155,11 @@ export class AgentChecks {
     if (error || this.going) return;
     const now = this.now();
     this.sayPending(c, now);
+    if (!c.checks.nightly) return;
     const w = checkWindow(c, now);
+    // Part of the nightly check, only when it's on (commit security review, 2026-11-29: it ran with the check off).
     if (w && this.d.upkeep && this.kept().upkept !== dayOf(w.start) && this.quiet(c, now))
       await this.upkeep(w);
-    if (!c.checks.nightly) return;
     if (!w || this.checked(w) || !this.quiet(c, now)) return;
     await this.runAll(c, { waitMs: NIGHT_WAIT_MS, by: "night", end: w.end });
   }

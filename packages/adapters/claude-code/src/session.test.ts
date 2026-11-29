@@ -72,12 +72,7 @@ describe("claude-code session", () => {
     });
     expect(await failing.capabilities()).toMatchObject({
       modelsLive: false,
-      models: [
-        { id: "opus" },
-        { id: "claude-fable-5[1m]", label: "Fable" },
-        { id: "sonnet" },
-        { id: "haiku" },
-      ],
+      models: [{ id: "opus" }, { id: "fable", label: "Fable" }, { id: "sonnet" }, { id: "haiku" }],
     });
   });
 

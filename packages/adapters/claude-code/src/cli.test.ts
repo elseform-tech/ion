@@ -94,7 +94,7 @@ describe("claude-code capabilities", () => {
     const c = await createClaudeCodeAdapter({ which: () => null, exec: execWith({}) }).capabilities();
     expect(c.effort.levels).toEqual(["low", "medium", "high", "max"]);
     expect(c.approvals).toBe("interactive");
-    expect(c.models.map((m) => m.id)).toEqual(["opus", "claude-fable-5[1m]", "sonnet", "haiku"]);
+    expect(c.models.map((m) => m.id)).toEqual(["opus", "fable", "sonnet", "haiku"]);
   });
 });
 

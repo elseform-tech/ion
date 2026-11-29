@@ -9,8 +9,18 @@ import type { KnownAgents } from "./ready.js";
 export const notOffered = (info: HarnessInfo | undefined, model: string | undefined): model is string =>
   !!model && !!info?.modelsLive && info.models.length > 0 && !info.models.some((m) => m.id === model);
 
-/** What the chat (or Settings) says, once: "<model> isn't offered by <agent> any more". */
-const goneLine = (model: string, agent: string): string => `${model} isn't offered by ${agent} any more`;
+/** How long a model's name and the whole line may be (the chat line's own limit is 200). */
+const MODEL_MAX = 80;
+const LINE_MAX = 200;
+const clamp = (text: string, max: number): string =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
+/**
+ * What the chat (or Settings) says, once: "<model> isn't offered by <agent> any more"; the name and the line clamped
+ * (commit security review, 2026-11-29: a long name made a line the chat refused, failing the ask).
+ */
+const goneLine = (model: string, agent: string): string =>
+  clamp(`${clamp(model, MODEL_MAX)} isn't offered by ${agent} any more`, LINE_MAX);
 
 /** Whether one of the chat's runs on this agent was asked with this model. */
 function ranOn(store: EventStore, chatId: string | null, harness: string, model: string): boolean {
@@ -45,12 +55,18 @@ export async function withoutGone<A extends { model?: string }>(
   return rest;
 }
 
-/** The chat's one line, said once per chat and model. */
+/** The chat's one line, said once per chat and model; a line the chat refuses is logged, never failing the ask. */
 function sayGone(store: EventStore, l: { chatId: string; text: string; harness: string }) {
-  const said = store.read({ chatId: l.chatId, types: [EV.chatHandoff] }).some((e) => e.data.text === l.text);
-  if (said) return;
-  const data = { kind: "model", text: l.text, to: l.harness };
-  store.append({ chatId: l.chatId, runId: null, origin: "daemon", type: EV.chatHandoff, data });
+  try {
+    const said = store
+      .read({ chatId: l.chatId, types: [EV.chatHandoff] })
+      .some((e) => e.data.text === l.text);
+    if (said) return;
+    const data = { kind: "model", text: l.text, to: l.harness };
+    store.append({ chatId: l.chatId, runId: null, origin: "daemon", type: EV.chatHandoff, data });
+  } catch (e) {
+    console.warn(`A model no longer offered: the chat's line wasn't kept (${(e as Error).message})`);
+  }
 }
 
 /** What ion said of models no longer offered, once each (the daemon's log). */

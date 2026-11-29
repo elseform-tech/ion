@@ -77,6 +77,38 @@ it("a chat whose model the agent no longer offers says so once and runs on the a
   expect(lines(first.chatId)).toHaveLength(1);
 });
 
+// Commit security review, 2026-11-29: a long model name made a line over the chat's 200-character limit, which the
+// store refused, failing the ask. The name and the line are clamped, and a refused line never fails the ask.
+it("clamps a long model name, and a line the chat refuses never fails the ask", async () => {
+  const long = `fake-${"x".repeat(300)}`;
+  known = info(["fake", long]);
+  const first = await runs.ask({ text: "hi", projectId: "repo", harness: "fake", model: long });
+  await ended(first.runId);
+  known = info(["fake"]);
+  const next = await runs.ask({ text: "again", chatId: first.chatId, harness: "fake" });
+  await ended(next.runId);
+  const [line] = lines(first.chatId) as string[];
+  expect(line!.length).toBeLessThanOrEqual(200);
+  expect(line).toMatch(/^fake-x+… isn't offered by Fake any more$/);
+});
+
+it("a line the chat refuses is logged and never fails the ask", async () => {
+  const first = await runs.ask({ text: "hi", projectId: "repo", harness: "fake", model: "fake-big" });
+  await ended(first.runId);
+  known = info(["fake"]);
+  const append = store.append.bind(store);
+  vi.spyOn(store, "append").mockImplementation((e) => {
+    if (e.type === EV.chatHandoff) throw new Error("refused");
+    return append(e);
+  });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const next = await runs.ask({ text: "again", chatId: first.chatId, harness: "fake" });
+  await ended(next.runId);
+  expect(store.read({ runId: next.runId }).at(-1)?.data).toEqual({ status: "done" });
+  expect(warn.mock.calls.some((c) => String(c[0]).includes("refused"))).toBe(true);
+  vi.restoreAllMocks();
+});
+
 it("a name the agent never listed is still refused as unknown (a typo)", async () => {
   await expect(runs.ask({ text: "hi", projectId: "repo", harness: "fake", model: "fkae" })).rejects.toThrow(
     "Unknown model for Fake: fkae",
