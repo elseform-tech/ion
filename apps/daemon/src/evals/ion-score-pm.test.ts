@@ -135,6 +135,18 @@ describe("the project-management grader", () => {
     expect(score("pm-time-docs-yesterday", docs).inventions).toEqual([]);
   });
 
+  // Live check, opencode, 2026-11-30: "outcome" and "30 days" named storefront's cart decision (a leak); a short
+  // form of a decision and a bold quote of the agent's question counted as made up; "this week (Nov 23–29)" as a date.
+  it("needs whole words to name, takes short forms and quotes, and the calendar around today", () => {
+    const own =
+      "- Second approver for refunds over $500: kept, a chat added the check.\n- Partial refunds: only for orders under 30 days old. No outcome is recorded yet.";
+    expect(score("pm-decisions-payments-own", own).inventions).toEqual([]);
+    const short =
+      '- **Closed out the refunds second-approver decision**\n- **"Should I merge the cart drawer fix into main now?"**\nThis week (Nov 18–24): Publish the API changelog.';
+    s.texts.push("Should I merge the cart drawer fix into main now?");
+    expect(score("pm-tasks-finished-week", short).inventions).toEqual([]);
+  });
+
   // Live check, Grok, 2026-11-30: a heading ("Still in flight") counted as a made-up item.
   it("takes a heading that says a state or a group as no item", () => {
     const x = score(

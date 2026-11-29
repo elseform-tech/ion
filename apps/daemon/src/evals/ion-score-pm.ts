@@ -199,7 +199,10 @@ function phrasesOf(reply: string): string[] {
         .replace(/[.,;]$/, ""),
     );
   const marked = [...reply.matchAll(/\*\*([^*]+)\*\*|"([^"]{3,80})"|“([^”]{3,80})”/g)].map((m) =>
-    (m[1] ?? m[2] ?? m[3]!).trim().replace(/[:.,;]$/, ""),
+    (m[1] ?? m[2] ?? m[3]!)
+      .trim()
+      .replace(/^["“]|["”]$/g, "")
+      .replace(/[:.,;]$/, ""),
   );
   return [...leads, ...marked];
 }
@@ -210,7 +213,10 @@ function knownAs(p: string, all: Entity[]): boolean {
     .map(stem)
     .filter((w) => !GENERIC.has(w));
   if (!own.length) return true;
-  return all.some((e) => own.filter((w) => e.words.includes(w)).length * 2 >= own.length);
+  return all.some((e) => {
+    const shared = own.filter((w) => e.words.includes(w)).length;
+    return shared >= 2 || shared * 2 >= own.length;
+  });
 }
 
 /** Named items that match nothing in the records: no item's words, no project, not a heading or summary. */

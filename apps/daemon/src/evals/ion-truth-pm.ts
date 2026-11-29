@@ -194,7 +194,7 @@ export const GENERIC = new Set(
   ).split(" "),
 );
 
-export const stem = (w: string) => w.toLowerCase().replace(/(es|s)$/, "");
+export const stem = (w: string) => w.toLowerCase().replace(/([^s])s$/, "$1");
 export const wordsOf = (s: string) =>
   (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length >= 3);
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -218,19 +218,19 @@ export function entitiesOf(s: PmState): Entity[] {
   ]);
   const own = all.map((ws) => ws.filter((w) => !GENERIC.has(w)));
   return raw.map((x, i) => {
-    const unique = own[i]!.filter((w) => own.every((o, j) => j === i || !o.includes(w)));
+    const unique = own[i]!.filter((w) => w.length >= 4 && own.every((o, j) => j === i || !o.includes(w)));
     return { label: x.label, kind: x.kind, projectId: x.projectId, words: all[i]!, unique };
   });
 }
 
 /** Words that never count toward a name. */
 const BASIC = new Set(
-  "the and for with add fix make write should need yes only over under from into that this".split(" "),
+  "the and for with add fix make write should need yes only over under from into that this out".split(" "),
 );
 
 /** Whether a text names an entity: two of its words (a word's longer forms too), one of them its own. */
 export function namesIn(text: string, e: Entity): boolean {
-  const has = (w: string) => new RegExp(`\\b${escaped(w)}`, "i").test(text);
+  const has = (w: string) => new RegExp(`\\b${escaped(w)}(s|es|ed|d|ing|al|ly)?\\b`, "i").test(text);
   const hits = e.words.filter(has);
   return hits.length >= Math.min(2, e.words.length) && e.unique.some((w) => hits.includes(w));
 }
@@ -276,7 +276,8 @@ export function daysIn(s: PmState): Set<string> {
     ...s.todos.flatMap((t) => (t.due ? [t.due] : [])),
     ...s.chats.flatMap((c) => c.runs.flatMap((r) => [r.startedAt, r.endedAt ?? r.startedAt].map(localDay))),
     ...s.decisions.map((d) => localDay(d.at)),
-    ...[-1, 0, 1].map((n) => dayOf(s.now, n)),
+    // The calendar around today: a week's bounds ("Nov 23–29") or next week's days aren't claims about records.
+    ...Array.from({ length: 16 }, (_, i) => dayOf(s.now, i - 8)),
   ]);
 }
 
