@@ -403,6 +403,9 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     waiting: line.optional(),
     /** The agent the run will use (the chat shows it while the run waits). */
     harness: z.string().min(1).optional(),
+    /** The model and effort the run was asked with, when named: a follow-up that names none keeps them. */
+    model: z.string().min(1).optional(),
+    effort: z.string().min(1).optional(),
   }),
   "run.retrying": z.object({
     attempt: z.number().int().min(1),

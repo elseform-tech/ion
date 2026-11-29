@@ -191,3 +191,7 @@ export function chatCreated(
     },
   });
 }
+
+/** Whether this chat is one an ion started (its handoffs are ion's work too; it runs in Auto every time). */
+export const byIon = (db: Db, chatId: string | null): boolean =>
+  !!chatId && chatsView.list(db).some((c) => c.chatId === chatId && c.by === "ion");

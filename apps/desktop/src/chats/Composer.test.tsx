@@ -357,6 +357,33 @@ describe("Composer", () => {
     );
   });
 
+  // Plan 24 live check, 2026-11-29: a Reply went on the agent's default model in Auto, not the chat's own model in Full
+  // access. The chat's brain arrives after the box is drawn (its events load): the pills show it, and a reply that
+  // picks nothing names no model or access, so ion keeps the chat's own.
+  it("a reply shows the chat's own model and access, and keeps them", async () => {
+    const call = vi.fn(async () => ({ chatId: "c9", runId: "r2" }));
+    const box = (current: { model: string | null; effort: string | null; access?: string | null }) => (
+      <Composer
+        client={chatClient(call)}
+        harnesses={[fake, grok]}
+        to={{ chatId: "c12" }}
+        running={null}
+        harness="grok-build"
+        current={current}
+        onSent={() => {}}
+      />
+    );
+    const { rerender } = render(box({ model: null, effort: null }));
+    rerender(box({ model: "grok-code", effort: "high", access: "full" }));
+    expect(pill().getAttribute("aria-label")).toContain("High");
+    expect(screen.getByLabelText("Access")).toHaveProperty("value", "full");
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "go on" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith("ask", { text: "go on", chatId: "c12", harness: "grok-build" }),
+    );
+  });
+
   // The user, 2026-11-19: only a ready agent is a default. A chat on an agent that's since signed out goes on with
   // the first ready one (on that agent's own model), instead of a Send that never turns on.
   it("goes on with a ready agent when the chat's own isn't ready", async () => {

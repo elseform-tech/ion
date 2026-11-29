@@ -10,7 +10,7 @@ import {
 import { loadUserConfig } from "@ion/config";
 import { type Commands, EV } from "@ion/schema";
 import { getHarness, type HarnessEntry } from "../adapters/registry.js";
-import { agentAsks, chatCreated, chatFor, memoryOfRun, notRemembered, Readiness } from "./ready.js";
+import { agentAsks, byIon, chatCreated, chatFor, memoryOfRun, notRemembered, Readiness } from "./ready.js";
 import { runWords, startFailed } from "./run-words.js";
 import { UserError } from "../api/errors.js";
 import { ionDirsOf } from "../access/index.js";
@@ -18,6 +18,7 @@ import type { NeedsService } from "../needs/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { createRunQueue, maxRuns, type Queued } from "../scheduler/index.js";
 import { type AskOpts, type How, howOf, launchOpts, queuedLines, sentData, waitLine } from "./queued.js";
+import { withKept } from "./kept.js";
 import { chatsView } from "../views/chats.js";
 import type { HistoryMessage } from "../views/messages.js";
 import { freshText, historyOf } from "./history.js";
@@ -128,6 +129,7 @@ export class RunManager {
     if (!args.chatId && !args.projectId)
       args = { ...args, projectId: await defaultProject(this.ctx.configFile) };
     const chat = chatFor(this.db, args, opts.title);
+    args = withKept(this.store, chat.chatId, h.adapter.id, args);
     // An existing chat stays in its own project: its worktree belongs to that repo.
     const projectId = chat.chatId ? chat.projectId : args.projectId;
     const repo = projectPath(this.ctx.configFile, projectId);
@@ -141,7 +143,7 @@ export class RunManager {
     try {
       await this.ready.check(h, args.model, this.ctx.agents);
       const picks = await picksOfRun(this.ctx.picks, h.adapter.id, args, projectId);
-      const how = howOf(opts, this.ionThread(key));
+      const how = howOf(opts, byIon(this.db, key));
       const more = { shown: opts.shown, answers: opts.answers, picks, plugin: opts.plugin, ...how };
       launch = await this.prepare(h, { ...args, ...more }, chat, repo);
       Object.assign(launch, launchOpts(opts));
@@ -152,11 +154,6 @@ export class RunManager {
       agentAsks.end(h.adapter.id);
     }
     return { chatId: launch.chatId, runId: launch.runId };
-  }
-
-  /** Whether this chat is one an ion started (its handoffs are ion's work too). */
-  private ionThread(chatId: string | null): boolean {
-    return !!chatId && chatsView.list(this.db).some((c) => c.chatId === chatId && c.by === "ion");
   }
 
   /** A chat ion started waits for one of its slots (resources.max_runs); yours starts at once (the user, 2026-11-22). */
@@ -189,15 +186,14 @@ export class RunManager {
     const { history, ...long } = historyOf(this.db, chat.chatId ?? null, h.adapter.contextTokens);
     const projectId = (chat.chatId ? chat.projectId : args.projectId) ?? "";
     // A thread ion started runs in Auto every time: every action there still goes through ion's checks.
-    const ionThread =
-      by === "ion" || chatsView.list(this.db).some((c) => c.chatId === chatId && c.by === "ion");
+    const ionThread = by === "ion" || byIon(this.db, chatId);
     const access = ionThread ? "auto" : (args.access ?? "auto");
     const runId = `run_${randomUUID()}`;
     const sent = { ...sentData({ text: args.text, shown, answers, handoff, plugin }), ...shownPicks(picks) };
     this.store.append({ chatId, runId, origin: "daemon", type: EV.messageSent, data: sent });
     // Why it waits is decided now, once the worktree is made (the slots may have freed meanwhile).
     const waiting = ions ? waitLine(this.queue) : undefined;
-    queuedLines(this.store, { chatId, runId, access, harness: h.adapter.id }, { routed, waiting });
+    queuedLines(this.store, { ...args, chatId, runId, access, harness: h.adapter.id }, { routed, waiting });
     // The agent gets your words with what you picked, its way; the judge and the chat keep your words.
     const a = { ...args, text: agentText(args.text, h.adapter.picks, picks) };
     const l = {
