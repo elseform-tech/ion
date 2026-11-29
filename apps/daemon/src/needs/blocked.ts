@@ -88,7 +88,7 @@ const isIons = (i: Item, w: ItemsWhere) =>
  */
 function withRisk(i: Item, w: ItemsWhere): Item {
   if (i.op !== "write" || !w.noWrite.some((n) => inside(i.target, n))) return i;
-  return { ...i, risky: `lets it change ${agentOf(i.target)}'s settings, which run every time` };
+  return { ...i, risky: `changes ${agentOf(i.target)}'s settings, which run every time` };
 }
 
 /** One denial as an item, or the refused line it is (never offered), or null (not one ion's sandbox makes). */
@@ -123,6 +123,30 @@ export function itemText(i: Item, w: ItemsWhere): string {
   if (w.own?.some((o) => inside(i.target, o))) return `write to the agent's own settings (${p})`;
   if (w.noWrite.some((n) => inside(i.target, n))) return `write to an agent's settings (${p})`;
   return `write to ${p}`;
+}
+
+/** An item's target as shown: a path with `~` for your home, a service's name. */
+export const shownTarget = (i: Item, w: ItemsWhere): string =>
+  i.op === "mach" ? i.target : shown(i.target, w.home);
+
+const VERBS: Record<Item["op"], string> = { write: "write", read: "read", exec: "start", mach: "use" };
+
+/**
+ * What ion's sandbox question is about (the user, 2026-11-29): "<who> wants to <verb> <target>", the first item exact,
+ * the rest counted (each in plain words, for the hover).
+ */
+export function wantsOf(
+  who: { name: string; kind: "hook" | "server" | "agent" },
+  items: Item[],
+  w: ItemsWhere,
+) {
+  const [first, ...rest] = items;
+  const op = first?.op ?? "write";
+  const target = first ? shownTarget(first, w) : "";
+  const more = rest.map((i) => itemText(i, w));
+  const rest = more.length ? ` and ${more.length} more` : "";
+  const line = `${who.name} wants to ${VERBS[op]} ${target}${rest}`;
+  return { line, wants: { who: who.name, kind: who.kind, op, target, more } };
 }
 
 /** The items in plain words, the first `max` of them and how many more. */

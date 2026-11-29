@@ -150,10 +150,27 @@ describe("Auto: the judge decides what fits the call it allowed", () => {
     const open = needs.open();
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({
-      summary: "Log was blocked by ion's sandbox: write to ~/notes.txt. Allow these?",
+      summary: "Log wants to write ~/notes.txt",
       detail: "ion's judge: reads secrets",
     });
     expect(open[0]!.choices!.map((c) => c.label)).toEqual(["Allow once", "Always", "No"]);
+  });
+
+  // The user, 2026-11-29: the question says who wants to do what (exact target), the rest counted; the app draws the
+  // kind's icon and the target in mono from `wants`.
+  it("says who wants to do what, the target exact, the rest counted", async () => {
+    verdict = "deny";
+    await fresh().decide(hook, [write("/Users/me/a.txt"), write("/b")], [], at("auto"));
+    const n = needs.open()[0]!;
+    expect(n.summary).toBe("Log wants to write ~/a.txt and 1 more");
+    const raised = store.read({ chatId: "c1", types: [EV.needRaised] })[0]!.data as { wants?: unknown };
+    expect(raised.wants).toEqual({
+      who: "Log",
+      kind: "hook",
+      op: "write",
+      target: "~/a.txt",
+      more: ["write to /b"],
+    });
   });
 
   it("never grants Always: nothing is kept in ion's file after a judge's allow", async () => {
@@ -181,13 +198,13 @@ describe("in both modes", () => {
       const o = fresh();
       const risky = {
         ...write("/Users/me/.codex/config.toml"),
-        risky: "lets it change Codex's settings, which run every time",
+        risky: "changes Codex's settings, which run every time",
       };
       await o.decide(hook, [risky], [], at(access));
       expect(judged).toEqual([]);
       const open = needs.open();
       expect(open).toHaveLength(1);
-      expect(open[0]!.detail).toBe("lets it change Codex's settings, which run every time");
+      expect(open[0]!.detail).toBe("changes Codex's settings, which run every time");
       expect(await o.allowedItems(hook, "c1")).toEqual([]);
     });
 
@@ -265,6 +282,36 @@ describe("your answers", () => {
     ]);
     await fresh().takeBack("hook:h1@app", write("/a"));
     expect(await fresh().allowedItems(hook, "c2")).toEqual([]);
+  });
+
+  // The user, 2026-11-29: what's allowed shows in the chat's side panel, not in Settings: this chat's Allow once
+  // items and the project's Always items, one line each, each taken back with ✕. What the judge, Full or ion allowed
+  // on its own isn't listed (nothing you decided).
+  it("lists this chat's Allow once and the project's Always, one line each; each taken back", async () => {
+    const o = fresh();
+    o.answer(await ask(o), "Allow once");
+    await o.decide(hook, [write("/b")], [], at("auto"));
+    o.answer(needs.open()[0]!.needId, "Always");
+    await o.settled();
+    verdict = "allow";
+    await o.decide(hook, [write("/c")], [], at("auto"));
+    const line = (target: string, scope: string) => ({
+      key: "hook:h1@app",
+      who: "Log",
+      kind: "hook",
+      op: "write",
+      target,
+      shown: target,
+      scope,
+    });
+    expect(await o.forChat("c1", "app")).toEqual([line("/a", "chat"), line("/b", "project")]);
+    expect(await o.forChat("c2", "app")).toEqual([line("/b", "project")]);
+    expect(await o.forChat("c2", "other")).toEqual([]);
+    await o.takeBackIn("c1", "hook:h1@app", write("/a"), "chat");
+    expect(await o.allowedItems(hook, "c1")).not.toContainEqual(write("/a"));
+    await o.takeBackIn("c1", "hook:h1@app", write("/b"), "project");
+    expect(await o.forChat("c1", "app")).toEqual([]);
+    expect(await o.allowedItems(hook, "c1")).toEqual([write("/c")]);
   });
 
   it("No: not asked again in this chat", async () => {

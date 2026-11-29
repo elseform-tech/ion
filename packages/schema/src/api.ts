@@ -368,6 +368,18 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   };
 }
 
+/**
+ * What ion's sandbox question is about, for the app to draw (the user, 2026-11-29): who wants to do what, the first
+ * item's operation and exact target (as shown, `~` for your home), and the rest in plain words.
+ */
+export type SandboxWants = {
+  who: string;
+  kind: "hook" | "server" | "agent";
+  op: "write" | "read" | "exec" | "mach";
+  target: string;
+  more: string[];
+};
+
 export type NeedInfo = {
   needId: string;
   chatId: string;

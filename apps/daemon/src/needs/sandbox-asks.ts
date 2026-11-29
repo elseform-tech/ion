@@ -5,7 +5,7 @@ import type { Judge } from "../access/judge.js";
 import { type Sign, sameMark } from "../secrets/consent-key.js";
 import type { Db, EventStore } from "../store/index.js";
 import { needsView } from "../views/needs.js";
-import { type Item, type ItemsWhere, itemsText, itemText } from "./blocked.js";
+import { type Item, type ItemsWhere, itemsText, itemText, shownTarget, wantsOf } from "./blocked.js";
 import { hookNamesWrite } from "./hook-named.js";
 import { hasNeed, openWith, pickedLabel, readSection, writeSection } from "./kept-file.js";
 import type { NeedsService } from "./service.js";
@@ -55,6 +55,17 @@ const sameItem = (a: Item, b: Item) => a.op === b.op && a.target === b.target;
 const plain = (i: Item): Item => ({ op: i.op, target: i.target });
 const union = (a: Item[], b: Item[]) => [...a, ...b.filter((x) => !a.some((y) => sameItem(x, y)))].map(plain);
 
+/** One line of what's allowed for a chat: whose, what, and whether it's this chat's or the project's. */
+export type AllowedLine = {
+  key: string;
+  who: string;
+  kind: BlockedThing["kind"];
+  op: Item["op"];
+  target: string;
+  shown: string;
+  scope: "chat" | "project";
+};
+
 type Kept = { name: string; kind: BlockedThing["kind"]; hash: string; items: Item[]; mark: string };
 type Deps = {
   store: EventStore;
@@ -76,6 +87,8 @@ type Deps = {
  */
 export class SandboxAsks {
   private readonly chat = new Map<string, { hash: string; items: Item[] }>();
+  /** What you allowed once in a chat (by chat and key): listed in its side panel, taken back there. */
+  private readonly yours = new Map<string, { name: string; kind: BlockedThing["kind"]; items: Item[] }>();
   private readonly open = new Map<
     string,
     { needId: string; thing: BlockedThing; items: Item[]; chatId: string }
@@ -224,10 +237,12 @@ export class SandboxAsks {
   private ask(t: BlockedThing, items: Item[], at: BlockedAt, why?: string): void {
     const k = `${at.chatId}\0${t.key}`;
     if (this.saidNo.has(k) || this.open.has(k)) return;
+    const { line, wants } = wantsOf(t, items, this.d.where);
     const needId = this.d.needs.raiseAsk({
       chatId: at.chatId,
       runId: at.runId,
-      question: `${t.name} was blocked by ion's sandbox: ${itemsText(items, this.d.where)}. Allow these?`,
+      question: line,
+      wants,
       choices: choicesOf(t),
       ...(why ? { why } : {}),
       noRemember: true,
@@ -251,6 +266,10 @@ export class SandboxAsks {
     const at = { chatId: o.chatId, runId: need?.runId ?? "" };
     if (label === NO) return void this.saidNo.add(k);
     this.grant(o.thing, o.items, at);
+    if (label === ONCE) {
+      const before = this.yours.get(k)?.items ?? [];
+      this.yours.set(k, { name: o.thing.name, kind: o.thing.kind, items: union(before, o.items) });
+    }
     if (label === ALWAYS) this.pending = this.pending.then(() => this.keep(o.thing, o.items));
   }
 
@@ -275,6 +294,58 @@ export class SandboxAsks {
     return this.pending;
   }
 
+  /**
+   * What's allowed past ion's sandbox for this chat, one line each (the user, 2026-11-29: the chat's side panel, never
+   * Settings): this chat's Allow once items, and this project's Always items. What the judge, Full or ion allowed on
+   * its own isn't listed: you didn't decide it.
+   */
+  async forChat(chatId: string, projectId: string | null): Promise<AllowedLine[]> {
+    const lines: AllowedLine[] = [];
+    const add = (
+      key: string,
+      x: { name: string; kind: string },
+      items: Item[],
+      scope: AllowedLine["scope"],
+    ) => {
+      for (const i of items)
+        lines.push({
+          key,
+          who: x.name,
+          kind: x.kind as AllowedLine["kind"],
+          op: i.op,
+          target: i.target,
+          shown: shownTarget(i, this.d.where),
+          scope,
+        });
+    };
+    const kept = this.read();
+    for (const [k, x] of this.yours) {
+      const [chat, key = ""] = k.split("\0");
+      const always = kept[key]?.items ?? [];
+      if (chat === chatId)
+        add(
+          key,
+          x,
+          x.items.filter((i) => !always.some((a) => sameItem(a, i))),
+          "chat",
+        );
+    }
+    const suffix = `@${projectId ?? "-"}`;
+    for (const [key, x] of Object.entries(kept))
+      if (key.endsWith(suffix) && Array.isArray(x.items)) add(key, x, x.items, "project");
+    return lines;
+  }
+
+  /** One line taken back from a chat's side panel: this chat's allow, or the project's Always. */
+  async takeBackIn(chatId: string, key: string, item: Item, scope: AllowedLine["scope"]): Promise<void> {
+    if (scope === "project") return this.takeBack(key, item);
+    const k = `${chatId}\0${key}`;
+    const y = this.yours.get(k);
+    if (y) this.yours.set(k, { ...y, items: y.items.filter((i) => !sameItem(i, item)) });
+    const c = this.chat.get(k);
+    if (c) this.chat.set(k, { ...c, items: c.items.filter((i) => !sameItem(i, item)) });
+  }
+
   /** Every Always you gave, item by item (Settings). */
   async list(): Promise<{ key: string; name: string; kind: string; items: (Item & { text: string })[] }[]> {
     return Object.entries(this.read()).map(([key, k]) => ({
@@ -292,7 +363,10 @@ export class SandboxAsks {
     const k = all[key];
     if (!k) return;
     const items = item ? k.items.filter((i) => !sameItem(i, item)) : [];
-    for (const c of this.chat.keys()) if (c.endsWith(`\0${key}`)) this.chat.delete(c);
+    // Out of every chat's allows too (they hold what was granted with it), leaving what each chat was allowed itself.
+    const gone = (i: Item) => (item ? sameItem(i, item) : k.items.some((x) => sameItem(x, i)));
+    for (const [c, v] of this.chat)
+      if (c.endsWith(`\0${key}`)) this.chat.set(c, { ...v, items: v.items.filter((i) => !gone(i)) });
     const rest = Object.fromEntries(Object.entries(all).filter(([x]) => x !== key));
     if (!items.length) return this.write(rest);
     const mark = await this.markOf(key, k.hash, items);

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { EV, type HandoffLimit, type NeedInfo } from "@ion/schema";
+import { EV, type HandoffLimit, type NeedInfo, type SandboxWants } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import type { Db, EventStore } from "../store/index.js";
 import { needsView } from "../views/needs.js";
@@ -29,6 +29,8 @@ export class NeedsService {
     limit?: HandoffLimit;
     /** ion's own question when its sandbox blocked a hook or a server (needs/outside.ts). */
     sandbox?: true;
+    /** What ion's sandbox question is about (needs/sandbox-asks.ts), for the app to draw. */
+    wants?: SandboxWants;
   }): string {
     const needId = `n${randomBytes(3).toString("hex")}`;
     this.store.append({
@@ -51,6 +53,7 @@ export class NeedsService {
         ...(r.heldFor ? { heldFor: r.heldFor } : {}),
         ...(r.limit ? { limit: r.limit } : {}),
         ...(r.sandbox ? { sandbox: true } : {}),
+        ...(r.wants ? { wants: r.wants } : {}),
       },
     });
     return needId;

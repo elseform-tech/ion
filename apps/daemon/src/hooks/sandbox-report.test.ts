@@ -161,7 +161,7 @@ describe.runIf(process.platform === "darwin")("a hook blocked by ion's sandbox, 
     await settle();
     expect(existsSync(join(out, "log.txt"))).toBe(false);
     expect(needs.open().map((n) => n.summary)).toEqual([
-      `Log was blocked by ion's sandbox: write to ${out}/log.txt. Allow these?`,
+      `Log wants to write ${out}/log.txt`,
     ]);
   });
 

@@ -59,7 +59,7 @@ describe("what the sandbox blocked, as items", () => {
       {
         op: "write",
         target: "/Users/me/.codex/config.toml",
-        risky: "lets it change Codex's settings, which run every time",
+        risky: "changes Codex's settings, which run every time",
       },
     ]);
   });
@@ -155,7 +155,7 @@ describe("what the sandbox blocked, as items", () => {
   it("says when a write is to an agent's settings: the agent's own for its run, another's otherwise", () => {
     const writes = [d("file-write-create", "/Users/me/.claude/settings.json")];
     expect(itemsOf(writes, where).offer[0]?.risky).toBe(
-      "lets it change Claude Code's settings, which run every time",
+      "changes Claude Code's settings, which run every time",
     );
     expect(itemsText(itemsOf(writes, where).offer, where)).toBe(
       "write to an agent's settings (~/.claude/settings.json)",
