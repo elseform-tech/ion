@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { loadUserConfig, mcpFileOf } from "@ion/config";
-import { type RunSandbox, type SandboxKind, sandboxKind } from "@ion/adapter-kit";
+import { type RunSandbox, realForms, type SandboxKind, sandboxKind } from "@ion/adapter-kit";
+import type { Quiet } from "../needs/blocked.js";
 import { sandboxGit } from "../workspace/index.js";
 
 let said = false;
@@ -37,6 +38,37 @@ const CONFIGS: Record<string, (env: NodeJS.ProcessEnv, home: string) => string[]
   ],
   "grok-build": (env, home) => [env.GROK_HOME || join(home, ".grok")],
 };
+
+/**
+ * Each agent's own housekeeping writes in its read-only folders, which it runs fine without: refused quietly, never
+ * asked (exact names only; any other write to an agent's settings is still asked). Live sandbox evals, 2026-11-29:
+ * opencode refreshing its models list in its plugin cache (written as `models.json.<pid>.<time>.tmp`), and every Grok
+ * chat start writing its plugin list's lock (Grok live sandbox eval, 2026-11-29: the chats carried on fine).
+ */
+const QUIET: Record<string, (env: NodeJS.ProcessEnv, home: string) => Omit<Quiet, "agent">[]> = {
+  opencode: (env, home) => [
+    {
+      dir: join(env.XDG_CACHE_HOME || join(home, ".cache"), "opencode"),
+      name: /^models\.json(\.\d+\.\d+\.tmp)?$/,
+      text: "tried to refresh opencode's models list: not allowed",
+    },
+  ],
+  "grok-build": (env, home) => [
+    {
+      dir: join(env.GROK_HOME || join(home, ".grok"), "installed-plugins"),
+      name: /^registry\.lock$/,
+      text: "tried to lock Grok's plugin list: not allowed",
+    },
+  ],
+};
+
+/** Every agent's own housekeeping (above), each folder by its real forms too. */
+export function agentHousekeeping(env: NodeJS.ProcessEnv = process.env): Quiet[] {
+  const home = env.HOME || homedir();
+  return Object.entries(QUIET).flatMap(([agent, of]) =>
+    of(env, home).flatMap((q) => realForms(q.dir).map((dir) => ({ ...q, agent, dir }))),
+  );
+}
 
 /**
  * Every other agent's config, read-only to a run (task review, 2026-11-21: a Grok run could add a hook to ~/.claude

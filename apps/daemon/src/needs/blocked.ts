@@ -1,3 +1,4 @@
+import { basename, dirname } from "node:path";
 import { ALLOWED_SERVICES, type SandboxAllow } from "@ion/adapter-kit";
 import type { Denial } from "../workspace/denials.js";
 
@@ -14,7 +15,7 @@ export type Item = SandboxAllow & { risky?: string; benign?: string };
 const BROWSERS = "a browser needs it to start; starting apps stays refused";
 
 /** Where the denials happened: your home (shown as ~), ion's folders, the agents' config, and the agent's own. */
-export type ItemsWhere = { home: string; ion: string[]; noWrite: string[]; own?: string[] };
+export type ItemsWhere = { home: string; ion: string[]; noWrite: string[]; own?: string[]; quiet?: Quiet[] };
 
 /** At most this many items in one question (a program that refuses hundreds of paths asks about the first ones). */
 const MAX = 50;
@@ -23,18 +24,16 @@ const ION_FILES = "tried to reach ion's files: not allowed";
 const APPS = "tried to start an app outside the sandbox: not allowed";
 const NETWORK = "tried to use the network: not allowed here";
 const service = (name: string) => `tried to use macOS service ${name}: not allowed`;
-const MODELS = "tried to refresh opencode's models list: not allowed";
+/** One agent's own housekeeping write it runs fine without (`runs/sandbox.ts` QUIET): its folder, exact name, line. */
+export type Quiet = { agent: string; dir: string; name: RegExp; text: string };
 
-/**
- * opencode refreshing its models list in its own cache folder (`models.json`, written as `models.json.<pid>.<time>.tmp`
- * then renamed): read-only to every run, since opencode's npm plugin code lives there too (final review, 2026-11-22),
- * and opencode runs fine without it. Refused, never asked (live sandbox eval, 2026-11-29: once the list was stale,
- * every opencode chat asked about it).
- */
-const isModelsRefresh = (i: Item, w: ItemsWhere) =>
-  i.op === "write" &&
-  /\/opencode\/models\.json(\.\d+\.\d+\.tmp)?$/.test(i.target) &&
-  w.noWrite.some((n) => inside(i.target, n));
+/** That agent's own housekeeping (exact name, directly in its folder): refused quietly, never asked. */
+const quietOf = (i: Item, w: ItemsWhere, agent?: string) =>
+  i.op === "write" && agent
+    ? w.quiet?.find(
+        (q) => q.agent === agent && dirname(i.target) === q.dir && q.name.test(basename(i.target)),
+      )
+    : undefined;
 
 /** Whose settings a path in an agent's config is (its words for the risky line). */
 function agentOf(p: string): string {
@@ -52,7 +51,11 @@ const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWit
  * program started. Never offered, each said once as refused: ion's folders (or a folder above them), starting apps
  * (lsd, the quarantine resolver, Apple Events), any other macOS service, and the network (Seatbelt can't name a host).
  */
-export function itemsOf(denials: Denial[], w: ItemsWhere): { offer: Item[]; refused: { text: string }[] } {
+export function itemsOf(
+  denials: Denial[],
+  w: ItemsWhere,
+  agent?: string,
+): { offer: Item[]; refused: { text: string }[] } {
   const offer = new Map<string, Item>();
   const refused = new Set<string>();
   for (const d of denials) {
@@ -60,7 +63,7 @@ export function itemsOf(denials: Denial[], w: ItemsWhere): { offer: Item[]; refu
     if (item === null) continue;
     if (typeof item === "string") refused.add(item);
     else if (isIons(item, w)) refused.add(ION_FILES);
-    else if (isModelsRefresh(item, w)) refused.add(MODELS);
+    else if (quietOf(item, w, agent)) refused.add(quietOf(item, w, agent)!.text);
     else if (offer.size < MAX) offer.set(`${item.op} ${item.target}`, withRisk(item, w));
   }
   return { offer: [...offer.values()], refused: [...refused].map((text) => ({ text })) };

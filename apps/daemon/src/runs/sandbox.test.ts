@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { runEnv } from "./run-env.js";
 import {
   agentConfigs,
+  agentHousekeeping,
   fetchSandbox,
   gitSandbox,
   ionDenied,
@@ -162,5 +163,22 @@ describe("a run's sandbox", () => {
       ION_RUN_KEY: "k",
       ION_PORT: "4321",
     });
+  });
+});
+
+// Grok live sandbox eval, 2026-11-29: every Grok chat start wrote its plugin list's lock and ion asked about it; with
+// opencode's models list refresh, each agent's own housekeeping is listed by exact name, per agent, in its folders.
+describe("each agent's own housekeeping", () => {
+  it("names exact files in that agent's own folders, where its env puts them", () => {
+    const env = { HOME: "/nowhere-home", GROK_HOME: "/nowhere-grok", XDG_CACHE_HOME: "/nowhere-cache" };
+    const q = agentHousekeeping(env);
+    const grok = q.find((x) => x.agent === "grok-build");
+    expect(grok?.dir).toBe("/nowhere-grok/installed-plugins");
+    expect(grok?.name.test("registry.lock")).toBe(true);
+    expect(grok?.name.test("registry.json")).toBe(false);
+    const oc = q.find((x) => x.agent === "opencode");
+    expect(oc?.dir).toBe("/nowhere-cache/opencode");
+    expect(oc?.name.test("models.json.1.2.tmp")).toBe(true);
+    expect(oc?.name.test("package.json")).toBe(false);
   });
 });

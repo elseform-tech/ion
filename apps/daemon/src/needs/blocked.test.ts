@@ -82,22 +82,56 @@ describe("what the sandbox blocked, as items", () => {
     ]);
   });
 
-  // Live sandbox eval, 2026-11-29: opencode refreshing its models list in its read-only cache asked in every chat once
-  // the list was stale; it runs fine without it, so it's refused, never asked.
-  it("refuses opencode's models list refresh, never asks", () => {
+  // Live sandbox evals, 2026-11-29: opencode refreshing its models list in its read-only cache, and (Grok live sandbox
+  // eval, 2026-11-29) every Grok chat start writing ~/.grok/installed-plugins/registry.lock, asked in nearly every chat.
+  // Both agents run fine without: that agent's own housekeeping, exact names only, is refused quietly, never asked;
+  // any other write to an agent's settings, or the same write from anything else, is still asked.
+  describe("an agent's own housekeeping", () => {
     const cache = "/Users/me/.cache/opencode";
-    const w = { ...where, noWrite: [...where.noWrite, cache] };
-    const r = itemsOf(
-      [
-        d("file-write-create", `${cache}/models.json.75626.1795961682602.tmp`),
-        d("file-write-create", `${cache}/models.json`),
-        d("file-write-create", `${cache}/node_modules/x/index.js`),
+    const grok = "/Users/me/.grok";
+    const w = {
+      ...where,
+      noWrite: [...where.noWrite, cache, grok],
+      quiet: [
+        {
+          agent: "opencode",
+          dir: cache,
+          name: /^models\.json(\.\d+\.\d+\.tmp)?$/,
+          text: "tried to refresh opencode's models list: not allowed",
+        },
+        {
+          agent: "grok-build",
+          dir: `${grok}/installed-plugins`,
+          name: /^registry\.lock$/,
+          text: "tried to lock Grok's plugin list: not allowed",
+        },
       ],
-      w,
-    );
-    expect(r.refused.map((x) => x.text)).toEqual(["tried to refresh opencode's models list: not allowed"]);
-    expect(r.offer.map((i) => i.target)).toEqual([`${cache}/node_modules/x/index.js`]);
-    expect(r.offer[0]?.risky).toBeTruthy();
+    };
+    it("is refused quietly for that agent: exact names only", () => {
+      const r = itemsOf(
+        [
+          d("file-write-create", `${cache}/models.json.75626.1795961682602.tmp`),
+          d("file-write-create", `${cache}/node_modules/x/index.js`),
+          d("file-write-create", `${cache}/sub/models.json`),
+        ],
+        w,
+        "opencode",
+      );
+      expect(r.refused.map((x) => x.text)).toEqual(["tried to refresh opencode's models list: not allowed"]);
+      expect(r.offer.map((i) => i.target)).toEqual([
+        `${cache}/node_modules/x/index.js`,
+        `${cache}/sub/models.json`,
+      ]);
+      expect(r.offer.every((i) => i.risky)).toBe(true);
+      const g = itemsOf([d("file-write-create", `${grok}/installed-plugins/registry.lock`)], w, "grok-build");
+      expect(g.offer).toEqual([]);
+      expect(g.refused.map((x) => x.text)).toEqual(["tried to lock Grok's plugin list: not allowed"]);
+    });
+    it("is still asked from another agent, a hook or a server", () => {
+      const lock = [d("file-write-create", `${grok}/installed-plugins/registry.lock`)];
+      expect(itemsOf(lock, w, "opencode").offer[0]?.risky).toBeTruthy();
+      expect(itemsOf(lock, w).offer[0]?.risky).toBeTruthy();
+    });
   });
 
   it("says when a write is to an agent's settings: the agent's own for its run, another's otherwise", () => {

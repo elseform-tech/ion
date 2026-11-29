@@ -81,9 +81,14 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
     daemon's log only, because its own tools look around on ordinary work. Live, opencode's git read other chats'
     worktrees on a plain "say hi".
   - App starts (`com.apple.lsd.*`, the quarantine resolver, Apple Events).
-  - opencode refreshing its models list in its own cache (`models.json`, via `models.json.<pid>.<time>.tmp`). The
-    cache is read-only to every run because opencode's npm plugin code lives there, and opencode runs fine without
-    the refresh. Live, once the list was stale, every opencode chat asked about it.
+  - An agent's own housekeeping in its read-only folders, which it runs fine without: exact names, per agent, in that
+    agent's run only (`QUIET` in `apps/daemon/src/runs/sandbox.ts`). The same write from another agent, a hook or a
+    server is still asked, and so is any other write to an agent's settings.
+    - opencode refreshing its models list in its own cache (`models.json`, via `models.json.<pid>.<time>.tmp`). The
+      cache is read-only to every run because opencode's npm plugin code lives there. Live, once the list was stale,
+      every opencode chat asked about it.
+    - Grok locking its plugin list at every chat start (`~/.grok/installed-plugins/registry.lock`). Live, every Grok
+      chat asked about it, and the chats carried on fine.
   - Every other macOS service.
   - The network.
 

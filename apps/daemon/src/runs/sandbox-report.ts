@@ -17,12 +17,17 @@ import type { NeedsService } from "../needs/service.js";
 import type { Sign } from "../secrets/consent-key.js";
 import type { Db, EventStore } from "../store/index.js";
 import { denialReader } from "../workspace/denials.js";
-import { agentConfigs, ionDenied, machineSandbox } from "./sandbox.js";
+import { agentConfigs, agentHousekeeping, ionDenied, machineSandbox } from "./sandbox.js";
 
 /** Where ion's sandbox decisions look: your home, ion's folders and every agent's config, by their real paths too. */
 function itemsWhere(o: { dataDir: string; configFile: string }): ItemsWhere {
   const all = (ps: string[]) => [...new Set(ps.flatMap(realForms))];
-  return { home: homedir(), ion: all(ionDenied(o)), noWrite: all(agentConfigs("")) };
+  return {
+    home: homedir(),
+    ion: all(ionDenied(o)),
+    noWrite: all(agentConfigs("")),
+    quiet: agentHousekeeping(),
+  };
 }
 
 /**
