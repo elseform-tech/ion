@@ -64,6 +64,10 @@ function HookMenu({ name, onRemove }: { name: string; onRemove: () => void }) {
   );
 }
 
+/** A hook's last run: one that failed is a state that needs you, a mark (the user, 2026-11-29); else a quiet word. */
+const LastRun = ({ last }: { last: HookLast }) =>
+  last.ok ? <span className="s">{lastOf(last)}</span> : <Mark kind="alert" text={lastOf(last)} />;
+
 function HookRow({ h, part }: { h: HookInfo; part: Part }) {
   const [error, run, clear] = useCallError();
   const { client, set } = part;
@@ -78,13 +82,7 @@ function HookRow({ h, part }: { h: HookInfo; part: Part }) {
         at={part.at === h.name}
         end={
           <>
-            {/* A last run that failed is a state that needs you: a mark (the user, 2026-11-29); one that worked, a quiet word. */}
-            {h.last &&
-              (h.last.ok ? (
-                <span className="s">{lastOf(h.last)}</span>
-              ) : (
-                <Mark kind="alert" text={lastOf(h.last)} />
-              ))}
+            {h.last && <LastRun last={h.last} />}
             {h.outside && (
               <OutsideMark
                 name={h.name}

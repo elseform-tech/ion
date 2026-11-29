@@ -9,7 +9,7 @@ import { CANT_OPEN } from "../opener.js";
 import { whoOf } from "./memory-data.js";
 import { ForgetAsk, ForgetButton, IconButton, TypeIcon } from "./memory-parts.js";
 import { OpenPath } from "./OpenPath.js";
-import { ErrorLine } from "./marks.js";
+import { clearing, ErrorLine } from "./marks.js";
 import { toast } from "../toast.js";
 
 type Props = {
@@ -90,12 +90,10 @@ const Back = ({ onBack }: { onBack: () => void }) => (
   </button>
 );
 
-/** A memory file opened from its row: its text, read-only, with Open (your editor), History and Forget. */
-export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
+/** A memory file's text and history as read, and Restore; why the last read or Restore failed, and its close. */
+function useMemoryFile(client: IonClient, path: string) {
   const [file, setFile] = useState<MemoryFileInfo | null>(null);
   const [changes, setChanges] = useState<MemoryChangeInfo[] | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [cantOpen, setCantOpen] = useState(false);
   const [error, run, clear] = useCallError();
   const load = useCallback(
     (withHistory: boolean) => {
@@ -113,6 +111,23 @@ export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
       client.call("memory.write", { path, text, expect: file.hash }).finally(() => load(true)),
       () => toast("Restored"),
     );
+  return {
+    file,
+    changes,
+    setChanges,
+    load,
+    run,
+    restore,
+    error: error ?? refused,
+    clear: clearing(clear, clearRefused),
+  };
+}
+
+/** A memory file opened from its row: its text, read-only, with Open (your editor), History and Forget. */
+export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
+  const { file, changes, setChanges, load, run, restore, error, clear } = useMemoryFile(client, path);
+  const [asking, setAsking] = useState(false);
+  const [cantOpen, setCantOpen] = useState(false);
   return (
     <>
       <Back onBack={onBack} />
@@ -127,12 +142,8 @@ export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
         />
       )}
       <ErrorLine
-        error={error ?? refused ?? (cantOpen ? CANT_OPEN : null)}
-        onClear={() => {
-          clear();
-          clearRefused();
-          setCantOpen(false);
-        }}
+        error={error ?? (cantOpen ? CANT_OPEN : null)}
+        onClear={clearing(clear, () => setCantOpen(false))}
       />
       {asking && file && (
         <div className="group">

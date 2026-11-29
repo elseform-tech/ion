@@ -72,6 +72,13 @@ export function HeadMark({ lines }: { lines: string[] }) {
   return <Mark kind="alert" text={all.join("\n")} />;
 }
 
+/** One close for several errors (a call's, and an Open that failed): each cleared. */
+export const clearing =
+  (...clears: (() => void)[]) =>
+  () => {
+    for (const c of clears) c();
+  };
+
 /**
  * Why something you just did failed, by its control: gone when it next works (the caller's `useCallError` clears it)
  * or when you close it.

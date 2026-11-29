@@ -113,7 +113,7 @@ const cantRun = (p: PluginPart) =>
  * What a part's state needs of you, as icons by its name (the user, 2026-11-29: icons with words on hover, not lines):
  * it can't run here, it changed (Review), not used lately, the key or sign-in its server needs.
  */
-export function PartMarks({ p }: { p: PluginPart }) {
+function PartMarks({ p }: { p: PluginPart }) {
   const cant = cantRun(p);
   return (
     <>

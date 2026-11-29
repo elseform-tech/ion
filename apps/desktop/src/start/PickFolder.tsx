@@ -73,21 +73,10 @@ function useAddFolder(add: AddFolderFn, onAdded: (p: Added) => void) {
     setError(null);
   };
   const yes = () => asking && void go(asking.path, true);
-  const clear = () => setAdded(null);
-  const dismiss = () => setError(null);
+  const [clear, dismiss, no] = [() => setAdded(null), () => setError(null), () => setAsking(null)];
   return {
-    path,
-    edit,
-    error,
-    added,
-    browse,
-    onKey,
-    asking,
-    working,
-    yes,
-    no: () => setAsking(null),
-    clear,
-    dismiss,
+    ...{ path, edit, error, added, browse, onKey },
+    ...{ asking, working, yes, no, clear, dismiss },
   };
 }
 

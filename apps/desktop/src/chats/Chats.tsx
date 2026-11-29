@@ -321,14 +321,8 @@ export function Chats({
       <aside className="side" aria-label="Chats">
         <Resizer name="--side-w" label="Sidebar width" initial={256} min={200} max={440} edge="right" />
         <Sidebar
-          chats={live.chats}
-          needs={live.needs}
-          projects={live.projects}
-          ions={live.ions}
-          open={openId}
-          onOpen={setOpenId}
-          project={here}
-          onProject={setHere}
+          {...{ chats: live.chats, needs: live.needs, projects: live.projects, ions: live.ions }}
+          {...{ open: openId, onOpen: setOpenId, project: here, onProject: setHere }}
           {...sidebarActions(client, { id: openId, set: setOpenId }, live.refreshProjects)}
         />
       </aside>
