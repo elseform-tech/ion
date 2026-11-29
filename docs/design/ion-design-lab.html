@@ -4086,7 +4086,7 @@ function closeViewer(){ curView=null;
 function renderAllowed(){ const el=document.getElementById('allowed'); el.hidden=!ALW.length;
   el.innerHTML=ALW.length?`<div class="lh2">Allowed</div>`+ALW.map((a,i)=>{ const full=`${a.who} may ${a.v} ${a.t} (${a.sc})`;
     return `<div class="alw" title="${esc(full)}"><i data-lucide="${a.k}"></i><span class="who">${a.bot?`<canvas class="av" data-bot="${a.bot}" aria-hidden="true"></canvas>`:`<i data-lucide="${a.ic}"></i>`}${esc(a.who)}</span>${tgt(a.t)}<span class="sc">${a.sc}</span><button class="ib" type="button" title="Take back" aria-label="Take back: ${esc(full)}" data-alw="${i}"><i data-lucide="x"></i></button></div>`; }).join(''):'';
-  icons(el); if(typeof hydrate==='function') hydrate(el); }
+  icons(el); hydrate(el); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-alw]'); if(b){ ALW.splice(Number(b.dataset.alw),1); renderAllowed(); } });
 function renderInChat(){ const el=document.getElementById('inChat');
   el.innerHTML=`<div class="lh2">In this chat</div>`+Object.entries(MEDIA).filter(([,m])=>m.chat==='code').map(([id,m])=>`<button type="button" class="mrow" data-view="${id}"><i data-lucide="${m.icon}"></i><span class="g">${esc(m.title)}<small>${esc(m.sub)}</small></span></button>`).join('');
