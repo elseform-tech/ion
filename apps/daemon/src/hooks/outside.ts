@@ -81,6 +81,8 @@ export type HookAt = {
   runId?: string;
   projectId: string | null;
   call?: BlockedAt["call"];
+  /** The hook's folder (its command's relative paths). */
+  cwd?: string;
 };
 
 /**
@@ -110,6 +112,7 @@ export async function hookPlan(
     kind: "hook" as const,
     ...(t.onceOnly ? { onceOnly: t.onceOnly } : {}),
     ...(t.runs ? { runs: t.runs } : {}),
+    ...(w.cwd ? { cwd: w.cwd } : {}),
   };
   const extra = await reportPaths(rep, t, w.chatId, w.chatId);
   const at = {

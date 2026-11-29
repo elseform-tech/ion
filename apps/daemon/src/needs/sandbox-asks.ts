@@ -23,6 +23,8 @@ export type BlockedThing = {
   onceOnly?: true;
   /** What it runs (a hook's command): what it names literally may be its own write (`hook-named.ts`); never judged. */
   runs?: string;
+  /** Where it runs (a hook's folder): its command's relative paths are read from here. */
+  cwd?: string;
 };
 
 /** The call it was blocked in (already allowed by the gate), and the chat's access and request. */
@@ -154,7 +156,12 @@ export class SandboxAsks {
    */
   private hookOwn(t: BlockedThing, items: Item[], at: BlockedAt): Item[] {
     if (t.kind !== "hook" || !t.runs) return items;
-    const o = { runs: t.runs, home: this.d.where.home, ...(t.onceOnly ? { onceOnly: t.onceOnly } : {}) };
+    const o = {
+      runs: t.runs,
+      home: this.d.where.home,
+      ...(t.onceOnly ? { onceOnly: t.onceOnly } : {}),
+      ...(t.cwd ? { cwd: t.cwd } : {}),
+    };
     const own = items.filter((i) => hookNamesWrite(o, i));
     if (!own.length) return items;
     this.grant(t, own, at);

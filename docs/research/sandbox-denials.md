@@ -93,13 +93,23 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
     which runs every time the agent starts, so only your click allows it, with the line "lets it change <agent>'s
     settings, which run every time".
   - **Benign:** LaunchServices' lookup. On its own it starts nothing (lsd and Apple Events stay refused; #62's review),
-    and a browser needs it. It is allowed for the chat at once, with no judge and no question. Live, an ordinary
-    `npm test` triggered it, and the judge allowed it once and refused it the next time.
+    and a browser needs it. It is allowed for the chat at once, with no judge, no question and no line in the chat
+    (ion's log only). Live, an ordinary `npm test` triggered it, and the judge allowed it once and refused it the next
+    time; and opencode starts every MCP server each run, so Playwright's start put a line about it in every chat.
+  - **A hook's own write** (`apps/daemon/src/needs/hook-named.ts`): a write to exactly a path the hook's command writes
+    literally: a redirect's target, `tee`'s file, `cp`/`mv`'s destination, what `touch` or `mkdir` makes (absolute,
+    `~/`, `$HOME/`, or relative to the hook's folder; never a pattern, another variable or `..`; comments and paths
+    only read don't count). Outside any dot folder or dot file (`~/.ssh`, `~/.aws`, shell rc files, `~/.config`, a
+    repo's `.git/hooks`), keychains, launch agents, preferences and system folders, compared on the real path in any
+    case (macOS's disk ignores case). From a hook that doesn't run worktree code. Allowed for the chat silently, in code. Live, a logging
+    hook's append was judged against the agent's `ls` and asked. The judge never reads a hook's command: it's text an
+    agent may influence, and a prompt that says "allow what it does" cuts the allow loose from the action (commit
+    security review, 2026-11-29).
   - **Judged:** everything else.
 - **Who decides** (`apps/daemon/src/needs/sandbox-asks.ts`): whoever approved the call covers what it needs.
   - **Full:** judged items are allowed for this chat, said in the step ("ion let Log write to ~/x: Full access").
   - **Auto:** the judge sees the exact items with the call it already allowed (its own prompt, `sandboxPrompt` in
-    `access/judge.ts`). A fit is allowed for this chat, said in the step ("…: fits "npm test", which the judge
+    `access/judge.ts`; what was blocked is named in a data block, and the deny rules are said again after the data). A fit is allowed for this chat, said in the step ("…: fits "npm test", which the judge
     allowed"). Otherwise you're asked once, with the judge's reason under the question.
   - **Never twice:** what's allowed in a chat is neither judged nor asked again there.
 - **The question:** "<X> was blocked by ion's sandbox: <items>. Allow these?"

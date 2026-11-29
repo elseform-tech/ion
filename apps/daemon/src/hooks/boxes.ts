@@ -73,6 +73,7 @@ export async function ownBox(
     ...{ chatId: w.chatId, projectId: w.projectId },
     ...(typeof w.runId === "string" ? { runId: w.runId } : {}),
     ...(call ? { call } : {}),
+    ...(w.folder.worktree ? { cwd: w.folder.worktree } : {}),
   });
   const letOutHere = async () => !!w.chatId && !!o.outside && (await o.outside.allowed(thing, w.chatId));
   const out = !!w.folder.worktree && (plan.full || (!plan.start && (await letOutHere())));
