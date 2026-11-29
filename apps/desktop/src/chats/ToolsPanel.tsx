@@ -1,6 +1,7 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
 import type { FileDiff } from "@ion/schema";
 import { Cpu, Eye, File as FileIcon, FolderOpen, FolderTree, GitCompare } from "@ion/design-system";
+import { Allowed } from "./Allowed.js";
 import { InChat, useArtifacts } from "./Artifacts.js";
 import { Preview, Tasks } from "./Preview.js";
 import { Fragment, memo, useEffect, useRef, useState } from "react";
@@ -230,6 +231,7 @@ export function ToolsPanel({ diff, error, focus, client, chatId, version }: Pane
       <Tabs tab={tab} onTab={setTab} live={chat !== null} />
       <div className="panel">
         {error && <div className="changes-empty">{error}</div>}
+        {chat && tab === "files" && <Allowed {...chat} {...(version !== undefined ? { version } : {})} />}
         {inChat && <InChat made={made} onOpen={open} />}
         <ChangeTabs
           tab={tab}

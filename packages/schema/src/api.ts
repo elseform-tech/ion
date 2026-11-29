@@ -232,7 +232,7 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   /** What a chat's agent left running (dev servers, watchers), wherever it runs, with PIDs and ports. */
   "chat.tasks": { args: { chatId: string }; result: TaskInfo[] };
   /** What's allowed past ion's sandbox for this chat: its Allow once items and its project's Always items. */
-  "chat.allowed": { args: { chatId: string }; result: AllowedLine[] };
+  "chat.allowed": { args: { chatId: string }; result: import("./sandbox.js").AllowedLine[] };
   /** Takes one of them back (yours alone): in the sandbox again, asked again if it's blocked. */
   "chat.takeBack": {
     args: { chatId: string; key: string; op: string; target: string; scope: "chat" | "project" };
@@ -374,33 +374,6 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
     result: TaskEstimate | null;
   };
 }
-
-/**
- * What ion's sandbox question is about, for the app to draw (the user, 2026-11-29): who wants to do what, the first
- * item's operation and exact target (as shown, `~` for your home), and the rest in plain words.
- */
-export type SandboxWants = {
-  who: string;
-  kind: "hook" | "server" | "agent";
-  op: "write" | "read" | "exec" | "mach";
-  target: string;
-  more: string[];
-};
-
-/**
- * One thing allowed past ion's sandbox for a chat (the user, 2026-11-29: the chat's side panel, never Settings): whose
- * (a hook, a server or an agent), the operation and exact target (`shown` with `~`), and whether it's this chat's
- * Allow once or the project's Always.
- */
-export type AllowedLine = {
-  key: string;
-  who: string;
-  kind: "hook" | "server" | "agent";
-  op: "write" | "read" | "exec" | "mach";
-  target: string;
-  shown: string;
-  scope: "chat" | "project";
-};
 
 export type NeedInfo = {
   needId: string;

@@ -344,6 +344,15 @@ export class SandboxAsks {
     if (y) this.yours.set(k, { ...y, items: y.items.filter((i) => !sameItem(i, item)) });
     const c = this.chat.get(k);
     if (c) this.chat.set(k, { ...c, items: c.items.filter((i) => !sameItem(i, item)) });
+    this.changed(key, chatId);
+  }
+
+  /**
+   * Who runs with it starts again without what was taken back (commit security review, 2026-11-29): a server at once
+   * (`*`: in every chat); a hook and an agent's run take it at their next start.
+   */
+  private changed(key: string, chatId: string): void {
+    for (const f of this.listeners) f(key, chatId);
   }
 
   /** Every Always you gave, item by item (Settings). */
@@ -361,12 +370,15 @@ export class SandboxAsks {
     await this.pending;
     const all = this.read();
     const k = all[key];
+    // Out of every chat's allows too: the item taken back, or (all of it) the whole entry, asked again; never left
+    // only because the kept file no longer has it (commit security review, 2026-11-29).
+    for (const [c, v] of this.chat)
+      if (c.endsWith(`\0${key}`))
+        if (item) this.chat.set(c, { ...v, items: v.items.filter((i) => !sameItem(i, item)) });
+        else this.chat.delete(c);
+    this.changed(key, "*");
     if (!k) return;
     const items = item ? k.items.filter((i) => !sameItem(i, item)) : [];
-    // Out of every chat's allows too (they hold what was granted with it), leaving what each chat was allowed itself.
-    const gone = (i: Item) => (item ? sameItem(i, item) : k.items.some((x) => sameItem(x, i)));
-    for (const [c, v] of this.chat)
-      if (c.endsWith(`\0${key}`)) this.chat.set(c, { ...v, items: v.items.filter((i) => !gone(i)) });
     const rest = Object.fromEntries(Object.entries(all).filter(([x]) => x !== key));
     if (!items.length) return this.write(rest);
     const mark = await this.markOf(key, k.hash, items);

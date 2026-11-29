@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EV } from "@ion/schema";
@@ -158,19 +158,35 @@ describe("Auto: the judge decides what fits the call it allowed", () => {
 
   // The user, 2026-11-29: the question says who wants to do what (exact target), the rest counted; the app draws the
   // kind's icon and the target in mono from `wants`.
-  it("says who wants to do what, the target exact, the rest counted", async () => {
+  // Commit security review, 2026-11-29: "and N more" hid what Always approves; every item is listed, each exact.
+  it("says who wants to do what, every item exact, none hidden", async () => {
     verdict = "deny";
-    await fresh().decide(hook, [write("/Users/me/a.txt"), write("/b")], [], at("auto"));
+    const codex: Item = {
+      op: "write",
+      target: "/Users/me/.codex/config.toml",
+      risky: "changes Codex's settings",
+    };
+    await fresh().decide(
+      hook,
+      [write("/Users/me/a.txt"), { op: "exec", target: "/bin/tf" }, codex],
+      [],
+      at("auto"),
+    );
     const n = needs.open()[0]!;
-    expect(n.summary).toBe("Log wants to write ~/a.txt and 1 more");
+    expect(n.summary).toBe("Log wants to: write ~/.codex/config.toml, write ~/a.txt, start /bin/tf");
     const raised = store.read({ chatId: "c1", types: [EV.needRaised] })[0]!.data as { wants?: unknown };
     expect(raised.wants).toEqual({
       who: "Log",
       kind: "hook",
-      op: "write",
-      target: "~/a.txt",
-      more: ["write to /b"],
+      // The risky one first.
+      items: [
+        { op: "write", target: "~/.codex/config.toml", risky: true },
+        { op: "write", target: "~/a.txt" },
+        { op: "exec", target: "/bin/tf" },
+      ],
     });
+    await fresh().decide({ ...hook, key: "hook:h2@app" }, [write("/Users/me/b.txt")], [], at("auto", "c2"));
+    expect(needs.open().find((x) => x.chatId === "c2")!.summary).toBe("Log wants to write ~/b.txt");
   });
 
   it("never grants Always: nothing is kept in ion's file after a judge's allow", async () => {
@@ -312,6 +328,33 @@ describe("your answers", () => {
     await o.takeBackIn("c1", "hook:h1@app", write("/b"), "project");
     expect(await o.forChat("c1", "app")).toEqual([]);
     expect(await o.allowedItems(hook, "c1")).toEqual([write("/c")]);
+  });
+
+  // Commit security review, 2026-11-29: a take back only edited the maps while a running server kept its old profile;
+  // it now restarts what's running like an allow does (a hook and an agent's run pick it up at their next start).
+  it("a take back restarts what's running: this chat's, or every chat's for the project's Always", async () => {
+    const o = fresh();
+    const heard: string[] = [];
+    o.answer(await ask(o), "Allow once");
+    o.onAllow((key, chatId) => heard.push(`${key} ${chatId}`));
+    await o.takeBackIn("c1", "hook:h1@app", write("/a"), "chat");
+    expect(heard).toEqual(["hook:h1@app c1"]);
+    await o.decide(hook, [write("/b")], [], at("auto"));
+    o.answer(needs.open()[0]!.needId, "Always");
+    await o.settled();
+    heard.length = 0;
+    await o.takeBackIn("c1", "hook:h1@app", write("/b"), "project");
+    expect(heard).toEqual(["hook:h1@app *"]);
+  });
+
+  // Commit security review, 2026-11-29: a take back never leaves a grant only because the kept file no longer has it.
+  it("taking back an Always that's gone from the file still clears every chat's grant of it", async () => {
+    const o = fresh();
+    o.answer(await ask(o), "Always");
+    await o.settled();
+    writeFileSync(file, JSON.stringify({ allow: {} }));
+    await o.takeBack("hook:h1@app");
+    expect(await o.allowedItems(hook, "c1")).toEqual([]);
   });
 
   it("No: not asked again in this chat", async () => {

@@ -132,21 +132,23 @@ export const shownTarget = (i: Item, w: ItemsWhere): string =>
 const VERBS: Record<Item["op"], string> = { write: "write", read: "read", exec: "start", mach: "use" };
 
 /**
- * What ion's sandbox question is about (the user, 2026-11-29): "<who> wants to <verb> <target>", the first item exact,
- * the rest counted (each in plain words, for the hover).
+ * What ion's sandbox question is about (the user, 2026-11-29): "<who> wants to <verb> <target>", every item exact
+ * (commit security review, 2026-11-29: "and N more" hid what Always approves), a risky one marked.
  */
 export function wantsOf(
   who: { name: string; kind: "hook" | "server" | "agent" },
   items: Item[],
   w: ItemsWhere,
 ) {
-  const [first, ...rest] = items;
-  const op = first?.op ?? "write";
-  const target = first ? shownTarget(first, w) : "";
-  const more = rest.map((i) => itemText(i, w));
-  const counted = more.length ? ` and ${more.length} more` : "";
-  const line = `${who.name} wants to ${VERBS[op]} ${target}${counted}`;
-  return { line, wants: { who: who.name, kind: who.kind, op, target, more } };
+  const each = items.map((i) => ({
+    op: i.op,
+    target: shownTarget(i, w),
+    ...(i.risky ? { risky: true as const } : {}),
+  }));
+  const words = each.map((i) => `${VERBS[i.op]} ${i.target}`);
+  const line =
+    words.length === 1 ? `${who.name} wants to ${words[0]}` : `${who.name} wants to: ${words.join(", ")}`;
+  return { line, wants: { who: who.name, kind: who.kind, items: each } };
 }
 
 /** The items in plain words, the first `max` of them and how many more. */

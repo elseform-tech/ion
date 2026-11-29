@@ -160,9 +160,7 @@ describe.runIf(process.platform === "darwin")("a hook blocked by ion's sandbox, 
     await before();
     await settle();
     expect(existsSync(join(out, "log.txt"))).toBe(false);
-    expect(needs.open().map((n) => n.summary)).toEqual([
-      `Log wants to write ${out}/log.txt`,
-    ]);
+    expect(needs.open().map((n) => n.summary)).toEqual([`Log wants to write ${out}/log.txt`]);
   });
 
   // Live sandbox eval, 2026-11-29: a logging hook's append was judged against the agent's call and asked. Commit

@@ -120,3 +120,28 @@ describe("ChangesPanel", () => {
     expect(scroll).toHaveBeenCalledTimes(2);
   });
 });
+
+// The user, 2026-11-29: what's allowed past ion's sandbox for a chat sits in its Files tab, near the changed files.
+describe("the Files tab's Allowed group", () => {
+  it("shows the chat's allowed lines there, and nothing on Changes", async () => {
+    const lines = [
+      {
+        key: "hook:h1@app",
+        who: "Log",
+        kind: "hook",
+        op: "write",
+        target: "/x/log",
+        shown: "/x/log",
+        scope: "chat",
+      },
+    ];
+    const call = vi.fn(async (cmd: string) =>
+      cmd === "chat.allowed" ? lines : cmd === "chat.artifacts" ? [] : { files: [] },
+    );
+    const c = { call } as unknown as IonClient;
+    const { container } = render(<ToolsPanel diff={{ files: [] }} error={null} client={c} chatId="c1" />);
+    expect(container.querySelector(".allowed")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+    await waitFor(() => expect(container.querySelector(".allowed .alw")).toBeTruthy());
+  });
+});
