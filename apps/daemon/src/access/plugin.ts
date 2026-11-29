@@ -22,6 +22,14 @@ export const inPlugin = (p: string, c: RuleCtx): boolean => {
   return dir !== null && under(fold(p), dir);
 };
 
+/** `sed -n '1,240p' <file>…` (how Codex reads a file): only -n and a script that prints lines, never edits or runs. */
+const SED_PRINT = /^((\d+|\$)(,(\d+|\$))?)?p$/;
+function sedPrints(args: string[]): boolean {
+  const flags = args.filter((a) => a.startsWith("-"));
+  const rest = args.filter((a) => !a.startsWith("-"));
+  return flags.every((f) => f === "-n") && rest.length > 1 && SED_PRINT.test(rest[0]!);
+}
+
 /** One command of a chain: every program reads or runs a script (or is a script in the plugin), none inline. */
 function readsOrRunsPart(words: string[], c: RuleCtx): boolean {
   const progs = programsOf(words);
@@ -31,6 +39,7 @@ function readsOrRunsPart(words: string[], c: RuleCtx): boolean {
       const w = words[p.at]!;
       if (w.startsWith("/") && inPlugin(realish(w), c)) return true;
       if (READERS.has(p.name)) return true;
+      if (p.name === "sed") return sedPrints(words.slice(p.at + 1));
       return RUNNERS.has(p.name) && !words.slice(p.at + 1).some(inline);
     })
   );

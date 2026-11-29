@@ -18,7 +18,7 @@ const STALE_MS = 30 * DAY_MS;
 /** A part as facts are read from it: its kind, where it runs, its folder, and what it runs. */
 type Source = Pick<PluginPart, "id" | "kind" | "runsIn" | "on" | "why"> & {
   folder: string;
-  hook?: { event: string; matcher?: string };
+  hook?: { event: string; matcher?: string; if?: string };
   server?: Obj;
 };
 
@@ -36,10 +36,17 @@ function descriptionOf(file: string): string {
     const text = readFileSync(file, "utf8").slice(0, 16_384);
     const lines = text.split(/\r?\n/);
     if (lines[0] !== "---") return "";
-    const end = lines.indexOf("---", 1);
-    const line = lines.slice(1, end < 0 ? 0 : end).find((l) => l.startsWith("description:")) ?? "";
-    return line
-      .slice("description:".length)
+    const head = lines.slice(1, Math.max(lines.indexOf("---", 1), 0));
+    const at = head.findIndex((l) => l.startsWith("description:"));
+    if (at < 0) return "";
+    // The line and the indented ones after it (YAML folds them, or a `>`/`|` block): live check, 2026-11-29.
+    const more = head.slice(at + 1);
+    const stop = more.findIndex((l) => !/^\s/.test(l));
+    const rest = stop < 0 ? more : more.slice(0, stop);
+    return [head[at]!.slice("description:".length), ...rest]
+      .map((l) => l.trim())
+      .join(" ")
+      .replace(/^[>|][-+]?\s*/, "")
       .trim()
       .replace(/^["']|["']$/g, "");
   } catch {
@@ -118,6 +125,12 @@ function staleOf(p: Source, at: FactsAt): boolean {
   return !last || now - Date.parse(last) >= STALE_MS;
 }
 
+/** A hook's event, and its matcher, or its `if` when it has one (it says more: "Bash(git*commit*)"). */
+function hookFacts(h: { event: string; matcher?: string; if?: string }): Partial<PluginPart> {
+  const matcher = h.if ?? h.matcher;
+  return { event: h.event, ...(matcher ? { matcher } : {}) };
+}
+
 /** What the screen shows of a part besides what `plugins.list` always had. */
 export function factsOf(p: Source, at: FactsAt): Partial<PluginPart> {
   const tokens = tokensOf(p);
@@ -125,7 +138,7 @@ export function factsOf(p: Source, at: FactsAt): Partial<PluginPart> {
   const line = p.server ? lineOf(p.server) : undefined;
   const keys = p.server ? keysOf(p.server) : [];
   return {
-    ...(p.hook ? { event: p.hook.event, ...(p.hook.matcher ? { matcher: p.hook.matcher } : {}) } : {}),
+    ...(p.hook ? hookFacts(p.hook) : {}),
     ...(line ? { line } : {}),
     ...(keys.length ? { keys } : {}),
     ...(tokens ? { tokens } : {}),

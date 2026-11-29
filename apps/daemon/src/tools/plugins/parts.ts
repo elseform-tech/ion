@@ -49,6 +49,8 @@ export type Obj = Record<string, unknown>;
 export type HookSpec = {
   event: string;
   matcher?: string;
+  /** Claude's `if` (a Claude Code only field): shown in place of the matcher, which it narrows. */
+  if?: string;
   command: string;
   timeout?: number;
 };
@@ -212,6 +214,7 @@ function specOf(event: string, group: Obj, item: Obj): HookSpec {
     event,
     command,
     ...(matcher ? { matcher } : {}),
+    ...(typeof item.if === "string" && item.if ? { if: item.if } : {}),
     ...(timeout ? { timeout } : {}),
   };
 }

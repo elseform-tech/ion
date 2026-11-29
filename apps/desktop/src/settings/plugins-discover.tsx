@@ -1,8 +1,8 @@
 import type { IonClient } from "@ion/client/browser";
-import { Library, Puzzle, RefreshCw, X } from "@ion/design-system";
+import { Library, Puzzle, RefreshCw, Spinner, X } from "@ion/design-system";
 import type { CatalogEntry, HarnessInfo, InstalledPlugin, PluginPartKind, SavedCatalog } from "@ion/schema";
 import { type ReactNode, useState } from "react";
-import { type Run, useCallError } from "../callError.js";
+import { type Run, useCallError, useFetching } from "../callError.js";
 import type { CatalogsData, PluginsData } from "./plugins-data.js";
 import { InstallAsk } from "./plugins-install.js";
 import { ToolRow } from "./tools-parts.js";
@@ -69,7 +69,10 @@ function FindRow(p: { find: Find; set: (f: Find) => void; cats: string[] }) {
 }
 
 function Suggested(p: { cats: CatalogsData; client: IonClient; run: Run }) {
+  const [reading, fetch] = useFetching(p.run);
   if (!p.cats.suggested.length) return null;
+  const add = (source: string) =>
+    fetch(source, p.client.call("plugins.addCatalog", { source }), p.cats.reload);
   return (
     <div className="group">
       <div className="srow ev">
@@ -87,13 +90,13 @@ function Suggested(p: { cats: CatalogsData; client: IonClient; run: Run }) {
             </>
           }
           end={
-            <button
-              className="btn"
-              type="button"
-              onClick={() => p.run(p.client.call("plugins.addCatalog", { source: c.source }), p.cats.reload)}
-            >
-              Add
-            </button>
+            reading === c.source ? (
+              <Spinner label="Fetching" />
+            ) : (
+              <button className="btn" type="button" onClick={() => add(c.source)}>
+                Add
+              </button>
+            )
           }
         />
       ))}
@@ -172,9 +175,11 @@ function Entry(
 ) {
   const { e } = p;
   const mine = p.asking?.name === e.name;
-  const install = () => p.run(p.client.call("plugins.add", addArgs(e, p.c.source)), p.setAsking);
+  const [fetching, fetch] = useFetching(p.run);
+  const install = () => fetch(e.name, p.client.call("plugins.add", addArgs(e, p.c.source)), p.setAsking);
   let end: ReactNode = null;
   if ((p.plugins.list ?? []).some((k) => k.name === e.name)) end = <span className="s">Installed</span>;
+  else if (fetching) end = <Spinner label="Fetching" />;
   else if (!mine)
     end = (
       <button className="btn" type="button" onClick={install}>

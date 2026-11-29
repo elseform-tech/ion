@@ -691,7 +691,7 @@ button.arow:hover{background:var(--hover)}
 .trow.plug{cursor:pointer}.trow.plug:hover{background:var(--hover)}
 .trow.sub{padding-left:58px;grid-template-columns:24px minmax(0,1fr) auto auto;background:color-mix(in srgb,var(--hover) 45%,transparent)}
 .trow.sub .ti{width:24px;height:24px;border-radius:6px}.trow.sub .ti .lucide{width:14px;height:14px}
-.trow .s .use{white-space:nowrap}.trow .s .use .lucide{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
+.trow .s .use{white-space:nowrap}.trow .s .use::before{white-space:normal}.trow .s .use .lucide{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
 .trow .s .warn{color:var(--wait)}
 .trow .s .mono{font-size:11.5px}.trow .s .part code{display:inline}
 .hsup .all canvas{width:16px;height:16px}.hsup .all .wt{width:auto;height:auto;display:inline;white-space:nowrap}.hsup .all{white-space:nowrap}.hsup .all .lucide.kd{color:var(--muted)}
@@ -700,7 +700,7 @@ button.arow:hover{background:var(--hover)}
 .trow .acts2 .swl .sw{transform:scale(.8)}
 .trow.plug .chev{transition:transform .15s}.trow.plug.open .chev{transform:rotate(90deg)}
 .srow.more{width:100%;border:0;background:color-mix(in srgb,var(--hover) 45%,transparent);color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer;padding:8px 14px 8px 96px;text-align:left}.srow.more:hover{color:var(--ink)}
-.srow.ev.cat .g{display:flex;align-items:center;gap:8px;color:var(--ink)}.srow.ev.cat .g .lucide{width:14px;height:14px;color:var(--muted)}.srow.ev.cat .g .s{font-weight:400}
+.srow.ev.cat .g{display:flex;align-items:center;gap:8px;color:var(--ink)}.srow.ev.cat .g .lucide{width:14px;height:14px;color:var(--muted)}.srow.ev.cat .g .s{font-weight:400}.srow.ev.cat .g{white-space:nowrap;min-width:0}.srow.ev.cat .g .s{overflow:hidden;text-overflow:ellipsis;min-width:0}.srow.ev.cat .g .mono{flex-shrink:0}
 .srow.inst{background:color-mix(in srgb,var(--hover) 45%,transparent);justify-content:flex-end;padding:10px 14px}.srow.inst .g{font-size:12.5px;color:var(--muted)}
 .group>.trow.sub+.srow,.group>.srow+.trow.sub{border-top:1px solid var(--line)}
 .trow.plug .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

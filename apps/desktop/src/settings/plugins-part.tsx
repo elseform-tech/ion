@@ -112,6 +112,16 @@ function chipOf(p: PluginPart): string | null {
   return p.stale ? "Not used lately" : null;
 }
 
+/** "Can't fully run on Codex, …": the agents a part can't fully run on, and why on hover; nothing when none. */
+export function CantFully({ p, agents }: { p: PluginPart; agents: HarnessInfo[] }) {
+  if (!p.partial?.length) return null;
+  return (
+    <span className="part warn" title={p.why}>
+      Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
+    </span>
+  );
+}
+
 /** The part's line: matcher, what it runs, what it uses, its size, the agents it can't fully run on, what it needs. */
 function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
   const p = row.parts[0]!;
@@ -124,11 +134,7 @@ function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
       {p.line && <span className="part">{p.line}</span>}
       <Uses uses={p.uses} />
       <Tokens tokens={p.tokens} agents={agents} />
-      {p.partial?.length ? (
-        <span className="part warn" title={p.why}>
-          Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
-        </span>
-      ) : null}
+      <CantFully p={p} agents={agents} />
       {/* Every ${NAME} it uses is on its row once: the ones given here, the rest in "Needs a key". */}
       {given.length ? (
         <span className="part" title="Keys it uses">

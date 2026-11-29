@@ -492,6 +492,41 @@ describe("Settings → Tools → Plugins: Discover", () => {
     });
     expect(d.call.mock.calls.filter(([c]) => c === "plugins.setPart")).toHaveLength(1);
   });
+
+  // Plan 24 Task 7 live check, 2026-11-29: fetching a plugin from GitHub took up to 10 s, and Install sat there
+  // unchanged, with no sign anything was happening; a second click fetched it again.
+  it("Install shows it's fetching until the parts are there", async () => {
+    let fetched: (k: InstalledPlugin) => void = () => {};
+    const fresh = hookify({ name: "commit-guard", parts: [part("skill:commit-rules")] });
+    const d = daemon({
+      answer: (cmd) => (cmd === "plugins.add" ? new Promise((r) => (fetched = r)) : undefined),
+    });
+    await discover(d);
+    fireEvent.click(within(row("commit-guard")).getByRole("button", { name: "Install" }));
+    expect(within(row("commit-guard")).queryByRole("button", { name: "Install" })).toBeNull();
+    expect(within(row("commit-guard")).getByRole("status", { name: "Fetching" })).toBeTruthy();
+    await act(async () => fetched(fresh));
+    expect(await findRow("commit-rules")).toBeTruthy();
+    expect(within(row("commit-guard")).queryByRole("status")).toBeNull();
+  });
+
+  it("Add on a suggested catalog and Add from URL show they're fetching", async () => {
+    let read: (x: unknown) => void = () => {};
+    const slow = (cmd: string) => cmd === "plugins.addCatalog" || cmd === "plugins.add";
+    const d = daemon({ answer: (cmd) => (slow(cmd) ? new Promise((r) => (read = r)) : undefined) });
+    await discover(d);
+    fireEvent.click(within(row("superpowers-marketplace")).getByRole("button", { name: "Add" }));
+    expect(within(row("superpowers-marketplace")).getByRole("status", { name: "Fetching" })).toBeTruthy();
+    await act(async () => read({}));
+    expect(within(row("superpowers-marketplace")).queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add catalog" }));
+    const url = screen.getByRole("textbox", { name: "URL" });
+    const bar = url.closest(".srow") as HTMLElement;
+    fireEvent.change(url, { target: { value: "/srv/cat" } });
+    fireEvent.click(within(bar).getByRole("button", { name: "Add" }));
+    expect(within(bar).getByRole("status", { name: "Fetching" })).toBeTruthy();
+    expect(within(bar).queryByRole("button", { name: "Add" })).toBeNull();
+  });
 });
 
 describe("Settings → Tools → Hooks with plugins", () => {
@@ -505,6 +540,9 @@ describe("Settings → Tools → Hooks with plugins", () => {
     expect(within(plugRows[0]!).getByRole("switch", { name: "hookify" }).getAttribute("aria-checked")).toBe(
       "true",
     );
+    // Plan 24 Task 7 live check, 2026-11-29: the Plugins tab said hookify's turn-end hook can't fully run outside
+    // Claude Code; its row under Hooks didn't (the lab's plugHooks does).
+    expect(within(plugRows[1]!).getByText("Can't fully run on Codex, Grok Build, opencode")).toBeTruthy();
   });
 });
 

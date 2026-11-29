@@ -77,6 +77,33 @@ describe("plugins in ion's home", () => {
     expect(part(await plugins.add(repo().dir), "hook:PreToolUse").why).toBeUndefined();
   });
 
+  // Plan 24 Task 7 live check, 2026-11-29: hookify's hooks read transcript_path in core/rule_engine.py, a module their
+  // scripts import, not in the scripts themselves; its "A turn ends" row said nothing about it.
+  it("a hook whose script imports a module that reads transcript_path says it can't fully run", async () => {
+    const { plugins } = home();
+    const src = repo(".", (root) => {
+      put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "tx" }));
+      put(join(root, "core", "__init__.py"), "");
+      put(join(root, "core", "rules.py"), "def read(d):\n    return open(d.get('transcript_path'))\n");
+      put(
+        join(root, "hooks", "stop.py"),
+        "import json,sys\nfrom core.rules import read\nread(json.load(sys.stdin))\n",
+      );
+      put(join(root, "hooks", "lib", "t.js"), "module.exports = (d) => d.transcript_path;\n");
+      put(join(root, "hooks", "after.js"), 'const t = require("./lib/t.js");\n');
+      const stop = { type: "command", command: 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/stop.py"' };
+      const after = { type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/after.js"' };
+      put(
+        join(root, "hooks", "hooks.json"),
+        JSON.stringify({ hooks: { Stop: [{ hooks: [stop] }], PostToolUse: [{ hooks: [after] }] } }),
+      );
+    });
+    const p = await plugins.add(src.dir);
+    const why = "can't fully run outside Claude Code: it reads transcript_path, which ion gives as null";
+    expect(part(p, "hook:Stop").why).toBe(why);
+    expect(part(p, "hook:PostToolUse").why).toBe(why);
+  });
+
   it("install pins the commit and hashes the folder", async () => {
     const src = repo("plugins/kit");
     put(join(src.dir, "plugins", "kit", "skills", "later", "SKILL.md"), "Later.");

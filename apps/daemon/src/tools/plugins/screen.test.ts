@@ -54,6 +54,39 @@ describe("a part's row", () => {
     expect(p.parts.every((x) => !x.on)).toBe(true);
   });
 
+  // Plan 24 Task 7 live check, 2026-11-29: superpowers' and hookify's skills wrap their descriptions over several lines
+  // (YAML folds them); only the first line was counted, so "brainstorming" showed 20 tokens for a 60-word description.
+  it("counts a skill's whole description, over several lines or as a block", async () => {
+    const { plugins } = home();
+    const words = "word ".repeat(60).trim();
+    const src = repo(".", (root) => {
+      put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "long" }));
+      const folded = `---\nname: folded\ndescription: Use this\n  ${words}\n  ${words}\n---\nBody.`;
+      const block = `---\nname: block\ndescription: >\n  ${words}\n  ${words}\nlicense: MIT\n---\nBody.`;
+      put(join(root, "skills", "folded", "SKILL.md"), folded);
+      put(join(root, "skills", "block", "SKILL.md"), block);
+    });
+    const p = await plugins.add(src.dir);
+    expect(part(p, "skill:folded").tokens!.codex).toBeGreaterThan(100);
+    expect(part(p, "skill:block").tokens!.codex).toBeGreaterThan(100);
+    expect(part(p, "skill:block").tokens!.codex).toBeLessThan(200);
+  });
+
+  // Plan 24 Task 7 live check, 2026-11-29: security-guidance has three Bash hooks told apart only by their `if`
+  // (git commit, git push, gt); their rows all read "After a tool runs · Bash".
+  it("a hook's `if` shows in place of its matcher", async () => {
+    const { plugins } = home();
+    const src = repo(".", (root) => {
+      put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "sg" }));
+      const hook = (when: string) => ({ type: "command", command: "true", if: when, asyncRewake: true });
+      const hooks = [{ matcher: "Bash", hooks: [hook("Bash(git*commit*)"), hook("Bash(git*push*)")] }];
+      put(join(root, "hooks", "hooks.json"), JSON.stringify({ hooks: { PostToolUse: hooks } }));
+    });
+    const p = await plugins.add(src.dir);
+    expect(part(p, "hook:PostToolUse").matcher).toBe("Bash(git*commit*)");
+    expect(part(p, "hook:PostToolUse-2").matcher).toBe("Bash(git*push*)");
+  });
+
   it("a hook's refuse-if-it-fails setting shows on its part, and only a hook takes it", async () => {
     const { plugins } = home();
     await plugins.add(repo().dir);

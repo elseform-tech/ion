@@ -1,8 +1,8 @@
 import type { IonClient } from "@ion/client/browser";
-import { Compass, PackageCheck, Plus, X } from "@ion/design-system";
+import { Compass, PackageCheck, Plus, Spinner, X } from "@ion/design-system";
 import type { HarnessInfo, InstalledPlugin, ToolsInfo } from "@ion/schema";
 import { useState } from "react";
-import { useCallError } from "../callError.js";
+import { useCallError, useFetching } from "../callError.js";
 import { IconTabs } from "./IconTabs.js";
 import { Discover, isLocal } from "./plugins-discover.js";
 import { type PluginsData, useCatalogs } from "./plugins-data.js";
@@ -53,6 +53,7 @@ function AddUrl(p: {
   add: (url: string) => void;
   close: () => void;
   error: string | null;
+  fetching: boolean;
 }) {
   const [url, setUrl] = useState("");
   return (
@@ -67,13 +68,17 @@ function AddUrl(p: {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && url.trim()) p.add(url.trim());
+            if (e.key === "Enter" && url.trim() && !p.fetching) p.add(url.trim());
             if (e.key === "Escape") p.close();
           }}
         />
-        <button className="btn" type="button" disabled={!url.trim()} onClick={() => p.add(url.trim())}>
-          Add
-        </button>
+        {p.fetching ? (
+          <Spinner label="Fetching" />
+        ) : (
+          <button className="btn" type="button" disabled={!url.trim()} onClick={() => p.add(url.trim())}>
+            Add
+          </button>
+        )}
         <button className="ib" type="button" title="Close" aria-label="Close" onClick={p.close}>
           <X />
         </button>
@@ -96,7 +101,9 @@ export function PluginsTab(p: {
 }) {
   const cats = useCatalogs(p.client);
   const [asking, setAsking] = useState<InstalledPlugin | null>(null);
-  const [error, run] = useCallError();
+  const [error, run0] = useCallError();
+  const [fetching, fetch] = useFetching(run0);
+  const run = <T,>(call: Promise<T>, then: (r: T) => void) => fetch("url", call, then);
   const addPlugin = (source: string) =>
     run(p.client.call("plugins.add", { source, ...(isLocal(source) ? { local: true } : {}) }), (k) => {
       setAsking(k);
@@ -115,17 +122,13 @@ export function PluginsTab(p: {
           add={p.view === "discover" ? addCatalog : addPlugin}
           close={() => p.setAdding(false)}
           error={error}
+          fetching={!!fetching}
         />
       )}
       {p.view === "installed" ? (
         <Installed
-          client={p.client}
-          info={p.info}
-          agents={p.agents}
-          whose={p.whose}
-          data={p.data}
-          asking={asking}
-          setAsking={setAsking}
+          {...{ client: p.client, info: p.info, agents: p.agents, whose: p.whose, data: p.data }}
+          {...{ asking, setAsking }}
         />
       ) : (
         <Discover client={p.client} agents={p.agents} plugins={p.data} cats={cats} />

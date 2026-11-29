@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, normalize, resolve, sep } from "node:path";
 import type { PluginUse } from "@ion/schema";
 
 /**
@@ -83,6 +83,59 @@ export function usesOfServer(server: Record<string, unknown>, root: string): Plu
  * plugin: ion gives it null (plugins research, "Hard cases"), so a rule that needs it never matches.
  */
 export function readsTranscript(line: string, root: string): boolean {
-  const texts = [line, ...[...line.matchAll(SCRIPT)].map((m) => scriptText(root, m[1] ?? ""))];
-  return texts.some((t) => t.includes("transcript_path"));
+  if (line.includes("transcript_path")) return true;
+  const seen = new Set<string>();
+  const todo = [...line.matchAll(SCRIPT)].map((m) => m[1] ?? "");
+  // The scripts it names and the plugin's own modules they import (hookify reads it in core/rule_engine.py: live
+  // check, 2026-11-29), a few levels and files deep.
+  while (todo.length && seen.size < MAX_FILES) {
+    const rel = normalize(todo.shift()!);
+    if (seen.has(rel)) continue;
+    seen.add(rel);
+    const text = scriptText(root, rel);
+    if (text.includes("transcript_path")) return true;
+    todo.push(...importsOf(rel, text, root));
+  }
+  return false;
+}
+
+const MAX_FILES = 24;
+/** A script's relative imports in JavaScript: `require("./x")`, `import("./x")`, `from "./x"`. */
+const JS_IMPORTS = [
+  /require\(["'](\.\.?\/[^"']+)["']\)/g,
+  /import\(["'](\.\.?\/[^"']+)["']\)/g,
+  /from ["'](\.\.?\/[^"']+)["']/g,
+];
+const exists = (root: string, rel: string) => scriptText(root, rel) !== "" || existsSync(resolve(root, rel));
+
+/** Where a Python module may be, from a script in `dir`: `.a.b` beside it (each dot a folder up), `a.b` from the root or beside it. */
+function pyPaths(dir: string, dots: string, mod: string): string[] {
+  const path = mod.split(".").join("/");
+  const bases = dots ? [join(dir, "../".repeat(dots.length - 1))] : [".", dir];
+  return bases.flatMap((b) => [join(b, `${path}.py`), join(b, path, "__init__.py")]);
+}
+
+/** `from .a.b import x` and `import a.b`, read word by word. */
+function pyImports(dir: string, text: string): string[] {
+  return text.split("\n").flatMap((line) => {
+    const [first, mod = "", then] = line.trim().split(/\s+/);
+    if (first === "from" && then === "import")
+      return pyPaths(dir, /^\.*/.exec(mod)![0], mod.replace(/^\.+/, ""));
+    return first === "import" ? pyPaths(dir, "", mod.replace(/,$/, "")) : [];
+  });
+}
+
+/** A JavaScript file's relative imports, with the endings Node would try. */
+const jsImports = (dir: string, text: string): string[] =>
+  JS_IMPORTS.flatMap((re) =>
+    [...text.matchAll(re)].flatMap((m) => {
+      const to = join(dir, m[1] ?? "");
+      return [to, `${to}.js`, `${to}.mjs`, `${to}.cjs`, `${to}.ts`];
+    }),
+  );
+
+/** The plugin's own files a script imports, as paths inside the plugin (others, and packages, are left out). */
+function importsOf(rel: string, text: string, root: string): string[] {
+  const found = /\.py$/.test(rel) ? pyImports(dirname(rel), text) : jsImports(dirname(rel), text);
+  return found.filter((f) => !f.startsWith("..") && exists(root, f));
 }

@@ -214,6 +214,22 @@ describe("timeline", () => {
     ]);
   });
 
+  // Plan 24 Task 7 live check, 2026-11-29: hookify refused `rm -rf` on opencode, Grok and Codex, and the chat showed
+  // only the hook's words in the step's output; ion's own no had a line, a hook's had none.
+  it("says when a hook refused a call", () => {
+    const t = play(
+      ev("approval.resolved", {
+        requestId: "g1",
+        decision: "deny",
+        by: "hook",
+        reason: "Dangerous rm command detected!",
+        summary: "rm -rf ./scratch-dir",
+      }),
+    );
+    const text = "Refused by a hook: rm -rf ./scratch-dir — Dangerous rm command detected!";
+    expect(t.items).toEqual([{ kind: "ion", tone: "deny", text }]);
+  });
+
   it("shows an agent's question, your answer, and ion's answer from a decision", () => {
     const choices = [
       { label: "Delete it", consequence: "build/ is removed" },

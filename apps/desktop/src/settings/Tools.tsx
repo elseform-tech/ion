@@ -68,6 +68,9 @@ function usePluginsUi(client: IonClient) {
 }
 type PluginsUi = ReturnType<typeof usePluginsUi>;
 
+/** What Hooks shows of the plugins: their hooks, and the agents a hook can't fully run on by name. */
+const hooksOf = (ui: PluginsUi, data: SettingsData) => ({ plugins: ui.plugins, agents: data.harnesses });
+
 /** Hooks, Skills or Plugins, once the list is read. */
 function OtherTabs(p: {
   tab: Tab;
@@ -82,7 +85,7 @@ function OtherTabs(p: {
   const { client, info, set, data, ui } = p;
   const atName = (kind: ToolsAt["kind"]) => (p.at?.kind === kind ? p.at.name : null);
   if (p.tab === "hooks")
-    return <Hooks client={client} info={info} set={set} at={atName("hook")} plugins={ui.plugins} />;
+    return <Hooks {...{ client, info, set }} {...hooksOf(ui, data)} at={atName("hook")} />;
   if (p.tab === "skills") {
     const extra = pluginRowsOf("skill", { client, agents: data.harnesses, data: ui.plugins });
     return (

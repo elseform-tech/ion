@@ -162,12 +162,12 @@ function expire(t: Timeline, requestId: string): Timeline {
 }
 
 function approval(t: Timeline, d: D): Timeline {
-  if (d.by !== "ion") return t;
+  if (d.by !== "ion" && d.by !== "hook") return t;
   const what = str(d.summary) || t.asks[str(d.requestId)] || "a tool";
-  // Allows are recorded but not shown: ion lets most things through. A denial shows, with why.
+  // Allows are recorded but not shown: ion lets most things through. A denial shows, with why; a hook's too.
   if (d.decision !== "deny") return t;
-  const marked = expire(t, str(d.requestId));
-  return push(marked, { kind: "ion", tone: "deny", text: `Denied by ion: ${what} — ${str(d.reason)}` });
+  const text = `${d.by === "hook" ? "Refused by a hook" : "Denied by ion"}: ${what} — ${str(d.reason)}`;
+  return push(expire(t, str(d.requestId)), { kind: "ion", tone: "deny", text });
 }
 
 function question(t: Timeline, d: D): Timeline {
