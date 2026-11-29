@@ -337,7 +337,7 @@ async function stopWork(ctx: Ctx, turns: IonTurns): Promise<void> {
   await ctx.runs.shutdown();
   ctx.hooks.stop();
   // ion's warm judges (Grok's `--agent-profile …/ion-judge.md`) end with it (the user, 2026-11-29).
-  if (ctx.dataDir) stopWarmAgents(ctx.dataDir);
+  if (ctx.dataDir) await stopWarmAgents(ctx.dataDir);
 }
 
 /** What a run needs besides its access and servers: picks, hooks, ion's server and gate, and asking you. */

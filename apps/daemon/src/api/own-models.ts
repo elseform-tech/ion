@@ -69,7 +69,7 @@ export function ownModels(
 ) {
   const { db } = d;
   // A daemon with this data folder may have warm judges again (one closed before, in this process, ended them).
-  stopWarmAgents(opts.dataDir, true);
+  void stopWarmAgents(opts.dataDir, true);
   const state: { judges?: JudgeChecks } = {};
   const strongest = async () => {
     const b = await strongestBrain({

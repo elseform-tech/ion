@@ -92,8 +92,8 @@ const entryOf = (id: string): HarnessEntry | undefined => {
  * Stops the warm judge agents a daemon with this data folder started, and starts none for it after, on every agent
  * (ACP agents keep them: its close); `open`: it starts (again).
  */
-export function stopWarmAgents(dataDir: string, open = false): void {
-  closeWarm(dataDir, open);
+export function stopWarmAgents(dataDir: string, open = false): Promise<void> {
+  return closeWarm(dataDir, open);
 }
 
 /** Every harness ion knows (the fake one only for tests). */

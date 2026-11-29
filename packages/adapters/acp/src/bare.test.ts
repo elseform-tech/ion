@@ -67,8 +67,8 @@ const until = async (ok: () => boolean) => {
   for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 20));
 };
 
-afterEach(() => {
-  closeWarm();
+afterEach(async () => {
+  await closeWarm();
   delete process.env.FAKE_ACP_RECORD;
 });
 
@@ -166,8 +166,8 @@ describe("a bare start (ion's judge) on an ACP agent", () => {
       }
     };
     expect(alive(one!) && alive(two!)).toBe(true);
-    closeWarm(join(base, "one"));
-    await until(() => !alive(one!));
+    // Waited for: the test run's own check found Grok's judge still there a moment after the daemon's close.
+    await closeWarm(join(base, "one"));
     expect(alive(one!)).toBe(false);
     expect(alive(two!)).toBe(true);
   });
@@ -182,11 +182,11 @@ describe("a bare start (ion's judge) on an ACP agent", () => {
       paths: { deny: [], read: [], write: [base], noWrite: [] },
       dataDir: join(base, "data"),
     };
-    closeWarm(join(base, "data"));
+    await closeWarm(join(base, "data"));
     await expect(verdict(judge, mkdtempSync(join(base, "s-")), { sandbox })).rejects.toThrow(
       "ion is stopping",
     );
-    closeWarm(join(base, "data"), true);
+    await closeWarm(join(base, "data"), true);
     await expect(verdict(judge, mkdtempSync(join(base, "s-")), { sandbox })).resolves.toBeTruthy();
   });
 

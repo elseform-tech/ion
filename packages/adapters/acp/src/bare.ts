@@ -52,14 +52,16 @@ const closed = new Set<string>();
  * 2026-11-29: ion's Grok judge outlived the daemon), or every one (tests). `open`: a daemon with that folder starts
  * again, and may have them again.
  */
-export function closeWarm(dataDir?: string, open = false): void {
+export async function closeWarm(dataDir?: string, open = false): Promise<void> {
   const dirs = dataDir === undefined ? null : [...new Set([dataDir, real(dataDir)])];
   for (const d of dirs ?? []) {
     if (open) closed.delete(d);
     else closed.add(d);
   }
   if (open) return;
-  for (const [key, w] of warm) if (!dirs || under(w.owner, dirs)) stop(key, w);
+  // Waited for (Grok's judge outlived a test daemon's close by a moment: the test run said "left 1 process").
+  const going = [...warm].filter(([, w]) => !dirs || under(w.owner, dirs)).map(([key, w]) => stop(key, w));
+  await Promise.all(going);
 }
 
 /** A path in one of these folders. */
@@ -123,7 +125,7 @@ export async function bareConnect(
     const giveUp = log ? { giveUp: log.giveUp } : {};
     return { child, rpc, ...s, ...(a.failure ? { failure: a.failure } : {}), ...giveUp };
   } catch (e) {
-    if (warm.get(key) === w && !w.routes.size) stop(key, w);
+    if (warm.get(key) === w && !w.routes.size) void stop(key, w);
     throw startError(h, o, e);
   }
 }
@@ -210,13 +212,26 @@ function endSession(
   void closing.then(() => forget(h, bin, o, sessionId));
   if (!w.routes.size) {
     w.idle = setTimeout(() => {
-      for (const [key, x] of warm) if (x === w) stop(key, w);
+      for (const [key, x] of warm) if (x === w) void stop(key, w);
     }, IDLE_MS);
     w.idle.unref();
   }
 }
 
-function stop(key: string, w: Warm): void {
+/** Stops a warm agent; resolves once its process is gone (killed outright when it takes over 3 s). */
+function stop(key: string, w: Warm): Promise<void> {
   warm.delete(key);
-  void w.ready.then((a) => a.child.kill()).catch(() => {});
+  return w.ready.then(
+    (a) =>
+      new Promise<void>((done) => {
+        if (a.child.exitCode !== null || a.child.signalCode !== null) return done();
+        const hard = setTimeout(() => a.child.kill("SIGKILL"), 3000);
+        a.child.once("exit", () => {
+          clearTimeout(hard);
+          done();
+        });
+        a.child.kill();
+      }),
+    () => {},
+  );
 }
