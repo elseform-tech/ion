@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { loadUserConfig, mcpFileOf } from "@ion/config";
 import { type RunSandbox, realForms, type SandboxKind, sandboxKind } from "@ion/adapter-kit";
-import type { Quiet } from "../needs/blocked.js";
+import type { Quiet, Silent } from "../needs/blocked.js";
 import { sandboxGit } from "../workspace/index.js";
 
 let said = false;
@@ -91,6 +91,33 @@ export function agentHousekeeping(env: NodeJS.ProcessEnv = process.env): Quiet[]
   return Object.entries(QUIET).flatMap(([agent, of]) =>
     of(env, home).flatMap((q) => realForms(q.dir).map((dir) => ({ ...q, agent, dir }))),
   );
+}
+
+const escaped = (p: string) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Expected refusals in ion's own folders, refused and said nowhere (the user, 2026-11-29: every chat logged "tried to
+ * reach ion's files" for them): opencode and git reading other chats' worktrees (the repo's worktree list names them;
+ * git walks up from each, reading ion's data folder and the one holding it, those folders themselves only); opencode
+ * writing the config ion makes for it; Grok's atomic saves' temp files at its run home's top (grok-home.ts WRITES)
+ * and a terminal's own hook writing its session file in that home's hooks. Exact paths only: anything else of ion's
+ * is still said. By real forms too.
+ */
+export function ionHousekeeping(o: { dataDir: string; cacheDir?: string }): Silent[] {
+  const cache = join(o.cacheDir ?? (process.env.XDG_CACHE_HOME || join(homedir(), ".cache")), "ion");
+  const at = (dir: string, op: Silent["op"], rest: string) =>
+    realForms(dir).map((d) => ({ op, path: new RegExp(`^${escaped(d)}${rest}$`) }));
+  const up = [o.dataDir, dirname(o.dataDir)].flatMap(realForms);
+  return [
+    ...at(join(o.dataDir, "worktrees"), "read", "(/.*)?"),
+    { op: "read", path: new RegExp(`^(${up.map(escaped).join("|")})$`) },
+    ...at(join(cache, "opencode"), "write", "/(default|[0-9a-f]{12})-own/opencode/opencode\\.json"),
+    ...at(
+      join(o.dataDir, "scratch", "agent-homes"),
+      "write",
+      "/[\\w-]+/home/(\\.\\d+\\.\\d+\\.tmp|settings_cache\\.json\\.tmp\\.[^/]+|hooks/cmux-session\\.json)",
+    ),
+  ];
 }
 
 /**

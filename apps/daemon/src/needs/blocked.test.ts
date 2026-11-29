@@ -152,6 +152,26 @@ describe("what the sandbox blocked, as items", () => {
     });
   });
 
+  // The user, 2026-11-29: expected refusals in ion's folders (another chat's worktree read by git, ion's opencode
+  // config, Grok's temp files) logged "tried to reach ion's files" in every chat. Refused and said nowhere; a real
+  // refusal (ion's daemon.json) is still said.
+  it("drops ion's folders' expected refusals entirely, and still says the others", () => {
+    const w = {
+      ...where,
+      silent: [{ op: "read" as const, path: /^\/Users\/me\/\.local\/share\/ion\/worktrees(\/.*)?$/ }],
+    };
+    const quiet = itemsOf(
+      [d("file-read-data", "/Users/me/.local/share/ion/worktrees/c2/.git")],
+      w,
+      "opencode",
+    );
+    expect(quiet).toEqual({ offer: [], refused: [] });
+    const write = itemsOf([d("file-write-data", "/Users/me/.local/share/ion/worktrees/c2/a")], w, "opencode");
+    expect(write.refused.map((x) => x.text)).toEqual(["tried to reach ion's files: not allowed"]);
+    const real = itemsOf([d("file-read-data", "/Users/me/.local/share/ion/daemon.json")], w, "opencode");
+    expect(real.refused.map((x) => x.text)).toEqual(["tried to reach ion's files: not allowed"]);
+  });
+
   it("says when a write is to an agent's settings: the agent's own for its run, another's otherwise", () => {
     const writes = [d("file-write-create", "/Users/me/.claude/settings.json")];
     expect(itemsOf(writes, where).offer[0]?.risky).toBe(

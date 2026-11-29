@@ -10,6 +10,7 @@ import {
   fetchSandbox,
   gitSandbox,
   ionDenied,
+  ionHousekeeping,
   launchSandbox,
   machineSandbox,
   notSandboxed,
@@ -192,5 +193,33 @@ describe("each agent's own housekeeping", () => {
     expect(oc?.dir).toBe("/nowhere-cache/opencode");
     expect(oc?.name.test("models.json.1.2.tmp")).toBe(true);
     expect(oc?.name.test("package.json")).toBe(false);
+  });
+});
+
+// The user, 2026-11-29: every chat logged "tried to reach ion's files: not allowed" for harmless refusals: opencode and
+// git reading other chats' worktrees (the repo's worktree list), opencode writing ion's own config for it, Grok's temp
+// files at its run home's top and a terminal's hook writing there. Still refused, never logged; anything else logs.
+describe("ion's own folders' expected refusals", () => {
+  const s = ionHousekeeping({ dataDir: "/h/data", cacheDir: "/h/.cache" });
+  const silent = (op: "read" | "write", p: string) => s.some((x) => x.op === op && x.path.test(p));
+  it("names exact paths, by operation", () => {
+    expect(silent("read", "/h/data/worktrees/chat-2/src/a.ts")).toBe(true);
+    expect(silent("read", "/h/data/worktrees/chat-2/.git")).toBe(true);
+    // git walks up from another worktree's path: the folders holding the worktrees, themselves only.
+    expect(silent("read", "/h/data")).toBe(true);
+    expect(silent("read", "/h")).toBe(true);
+    expect(silent("read", "/")).toBe(false);
+    expect(silent("write", "/h/data/worktrees/chat-2/src/a.ts")).toBe(false);
+    expect(silent("write", "/h/.cache/ion/opencode/0123456789ab-own/opencode/opencode.json")).toBe(true);
+    expect(silent("write", "/h/.cache/ion/opencode/default-own/opencode/opencode.json")).toBe(true);
+    expect(silent("write", "/h/.cache/ion/opencode/0123456789ab-own/opencode/plugin.js")).toBe(false);
+    const home = "/h/data/scratch/agent-homes/run_1/home";
+    expect(silent("write", `${home}/.4242.3.tmp`)).toBe(true);
+    expect(silent("write", `${home}/settings_cache.json.tmp.ab12`)).toBe(true);
+    expect(silent("write", `${home}/hooks/cmux-session.json`)).toBe(true);
+    expect(silent("write", `${home}/config.toml`)).toBe(false);
+    expect(silent("write", `${home}/hooks/gate.sh`)).toBe(false);
+    expect(silent("read", "/h/data/daemon.json")).toBe(false);
+    expect(silent("read", "/h/data/worktrees-x/a")).toBe(false);
   });
 });
