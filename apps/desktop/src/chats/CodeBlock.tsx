@@ -30,12 +30,7 @@ export function CodeBlock({ node }: HTMLAttributes<HTMLPreElement> & { node?: El
         {lang && <span className="lang">{lang}</span>}
         {file && <span>{file}</span>}
         <span className="sp" />
-        <button
-          className="ib"
-          type="button"
-          title="Copy"
-          onClick={() => copy(text)}
-        >
+        <button className="ib" type="button" title="Copy" onClick={() => copy(text)}>
           <Copy />
         </button>
       </div>

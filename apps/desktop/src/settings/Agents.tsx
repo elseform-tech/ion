@@ -25,7 +25,11 @@ import { useAgentSignIn, useSignInsWaiting } from "./AgentSignIn.js";
 function StateMark({ h }: { h: HarnessInfo }) {
   if (ready(h)) return <i className="okd" role="img" aria-label="Signed in" title="Signed in" />;
   if (h.installed && h.signInUnknown) return <Mark kind="alert" text="Couldn't tell if it's signed in" />;
-  return h.installed ? <Mark kind="signIn" text="Not signed in" /> : <Mark kind="info" text="Not installed" />;
+  return h.installed ? (
+    <Mark kind="signIn" text="Not signed in" />
+  ) : (
+    <Mark kind="info" text="Not installed" />
+  );
 }
 
 /**
@@ -56,6 +60,9 @@ function UsageMeter({ u }: { u: AgentUsage | undefined }) {
   );
 }
 
+/** "once", "4 times". */
+const timesOf = (n: number) => (n === 1 ? "once" : `${n} times`);
+
 /**
  * What's worth knowing about an agent, each a mark by its name with its words on hover (how it treats its own tools:
  * under More).
@@ -66,15 +73,18 @@ function AgentNotes({ h, more }: { h: HarnessInfo; more: boolean }) {
       {/* Task review, 2026-11-21 (ruled line): it loads a project's own tools by its own trust list. */}
       {more && h.ownTrust && <Mark kind="info" text="Uses its own trust for project tools" />}
       {/* Plan 18 Task 12: its chats run without the OS sandbox on this computer. */}
-      {h.notSandboxed && <Mark kind="outside" text="Not sandboxed" />}
+      {h.notSandboxed && (
+        <Mark
+          kind="outside"
+          text="Not sandboxed: its chats run without the OS sandbox"
+          label="Not sandboxed"
+        />
+      )}
       {/* Plan 18 Task 14: its own allow and deny rules count as your decisions in its chats. */}
       {h.ownRules ? <Mark kind="info" text={`Uses its own allow/deny rules (${h.ownRules})`} /> : null}
       {/* Final review, 2026-11-22: how often its judge didn't answer (too slow, or failed) this week. */}
       {h.judgeMisses ? (
-        <Mark
-          kind="alert"
-          text={`Judge didn't answer ${h.judgeMisses === 1 ? "once" : `${h.judgeMisses} times`} this week`}
-        />
+        <Mark kind="alert" text={`Judge didn't answer ${timesOf(h.judgeMisses)} this week`} />
       ) : null}
     </>
   );

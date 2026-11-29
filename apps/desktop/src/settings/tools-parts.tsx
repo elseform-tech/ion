@@ -86,7 +86,7 @@ const MARK_OF: Record<string, [MarkKind, string]> = {
 };
 
 /** A label (New, Built in, From Claude Code) as a chip; a state (Changed, Can't reach, Differs) as its mark. */
-function ChipOrMark({ chip, title }: { chip?: string | null | undefined; title?: string | undefined }) {
+function ChipOrMark({ chip, title }: { chip: string | null | undefined; title: string | undefined }) {
   if (!chip) return null;
   const mark = MARK_OF[chip];
   if (mark) return <Mark kind={mark[0]} text={title ? `${mark[1]}: ${title}` : mark[1]} />;
@@ -144,6 +144,13 @@ export function ToolRow(p: {
 }
 
 /** What each level reaches, plainly, on hover (security review, 2026-11-29). */
+/** Each level in a short word, shown beside its icon (security review, 2026-11-29: never an icon alone). */
+export const OUTSIDE_LABEL: Record<OutsideLevel, string> = {
+  write: "Writes outside",
+  loose: "Looser sandbox",
+  none: "No sandbox",
+};
+
 export const OUTSIDE_TITLE: Record<OutsideLevel, string> = {
   write: "Writes outside the chat's folder: click to keep it in",
   loose: "Looser sandbox: click to put it back",
@@ -163,13 +170,14 @@ export function OutsideMark(p: {
 }) {
   return (
     <button
-      className="ib"
+      className="ib out"
       type="button"
       title={OUTSIDE_TITLE[p.level]}
       aria-label={`Keep ${p.name} in the sandbox`}
       onClick={() => void p.client.call("tools.keepInSandbox", { key: p.k }).then(p.done, p.done)}
     >
       <ShieldOff />
+      <span aria-hidden="true">{OUTSIDE_LABEL[p.level]}</span>
     </button>
   );
 }

@@ -21,7 +21,7 @@ import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { useCallError } from "../callError.js";
 import { ION_WHERE, partName, type PartRowData, tokensText, USE_NAMES } from "./plugins-data.js";
 import { AccessFields, NeedMark, Needs, useAccess } from "./server-access.js";
-import { OUTSIDE_TITLE } from "./tools-parts.js";
+import { OUTSIDE_LABEL, OUTSIDE_TITLE } from "./tools-parts.js";
 import { Switch } from "./Switch.js";
 import { ErrorLine, Mark } from "./marks.js";
 
@@ -275,13 +275,14 @@ function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: Rea
       )}
       {first.outside && p.acts.keepIn && (
         <button
-          className="ib"
+          className="ib out"
           type="button"
           title={OUTSIDE_TITLE[first.outside]}
           aria-label={`Keep ${p.name} in the sandbox`}
           onClick={() => p.acts.keepIn?.(first)}
         >
           <ShieldOff />
+          <span aria-hidden="true">{OUTSIDE_LABEL[first.outside]}</span>
         </button>
       )}
       {ionHook && p.acts.refuse && (

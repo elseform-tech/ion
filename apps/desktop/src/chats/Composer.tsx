@@ -39,11 +39,20 @@ function AccessPill({ access, onChange }: { access: Access; onChange: (a: Access
   );
 }
 
-/** A new chat's project pill: ion's `default` unless you pick one. */
-type ProjectPick = { value: string; options: { id: string; name: string }[]; onChange: (id: string) => void };
+/**
+ * A new chat's project pill. `quiet` (the user, 2026-11-29): where you are or what you picked, as a folder icon with
+ * its name on hover (still a menu to change it); otherwise its name in words too.
+ */
+type ProjectPick = {
+  value: string;
+  options: { id: string; name: string }[];
+  onChange: (id: string) => void;
+  quiet?: boolean;
+};
 function ProjectPill({ p }: { p: ProjectPick }) {
+  const name = p.options.find((o) => o.id === p.value)?.name ?? p.value;
   return (
-    <label className="pill">
+    <label className={p.quiet ? "pill q" : "pill"} title={name}>
       <Folder />
       <select aria-label="Project" value={p.value} onChange={(e) => p.onChange(e.target.value)}>
         {p.options.map((o) => (

@@ -95,6 +95,26 @@ function goneFrom(h: HarnessInfo | undefined, model: string): string | null {
   return `${model} isn't offered by ${h.label} any more`;
 }
 
+/** A model setting's name, a gone model's mark (the user, 2026-11-29: an icon with its words on hover), or its note. */
+function ModelLabel(p: {
+  icon: LucideIcon;
+  label: string;
+  gone: string | null;
+  note: string | false | undefined;
+}) {
+  const Icon = p.icon;
+  return (
+    <div className="g">
+      <span className="slot">
+        <Icon />
+        {p.label}
+        {p.gone && <Mark kind="alert" text={p.gone} />}
+      </span>
+      {!p.gone && p.note && <div className="s">{p.note}</div>}
+    </div>
+  );
+}
+
 /**
  * One of ion's own models: "Your order" (none set: it follows your agent order, the agent it's on now marked), or an
  * agent (its shape), then one of its models from a menu ("Default": the agent's own). Only agents that are ready.
@@ -120,15 +140,7 @@ export function ModelRow(p: {
   const Icon = p.icon;
   return (
     <div className="srow">
-      <div className="g">
-        <span className="slot">
-          <Icon />
-          {p.label}
-          {/* The user, 2026-11-29: a state that needs you is an icon with its words on hover, not a line. */}
-          {gone && <Mark kind="alert" text={gone} />}
-        </span>
-        {!gone && p.note && <div className="s">{p.note}</div>}
-      </div>
+      <ModelLabel icon={Icon} label={p.label} gone={gone} note={p.note} />
       <AgentPicker
         agents={ok}
         value={p.spec ? agent : null}

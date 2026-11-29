@@ -3,7 +3,7 @@ import type { ChatInfo, IonInfo, NeedInfo, ProjectInfo } from "@ion/schema";
 import { type ReactNode, useMemo, useState } from "react";
 import { groupChats } from "./live.js";
 import { type ProjectActions, ProjectGroupMenu, ProjectRename } from "./ProjectGroupMenu.js";
-import { ProjectMenu } from "./ProjectMenu.js";
+import { AddProject, ProjectMenu } from "./ProjectMenu.js";
 import type { AddFolderFn } from "../start/PickFolder.js";
 import { ChatRow, NeedRow, type RowActions, type RowProps } from "./SidebarRows.js";
 import { projectName } from "../projectName.js";
@@ -98,6 +98,9 @@ type Props = {
   onAddFolder?: AddFolderFn;
   /** Star (watch) or unstar a project. */
   onStar: (projectId: string, starred: boolean) => void;
+  /** The project the sidebar shows (null: all), when the window keeps it (a new chat goes there). */
+  project?: string | null;
+  onProject?: (id: string | null) => void;
 } & RowActions &
   ProjectActions;
 
@@ -190,7 +193,7 @@ function ProjectGroups(
   );
 }
 
-/** The sidebar's head: the project picker (with New project) and New chat. */
+/** The sidebar's head: the project picker, + (New project, Open a folder) and New chat. */
 function SidebarHead(p: {
   projects: ProjectInfo[];
   needs: NeedInfo[];
@@ -205,11 +208,8 @@ function SidebarHead(p: {
   const onNewProject = p.onNewProject;
   return (
     <div className="shead">
-      <ProjectMenu
-        projects={projects}
-        needs={needs}
-        project={project}
-        onPick={setProject}
+      <ProjectMenu projects={projects} needs={needs} project={project} onPick={setProject} />
+      <AddProject
         onNew={(name) =>
           onNewProject(name).then((id) => {
             // A new project has no chats yet: show it, with a new chat open in it.
@@ -217,7 +217,11 @@ function SidebarHead(p: {
             onOpen(null);
           })
         }
-        {...(p.onAddFolder ? { onAddFolder: p.onAddFolder } : {})}
+        onAddFolder={p.onAddFolder}
+        onPick={(id) => {
+          setProject(id);
+          onOpen(null);
+        }}
       />
       <button className="ib" type="button" title="New chat" onClick={() => onOpen(null)}>
         <SquarePen />
@@ -237,7 +241,9 @@ function useProjectSets(projects: ProjectInfo[]) {
 export function Sidebar(p: Props) {
   const { chats, needs, projects, ions = [], open, onOpen, onNewProject, onRename, onArchive, onStar } = p;
   const { starred, names } = useProjectSets(projects);
-  const [project, setProject] = useState<string | null>(null);
+  const [own, setOwn] = useState<string | null>(null);
+  const project = p.project !== undefined ? p.project : own;
+  const setProject = p.onProject ?? setOwn;
   const g = useMemo(() => groupChats(chats, needs, project), [chats, needs, project]);
   const props = (c: ChatInfo): RowProps => {
     const ion = c.by === "ion" ? ions.find((x) => x.ionId === c.projectId) : undefined;

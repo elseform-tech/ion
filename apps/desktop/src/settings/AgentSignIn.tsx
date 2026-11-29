@@ -25,13 +25,7 @@ export function useSignInsWaiting(harnesses: HarnessInfo[], reload: () => void):
 
 function CopyButton({ text }: { text: string }) {
   return (
-    <button
-      className="ib"
-      type="button"
-      title="Copy"
-      aria-label="Copy"
-      onClick={() => copy(text)}
-    >
+    <button className="ib" type="button" title="Copy" aria-label="Copy" onClick={() => copy(text)}>
       <Copy />
     </button>
   );

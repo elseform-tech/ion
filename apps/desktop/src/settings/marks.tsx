@@ -21,7 +21,8 @@ import {
  * settings noisy, and perhaps using icons with hover message would be nicer"). Three kinds, one rule each:
  * - a confirmation is a toast (`toast.tsx`), never a line here;
  * - an error from something you just did sits by its control (`ErrorLine`) until that works or you close it;
- * - a state that needs you is an icon on its row (`Mark`), its words on hover and to a screen reader.
+ * - a state that needs you is an icon on its row (`Mark`), its words on hover, on focus and to a screen reader;
+ *   one that lowers protection keeps a short visible word in the warning colour.
  */
 
 /** Each state's icon. */
@@ -44,14 +45,22 @@ const ICON = {
 export type MarkKind = keyof typeof ICON;
 
 /** Quiet marks (what's so, nothing to do) draw muted; the rest in the waiting colour. */
-const QUIET: MarkKind[] = ["stale", "info", "checked", "outside"];
+const QUIET: MarkKind[] = ["stale", "info", "checked"];
 
-/** A state on a row, as an icon: what it means on hover (title) and to a screen reader (its label). */
-export function Mark({ kind, text }: { kind: MarkKind; text: string }) {
+/**
+ * A state on a row, as an icon: what it means on hover (title), on focus (it's reachable by Tab) and to a screen
+ * reader (its label). `label`: a state that lowers protection (no sandbox, outside it) also says so in a short word
+ * beside the icon, in the warning colour (security review, 2026-11-29: never a muted icon alone).
+ */
+export function Mark({ kind, text, label }: { kind: MarkKind; text: string; label?: string }) {
   const Icon = ICON[kind];
+  let look = QUIET.includes(kind) ? "mark q" : "mark";
+  if (label) look = "mark w";
   return (
-    <span className={QUIET.includes(kind) ? "mark q" : "mark"} role="img" aria-label={text} title={text}>
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: its words show on focus for keyboard users
+    <span className={look} role="img" aria-label={text} title={text} data-tip={text} tabIndex={0}>
       <Icon />
+      {label && <span aria-hidden="true">{label}</span>}
     </span>
   );
 }

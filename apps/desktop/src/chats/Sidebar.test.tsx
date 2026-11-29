@@ -130,10 +130,11 @@ describe("Sidebar", () => {
   });
 
   // The user, 2026-11-18: add a project, rename or archive a chat, from the sidebar.
-  it("makes a new project from the project menu", () => {
+  it("makes a new project from the sidebar's +", () => {
     const a = acts();
-    const { container } = side([], [], a);
-    fireEvent.click(container.querySelector(".proj")!);
+    side([], [], a);
+    // The user, 2026-11-29: projects are added from the sidebar's +.
+    fireEvent.click(screen.getByRole("button", { name: "Add project" }));
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     const box = screen.getByLabelText("Project name");
     fireEvent.change(box, { target: { value: "billing" } });
@@ -280,7 +281,8 @@ describe("Sidebar", () => {
     const { container } = render(
       <Sidebar chats={[]} needs={[]} projects={projects} ions={ions} open={null} onOpen={onOpen} {...a} />,
     );
-    fireEvent.click(container.querySelector(".shead .proj")!);
+    // The user, 2026-11-29: projects are added from the sidebar's +.
+    fireEvent.click(screen.getByRole("button", { name: "Add project" }));
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     const box = screen.getByLabelText("Project name");
     fireEvent.change(box, { target: { value: "Shop" } });

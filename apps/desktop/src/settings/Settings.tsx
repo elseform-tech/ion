@@ -39,7 +39,7 @@ const tabOf = (page: Page): Tab => (page.kind === "ion" ? "ions" : page.kind);
  * Settings' pages, each named beside its icon: General, Agents and Memory, then any page you've used, then More with
  * the rest (Plan 21 Task 4). More starts open when you're on one of its pages, and stays as you leave it.
  */
-function Nav(p: { page: Page; used: Set<Tab>; onPick: (t: Tab) => void; problem?: string | undefined }) {
+function Nav(p: { page: Page; used: Set<Tab>; onPick: (t: Tab) => void; problem: string | undefined }) {
   const { page, used, onPick } = p;
   const hidden = SETTINGS_PAGES.filter((p) => p.tucked && !used.has(p.id));
   const [more, setMore] = useState(() => hidden.some((p) => p.id === tabOf(page)));

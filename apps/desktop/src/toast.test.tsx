@@ -28,7 +28,7 @@ describe("toasts", () => {
     act(() => toast("Copied"));
     fireEvent.mouseEnter(screen.getByText("Copied"));
     act(() => vi.advanceTimersByTime(TOAST_MS * 3));
-    expect(screen.queryByText("Copied")).not.toBeNull();
+    expect(screen.getByText("Copied")).toBeTruthy();
     fireEvent.mouseLeave(screen.getByText("Copied"));
     act(() => vi.advanceTimersByTime(TOAST_MS + 50));
     expect(screen.queryByText("Copied")).toBeNull();
@@ -45,7 +45,7 @@ describe("toasts", () => {
     });
     expect(screen.queryByText("Added")).toBeNull();
     expect(screen.getAllByText("Removed")).toHaveLength(1);
-    expect(screen.queryByText("Kept")).not.toBeNull();
-    expect(screen.queryByText("Restored")).not.toBeNull();
+    expect(screen.getByText("Kept")).toBeTruthy();
+    expect(screen.getByText("Restored")).toBeTruthy();
   });
 });

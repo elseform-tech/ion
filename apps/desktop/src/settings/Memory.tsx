@@ -258,7 +258,12 @@ export function Memory({ client, data, at, more }: MemoryProps) {
           <>
             {/* Files that can't be read: one marker, each line on hover (the user, 2026-11-29). */}
             <HeadMark lines={mem.folder.problems ?? []} />
-            <OpenPath path={mem.folder.path} name="Open memory folder" icon={FolderOpen} onFail={setCantOpen} />
+            <OpenPath
+              path={mem.folder.path}
+              name="Open memory folder"
+              icon={FolderOpen}
+              onFail={setCantOpen}
+            />
           </>
         )}
       </div>

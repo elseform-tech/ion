@@ -175,14 +175,16 @@ describe("Settings", () => {
     await agentsMore();
     const sw = await screen.findByRole("switch", { name: "Grok Build: use its own tools" });
     expect(sw.getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("img", { name: "Its own hooks run too" }).closest(".hrow")?.textContent).toContain("Grok Build");
+    expect(
+      screen.getByRole("img", { name: "Its own hooks run too" }).closest(".hrow")?.textContent,
+    ).toContain("Grok Build");
     expect(screen.queryByRole("img", { name: "Also loads its own" })).toBeNull();
     fireEvent.click(sw);
     expect(c.call).toHaveBeenCalledWith("settings.set", { patch: { ownTools: { "grok-build": false } } });
     // Task review, 2026-11-21 (ruled line): an agent that trusts a project's tools by its own list says so.
-    expect(screen.getByRole("img", { name: "Uses its own trust for project tools" }).closest(".hrow")?.textContent).toContain(
-      "Grok Build",
-    );
+    expect(
+      screen.getByRole("img", { name: "Uses its own trust for project tools" }).closest(".hrow")?.textContent,
+    ).toContain("Grok Build");
   });
 
   // The user, 2026-11-21 (Plan 18 Task 12): on a computer without a sandbox, an agent's chats run without one, and
@@ -191,7 +193,7 @@ describe("Settings", () => {
   // every live chat and nothing said so; it says how often an agent's judge didn't answer this week (only when it
   // didn't at all).
   it.each([
-    ["Not sandboxed", "Claude Code"],
+    ["Not sandboxed: its chats run without the OS sandbox", "Claude Code"],
     ["Uses its own allow/deny rules (3)", "Claude Code"],
     ["Judge didn't answer 4 times this week", "Grok Build"],
   ])("says %s for that agent only", async (line, agent) => {
@@ -201,6 +203,14 @@ describe("Settings", () => {
     const lines = screen.getAllByRole("img", { name: line });
     expect(lines).toHaveLength(1);
     expect(lines[0]!.closest(".hrow")?.textContent).toContain(agent);
+  });
+
+  // Security review, 2026-11-29: Not sandboxed lowers protection: its word stays on screen, in the warning style.
+  it("says Not sandboxed in words beside its icon", async () => {
+    render(<Settings client={client()} onOpenIon={() => {}} />);
+    const mark = await screen.findByRole("img", { name: /^Not sandboxed/ });
+    expect(mark.textContent).toBe("Not sandboxed");
+    expect(mark.className).toBe("mark w");
   });
 
   // The user, 2026-11-21: Settings → Agents shows each ready agent's usage in one quiet line, where the lab has its

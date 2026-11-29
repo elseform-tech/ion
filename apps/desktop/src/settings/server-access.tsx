@@ -71,13 +71,7 @@ function LocalPage({ url }: { url: string }) {
   return (
     <div className="srow">
       <code className="g">{url}</code>
-      <button
-        className="ib"
-        type="button"
-        title="Copy"
-        aria-label="Copy"
-        onClick={() => copy(url)}
-      >
+      <button className="ib" type="button" title="Copy" aria-label="Copy" onClick={() => copy(url)}>
         <Copy />
       </button>
     </div>
@@ -103,8 +97,9 @@ export function Needs(p: { needs: string | undefined; onSignIn: () => void; onKe
 }
 
 /** What a connection needs, as its mark: the keys it's missing, or a sign-in (with Add key or Sign in beside it). */
-export function NeedMark({ needs, missing }: { needs: string | undefined; missing?: string[] | undefined }) {
-  if (needs === "key") return <Mark kind="key" text={missing?.length ? `Needs a key: ${missing.join(", ")}` : "Needs a key"} />;
+export function NeedMark({ needs, missing }: { needs: string | undefined; missing: string[] | undefined }) {
+  if (needs === "key")
+    return <Mark kind="key" text={missing?.length ? `Needs a key: ${missing.join(", ")}` : "Needs a key"} />;
   if (needs === "sign in" || needs === "sign in again") return <Mark kind="signIn" text="Needs sign-in" />;
   return null;
 }

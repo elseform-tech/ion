@@ -147,13 +147,7 @@ function IonsPanel(p: {
         <b className="brand ititle" aria-label="ions">
           i<i>o</i>ns
         </b>
-        <ProjectMenu
-          projects={live.projects}
-          needs={live.needs}
-          project={project}
-          onPick={setProject}
-          onNew={addProject}
-        />
+        <ProjectMenu projects={live.projects} needs={live.needs} project={project} onPick={setProject} />
       </div>
       <ActivityRow activity={p.activity} on={openId === ACTIVITY} onOpen={() => setOpenId(ACTIVITY)} />
       {chief && <Chief ion={chief} on={open?.ionId === "chief"} onOpen={() => setOpenId("chief")} />}

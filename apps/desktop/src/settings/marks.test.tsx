@@ -17,8 +17,35 @@ describe("Mark", () => {
     expect(container.textContent).toBe("");
   });
 
+  // Security review, 2026-11-29: a mark is reachable by Tab, its words shown on focus as well as on hover.
+  it("is focusable, and carries its words for focus", () => {
+    render(<Mark kind="changed" text="Changed: review it" />);
+    const mark = screen.getByRole("img", { name: "Changed: review it" });
+    expect(mark.tabIndex).toBe(0);
+    expect(mark.getAttribute("data-tip")).toBe("Changed: review it");
+    mark.focus();
+    expect(document.activeElement).toBe(mark);
+  });
+
+  // Security review, 2026-11-29: a state that lowers protection is never a muted icon alone.
+  it("keeps a short visible word in the warning style for a state that lowers protection", () => {
+    render(
+      <Mark
+        kind="outside"
+        text="Not sandboxed: its chats run without the OS sandbox"
+        label="Not sandboxed"
+      />,
+    );
+    const mark = screen.getByRole("img", { name: /^Not sandboxed/ });
+    expect(mark.textContent).toBe("Not sandboxed");
+    expect(mark.className).toContain("w");
+    expect(mark.className).not.toContain("q");
+  });
+
   it("puts every line on a header's one marker, once each, and nothing when all is well", () => {
-    const { container, rerender } = render(<HeadMark lines={["a.md: bad header", "b.md: bad header", "a.md: bad header"]} />);
+    const { container, rerender } = render(
+      <HeadMark lines={["a.md: bad header", "b.md: bad header", "a.md: bad header"]} />,
+    );
     expect(screen.getAllByRole("img")).toHaveLength(1);
     expect(screen.getByRole("img").getAttribute("title")).toBe("a.md: bad header\nb.md: bad header");
     rerender(<HeadMark lines={[]} />);

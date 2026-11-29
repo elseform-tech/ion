@@ -10,13 +10,7 @@ function Command({ text }: { text: string }) {
   return (
     <>
       <code>{text}</code>
-      <button
-        className="ib"
-        type="button"
-        title="Copy"
-        aria-label="Copy"
-        onClick={() => copy(text)}
-      >
+      <button className="ib" type="button" title="Copy" aria-label="Copy" onClick={() => copy(text)}>
         <Copy />
       </button>
     </>

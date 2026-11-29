@@ -35,7 +35,9 @@ const row = (h: HarnessInfo, spec: string) =>
 it("says a model its agent no longer offers, and shows its default", () => {
   row(claude, "claude-code:claude-fable-4");
   // Quiet settings (the user, 2026-11-29): a mark by its name, its words on hover.
-  expect(screen.getByRole("img", { name: "claude-fable-4 isn't offered by Claude Code any more" })).toBeTruthy();
+  expect(
+    screen.getByRole("img", { name: "claude-fable-4 isn't offered by Claude Code any more" }),
+  ).toBeTruthy();
   expect((screen.getByLabelText("Ions think with model") as HTMLSelectElement).value).toBe("");
 });
 
