@@ -18,7 +18,7 @@ import type { NeedsService } from "../needs/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { createRunQueue, maxRuns, type Queued } from "../scheduler/index.js";
 import { type AskOpts, type How, howOf, launchOpts, queuedLines, sentData, waitLine } from "./queued.js";
-import { withKept } from "./kept.js";
+import { resumeOpts, withKept } from "./kept.js";
 import { chatsView } from "../views/chats.js";
 import type { HistoryMessage } from "../views/messages.js";
 import { freshText, historyOf } from "./history.js";
@@ -444,7 +444,7 @@ export class RunManager {
       cwd: l.cwd,
       model: l.args.model ?? null,
       effort: l.args.effort ?? null,
-      ...(l.resume ? { resume: l.resume } : {}),
+      ...(l.resume ? resumeOpts(this.store, l.chatId, l.resume) : {}),
       env: runEnv(l, this.ctx.ionBin, this.ctx.port?.()),
       ...(l.sandbox ? { sandbox: l.sandbox } : {}),
       ...(this.ctx.gate && l.gateKey ? { gate: { url: `${this.ctx.gate.url()}/${l.gateKey}` } } : {}),

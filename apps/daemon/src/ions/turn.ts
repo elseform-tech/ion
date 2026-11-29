@@ -35,6 +35,7 @@ import type { DreamPass } from "../memory/dream-rules.js";
 import { CLOSE_MS, closeTurn, type Ended, NONE, note, type Said, settle } from "./turn-end.js";
 import { ledgerEvent } from "../views/usage.js";
 import { agentGone } from "../runs/run-words.js";
+import { ledgerCostBefore, withSession } from "../runs/kept.js";
 import type { Verdict } from "./web.js";
 
 /** A turn's hard limit: past it the agent is stopped and the ion says it couldn't finish. */
@@ -504,7 +505,9 @@ export class IonTurns {
     end: Ended,
     hold: (s: Session) => void,
   ): Promise<void> {
-    const { session, resumed } = await startSession(t.adapter, t.opts, t.resume);
+    // What the session had cost: an agent reporting running totals (opencode) reports this turn's own.
+    const before = t.resume ? ledgerCostBefore(this.d.store, t.resume) : undefined;
+    const { session, resumed } = await startSession(t.adapter, t.opts, t.resume, before);
     hold(session);
     end.nativeId = session.nativeId;
     if (end.late) return;
@@ -529,7 +532,7 @@ export class IonTurns {
       // What the turn spends, and a limit it hits, go in its agent's usage (never on the ion's chat): Dream's or ions'.
       const purpose = t.ionId === DREAM_ION ? "dream" : "ions";
       const kept = ledgerEvent(t.adapter.id, e, { runId: t.turnId, startedAt: end.startedAt, purpose });
-      if (kept) this.d.store.append(kept);
+      if (kept) this.d.store.append(withSession(kept, end.nativeId));
       this.sizes.read(t.ionId, e);
       this.gone(t.adapter.id, e);
       note(e, end);

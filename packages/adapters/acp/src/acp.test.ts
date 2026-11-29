@@ -331,6 +331,39 @@ describe("acp adapter", () => {
     }
   };
 
+  // Plan 24 live check, 2026-11-29: opencode's usage_update cost is the session's running total, so each follow-up
+  // in a chat reported everything before it again ($0.0026, $0.0027, $0.0029 for turns of $0.0026, $0.00015,
+  // $0.00015). An agent that reports totals reports the run's own cost: the total less what the session had cost.
+  it("an agent that reports the session's running cost reports each run's own", async () => {
+    const usage = async (h: AcpHarness, extra: Partial<StartOpts>) => {
+      const s = await createAcpAdapter(h, { which: () => process.execPath }).start({
+        cwd,
+        model: null,
+        effort: null,
+        ...extra,
+        signal: new AbortController().signal,
+        decide: async () => "deny",
+      });
+      await s.send({ text: "hello" });
+      for await (const e of s.events()) if (e.type === "usage.reported") return e.data;
+      return null;
+    };
+    const totals: AcpHarness = { ...fake, costTotal: true };
+    expect(await usage(totals, { resume: "s-old", costBefore: 0.0015 })).toMatchObject({
+      costUsd: expect.closeTo(0.0005, 9),
+      sessionCostUsd: 0.002,
+    });
+    // A new session: all of its total is this run's (what came before was another session's).
+    expect(await usage(totals, { costBefore: 0.0015 })).toMatchObject({
+      costUsd: 0.002,
+      sessionCostUsd: 0.002,
+    });
+    // An agent whose cost is the turn's own (Grok) is left as it is.
+    const plain = await usage(fake, { resume: "s-old", costBefore: 0.0015 });
+    expect(plain).toMatchObject({ costUsd: 0.002 });
+    expect(plain).not.toHaveProperty("sessionCostUsd");
+  });
+
   it("continues a session with session/resume, else session/load without replaying it as new", async () => {
     expect(await resumed("s-old")).toBe("s-old via session/resume");
     expect(await resumed("s-old", "load")).toBe("s-old via session/load");

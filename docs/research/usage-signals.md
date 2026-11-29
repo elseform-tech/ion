@@ -8,7 +8,7 @@ names, units and the kind of sign-in.
 |---|---|---|---|---|---|---|---|
 | Codex | codex-cli 0.153.2 | yes | no | yes: 5 h and week | `usageLimitExceeded` | from the full window | ChatGPT: subscription; API key: api |
 | Claude Code | 2.1.326 (Agent SDK 0.3.326) | yes | yes (`total_cost_usd`) | yes: 5 h and week | `rate_limit_event` `rejected` | `resetsAt` | claude.ai or long-lived token: subscription; API key or cloud: api |
-| opencode | 1.18.8 | when ACP reports it | `usage_update.cost` | no | its log line, or an error, "Free usage limit reached" | none | free only on a model it prices at 0, else unknown |
+| opencode | 1.18.8 | when ACP reports it | `usage_update.cost` (the session's total so far) | no | its log line, or an error, "Free usage limit reached" | none | free only on a model it prices at 0, else unknown |
 | Grok Build | 1.0.92 | yes (`_meta`) | yes (`_meta.usage.costUsdTicks`) | no (over ACP) | not seen | not seen | subscription (Sign in with Grok) |
 
 ## Codex
@@ -65,7 +65,13 @@ names, units and the kind of sign-in.
   Free usage limit reached. …"`. No reset time anywhere. ion's `logGiveUp` ends the turn at once and reports it as
   the limit with no reset (`limit: {}`): limited for 30 minutes, then one more try.
 - **Usage:** `session/update` `usage_update` (`used`, `size`, `cost.amount`), and the prompt result's `usage` when the
-  ACP version has it. No windows.
+  ACP version has it. No windows. `cost.amount` is the session's running total, not the turn's (probed 2026-11-29 on
+  `opencode-go/deepseek-v4.1-flash`: three turns of one chat reported $0.002594, $0.002745, $0.002900 for turns of
+  619 and 629 input tokens after the first). One `usage_update` comes after each turn; `session/resume` and
+  `session/load` send none, so the adapter can't learn the total before a turn. ion keeps each total as
+  `sessionCostUsd` and tells the next run on that session what it had cost (`StartOpts.costBefore`, from the chat's
+  last total; an ion's turns from the ledger, stamped with the session): the run's `costUsd` is the difference
+  (`AcpHarness.costTotal`).
 - **Billing:** `opencode models <provider> --verbose` lists each model with `cost.input` and `cost.output` (per million
   tokens). Zen's free models (`opencode/big-pickle`, `opencode/*-free`) are priced at 0; OpenCode Go's and provider
   models list a price. ion asks it about the models it really ran on opencode this week (each run's `model`), else the
@@ -81,7 +87,8 @@ names, units and the kind of sign-in.
 - **Source:** a tiny run over ACP (`grok --permission-mode default agent stdio`, 2026-11-22), `grok usage --help`, and
   its ACP `initialize` (auth methods).
 - **Tokens and cost:** the prompt result's `_meta`: `inputTokens`, `outputTokens`, and `_meta.usage.costUsdTicks`
-  (1e-10 USD each: 532540000 ticks = $0.053 for a 28k-token turn, which matches its price). Grok also sends
+  (1e-10 USD each: 532540000 ticks = $0.053 for a 28k-token turn, which matches its price). Per turn, not a running
+  total (probed 2026-11-29: two turns of one session, $0.0546 then $0.0172), and no `usage_update`. Grok also sends
   `_x.ai/session_notification` `turn_completed` with the same usage.
 - **Windows:** none over ACP. `grok usage` prints "your plan's usage limit" only with its background service
   ("can't show your plan's usage here yet. Run /usage inside grok instead" otherwise), so ion doesn't read it.

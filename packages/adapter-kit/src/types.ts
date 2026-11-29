@@ -73,6 +73,11 @@ export type StartOpts = {
   instructions?: string;
   /** The harness's own session id, to continue a conversation. */
   resume?: string;
+  /**
+   * What the resumed session had cost so far, as its agent last reported it (`sessionCostUsd`): an agent that
+   * reports the session's running cost reports this run's as the difference.
+   */
+  costBefore?: number;
   /** A plain model call (ion's judge): no tools at all, a short system prompt, one turn, no thinking. */
   bare?: boolean;
   /**
