@@ -685,6 +685,31 @@ button.arow:hover{background:var(--hover)}
 .trow .s code{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
+/* Plan 24 Task 6: Plugins. Installed or Discover beside the kind tabs; a plugin row opens to its parts (indented under
+   its name, each with its switch); where a part runs sits in the faces column; what it uses and its size on its line */
+.tabs2 .seg+.seg{margin-left:4px}
+.trow.plug{cursor:pointer}.trow.plug:hover{background:var(--hover)}
+.trow.sub{padding-left:58px;grid-template-columns:24px minmax(0,1fr) auto auto;background:color-mix(in srgb,var(--hover) 45%,transparent)}
+.trow.sub .ti{width:24px;height:24px;border-radius:6px}.trow.sub .ti .lucide{width:14px;height:14px}
+.trow .s .use{white-space:nowrap}.trow .s .use .lucide{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
+.trow .s .warn{color:var(--wait)}
+.trow .s .mono{font-size:11.5px}.trow .s .part code{display:inline}
+.hsup .all canvas{width:16px;height:16px}.hsup .all .wt{width:auto;height:auto;display:inline;white-space:nowrap}.hsup .all{white-space:nowrap}.hsup .all .lucide.kd{color:var(--muted)}
+.hsup .kc{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--muted);width:auto;height:auto;margin-left:6px}.hsup .kc .lucide{width:13px;height:13px}
+.trow .acts2 .swl{display:inline-flex;align-items:center;gap:4px;color:var(--muted)}.trow .acts2 .swl .lucide{width:14px;height:14px}
+.trow .acts2 .swl .sw{transform:scale(.8)}
+.trow.plug .chev{transition:transform .15s}.trow.plug.open .chev{transform:rotate(90deg)}
+.srow.more{width:100%;border:0;background:color-mix(in srgb,var(--hover) 45%,transparent);color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer;padding:8px 14px 8px 96px;text-align:left}.srow.more:hover{color:var(--ink)}
+.srow.ev.cat .g{display:flex;align-items:center;gap:8px;color:var(--ink)}.srow.ev.cat .g .lucide{width:14px;height:14px;color:var(--muted)}.srow.ev.cat .g .s{font-weight:400}
+.srow.inst{background:color-mix(in srgb,var(--hover) 45%,transparent);justify-content:flex-end;padding:10px 14px}.srow.inst .g{font-size:12.5px;color:var(--muted)}
+.group>.trow.sub+.srow,.group>.srow+.trow.sub{border-top:1px solid var(--line)}
+.trow.plug .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Discover: search and a category filter (the user, 2026-11-28); Review: a changed part's short diff, then turn it on */
+.srow.find{gap:8px}.srow.find .fin{flex:1;min-width:0}.srow.find select.fin{flex:0 0 auto;width:auto}
+.pdiff{padding:6px 14px 10px 96px;background:color-mix(in srgb,var(--hover) 45%,transparent);font-size:12.5px;color:var(--muted)}
+.pdiff .pf{font-family:var(--mono);font-size:11.5px;color:var(--ink);margin-top:6px}.pdiff pre{margin:4px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--win);font:11.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto}
+.pdiff pre .add{color:var(--good)}.pdiff pre .del{color:var(--del-ink)}.pdiff .warn{color:var(--wait)}.pdiff .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+@media (max-width:1100px){.trow.plug .hsup{display:none}.trow.sub{padding-left:36px}.srow.more{padding-left:74px}.hsup .all .wt{display:none}.hsup .kc{margin-left:2px}.pdiff{padding-left:36px}}
 
 /* lab lines 1009-1009: activity: rows */
 .arow,.drow{box-sizing:border-box}

@@ -1,9 +1,12 @@
-import { Ellipsis, Plus, ShieldCheck, Trash2, Webhook } from "@ion/design-system";
-import type { HookGroup, HookInfo, HookLast } from "@ion/schema";
+import { Ellipsis, Plus, Puzzle, ShieldCheck, Trash2, Webhook } from "@ion/design-system";
+import type { HookGroup, HookInfo, HookLast, InstalledPlugin, PluginPart } from "@ion/schema";
 import { useRef, useState } from "react";
 import { useCallError } from "../callError.js";
 import { useDismiss } from "../chats/dismiss.js";
 import { relTime } from "../chats/live.js";
+import { HOOK_EVENT_OF, type PluginsData } from "./plugins-data.js";
+import { partActs } from "./plugins-install.js";
+import { Uses } from "./plugins-part.js";
 import { Switch } from "./Switch.js";
 import { type Part, partOf, short, stateOf, type TabProps, ToolRow } from "./tools-parts.js";
 
@@ -123,8 +126,43 @@ function AddHook({ g, part, onDone }: { g: HookGroup; part: Part; onDone: () => 
   );
 }
 
+/**
+ * A plugin's hook ion runs on this event (Plan 24 Task 6; the lab's plugHooks): by its plugin, its matcher and what it
+ * uses, with the same switch as on the Plugins tab.
+ */
+function PluginHook(p: { k: InstalledPlugin; x: PluginPart; part: Part; plugins: PluginsData }) {
+  const [error, run] = useCallError();
+  const acts = partActs(p.part.client, p.k.name, p.plugins.put, run);
+  const { x } = p;
+  return (
+    <>
+      <ToolRow
+        icon={Puzzle}
+        name={p.k.name}
+        chip={x.changed ? "Changed" : null}
+        line={
+          <>
+            {x.matcher && <span className="part mono">{x.matcher}</span>}
+            <Uses uses={x.uses} />
+          </>
+        }
+        end={<Switch label={p.k.name} on={x.on} disabled={!!x.changed} onPick={(on) => acts.turn([x], on)} />}
+      />
+      {error && <div className="perr">{error}</div>}
+    </>
+  );
+}
+
+/** The plugins' hooks ion runs on this event. */
+const pluginHooksOn = (event: string, plugins?: PluginsData) =>
+  (plugins?.list ?? []).flatMap((k) =>
+    k.parts
+      .filter((x) => x.kind === "hook" && x.runsIn === "ion" && HOOK_EVENT_OF[x.event ?? ""] === event)
+      .map((x) => ({ k, x })),
+  );
+
 /** One event: its plain name and Add, ion's own hook on it (Auto-approval: built in, nothing to change), yours. */
-function Event({ g, part }: { g: HookGroup; part: Part }) {
+function Event({ g, part, plugins }: { g: HookGroup; part: Part; plugins?: PluginsData }) {
   const [adding, setAdding] = useState(false);
   return (
     <>
@@ -141,6 +179,9 @@ function Event({ g, part }: { g: HookGroup; part: Part }) {
         </button>
       </div>
       {g.builtIn && <ToolRow icon={ShieldCheck} name={g.builtIn.name} chip="Built in" />}
+      {pluginHooksOn(g.event, plugins).map(({ k, x }) => (
+        <PluginHook key={`${k.name}:${x.id}`} k={k} x={x} part={part} plugins={plugins!} />
+      ))}
       {g.hooks.map((h) => (
         <HookRow key={h.id} h={h} part={part} />
       ))}
@@ -149,13 +190,16 @@ function Event({ g, part }: { g: HookGroup; part: Part }) {
   );
 }
 
-/** Settings → Tools → Hooks: every ion event, with or without hooks. `at`: the hook a chat's link opened. */
-export function Hooks(p: TabProps) {
+/**
+ * Settings → Tools → Hooks: every event, a chat's own (after a tool, before a message, a session's start, a turn's
+ * end) and ion's, with or without hooks; plugins' hooks under theirs. `at`: the hook a chat's link opened.
+ */
+export function Hooks(p: TabProps & { plugins?: PluginsData }) {
   const part = partOf(p);
   return (
     <div className="group">
       {p.info.hooks.map((g) => (
-        <Event key={g.event} g={g} part={part} />
+        <Event key={g.event} g={g} part={part} {...(p.plugins ? { plugins: p.plugins } : {})} />
       ))}
     </div>
   );

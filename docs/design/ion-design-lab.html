@@ -970,7 +970,12 @@ button.arow:hover{background:var(--hover)}
 .srow.inst{background:color-mix(in srgb,var(--hover) 45%,transparent);justify-content:flex-end;padding:10px 14px}.srow.inst .g{font-size:12.5px;color:var(--muted)}
 .group>.trow.sub+.srow,.group>.srow+.trow.sub{border-top:1px solid var(--line)}
 .trow.plug .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:1100px){.trow.plug .hsup{display:none}.trow.sub{padding-left:36px}.srow.more{padding-left:74px}.hsup .all .wt{display:none}.hsup .kc{margin-left:2px}}
+/* Discover: search and a category filter (the user, 2026-11-28); Review: a changed part's short diff, then turn it on */
+.srow.find{gap:8px}.srow.find .fin{flex:1;min-width:0}.srow.find select.fin{flex:0 0 auto;width:auto}
+.pdiff{padding:6px 14px 10px 96px;background:color-mix(in srgb,var(--hover) 45%,transparent);font-size:12.5px;color:var(--muted)}
+.pdiff .pf{font-family:var(--mono);font-size:11.5px;color:var(--ink);margin-top:6px}.pdiff pre{margin:4px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--win);font:11.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto}
+.pdiff pre .add{color:var(--good)}.pdiff pre .del{color:var(--del-ink)}.pdiff .warn{color:var(--wait)}.pdiff .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+@media (max-width:1100px){.trow.plug .hsup{display:none}.trow.sub{padding-left:36px}.srow.more{padding-left:74px}.hsup .all .wt{display:none}.hsup .kc{margin-left:2px}.pdiff{padding-left:36px}}
 
 .okt{fill:var(--good)}
 .stack2{background:var(--win);border:1px solid var(--line);border-radius:var(--r-xl);padding:16px 18px;display:grid;gap:12px}
@@ -3133,9 +3138,11 @@ const TOOLS={
        {id:'gh-mcp',n:'github-mcp',w:'<code title="docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN ghcr.io/github/github-mcp-server">docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN ghcr.io/github/github-mcp-server</code>',on:false,st:'New',need:'Add key',keys:['GITHUB_PERSONAL_ACCESS_TOKEN'],src:'https://github.com/github/github-mcp-server',by:'Pricing page headline'},
        {id:'vault',n:'vault',w:'<code title="vault-mcp">vault-mcp</code>',on:false,st:'Can’t check'}],
   leftOut:[['old-api','http to a remote host: use https']],
-  hooks:[['tool.before','Before a tool runs'],['run.started','A chat starts'],['run.finished','A chat finishes'],['run.failed','A chat fails'],['need.raised','Something needs you'],['need.resolved','You answered'],['routine.ran','A routine ran'],['chat.archived','A chat is archived'],['briefing.posted','The briefing is posted']],
+  hooks:[['tool.before','Before a tool runs'],['tool.after','After a tool runs'],['message.before','Before a message is sent'],['session.started','A session starts'],['turn.ended','A turn ends'],['run.started','A chat starts'],['run.finished','A chat finishes'],['run.failed','A chat fails'],['need.raised','Something needs you'],['need.resolved','You answered'],['routine.ran','A routine ran'],['chat.archived','A chat is archived'],['briefing.posted','The briefing is posted']],
   mine:{'run.finished':[{id:'log',n:'Log',run:'echo done >> ~/ion-hooks.log',on:true,last:'Ran 2m ago'},{id:'say',n:'Say done',run:'say done',on:false,st:'New',by:'Release checklist'}],
-        'need.raised':[{id:'slack',n:'Slack',run:'~/bin/slack-ping',on:true,last:'Failed: exit 1'}]},
+        'need.raised':[{id:'slack',n:'Slack',run:'~/bin/slack-ping',on:true,last:'Failed: exit 1'}],
+        /* your own hook on a chat's event (Plan 24 Task 6): proposed by ion chief, added on your click */
+        'turn.ended':[{id:'turnlog',n:'Log each turn',run:'~/bin/log-turn.sh',on:true}]},
   /* who loads each: ion when it passes it (a switch), each agent that loads it itself; Codex's own skills load
      whatever its switch says, so with it off they read "Also loads its own" (task review, 2026-11-21) */
   skills:[{id:'release',n:'release',d:'Release notes from merged pull requests',who:['ion'],on:true},
@@ -3160,6 +3167,8 @@ const TOOLS={
    Task 5: shown, never turned off for you). A part whose files changed turns off until you review it. */
 const PKIND={skill:['book-open','Skill','skills'],mcp:['plug-zap','MCP server','MCP servers'],hook:['webhook','Hook','hooks'],command:['square-terminal','Command','commands'],agent:['bot','Subagent','subagents']};
 const PUSE={python:['file-code','runs Python'],node:['file-code','runs Node'],net:['globe','network'],claude:['key-round','uses your Claude account'],browser:['app-window','opens a browser']};
+/* a chat's own events: your hooks and plugins' hooks (the user, 2026-11-28: add your own on every event) */
+const HEV={'tool.before':'pre','tool.after':'post','message.before':'prompt','session.started':'session','turn.ended':'turn'};
 const EVN={pre:'Before a tool runs',post:'After a tool runs',prompt:'Before a message is sent',session:'A session starts',turn:'A turn ends'};
 const ION_WHERE={pre:'ion, before each tool call',post:'ion, after each tool call',prompt:'ion, before each message',session:'ion, when a session starts',turn:'ion, when a turn ends'};
 const PLUGINS=[
@@ -3167,7 +3176,7 @@ const PLUGINS=[
     {id:'h1',k:'hook',ev:'pre',m:'Bash|Edit|Write|MultiEdit',u:['python'],on:true,refuse:false},
     {id:'h2',k:'hook',ev:'post',m:'Bash|Edit|Write|MultiEdit',u:['python'],on:false},
     {id:'h3',k:'hook',ev:'prompt',u:['python'],on:false},
-    {id:'h4',k:'hook',ev:'turn',u:['python'],on:false,cant:['codex','grok','gemini'],why:'Needs Claude Code’s transcript'},
+    {id:'h4',k:'hook',ev:'turn',u:['python'],on:false,cant:['codex','grok'],why:'Needs Claude Code’s transcript'},
     {id:'s1',k:'skill',n:'writing-rules',sz:1.8,w:'all',on:true},
     {id:'c1',k:'command',n:'/hookify',line:'and /hookify:list, :configure, :help',cnt:4,sz:.9,w:['claude','grok'],on:false},
     {id:'a1',k:'agent',n:'conversation-analyzer',sz:.6,w:['claude','grok'],on:false}]},
@@ -3197,28 +3206,30 @@ const PLUGINS=[
    itself. One that can't be pinned to a full commit, or whose folder is outside the catalog's repo, is left out, with why */
 const CATALOGS=[
   {id:'official',n:'claude-plugins-official',url:'github.com/anthropics/claude-plugins-official',sha:'0fbfda5',plugins:[
-    {n:'hookify',d:'Rules that warn or block risky commands and edits',k:{hook:4,skill:1,command:4,agent:1},inst:true},
-    {n:'feature-dev',d:'Guided feature work with explorer and architect subagents',k:{command:1,agent:3}},
-    {n:'commit-guard',d:'Checks tests before a commit',k:{skill:1,hook:1,mcp:1,command:1},ask:[
+    {n:'hookify',c:'security',d:'Rules that warn or block risky commands and edits',k:{hook:4,skill:1,command:4,agent:1},inst:true},
+    {n:'feature-dev',c:'development',d:'Guided feature work with explorer and architect subagents',k:{command:1,agent:3}},
+    {n:'commit-guard',c:'development',d:'Checks tests before a commit',k:{skill:1,hook:1,mcp:1,command:1},ask:[
       {id:'i1',k:'skill',n:'commit-rules',sz:.7,w:'all',on:false},
       {id:'i2',k:'hook',ev:'pre',m:'Bash',u:['python'],on:false,refuse:false},
       {id:'i3',k:'mcp',n:'ci-status',line:'ci.example.com',sz:.5,w:'all',u:['net'],on:false,need:'Sign in'},
       {id:'i4',k:'command',n:'/guard',sz:.3,w:['claude','grok'],on:false}]},
-    {n:'security-guidance',d:'Warns about unsafe code as you edit',k:{hook:3},inst:true},
-    {n:'context7',d:'Current library docs',k:{mcp:1},inst:true},
-    {n:'playwright',d:'Drive a browser',k:{mcp:1},inst:true},
-    {n:'github',d:'Issues and pull requests',k:{mcp:1},inst:true},
+    {n:'security-guidance',c:'security',d:'Warns about unsafe code as you edit',k:{hook:3},inst:true},
+    {n:'context7',c:'development',d:'Current library docs',k:{mcp:1},inst:true},
+    {n:'playwright',c:'testing',d:'Drive a browser',k:{mcp:1},inst:true},
+    {n:'github',c:'development',d:'Issues and pull requests',k:{mcp:1},inst:true},
     {n:'lint-everything',d:'Lints every file you touch',left:'no full commit'},
     {n:'team-rules',d:'Shared review rules',left:'folder outside the repo'}]},
   ];
 /* suggested: a few well-known public catalogs, each with where it comes from; ion doesn't vet them (no badge) */
 const CAT_SUGG=[{n:'superpowers-marketplace',url:'github.com/obra/superpowers-marketplace',k:2},{n:'agent-plugins',url:'github.com/example-org/agent-plugins',k:9}];
-let plugView='installed', plugOpen=new Set(['hookify']), plugAsk='commit-guard', catAdd=false, plugUpd=null;
+let plugView='installed', plugOpen=new Set(['hookify']), plugAsk='commit-guard', catAdd=false, plugUpd=null, plugQ='', plugCat='', plugReview=null;
 let toolTab='mcp', keyOpen=null, toolAt=null, toolWho='all';
 /* whose faces: ion's, then each agent's ("From Claude Code") */
 const tfaces=w=>w.map(a=>a==='ion'?'<span title="ion"><canvas class="av" data-ion="lead" aria-hidden="true"></canvas></span>':`<span title="From ${esc(LIB[a].name)}"><canvas class="av" data-bot="${a}" aria-hidden="true"></canvas></span>`).join('');
 const twho=x=>toolWho==='all'||x.who.includes(toolWho);
-const town=(ic,x)=>trow(ic,x.n,x.differs?`<span title="${x.differs}">Differs</span>`:null,x.what?x.what.map(w=>`<span class="part">${w}</span>`).join(''):x.w||(x.d?`<span class="clamp" title="${esc(x.d)}">${esc(x.d)}</span>`:''),tfaces(x.who),x.off?'<span class="s">Off in ion</span>':x.also?'<span class="s">Also loads its own</span>':'',x).replace('<div class="trow',x.off?'<div class="trow dim':'<div class="trow');
+/* a skill's size in each prompt: its name and description (Plan 22 Task 5, in Plan 24 Task 6); shown, never turned off */
+const stok=x=>x.d?`<span class="part">${Math.ceil((x.n.length+x.d.length+2)/4)} tokens</span>`:'';
+const town=(ic,x)=>trow(ic,x.n,x.differs?`<span title="${x.differs}">Differs</span>`:null,x.what?x.what.map(w=>`<span class="part">${w}</span>`).join(''):x.w||(x.d?`<span class="clamp" title="${esc(x.d)}">${esc(x.d)}</span>${ic==='book-open'?stok(x):''}`:''),tfaces(x.who),x.off?'<span class="s">Off in ion</span>':x.also?'<span class="s">Also loads its own</span>':'',x).replace('<div class="trow',x.off?'<div class="trow dim':'<div class="trow');
 /* Import: servers in your agents' own configs that mcp.json doesn't have; nothing is run or contacted. */
 const IMPORTS=[]; /* quiet (the user, 2026-11-21): agents bring their own; Import is optional, "Use on every agent" */
 /* Import shows what would come in first: each one's command (or host) and keys; one from a project's own file (the
@@ -3229,7 +3240,8 @@ const torg=x=>x&&x.plug?`<span class="org"><span title="From a plugin"><i data-l
 const trow=(ic,n,chip,line,mid,end,x)=>`<div class="trow${x&&x.id===toolAt?' at':''}"><span class="ti"><i data-lucide="${ic}"></i></span><div><span class="tname">${esc(n)}</span>${chip?`<span class="chip">${chip}</span>`:''}${torg(x)}${line?`<div class="s">${line}</div>`:''}</div><span class="hsup">${mid||''}</span><div class="acts2">${end||''}</div></div>`;
 const tsw=(k,x)=>`<button type="button" class="sw${x.on?' on':''}" role="switch" data-tool="${k}:${x.id}" aria-label="${esc(x.n)}" aria-checked="${!!x.on}"></button>`;
 /* Plan 24 Task 6: a plugin part's row, its plugin's row, the Installed and Discover views */
-const AG4=['claude','codex','grok','gemini'];
+/* ion's real agents (the user, 2026-11-28: no made-up ones); opencode has no face in the lab, so it isn't drawn */
+const AG4=['claude','codex','grok'];
 const pface=a=>a==='ion'?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':`<canvas class="av" data-bot="${a}" aria-hidden="true"></canvas>`;
 const pname=x=>x.k==='hook'?EVN[x.ev]:x.n;
 /* where it runs: a hook in ion (when), every agent, or the agents that read it natively */
@@ -3245,22 +3257,30 @@ const pchip=x=>x.cantrun?'Can’t run here':x.st==='changed'?'Changed':x.stale?'
 const pneed=x=>x.need==='Sign in'?'<span class="part warn">Needs sign-in</span>':x.need?`<span class="part warn">Needs a key: <span class="mono">${x.key}</span></span>`:'';
 /* a part: its switch (off at first); a before-tool hook also has Refuse if it fails (off); a changed one asks for review */
 const prow=(key,x,plug)=>`<div class="trow sub${x.st==='changed'?'':''}"><span class="ti" title="${PKIND[x.k][1]}"><i data-lucide="${PKIND[x.k][0]}"></i></span><div><span class="tname">${esc(pname(x))}</span>${pchip(x)?`<span class="chip">${pchip(x)}</span>`:''}${plug?`<span class="org"><span title="From a plugin"><i data-lucide="puzzle"></i>${esc(plug)}</span></span>`:''}<div class="s">${pline(x)}</div></div><span class="hsup">${x.cantrun?'':pwhere(x)}</span><div class="acts2">${x.cantrun?'':`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}`}${x.st==='changed'?`<button class="btn" type="button" data-preview="${key}">Review</button>`:''}${'refuse' in x?`<span class="swl" title="Refuse the call if this hook fails"><i data-lucide="shield-x"></i><button type="button" class="sw${x.refuse?' on':''}" role="switch" aria-label="Refuse if it fails" aria-checked="${!!x.refuse}" data-prefuse="${key}"></button></span>`:''}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${key}"${x.st==='changed'?' disabled':''}></button></div></div>`.replace(x.cantrun?/<button type="button" class="sw[^>]*data-ppart[^>]*><\/button>/:/$^/,'');
+/* Review: the part's changed files against the commit installed, and anything it newly uses; then turn it on as it is now */
+const pdiff=key=>`<div class="pdiff"><div><span class="warn">New: runs Node</span> · against <span class="mono">22f0b46</span></div><div class="pf">hooks/session-start.sh</div><pre><span class="del">-cat "\${CLAUDE_PLUGIN_ROOT}/skills/using-superpowers/SKILL.md"</span>
+<span class="add">+node "\${CLAUDE_PLUGIN_ROOT}/hooks/context.mjs"</span>
+ echo '{"hookSpecificOutput":{}}'</pre><div class="pf">hooks/context.mjs</div><pre><span class="add">+import { readFileSync } from "node:fs";</span>
+<span class="add">+console.log(readFileSync(process.argv[2], "utf8"));</span></pre><div class="acts"><button class="btn" type="button" data-preview="">Cancel</button><button class="btn pri" type="button" data-pturn="${key}">Turn on as it is now</button></div></div>`;
 const pcounts=(k)=>Object.entries(k).map(([kind,n])=>`<span class="kc" title="${n} ${n===1?PKIND[kind][1].toLowerCase():PKIND[kind][2]}"><i data-lucide="${PKIND[kind][0]}"></i>${n}</span>`).join('');
 const pkinds=p=>{ const k={}; p.parts.forEach(x=>k[x.k]=(k[x.k]||0)+(x.cnt||1)); if(p.hidden) k.skill+=p.hidden; return k; };
 function plugRow(p){
   const open=plugOpen.has(p.id)&&plugUpd!==p.id, on=p.parts.filter(x=>x.on).length, all=p.parts.length+(p.hidden||0), changed=p.parts.some(x=>x.st==='changed');
   return `<div class="trow plug${open?' open':''}" data-popen="${p.id}" aria-expanded="${open}"><span class="ti"><i data-lucide="puzzle"></i></span><div><span class="tname">${esc(p.n)}</span>${changed?'<span class="chip">Changed</span>':''}${p.upd?'<span class="chip">Update available</span>':''}${p.parts.some(x=>x.need)?`<span class="chip">${p.parts.find(x=>x.need).need==='Sign in'?'Needs sign-in':'Needs a key'}</span>`:''}<div class="s"><span class="part">${esc(p.src)}</span><span class="part mono" title="Pinned commit">${p.sha}</span></div></div><span class="hsup">${pcounts(pkinds(p))}</span><div class="acts2">${p.upd&&plugUpd!==p.id?`<button class="btn" type="button" data-pupd="${p.id}">Update</button>`:''}<span class="s">${on} of ${all} on</span><div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(p.n)}"><i data-lucide="ellipsis"></i></button></div><i class="chev" data-lucide="chevron-right"></i></div></div>`
     +(plugUpd===p.id?p.upd.parts.map(x=>`<div class="trow sub"><span class="ti" title="${PKIND[x.k][1]}"><i data-lucide="${PKIND[x.k][0]}"></i></span><div><span class="tname">${esc(x.n)}</span><span class="chip">${x.ch}</span><div class="s">${x.line?`<span class="part">${x.line}</span>`:''}${(x.add||[]).map(u=>`<span class="part use warn"><i data-lucide="${PUSE[u][0]}"></i>New: ${PUSE[u][1]}</span>`).join('')}${x.ch==='Removed'?'':ptok(x)}</div></div><span class="hsup">${x.ch==='Removed'?'':pwhere(x)}</span><div class="acts2">${x.ch==='Removed'?'':'<span class="s">Starts off</span>'}</div></div>`).join('')+`<div class="srow inst"><span class="g mono">${p.sha} → ${p.upd.sha}</span><button class="btn" type="button" data-pupd="">Cancel</button><button class="btn pri" type="button" data-pupd="">Update</button></div>`:'')
-    +(open?p.parts.map(x=>prow(`${p.id}:${x.id}`,x)).join('')+(p.hidden?`<button type="button" class="srow more">${p.hidden} more skills</button>`:''):'');
+    +(open?p.parts.map(x=>prow(`${p.id}:${x.id}`,x)+(plugReview===`${p.id}:${x.id}`?pdiff(`${p.id}:${x.id}`):'')).join('')+(p.hidden?`<button type="button" class="srow more">${p.hidden} more skills</button>`:''):'');
 }
 function plugInstalled(){
   const mine=toolWho==='all'||toolWho==='ion'?`<div class="group">${PLUGINS.map(plugRow).join('')}</div>`:'';
   const own=TOOLS.plugins.filter(twho);
   return mine+(own.length?`<div class="group"><div class="srow ev"><div class="g">In your agents</div></div>${own.map(x=>trow('puzzle',x.n,x.twice?'Also in ion':null,x.what.map(w=>`<span class="part">${w}</span>`).join(''),tfaces(x.who),x.twice?'':`<button class="btn" type="button" data-puse="${esc(x.n)}">Use in all agents</button>`)).join('')}</div>`:'');
 }
+/* the search box and category filter: by name, description and keywords; categories from the catalogs' own */
+const plugCats=()=>[...new Set(CATALOGS.flatMap(c=>c.plugins.map(p=>p.c).filter(Boolean)))].sort();
+const plugHit=p=>(!plugCat||p.c===plugCat)&&(!plugQ||`${p.n} ${p.d}`.toLowerCase().includes(plugQ.toLowerCase()));
 function plugDiscover(){
-  return (CAT_SUGG.length?`<div class="group"><div class="srow ev"><div class="g">Suggested</div></div>${CAT_SUGG.map(c=>trow('library',c.n,null,`<span class="part">${esc(c.url)}</span><span class="part">${c.k} plugins</span>`,'',`<button class="btn" type="button" data-catsugg="${esc(c.n)}">Add</button>`)).join('')}</div>`:'')+CATALOGS.map(c=>`<div class="group"><div class="srow ev cat"><div class="g"><i data-lucide="library"></i>${esc(c.n)}<span class="s">${esc(c.url)}</span><span class="s mono" title="Read at this commit">${c.sha}</span></div><button class="ib" type="button" title="Check for a newer commit" aria-label="Check for a newer commit"><i data-lucide="refresh-cw"></i></button><button class="ib" type="button" title="Remove catalog" aria-label="Remove catalog"><i data-lucide="x"></i></button></div>`
-    +c.plugins.map(p=>{
+  return `<div class="group"><div class="srow find"><input class="fin" type="search" placeholder="Search" aria-label="Search plugins" value="${esc(plugQ)}" data-pq><select class="fin" aria-label="Category" data-pcat><option value="">All</option>${plugCats().map(c=>`<option${c===plugCat?' selected':''}>${c}</option>`).join('')}</select></div></div>`+(CAT_SUGG.length?`<div class="group"><div class="srow ev"><div class="g">Suggested</div></div>${CAT_SUGG.map(c=>trow('library',c.n,null,`<span class="part">${esc(c.url)}</span><span class="part">${c.k} plugins</span>`,'',`<button class="btn" type="button" data-catsugg="${esc(c.n)}">Add</button>`)).join('')}</div>`:'')+CATALOGS.map(c=>`<div class="group"><div class="srow ev cat"><div class="g"><i data-lucide="library"></i>${esc(c.n)}<span class="s">${esc(c.url)}</span><span class="s mono" title="Read at this commit">${c.sha}</span></div><button class="ib" type="button" title="Check for a newer commit" aria-label="Check for a newer commit"><i data-lucide="refresh-cw"></i></button><button class="ib" type="button" title="Remove catalog" aria-label="Remove catalog"><i data-lucide="x"></i></button></div>`
+    +c.plugins.filter(plugHit).map(p=>{
       const ask=plugAsk===p.n&&p.ask;
       const row=trow('puzzle',p.n,null,`<span class="part">${esc(p.d)}</span>${p.left?`<span class="part warn">Left out: ${p.left}</span>`:''}`,p.k?pcounts(p.k):'',
         p.inst?'<span class="s">Installed</span>':p.left||ask?'':`<button class="btn" type="button" data-pask="${esc(p.n)}">Install</button>`);
@@ -3287,11 +3307,10 @@ const TBODY={
     +(toolWho==='all'||toolWho==='ion'?TOOLS.leftOut.map(([n,why])=>trow('plug-zap',n,null,why)).join(''):''),
   plugins:()=>plugView==='discover'?plugDiscover():plugInstalled(),
   hooks:()=>TOOLS.hooks.map(([ev,n])=>`<div class="srow ev"><div class="g">${n}</div><button class="ib" type="button" title="Add" aria-label="Add to ${n}"><i data-lucide="plus"></i></button></div>`
-    +(ev==='tool.before'?trow('shield-check','Auto-approval','Built in')+plugHooks('pre'):'')
-    +(TOOLS.mine[ev]||[]).map(h=>trow('webhook',h.n,h.st,`<code title="${esc(h.run)}">${esc(h.run)}</code>`,'',`${h.last?`<span class="s">${h.last}</span>`:''}${tsw('hook',h)}<div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(h.n)}"><i data-lucide="ellipsis"></i></button></div>`,h)).join('')).join('')
-    +['post','prompt','session','turn'].map(ev=>plugHooks(ev)?`<div class="srow ev"><div class="g">${EVN[ev]}</div></div>`+plugHooks(ev):'').join(''),
+    +(ev==='tool.before'?trow('shield-check','Auto-approval','Built in'):'')+(HEV[ev]?plugHooks(HEV[ev]):'')
+    +(TOOLS.mine[ev]||[]).map(h=>trow('webhook',h.n,h.st,`<code title="${esc(h.run)}">${esc(h.run)}</code>`,'',`${h.last?`<span class="s">${h.last}</span>`:''}${tsw('hook',h)}<div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(h.n)}"><i data-lucide="ellipsis"></i></button></div>`,h)).join('')).join(''),
   /* skills: whose each is, by face as Connections shows them; ion's have a switch, an agent's own none */
-  skills:()=>TOOLS.skills.filter(twho).map(s=>s.who[0]==='ion'?trow('book-open',s.n,s.st,`<span class="clamp" title="${esc(s.d)}">${esc(s.d)}</span>`,tfaces(s.who),tsw('skills',s)):town('book-open',s)).join('')+(toolWho==='all'||toolWho==='ion'?plugElse('skill','book-open'):'')};
+  skills:()=>TOOLS.skills.filter(twho).map(s=>s.who[0]==='ion'?trow('book-open',s.n,s.st,`<span class="clamp" title="${esc(s.d)}">${esc(s.d)}</span>${stok(s)}`,tfaces(s.who),tsw('skills',s)):town('book-open',s)).join('')+(toolWho==='all'||toolWho==='ion'?plugElse('skill','book-open'):'')};
 function renderTools(){
   const el=document.getElementById('sTools'); if(!el) return;
   const who=[['all','All'],['ion','ion'],...HARNESSES.filter(h=>HCONN[h].st==='on').map(h=>[h,LIB[h].name])];
@@ -3313,7 +3332,8 @@ document.addEventListener('click',e=>{
   const pa=e.target.closest('[data-pask]'); if(pa){ plugAsk=pa.dataset.pask||null; renderTools(); return; }
   const pp=e.target.closest('[data-ppart]'); if(pp){ const x=plugFind(pp.dataset.ppart); if(x.st!=='changed'){ x.on=!x.on; x.stale=false; } renderTools(); return; }
   const pr=e.target.closest('[data-prefuse]'); if(pr){ const x=plugFind(pr.dataset.prefuse); x.refuse=!x.refuse; renderTools(); return; }
-  const pw=e.target.closest('[data-preview]'); if(pw){ delete plugFind(pw.dataset.preview).st; renderTools(); return; }
+  const pw=e.target.closest('[data-preview]'); if(pw){ plugReview=pw.dataset.preview||null; renderTools(); return; }
+  const pt=e.target.closest('[data-pturn]'); if(pt){ const x=plugFind(pt.dataset.pturn); delete x.st; x.on=true; plugReview=null; renderTools(); return; }
   const po=e.target.closest('[data-popen]'); if(po&&!e.target.closest('.tmore')){ const id=po.dataset.popen; plugOpen.has(id)?plugOpen.delete(id):plugOpen.add(id); renderTools(); return; }
   const q=e.target.closest('[data-qa]'); if(q){ const o=q.classList.toggle('open'); q.setAttribute('aria-expanded',String(o)); return; }
   const gt=e.target.closest('[data-gotools]'); if(gt){ toolTab='mcp'; toolAt=gt.dataset.gotools; go('settings'); showS('tools'); return; }
@@ -3979,6 +3999,9 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-vkeep]')){ vState.kept=!vState.kept; openViewer(curView,true); return; }
   const lk=e.target.closest('[data-libkind]'); if(lk){ libKind=lk.dataset.libkind; renderLibrary(); return; }
 });
+/* Discover's search and category: the list follows as you type (focus kept) */
+document.addEventListener('input',e=>{ if(e.target.matches('[data-pq]')){ plugQ=e.target.value; renderTools(); const i=document.querySelector('[data-pq]'); if(i){ i.focus(); i.setSelectionRange(plugQ.length,plugQ.length); } } });
+document.addEventListener('change',e=>{ if(e.target.matches('[data-pcat]')){ plugCat=e.target.value; renderTools(); } });
 document.addEventListener('input',e=>{ if(e.target.matches('[data-vrange]')){ vState.x=+e.target.value; e.target.previousElementSibling.style.setProperty('--x',e.target.value+'%'); } });
 mocks(document); renderInChat();
 

@@ -1,0 +1,249 @@
+import type { IonClient } from "@ion/client/browser";
+import { Library, Puzzle, RefreshCw, X } from "@ion/design-system";
+import type { CatalogEntry, HarnessInfo, InstalledPlugin, PluginPartKind, SavedCatalog } from "@ion/schema";
+import { type ReactNode, useState } from "react";
+import { type Run, useCallError } from "../callError.js";
+import type { CatalogsData, PluginsData } from "./plugins-data.js";
+import { InstallAsk } from "./plugins-install.js";
+import { ToolRow } from "./tools-parts.js";
+import { Counts, shortSource } from "./ToolsPlugins.js";
+
+/**
+ * Settings → Tools → Plugins → Discover, as the lab's plugDiscover (Plan 24 Task 6): a search box and a category filter
+ * (the user, 2026-11-28), a few well-known catalogs ion suggests (added only on your click, never vetted), then each
+ * catalog you added, read at a commit. Install fetches a plugin pinned, every part off, and asks part by part.
+ */
+
+type Find = { q: string; cat: string };
+
+const matches = (e: CatalogEntry, f: Find) => {
+  if (f.cat && e.category !== f.cat) return false;
+  const q = f.q.trim().toLowerCase();
+  return !q || [e.name, e.description ?? "", ...(e.keywords ?? [])].join(" ").toLowerCase().includes(q);
+};
+
+/** Its counts as parts, for the kinds column. */
+const asParts = (c: CatalogEntry["counts"]) =>
+  Object.entries(c ?? {}).flatMap(([kind, n]) =>
+    Array.from({ length: n }, () => ({ kind: kind as PluginPartKind })),
+  );
+
+/** "lint-everything left out: why": the catalog's entries ion left out. */
+const leftOut = (c: SavedCatalog) =>
+  (c.notes ?? []).flatMap((n) => {
+    const m = /^(.+?) left out: (.+)$/.exec(n);
+    return m ? [{ name: m[1]!, why: m[2]! }] : [];
+  });
+
+function FindRow(p: { find: Find; set: (f: Find) => void; cats: string[] }) {
+  return (
+    <div className="group">
+      <div className="srow find">
+        <input
+          className="fin"
+          type="search"
+          placeholder="Search"
+          aria-label="Search plugins"
+          value={p.find.q}
+          onChange={(e) => p.set({ ...p.find, q: e.target.value })}
+        />
+        <select
+          className="fin"
+          aria-label="Category"
+          value={p.find.cat}
+          onChange={(e) => p.set({ ...p.find, cat: e.target.value })}
+        >
+          <option value="">All</option>
+          {p.cats.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function Suggested(p: { cats: CatalogsData; client: IonClient; run: Run }) {
+  if (!p.cats.suggested.length) return null;
+  return (
+    <div className="group">
+      <div className="srow ev">
+        <div className="g">Suggested</div>
+      </div>
+      {p.cats.suggested.map((c) => (
+        <ToolRow
+          key={c.source}
+          icon={Library}
+          name={c.name}
+          line={
+            <>
+              <span className="part">{shortSource(c.source)}</span>
+              <span className="part">{c.description}</span>
+            </>
+          }
+          end={
+            <button
+              className="btn"
+              type="button"
+              onClick={() => p.run(p.client.call("plugins.addCatalog", { source: c.source }), p.cats.reload)}
+            >
+              Add
+            </button>
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+type CatalogProps = {
+  c: SavedCatalog;
+  find: Find;
+  client: IonClient;
+  agents: HarnessInfo[];
+  plugins: PluginsData;
+  cats: CatalogsData;
+  run: Run;
+};
+
+/** A catalog's header: its name, where it's from, the commit it was read at; read again, remove. */
+function CatalogHead(p: CatalogProps) {
+  return (
+    <div className="srow ev cat">
+      <div className="g">
+        <Library />
+        {p.c.name}
+        <span className="s">{shortSource(p.c.source)}</span>
+        <span className="s mono" title="Read at this commit">
+          {p.c.commit.slice(0, 7)}
+        </span>
+      </div>
+      <button
+        className="ib"
+        type="button"
+        title="Check for a newer commit"
+        aria-label="Check for a newer commit"
+        onClick={() => p.run(p.client.call("plugins.addCatalog", { source: p.c.source }), p.cats.reload)}
+      >
+        <RefreshCw />
+      </button>
+      <button
+        className="ib"
+        type="button"
+        title="Remove catalog"
+        aria-label="Remove catalog"
+        onClick={() => p.run(p.client.call("plugins.removeCatalog", { source: p.c.source }), p.cats.reload)}
+      >
+        <X />
+      </button>
+    </div>
+  );
+}
+
+/** One of a catalog's plugins: what it is, its kinds, Installed or Install; installing asks part by part under it. */
+function Entry(
+  p: CatalogProps & {
+    e: CatalogEntry;
+    asking: InstalledPlugin | null;
+    setAsking: (k: InstalledPlugin | null) => void;
+  },
+) {
+  const { e } = p;
+  const mine = p.asking?.name === e.name;
+  const install = () =>
+    p.run(
+      p.client.call("plugins.add", {
+        source: e.source,
+        ...(e.commit ? { commit: e.commit } : {}),
+        ...(e.path ? { path: e.path } : {}),
+      }),
+      p.setAsking,
+    );
+  let end: ReactNode = null;
+  if ((p.plugins.list ?? []).some((k) => k.name === e.name)) end = <span className="s">Installed</span>;
+  else if (!mine)
+    end = (
+      <button className="btn" type="button" onClick={install}>
+        Install
+      </button>
+    );
+  return (
+    <>
+      <ToolRow
+        icon={Puzzle}
+        name={e.name}
+        line={e.description && <span className="part">{e.description}</span>}
+        mid={<Counts parts={asParts(e.counts)} />}
+        end={end}
+      />
+      {mine && (
+        <InstallAsk
+          client={p.client}
+          plugin={p.asking!}
+          agents={p.agents}
+          data={p.plugins}
+          done={() => p.setAsking(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function Catalog(p: CatalogProps) {
+  const [asking, setAsking] = useState<InstalledPlugin | null>(null);
+  const filtered = !!(p.find.q || p.find.cat);
+  return (
+    <div className="group">
+      <CatalogHead {...p} />
+      {p.c.plugins
+        .filter((e) => matches(e, p.find))
+        .map((e) => (
+          <Entry key={e.name} {...p} e={e} asking={asking} setAsking={setAsking} />
+        ))}
+      {!filtered &&
+        leftOut(p.c).map((x) => (
+          <ToolRow
+            key={x.name}
+            icon={Puzzle}
+            name={x.name}
+            dim
+            line={<span className="part warn">Left out: {x.why}</span>}
+          />
+        ))}
+    </div>
+  );
+}
+
+export function Discover(p: {
+  client: IonClient;
+  agents: HarnessInfo[];
+  plugins: PluginsData;
+  cats: CatalogsData;
+}) {
+  const [find, setFind] = useState<Find>({ q: "", cat: "" });
+  const [error, run] = useCallError();
+  const cats = [
+    ...new Set(p.cats.added.flatMap((c) => c.plugins.flatMap((e) => (e.category ? [e.category] : [])))),
+  ].sort();
+  return (
+    <>
+      <FindRow find={find} set={setFind} cats={cats} />
+      {error && <div className="perr">{error}</div>}
+      <Suggested cats={p.cats} client={p.client} run={run} />
+      {p.cats.added.map((c) => (
+        <Catalog
+          key={c.source}
+          c={c}
+          find={find}
+          client={p.client}
+          agents={p.agents}
+          plugins={p.plugins}
+          cats={p.cats}
+          run={run}
+        />
+      ))}
+    </>
+  );
+}

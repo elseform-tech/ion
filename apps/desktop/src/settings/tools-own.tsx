@@ -1,4 +1,4 @@
-import { Avatar, Layers, Puzzle } from "@ion/design-system";
+import { Avatar, Layers } from "@ion/design-system";
 import type { HarnessInfo, OwnPluginInfo, PluginBundles, ToolsInfo } from "@ion/schema";
 import { ToolRow } from "./tools-parts.js";
 
@@ -127,7 +127,7 @@ export function OwnRow(p: {
 }
 
 /** "4 skills, 1 server": what a plugin brings, in small words. */
-function bundled(b: PluginBundles): string {
+export function bundled(b: PluginBundles): string {
   const parts: [number, string][] = [
     [b.skills, "skill"],
     [b.servers, "server"],
@@ -144,7 +144,7 @@ const HOOKS = { off: "Its hooks don't run in ion", run: "Its hooks run too" } as
 const HOOKS_SHORT = { off: "don't run in ion", run: "run too" } as const;
 
 /** Its hooks, for every agent on the row: one line when they agree, else each agent's (task review, 2026-11-21). */
-function hooksLine(plugins: OwnPluginInfo[], agents: HarnessInfo[]): string {
+export function hooksLine(plugins: OwnPluginInfo[], agents: HarnessInfo[]): string {
   const said = plugins.filter((x) => x.hooks);
   const kinds = [...new Set(said.map((x) => x.hooks!))];
   if (kinds.length < 2) return kinds[0] ? HOOKS[kinds[0]] : "";
@@ -152,39 +152,4 @@ function hooksLine(plugins: OwnPluginInfo[], agents: HarnessInfo[]): string {
     (x) => `${HOOKS_SHORT[x.hooks!]} (${agents.find((h) => h.id === x.agent)?.label ?? x.agent})`,
   );
   return `Its hooks ${each.join(", ")}`;
-}
-
-/** Settings → Tools → Plugins: each agent's installed plugins, read-only, with what each brings. */
-export function Plugins(p: { info: ToolsInfo; agents: HarnessInfo[]; whose: Whose }) {
-  // Matched by name and version; one with no version by what's in it (task review, 2026-11-21).
-  const items = p.info.own.plugins.map((x) => ({
-    agent: x.agent,
-    name: x.name,
-    key: x.version ?? x.hash ?? "",
-    item: x,
-  }));
-  const rows = whoseRows(merge(items, "Another version"), p.whose);
-  if (!rows.length) return null;
-  return (
-    <div className="group">
-      {rows.map((r, i) => {
-        const all = p.info.own.plugins.filter((y) => y.name === r.name && r.agents.includes(y.agent));
-        const what = all[0] ? [bundled(all[0].bundles), hooksLine(all, p.agents)].filter(Boolean) : [];
-        return (
-          <OwnRow
-            key={`${r.name}:${i}`}
-            icon={Puzzle}
-            r={r}
-            agents={p.agents}
-            off={offIn(r, p.info.own, "plugins", p.agents)}
-            line={what.map((w) => (
-              <span key={w} className="part">
-                {w}
-              </span>
-            ))}
-          />
-        );
-      })}
-    </div>
-  );
 }

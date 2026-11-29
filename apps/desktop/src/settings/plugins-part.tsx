@@ -1,0 +1,282 @@
+import type { IonClient } from "@ion/client/browser";
+import {
+  AppWindow,
+  Avatar,
+  BookOpen,
+  Bot,
+  Check,
+  FileCode,
+  Globe,
+  KeyRound,
+  type LucideIcon,
+  PlugZap,
+  Puzzle,
+  ShieldX,
+  SquareTerminal,
+  Webhook,
+} from "@ion/design-system";
+import type { HarnessInfo, PartReview, PluginPart, PluginPartKind, PluginUse } from "@ion/schema";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { useCallError } from "../callError.js";
+import { ION_WHERE, partName, type PartRowData, tokensText, USE_NAMES } from "./plugins-data.js";
+import { Switch } from "./Switch.js";
+
+/**
+ * One part of a plugin, as the lab's prow draws it (Plan 24 Task 6): its kind, its name (a hook by its event), a chip
+ * (Changed, Can't run here, Not used lately), its line (matcher, what it runs, what it uses, its size, what it needs),
+ * where it runs (faces), then Review, Refuse if it fails, and its switch.
+ */
+
+export const KIND: Record<PluginPartKind, [LucideIcon, string]> = {
+  skill: [BookOpen, "Skill"],
+  mcp: [PlugZap, "MCP server"],
+  hook: [Webhook, "Hook"],
+  command: [SquareTerminal, "Command"],
+  agent: [Bot, "Subagent"],
+  "output-style": [Puzzle, "Output style"],
+  other: [Puzzle, "Other"],
+};
+
+const USE_ICON: Record<PluginUse, LucideIcon> = {
+  python: FileCode,
+  node: FileCode,
+  network: Globe,
+  "claude-account": KeyRound,
+  shell: AppWindow,
+};
+
+const labelOf = (agents: HarnessInfo[], id: string) => agents.find((h) => h.id === id)?.label ?? id;
+const ALL = ["claude-code", "codex", "grok-build", "opencode"];
+
+/** Where it runs, in words: a hook in ion (when), every agent, or the agents that read it themselves. */
+function whereText(p: Pick<PluginPart, "runsIn" | "event" | "kind">, agents: HarnessInfo[]): string {
+  if (p.runsIn === "ion") return p.kind === "hook" ? (ION_WHERE[p.event ?? ""] ?? "ion") : "Every agent";
+  if (ALL.every((a) => p.runsIn.includes(a))) return "Every agent";
+  const names = p.runsIn.map((a) => labelOf(agents, a)).join(", ");
+  return p.runsIn.length === 1 ? `${names} only` : names;
+}
+
+/** The faces column: ion's face for a hook ion runs, a check for every agent, else each agent's face. */
+export function Where({
+  p,
+  agents,
+}: {
+  p: Pick<PluginPart, "runsIn" | "event" | "kind">;
+  agents: HarnessInfo[];
+}) {
+  const text = whereText(p, agents);
+  let faces: ReactNode;
+  if (p.runsIn === "ion" && p.kind === "hook") faces = <Avatar ion="chief" />;
+  else if (text === "Every agent") faces = <Check />;
+  else faces = (p.runsIn as string[]).map((a) => <Avatar key={a} harness={a} />);
+  return (
+    <span className="all" title={text}>
+      {faces}
+      <span className="wt">{text}</span>
+    </span>
+  );
+}
+
+/** Its size in each agent's prompt: the most any loads, each agent's on hover. Nothing is turned off for it. */
+export function Tokens({ tokens, agents }: { tokens?: Record<string, number>; agents: HarnessInfo[] }) {
+  const all = Object.entries(tokens ?? {});
+  if (!all.length) return null;
+  const most = Math.max(...all.map(([, n]) => n));
+  const title = all.map(([a, n]) => `${labelOf(agents, a)} ${tokensText(n)}`).join(" · ");
+  return (
+    <span className="part" title={title}>
+      {tokensText(most)} tokens
+    </span>
+  );
+}
+
+export const Uses = ({ uses, fresh }: { uses: PluginUse[]; fresh?: boolean }) =>
+  uses.map((u) => {
+    const Icon = USE_ICON[u];
+    return (
+      <span key={u} className={`part use${fresh ? " warn" : ""}`}>
+        <Icon />
+        {fresh ? `New: ${USE_NAMES[u]}` : USE_NAMES[u]}
+      </span>
+    );
+  });
+
+/** Why it can't run here at all: it runs nowhere, or only in Claude Code for a reason ion can't serve. */
+const cantRun = (p: PluginPart) =>
+  Array.isArray(p.runsIn) && !p.runsIn.length ? (p.why ?? "Can't run here") : null;
+
+function chipOf(p: PluginPart): string | null {
+  if (cantRun(p)) return "Can't run here";
+  if (p.changed) return "Changed";
+  return p.stale ? "Not used lately" : null;
+}
+
+/** The part's line: matcher, what it runs, what it uses, its size, the agents it can't fully run on, what it needs. */
+function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
+  const p = row.parts[0]!;
+  const more = row.parts.slice(1).map(partName);
+  return (
+    <>
+      {p.matcher && <span className="part mono">{p.matcher}</span>}
+      {more.length > 0 && <span className="part">and {more.join(", ")}</span>}
+      {p.line && <span className="part">{p.line}</span>}
+      <Uses uses={p.uses} />
+      <Tokens tokens={p.tokens} agents={agents} />
+      {p.partial?.length ? (
+        <span className="part warn" title={p.why}>
+          Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
+        </span>
+      ) : null}
+      {p.keys?.length ? (
+        <span className="part warn">
+          Needs a key: <span className="mono">{p.keys.join(", ")}</span>
+        </span>
+      ) : null}
+      {cantRun(p) && <span className="part warn">{cantRun(p)}</span>}
+    </>
+  );
+}
+
+/** What a part's controls do: turn its parts on or off, set refuse-if-it-fails, open its review. */
+export type PartActs = {
+  turn: (parts: PluginPart[], on: boolean) => void;
+  refuse?: (p: PluginPart, on: boolean) => void;
+  review?: (p: PluginPart) => void;
+};
+
+/** A part's row (`.trow.sub`), indented under its plugin. */
+export function PartRow(p: {
+  row: PartRowData;
+  agents: HarnessInfo[];
+  acts: PartActs;
+  plugin?: string;
+  /** On another tab: a plain row, not indented under its plugin. */
+  flat?: boolean;
+}) {
+  const first = p.row.parts[0]!;
+  const [Icon, kind] = KIND[first.kind];
+  const name = partName(first);
+  const chip = chipOf(first);
+  return (
+    <div className={p.flat ? "trow" : "trow sub"}>
+      <span className="ti" title={kind}>
+        <Icon />
+      </span>
+      <div>
+        <span className="tname">{name}</span>
+        {chip && <span className="chip">{chip}</span>}
+        {p.plugin && (
+          <span className="org">
+            <span title="From a plugin">
+              <Puzzle />
+              {p.plugin}
+            </span>
+          </span>
+        )}
+        <div className="s">
+          <Line row={p.row} agents={p.agents} />
+        </div>
+      </div>
+      <span className="hsup">{!cantRun(first) && <Where p={first} agents={p.agents} />}</span>
+      <PartEnd row={p.row} acts={p.acts} name={name} />
+    </div>
+  );
+}
+
+/** A part's controls: Review when changed, Refuse if it fails for a hook ion runs, its switch (none if it can't run). */
+function PartEnd(p: { row: PartRowData; acts: PartActs; name: string }) {
+  const first = p.row.parts[0]!;
+  const ionHook = first.kind === "hook" && first.runsIn === "ion";
+  return (
+    <div className="acts2">
+      {first.changed && p.acts.review && (
+        <button className="btn" type="button" onClick={() => p.acts.review?.(first)}>
+          Review
+        </button>
+      )}
+      {ionHook && p.acts.refuse && (
+        <span className="swl" title="Refuse the call if this hook fails">
+          <ShieldX />
+          <Switch
+            label="Refuse if it fails"
+            on={!!first.failClosed}
+            onPick={(v) => p.acts.refuse?.(first, v)}
+          />
+        </span>
+      )}
+      {!cantRun(first) && (
+        <Switch
+          label={p.name}
+          on={p.row.parts.some((x) => x.on)}
+          disabled={!!first.changed}
+          onPick={(v) => p.acts.turn(p.row.parts, v)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** "+import os" green, "-old" red, the rest as it is. */
+const DiffText = ({ text }: { text: string }) => (
+  <pre>
+    {text.split("\n").map((l, i) => (
+      <Fragment key={i}>
+        {i > 0 && "\n"}
+        {l.startsWith("+") || l.startsWith("-") ? (
+          <span className={l[0] === "+" ? "add" : "del"}>{l}</span>
+        ) : (
+          l
+        )}
+      </Fragment>
+    ))}
+  </pre>
+);
+
+/**
+ * Review of a changed part (the user, 2026-11-28): its changed files against the commit installed and what it newly
+ * uses, then Turn on as it is now (the hash shown here: files changed again since are refused).
+ */
+export function ReviewPanel(p: {
+  client: IonClient;
+  plugin: string;
+  part: PluginPart;
+  commit: string;
+  done: (turned: boolean, r?: PartReview) => void;
+}) {
+  const [review, setReview] = useState<PartReview | null>(null);
+  const [error, run] = useCallError();
+  const { client, plugin } = p;
+  const id = p.part.id;
+  useEffect(
+    () => run(client.call("plugins.review", { name: plugin, part: id }), setReview),
+    [client, plugin, id, run],
+  );
+  return (
+    <div className="pdiff">
+      {error && <div className="warn">{error}</div>}
+      {review && (
+        <>
+          <div>
+            <Uses uses={review.newUses} fresh /> {review.newUses.length > 0 && "· "}against{" "}
+            <span className="mono">{p.commit.slice(0, 7)}</span>
+            {review.note && <span className="warn"> · {review.note}</span>}
+          </div>
+          {review.files.map((f) => (
+            <Fragment key={f.path}>
+              <div className="pf">{f.path}</div>
+              <DiffText text={f.diff} />
+            </Fragment>
+          ))}
+        </>
+      )}
+      <div className="acts">
+        <button className="btn" type="button" onClick={() => p.done(false)}>
+          Cancel
+        </button>
+        <button className="btn pri" type="button" disabled={!review} onClick={() => p.done(true, review!)}>
+          Turn on as it is now
+        </button>
+      </div>
+    </div>
+  );
+}

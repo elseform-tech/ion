@@ -1,7 +1,7 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
 import { Copy, PlugZap, Wrench } from "@ion/design-system";
 import type { HarnessInfo, McpToolInfo, OwnServerInfo, ToolsInfo } from "@ion/schema";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useCallError } from "../callError.js";
 import { CANT_OPEN, openLink } from "../opener.js";
 import { Switch } from "./Switch.js";
@@ -302,8 +302,11 @@ export function Connections(p: {
   set: (t: ToolsInfo) => void;
   at?: string | null;
   whose: Whose;
+  /** Plugins' servers (Plan 24 Task 6), after ion's own. */
+  extra?: ReactNode[];
 }) {
   const { info } = p;
+  const extra = p.whose === "all" || p.whose === "ion" ? (p.extra ?? []) : [];
   const part: Part = { ...p, locked: !!info.keychainProblem, at: p.at ?? null };
   const rows = whoseRows(rowsOf(info), p.whose);
   const launch = new Map(info.own.servers.map((s) => [`${s.agent}:${s.name}`, s.launch]));
@@ -313,7 +316,7 @@ export function Connections(p: {
     <>
       {info.mcpProblem && <div className="perr">{info.mcpProblem}</div>}
       {info.keychainProblem && <div className="perr">{info.keychainProblem}</div>}
-      {(rows.length > 0 || leftOut.length > 0 || repos.length > 0) && (
+      {(rows.length > 0 || leftOut.length > 0 || repos.length > 0 || extra.length > 0) && (
         <div className="group">
           {rows.map((r, i) =>
             r.ion ? (
@@ -329,6 +332,7 @@ export function Connections(p: {
               />
             ),
           )}
+          {extra}
           {repos.map((s) => (
             <RepoRow key={s.repo?.id} s={s} part={part} />
           ))}

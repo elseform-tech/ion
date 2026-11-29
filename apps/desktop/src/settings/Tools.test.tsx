@@ -29,6 +29,11 @@ const NAMES = [
   "A routine ran",
   "A chat is archived",
   "The briefing is posted",
+  // A chat's own events (Plan 24 Task 6).
+  "After a tool runs",
+  "Before a message is sent",
+  "A session starts",
+  "A turn ends",
 ];
 const EVENTS = HOOK_EVENTS.map((e, i) => [e, NAMES[i]!] as const);
 const FINISHED = HOOK_EVENTS[2];
