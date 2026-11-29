@@ -197,7 +197,7 @@ describe("an agent's own tool call is judged by ion", () => {
 // says run_terminal_command, opencode bash. MCP names come as Grok `server__tool`, opencode `server_tool`.
 describe("Grok's and opencode's calls for a plugin's hook", () => {
   const grok = (toolName: string, toolInput: Record<string, unknown>) =>
-    grokClaudeCall(grokToCall({ toolName, toolInput, toolInputTruncated: false })!, []);
+    grokClaudeCall(grokToCall({ toolName, toolInput, toolInputTruncated: false })!);
   it("are Claude's for Grok", () => {
     expect(grok("run_terminal_command", { command: "rm -rf x" })).toEqual([
       { tool_name: "Bash", tool_input: { command: "rm -rf x" } },
@@ -222,7 +222,7 @@ describe("Grok's and opencode's calls for a plugin's hook", () => {
       input: { command: "ls", locations: [] },
       added: ["locations"],
     };
-    expect(grokClaudeCall(prompt, [])).toEqual([{ tool_name: "Bash", tool_input: { command: "ls" } }]);
+    expect(grokClaudeCall(prompt)).toEqual([{ tool_name: "Bash", tool_input: { command: "ls" } }]);
   });
 
   it("are Claude's for opencode, an MCP tool by the run's server it names", () => {

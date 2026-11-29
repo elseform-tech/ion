@@ -199,7 +199,7 @@ describe("ion's hook script", () => {
 // Plan 24 Task 3 (plugins research, "Hard cases"): Codex's apply_patch is a patch, not old_string/new_string; a
 // plugin's hook (hookify's file rules) reads Claude's Edit and Write.
 describe("Codex's calls for a plugin's hook", () => {
-  const at = (payload: unknown) => codexClaudeCall(codexGateCall(payload)!, []);
+  const at = (payload: unknown) => codexClaudeCall(codexGateCall(payload)!);
   it("are Bash for a command, unwrapped from Codex's shell", () => {
     expect(at({ tool_name: "Bash", tool_input: { command: "rm -rf ./tmp" }, cwd: "/w" })).toEqual([
       { tool_name: "Bash", tool_input: { command: "rm -rf ./tmp" } },
@@ -236,7 +236,7 @@ describe("Codex's calls for a plugin's hook", () => {
       summary: "/w/a",
       input: { file_path: "/w/a", locations: ["/w/a"] },
     };
-    expect(codexClaudeCall(prompt, [])).toEqual([{ tool_name: "Edit", tool_input: { file_path: "/w/a" } }]);
+    expect(codexClaudeCall(prompt)).toEqual([{ tool_name: "Edit", tool_input: { file_path: "/w/a" } }]);
   });
 
   it("keep an MCP tool's name, and name a web search and an image Claude's way", () => {
