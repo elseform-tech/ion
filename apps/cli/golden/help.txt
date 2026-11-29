@@ -20,6 +20,7 @@ Commands:
   memory                             What ion remembers
   todo                               Your to-dos
   decisions                          Your answers, and what came of them
+  sandbox                            What you let past ion's sandbox (Always)
   agents                             Coding agents and their models
   mcp                                MCP servers ion gives every agent (each
                                      agent manages its own)

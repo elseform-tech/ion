@@ -356,12 +356,18 @@ export class SandboxAsks {
   }
 
   /** Every Always you gave, item by item (Settings). */
-  async list(): Promise<{ key: string; name: string; kind: string; items: (Item & { text: string })[] }[]> {
+  async list(): Promise<
+    { key: string; name: string; kind: string; items: (Item & { text: string; shown: string })[] }[]
+  > {
     return Object.entries(this.read()).map(([key, k]) => ({
       key,
       name: k.name,
       kind: k.kind,
-      items: (k.items ?? []).map((i) => ({ ...plain(i), text: itemText(i, this.d.where) })),
+      items: (k.items ?? []).map((i) => ({
+        ...plain(i),
+        text: itemText(i, this.d.where),
+        shown: shownTarget(i, this.d.where),
+      })),
     }));
   }
 

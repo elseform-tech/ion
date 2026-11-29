@@ -30,7 +30,28 @@ function itemOf(a: {
 
 const KEY = /^(hook|server|plugin|agent):/;
 
-export const sandboxHandlers: Pick<Handlers, "tools.keepInSandbox" | "chat.allowed" | "chat.takeBack"> = {
+/** Every Always, one line each with its project (`ion sandbox`). */
+async function everyAlways(ctx: Ctx) {
+  const list = (await ctx.asks?.list()) ?? [];
+  return list.flatMap((x) =>
+    x.items.map((i) => ({
+      key: x.key,
+      who: x.name,
+      kind: x.kind as AllowedLine["kind"],
+      op: i.op,
+      target: i.target,
+      shown: i.shown,
+      scope: "project" as const,
+      project: /@([^@]+)$/.exec(x.key)?.[1] ?? null,
+    })),
+  );
+}
+
+export const sandboxHandlers: Pick<
+  Handlers,
+  "tools.keepInSandbox" | "tools.sandboxAllowed" | "chat.allowed" | "chat.takeBack"
+> = {
+  "tools.sandboxAllowed": (_a, ctx) => everyAlways(ctx),
   "chat.allowed": (a, ctx) => allowed(ctx, String(a.chatId ?? "")),
   // Yours alone (a chat's agent can't call it, run-calls.ts): one line taken back, asked again if it's blocked.
   "chat.takeBack": async (a, ctx) => {

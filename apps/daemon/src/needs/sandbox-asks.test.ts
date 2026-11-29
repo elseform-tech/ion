@@ -294,7 +294,12 @@ describe("your answers", () => {
     expect(await fresh().allowedItems({ ...hook, hash: "b" }, "c2")).toEqual([]);
     const list = await fresh().list();
     expect(list).toEqual([
-      { key: "hook:h1@app", name: "Log", kind: "hook", items: [{ ...write("/a"), text: "write to /a" }] },
+      {
+        key: "hook:h1@app",
+        name: "Log",
+        kind: "hook",
+        items: [{ ...write("/a"), text: "write to /a", shown: "/a" }],
+      },
     ]);
     await fresh().takeBack("hook:h1@app", write("/a"));
     expect(await fresh().allowedItems(hook, "c2")).toEqual([]);

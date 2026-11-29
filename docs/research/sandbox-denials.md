@@ -144,6 +144,9 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
   Always items, one line each (kind icon, who, the target in mono cut in the middle, "this chat" or "project", ✕).
   A take back is in effect from its next step: a server starts again (every chat's, for a project's Always), a hook
   and an agent's run take it at their next start. What the judge, Full or ion allowed on its own isn't listed.
+  Every chat in the project shows the project's Always, a new one with no worktree or an archived one too (its panel
+  then holds only this group). `ion sandbox` lists every Always with its project and `ion sandbox rm <n>` takes one
+  back (commit review, 2026-11-29: always reachable, though Settings has no list).
 - **What the sandbox doesn't cover:** reads outside ion's folders (`~/.ssh` included) and the network for agents and
   servers aren't sandboxed at all. They are the gate's (Auto's rules refuse your secrets) and the judge's.
 - **Linux** keeps #62: the text triggers, "Let <hook> write outside the chat's folder?", a server's two steps.

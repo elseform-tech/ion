@@ -40,6 +40,14 @@ export type ToolsCommands = {
     result: { ok: true };
   };
   /**
+   * Every Always that lets something past ion's sandbox, one line each with its project (`ion sandbox`; commit review,
+   * 2026-11-29: always reachable for take back, though Settings has no list).
+   */
+  "tools.sandboxAllowed": {
+    args: Record<string, never>;
+    result: (import("./sandbox.js").AllowedLine & { project: string | null })[];
+  };
+  /**
    * Starts signing in to a remote server (OAuth): the page the app opens in your browser. A server that can't
    * register ion needs a client ID (and maybe a secret, kept in the keychain).
    */
@@ -88,6 +96,7 @@ export const TOOLS_COMMANDS = [
   "tools.updateHook",
   "tools.removeHook",
   "tools.keepInSandbox",
+  "tools.sandboxAllowed",
   "tools.signIn",
   "tools.signOut",
   "tools.search",

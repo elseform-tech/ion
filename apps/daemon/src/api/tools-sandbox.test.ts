@@ -82,6 +82,18 @@ describe("a chat's allowed lines (its side panel)", () => {
   });
 });
 
+// Commit review, 2026-11-29: every Always stays reachable for take back without a list in Settings: `ion sandbox`.
+describe("every Always (ion sandbox)", () => {
+  it("lists each item with its project", async () => {
+    const { ctx } = await setup();
+    const all = await sandboxHandlers["tools.sandboxAllowed"]({}, ctx);
+    expect(all.map((l) => [l.who, l.op, l.shown, l.project])).toEqual([
+      ["opencode", "write", "~/notes.txt", "app"],
+      ["opencode", "exec", "/usr/local/bin/tf", "app"],
+    ]);
+  });
+});
+
 describe("a tool's Always, taken back", () => {
   it("takes back one item, then all of it", async () => {
     const { ctx, asks, thing } = await setup();
