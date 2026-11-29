@@ -11,6 +11,7 @@ import {
   type ServerCapabilities,
 } from "@modelcontextprotocol/sdk/types.js";
 import { GroupTransport } from "./group-transport.js";
+import { unpinned } from "./unpinned.js";
 
 /** One of your local servers, as mcp.json runs it (its `${NAME}`s filled). */
 export type StdioSpec = McpSpec & { transport: "stdio" };
@@ -59,7 +60,7 @@ export type BridgeOpts = {
 };
 
 /** A server as ion asks about it: its key, what it runs, its name. */
-type OutsideServer = { key: string; hash: string; name: string; kind: "server" };
+type OutsideServer = { key: string; hash: string; name: string; kind: "server"; onceOnly?: true };
 
 const outsideOf = (spec: StdioSpec): OutsideServer => ({
   key: spec.letOut?.key ?? `server:${spec.name}`,
@@ -71,6 +72,8 @@ const outsideOf = (spec: StdioSpec): OutsideServer => ({
       .slice(0, 32),
   name: spec.name,
   kind: "server",
+  // An unpinned package can change under the same command: never Always (security review, 2026-11-29).
+  ...(unpinned(spec.command, spec.args) ? { onceOnly: true as const } : {}),
 });
 
 /** Stopping this soon after it started counts as not starting (in the sandbox: ion asks). */

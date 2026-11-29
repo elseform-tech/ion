@@ -13,7 +13,17 @@ import type { NeedsService } from "./service.js";
  * `plugin:<plugin>:<part>` (a plugin's hook or server), `server:<name>` (your server); `hash`: what it runs now, so an
  * Always holds only until that changes.
  */
-export type OutsideThing = { key: string; hash: string; name: string; kind: "hook" | "server" };
+export type OutsideThing = {
+  key: string;
+  hash: string;
+  name: string;
+  kind: "hook" | "server";
+  /**
+   * What it runs can change under the same command (a worktree script, an unpinned package; security review,
+   * 2026-11-29): Allow once or No, never Always.
+   */
+  onceOnly?: true;
+};
 
 const ONCE = "Allow once";
 const ALWAYS = "Always";
@@ -23,6 +33,8 @@ const CHOICES = [
   { label: ALWAYS, consequence: "Until what it runs changes, or you take it back in Settings" },
   { label: NO, consequence: "Not asked again in this chat" },
 ];
+
+const choicesOf = (t: OutsideThing) => (t.onceOnly ? CHOICES.filter((c) => c.label !== ALWAYS) : CHOICES);
 
 const questionOf = (t: OutsideThing) =>
   t.kind === "hook"
@@ -117,7 +129,7 @@ export class Outside {
     const needId = this.d.needs.raiseAsk({
       ...at,
       question: questionOf(t),
-      choices: CHOICES,
+      choices: choicesOf(t),
       noRemember: true,
       sandbox: true,
     });
@@ -148,9 +160,16 @@ export class Outside {
     const entry = [...this.open.entries()].find(([, o]) => o.needId === needId);
     if (!entry) throw new UserError("That's already answered");
     const [key, { thing }] = entry;
+    const choices = choicesOf(thing);
     const label =
-      typeof pick === "number" ? CHOICES[pick - 1]?.label : CHOICES.find((c) => c.label === pick)?.label;
-    if (!label) throw new UserError("Pick Allow once, Always or No");
+      typeof pick === "number" ? choices[pick - 1]?.label : choices.find((c) => c.label === pick)?.label;
+    if (!label)
+      throw new UserError(
+        `Pick ${choices
+          .map((c) => c.label)
+          .join(", ")
+          .replace(/, (\w+)$/, " or $1")}`,
+      );
     const need = needsView.find(this.d.db, needId);
     this.d.needs.answered(needId, label, "chat");
     this.open.delete(key);
@@ -181,11 +200,21 @@ export class Outside {
     return this.pending;
   }
 
-  /** Taken back in Settings: in the sandbox again (asked again if it's blocked). */
-  forget(key: string): void {
-    this.once.delete(key);
-    const all = this.read();
-    delete all[key];
-    this.write(all);
+  /** The keys kept for it: itself, and one per project (`<key>@<project>`). */
+  private keysOf(base: string): string[] {
+    return Object.keys(this.read()).filter((k) => k === base || k.startsWith(`${base}@`));
+  }
+
+  /** Whether you said Always to it in any project, as it runs now (Settings shows it). */
+  async alwaysAny(base: string, hash: string): Promise<boolean> {
+    for (const k of this.keysOf(base)) if (await this.always(k, hash)) return true;
+    return false;
+  }
+
+  /** Taken back in Settings: in the sandbox again everywhere (asked again if it's blocked). */
+  forget(base: string): void {
+    const gone = new Set(this.keysOf(base));
+    for (const k of this.once.keys()) if (k === base || k.startsWith(`${base}@`)) this.once.delete(k);
+    this.write(Object.fromEntries(Object.entries(this.read()).filter(([k]) => !gone.has(k))));
   }
 }

@@ -38,8 +38,8 @@ async function withOutside(
       ...g,
       hooks: await Promise.all(
         g.hooks.map(async (h) => {
-          const t = ownThing(h);
-          return (await out.always(t.key, t.hash)) ? { ...h, outside: true as const } : h;
+          const hash = ownThing(h, null).hash;
+          return (await out.alwaysAny(`hook:${h.id}`, hash)) ? { ...h, outside: true as const } : h;
         }),
       ),
     })),
@@ -48,7 +48,7 @@ async function withOutside(
     info.mcp.map(async (m) => {
       const s = servers.find((x) => x.name === m.id);
       const l = s?.transport === "stdio" ? ownLetOut(s) : null;
-      return l && (await out.always(l.key, l.hash)) ? { ...m, outside: true as const } : m;
+      return l && (await out.alwaysAny(l.key, l.hash)) ? { ...m, outside: true as const } : m;
     }),
   );
   return { ...info, hooks, mcp };

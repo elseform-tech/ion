@@ -89,7 +89,7 @@ export type Given = Omit<ReturnType<typeof throughIon>, "local"> & { bridges: Ru
  */
 export function givenToRun(
   store: EventStore,
-  l: { chatId: string; runId: string; cwd: string },
+  l: { chatId: string; runId: string; cwd: string; projectId?: string },
   yours: Omit<RunServers, "skipped">,
   o: {
     ion: { url: string; key: string } | null;
@@ -106,9 +106,9 @@ export function givenToRun(
     ...(out
       ? {
           outside: {
-            allowed: (t) => out.allowed(t, l.chatId),
-            used: (k) => out.used(k, l.chatId),
-            blocked: (t) => void out.blocked(t, l).catch(() => {}),
+            allowed: (t) => out.allowed(inProject(t, l), l.chatId),
+            used: (k) => out.used(inProject({ key: k }, l).key, l.chatId),
+            blocked: (t) => void out.blocked(inProject(t, l), l).catch(() => {}),
           },
         }
       : {}),
@@ -121,13 +121,22 @@ export function givenToRun(
   });
   for (const s of local) given.upstreams.set(s.name, bridges.get(s.name) as LocalUpstream);
   // You let one out while the run goes on: this chat's starts again, outside, on its next request (not other chats').
-  const retry = (key: string, chatId: string) => chatId === l.chatId && bridges.retry(key);
+  const retry = (key: string, chatId: string) =>
+    chatId === l.chatId && bridges.retry(key.replace(/@[^@]*$/, ""));
   const off = out && local.length ? out.onAllow(retry) : () => {};
   const close = async () => {
     off();
     await bridges.close();
   };
   return { ...given, bridges: { ...bridges, close } };
+}
+
+/**
+ * Your server as ion asks about it in this chat's project (security review, 2026-11-29: an Always is for one project);
+ * a plugin's keeps its part's key, tied to its hash.
+ */
+function inProject<T extends { key: string }>(t: T, l: { projectId?: string }): T {
+  return t.key.startsWith("server:") ? { ...t, key: `${t.key}@${l.projectId ?? "-"}` } : t;
 }
 
 /** Local servers run in the OS sandbox, away from ion's folders (when ion knows its config's folder). */

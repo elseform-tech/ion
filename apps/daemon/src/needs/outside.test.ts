@@ -124,6 +124,32 @@ describe("ion's question when its sandbox blocked something", () => {
     expect(needs.open()).toHaveLength(1);
   });
 
+  // Security review, 2026-11-29: what runs code that can change under the same command line (a worktree script, an
+  // unpinned npx or uvx package) is let out once at a time: no Always.
+  it("offers no Always for what can change under the same command", async () => {
+    const o = fresh();
+    await o.blocked({ ...hook, onceOnly: true }, at);
+    const n = needs.open()[0]!;
+    expect(n.choices!.map((c) => c.label)).toEqual(["Allow once", "No"]);
+    expect(() => o.answer(n.needId, "Always")).toThrow(/Pick Allow once or No/);
+    o.answer(n.needId, 2);
+    expect(await o.allowed(hook, "c1")).toBe(false);
+  });
+
+  it("takes back every project's Always for it, and says whether any holds", async () => {
+    const o = fresh();
+    for (const key of ["hook:h1@app", "hook:h1@other"]) {
+      await o.blocked({ ...hook, key }, at);
+      o.answer(needs.open()[0]!.needId, "Always");
+      await o.settled();
+    }
+    expect(await o.alwaysAny("hook:h1", "a")).toBe(true);
+    expect(await o.alwaysAny("hook:h1", "b")).toBe(false);
+    expect(await o.alwaysAny("hook:h", "a")).toBe(false);
+    o.forget("hook:h1");
+    expect(await o.alwaysAny("hook:h1", "a")).toBe(false);
+  });
+
   it("an Always written by hand isn't taken", async () => {
     writeFileSync(file, JSON.stringify({ always: { "hook:h1": "made-up" } }));
     expect(await fresh().allowed(hook, "c1")).toBe(false);

@@ -17,12 +17,41 @@ export const wasBlocked = (r: HookResult): boolean => BLOCKED.test(`${r.stderr}\
 
 const hashOf = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 32);
 
-/** Your hook: by its id, tied to what it runs. */
-export const ownThing = (h: Pick<HookEntry, "id" | "name" | "run">): OutsideThing => ({
-  key: `hook:${h.id}`,
+/** Tools that run code or read config from the folder they're in (a hook runs in the chat's worktree). */
+const RUNNERS = new Set(
+  (
+    "npm npx pnpm pnpx yarn bun bunx deno make just task uv uvx poetry pipenv cargo go gradle gradlew mvn rake " +
+    "bundle tox nox pytest jest vitest git source . node python python3 ruby perl php bash sh zsh fish"
+  ).split(" "),
+);
+const SCRIPT = /\.(sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl|php)$/;
+const outsideWorktree = (w: string) => w.startsWith("/") || w.startsWith("~") || w.startsWith("$HOME/");
+
+/**
+ * Whether a hook's command runs code from the chat's worktree, where it runs (security review, 2026-11-29): a
+ * relative path or script, or a tool that runs the folder's own code or config. Conservative: when unsure, yes.
+ */
+export function runsWorktreeCode(run: string): boolean {
+  const words = run.split(/[\s;&|()<>`'"=]+/).filter(Boolean);
+  return words.some(
+    (w) =>
+      RUNNERS.has(w.split("/").pop() ?? w) || (!outsideWorktree(w) && (w.includes("/") || SCRIPT.test(w))),
+  );
+}
+
+/**
+ * Your hook: by its id in this project (an Always is for one project), tied to what it runs; one that runs worktree
+ * code is let out once at a time (security review, 2026-11-29).
+ */
+export const ownThing = (
+  h: Pick<HookEntry, "id" | "name" | "run">,
+  projectId: string | null,
+): OutsideThing => ({
+  key: `hook:${h.id}@${projectId ?? "-"}`,
   hash: hashOf(h.run),
   name: h.name,
   kind: "hook",
+  ...(runsWorktreeCode(h.run) ? { onceOnly: true as const } : {}),
 });
 
 /** A plugin's hook: by its part, tied to its files' hash. */

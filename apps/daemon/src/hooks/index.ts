@@ -363,7 +363,7 @@ export class Hooks {
     const before = event === "tool.before";
     const folder = this.folderOf(w);
     const sb = this.o.sandbox;
-    const thing = ownThing(h);
+    const thing = ownThing(h, w.projectId);
     const out = !!folder.worktree && (await this.isOut(thing, w.chatId));
     const box =
       sb && (folder.worktree || folder.unchecked) ? worktreeSandbox(sb, folder.worktree ?? null, out) : null;
