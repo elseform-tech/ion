@@ -2,7 +2,15 @@ import type { HookEntry } from "@ion/config";
 import type { RunSandbox } from "@ion/adapter-kit";
 import type { HookPart } from "./compat.js";
 import { worktreeSandbox } from "./folder.js";
-import { callOfPayload, type HookPlan, hookPlan, type OutsideGate, ownThing, partThing } from "./outside.js";
+import {
+  callOfPayload,
+  type HookPlan,
+  hookPlan,
+  type OutsideGate,
+  ownThing,
+  partKey,
+  partThing,
+} from "./outside.js";
 
 type PlanOpts = Parameters<typeof hookPlan>[0];
 type At = Parameters<typeof hookPlan>[2];
@@ -17,7 +25,7 @@ export function partBox(
   part: HookPart,
   o: { out: Set<string>; plans: Map<string, HookPlan> },
 ) {
-  const key = partThing(part).key;
+  const key = partKey(part);
   const plan = o.plans.get(key);
   const box = worktreeSandbox(sb, worktree, !!plan?.full || o.out.has(key), plan?.extra);
   const watch = plan?.start?.();
@@ -34,20 +42,22 @@ export function partBox(
 /** Each part's sandbox plan for this run (by key). */
 export async function plansFor(o: PlanOpts, parts: HookPart[], at: At): Promise<Map<string, HookPlan>> {
   const all = await Promise.all(
-    parts.map(async (p) => [partThing(p).key, await hookPlan(o, partThing(p), at)] as const),
+    parts.map(async (p) => [partKey(p), await hookPlan(o, partThing(p, at.projectId), at)] as const),
   );
   return new Map(all);
 }
 
-/** Linux: the parts you let out of the sandbox now (by key). */
+/** Linux: the parts you let out of the sandbox now in this chat's project (by part). */
 export async function letOut(
   gate: OutsideGate | undefined,
   parts: HookPart[],
-  chatId: string,
+  run: { chatId: string; projectId: string | null },
 ): Promise<Set<string>> {
   if (!gate) return new Set();
   const keys = await Promise.all(
-    parts.map(async (p) => ((await gate.allowed(partThing(p), chatId)) ? partThing(p).key : null)),
+    parts.map(async (p) =>
+      (await gate.allowed(partThing(p, run.projectId), run.chatId)) ? partKey(p) : null,
+    ),
   );
   return new Set(keys.filter((k): k is string => k !== null));
 }

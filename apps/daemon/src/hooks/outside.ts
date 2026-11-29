@@ -64,11 +64,18 @@ export const ownThing = (
   ...(runsWorktreeCode(h.run) ? { onceOnly: true as const } : {}),
 });
 
-/** A plugin's hook: by its part, tied to its files' hash. */
+/** A plugin's part as ion's own maps know it in one run (never what an Always is kept under). */
+export const partKey = (p: Pick<HookPart, "plugin" | "id">) => `plugin:${p.plugin}:${p.id}`;
+
+/**
+ * A plugin's hook: by its part in this project (coordinator's review, 2026-11-29: nothing is global; an Always is for
+ * one project, as the question says), tied to its files' hash.
+ */
 export const partThing = (
   p: Pick<HookPart, "plugin" | "id" | "event" | "command" | "hash">,
+  projectId: string | null,
 ): OutsideThing => ({
-  key: `plugin:${p.plugin}:${p.id}`,
+  key: `${partKey(p)}@${projectId ?? "-"}`,
   hash: p.hash ?? hashOf(p.command),
   name: `${p.plugin}'s ${p.event} hook`,
   kind: "hook",

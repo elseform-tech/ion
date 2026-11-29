@@ -181,11 +181,11 @@ function bridgeReport(
 }
 
 /**
- * Your server as ion asks about it in this chat's project (security review, 2026-11-29: an Always is for one project);
- * a plugin's keeps its part's key, tied to its hash.
+ * A server as ion asks about it in this chat's project (security review, 2026-11-29: an Always is for one project); a
+ * plugin's too, its part's key tied to its hash (coordinator's review, 2026-11-29: nothing is global).
  */
-function inProject<T extends { key: string }>(t: T, l: { projectId?: string }): T {
-  return t.key.startsWith("server:") ? { ...t, key: `${t.key}@${l.projectId ?? "-"}` } : t;
+export function inProject<T extends { key: string }>(t: T, l: { projectId?: string }): T {
+  return /^(server|plugin):/.test(t.key) ? { ...t, key: `${t.key}@${l.projectId ?? "-"}` } : t;
 }
 
 /** Local servers run in the OS sandbox, away from ion's folders (when ion knows its config's folder). */

@@ -196,9 +196,13 @@ export class Outside {
     );
   }
 
-  /** Whether you said Always to it in any project, as it runs now (Settings shows it). */
+  /**
+   * Whether you said Always to it in any project, as it runs now (Settings shows it). One kept before Always was per
+   * project (no `@<project>`) isn't taken anywhere, so it isn't shown either (coordinator's review, 2026-11-29).
+   */
   async alwaysAny(base: string, hash: string): Promise<boolean> {
-    for (const k of this.keysOf(base)) if (await this.always(k, hash)) return true;
+    for (const k of this.keysOf(base))
+      if (k.slice(base.length).includes("@") && (await this.always(k, hash))) return true;
     return false;
   }
 

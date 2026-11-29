@@ -162,6 +162,17 @@ describe("ion's question when its sandbox blocked something", () => {
     expect(await o.alwaysAny("hook:h1", "a")).toBe(false);
   });
 
+  // Coordinator's review, 2026-11-29: an Always kept before Always was per project (a plugin part's, global) is never
+  // taken, nor shown as one: it's asked again once.
+  it("an old Always with no project isn't taken or shown", async () => {
+    const o = fresh();
+    await o.blocked({ ...hook, key: "plugin:kit:hook" }, at);
+    o.answer(needs.open()[0]!.needId, "Always");
+    await o.settled();
+    expect(await o.alwaysAny("plugin:kit:hook", "a")).toBe(false);
+    expect(await o.allowed({ ...hook, key: "plugin:kit:hook@app" }, "c2")).toBe(false);
+  });
+
   it("an Always written by hand isn't taken", async () => {
     writeFileSync(file, JSON.stringify({ always: { "hook:h1": "made-up" } }));
     expect(await fresh().allowed(hook, "c1")).toBe(false);

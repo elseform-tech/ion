@@ -127,7 +127,8 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
   - **Never twice:** what's allowed in a chat is neither judged nor asked again there.
 - **The question:** "<X> was blocked by ion's sandbox: <items>. Allow these?"
   - **Allow once:** this chat.
-  - **Always:** this project, kept signed in `sandbox.json` and tied to what it runs. Only ever your click. Not offered
+  - **Always:** this project (a plugin's part too: nothing is global; an Always kept before this, with no project, is
+    never taken and is asked again once), kept signed in `sandbox.json` and tied to what it runs. Only ever your click. Not offered
     for unpinned npx/uvx, a hook that runs worktree code, or a server run from the project's folder or the chat's
     worktree: the agent could change what they run under the same command (background security review, 2026-11-29).
   - **No:** not asked again in this chat.

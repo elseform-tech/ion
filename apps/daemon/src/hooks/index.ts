@@ -13,7 +13,7 @@ import { type EventInput, type EventSay, runEventHooks } from "./compat-events.j
 import { letOut, ownBox, partBox, plansFor } from "./boxes.js";
 import { ownWorktree } from "./folder.js";
 import type { RunAt, SandboxReport } from "../needs/blocked-watch.js";
-import { type HookPlan, type OutsideGate, type ownThing, partThing, wasBlocked } from "./outside.js";
+import { type HookPlan, type OutsideGate, type ownThing, partKey, partThing, wasBlocked } from "./outside.js";
 import { type HookBox, runBoxed } from "./reach.js";
 import { hookEventOf } from "./catalog.js";
 import { maskKeys } from "./mask.js";
@@ -230,7 +230,7 @@ export class Hooks {
     };
     const p = this.pluginPlace(
       run,
-      await letOut(this.o.outside, o.parts, run.chatId),
+      await letOut(this.o.outside, o.parts, run),
       await plansFor(this.o, o.parts, where),
     );
     const at = { run: { ...p.run, ...(o.split ? { split: true } : {}) }, box: p.box };
@@ -245,12 +245,10 @@ export class Hooks {
     if (run.chatId.startsWith("ion:") || !parts.length || this.stopped) return Promise.resolve({});
     const at = { chatId: run.chatId, runId: run.runId, projectId: run.projectId };
     return this.track(
-      Promise.all([letOut(this.o.outside, parts, run.chatId), plansFor(this.o, parts, at)]).then(
-        ([out, plans]) => {
-          const p = this.pluginPlace(run, out, plans);
-          return runEventHooks(parts, input, { run: p.run, box: p.box }, p.keeper);
-        },
-      ),
+      Promise.all([letOut(this.o.outside, parts, run), plansFor(this.o, parts, at)]).then(([out, plans]) => {
+        const p = this.pluginPlace(run, out, plans);
+        return runEventHooks(parts, input, { run: p.run, box: p.box }, p.keeper);
+      }),
     );
   }
 
@@ -277,9 +275,9 @@ export class Hooks {
             perPart: (part: HookPart) => partBox(sb, folder.worktree ?? null, part, { out, plans }),
             nothing: { ...sb, paths: { ...sb.paths, write: [], writeOnly: true } },
             ran: (part: HookPart, r: HookResult) =>
-              plans.get(partThing(part).key)?.start
+              plans.get(partKey(part))?.start
                 ? undefined
-                : this.afterRun(partThing(part), r, out.has(partThing(part).key), run),
+                : this.afterRun(partThing(part, run.projectId), r, out.has(partKey(part)), run),
           }
         : {};
     const box = {
