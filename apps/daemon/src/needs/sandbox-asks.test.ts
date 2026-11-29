@@ -1,0 +1,217 @@
+import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { EV } from "@ion/schema";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { JudgeInput } from "../access/judge.js";
+import { type Db, EventStore, openDb } from "../store/index.js";
+import { allViews } from "../views/index.js";
+import type { Item } from "./blocked.js";
+import { type BlockedAt, SandboxAsks } from "./sandbox-asks.js";
+import { NeedsService } from "./service.js";
+
+// The user, 2026-11-29: ask only on a real risk or a real question, never twice for one action. Whoever approved the
+// call covers what it needs in the sandbox: in Auto the judge sees the exact items with the call it allowed (fits:
+// allowed for this chat, no question); in Full they're allowed for this chat. Risky items (an agent's settings) and
+// anything the judge doesn't allow ask you: Allow once, Always, No. Always is only ever your click. ion's folders are
+// never allowed and never asked.
+
+let db: Db;
+let store: EventStore;
+let needs: NeedsService;
+let file: string;
+let judged: JudgeInput[];
+let verdict: "allow" | "deny" | "unsure";
+const sign = async (t: string) => `m:${t}`;
+const where = { home: "/Users/me", ion: ["/Users/me/.local/share/ion"], noWrite: ["/Users/me/.codex"] };
+const hook = { key: "hook:h1@app", hash: "a", name: "Log", kind: "hook" as const };
+const write = (target: string): Item => ({ op: "write", target });
+const call = { toolName: "Bash", kind: "command", summary: "npm test", input: { command: "npm test" } };
+const at = (access: "auto" | "full", chatId = "c1"): BlockedAt => ({
+  chatId,
+  runId: `r-${chatId}`,
+  projectId: "app",
+  access,
+  request: "fix the test",
+  call,
+});
+const notes = (chatId = "c1") =>
+  store.read({ chatId, types: [EV.hookNoted] }).map((e) => (e.data as { text: string }).text);
+
+const fresh = () =>
+  new SandboxAsks({
+    store,
+    db,
+    needs,
+    sign,
+    file,
+    where,
+    judge: async (i) => {
+      judged.push(i);
+      return { verdict, reason: verdict === "allow" ? "a test cache" : "reads secrets" };
+    },
+  });
+
+beforeEach(() => {
+  db = openDb(":memory:");
+  store = new EventStore(db, allViews);
+  for (const chatId of ["c1", "c2"])
+    store.append({
+      chatId,
+      runId: null,
+      origin: "daemon",
+      type: EV.chatCreated,
+      data: { title: "t", projectId: "app" },
+    });
+  needs = new NeedsService(store, db);
+  file = join(mkdtempSync(join(tmpdir(), "ion-asks-")), "sandbox.json");
+  judged = [];
+  verdict = "allow";
+});
+
+describe("Auto: the judge decides what fits the call it allowed", () => {
+  it("fits: allowed for this chat, no question, said in the step; the next start gets it", async () => {
+    const o = fresh();
+    await o.decide(hook, [write("/Users/me/.npm/_cache/x")], [], at("auto"));
+    expect(needs.open()).toEqual([]);
+    expect(judged).toHaveLength(1);
+    expect(judged[0]!.sandbox).toEqual({ thing: "Log", items: ["write to ~/.npm/_cache/x"] });
+    expect(judged[0]!.req.summary).toBe("npm test");
+    expect(notes()).toEqual(["ion let Log write to ~/.npm/_cache/x: fits npm test, which the judge allowed"]);
+    expect(await o.allowedItems(hook, "c1")).toEqual([write("/Users/me/.npm/_cache/x")]);
+    expect(await o.allowedItems(hook, "c2")).toEqual([]);
+  });
+
+  it("never asks twice: what the judge allowed isn't judged or asked again in that chat", async () => {
+    const o = fresh();
+    await o.decide(hook, [write("/x")], [], at("auto"));
+    await o.decide(hook, [write("/x")], [], at("auto"));
+    expect(judged).toHaveLength(1);
+    expect(needs.open()).toEqual([]);
+  });
+
+  it("risky or not sure: one question, with the judge's reason", async () => {
+    verdict = "deny";
+    const o = fresh();
+    await o.decide(hook, [write("/Users/me/notes.txt")], [], at("auto"));
+    await o.decide(hook, [write("/Users/me/notes.txt")], [], at("auto"));
+    const open = needs.open();
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({
+      summary: "Log was blocked by ion's sandbox: write to ~/notes.txt. Allow these?",
+      detail: "ion's judge: reads secrets",
+    });
+    expect(open[0]!.choices!.map((c) => c.label)).toEqual(["Allow once", "Always", "No"]);
+  });
+
+  it("never grants Always: nothing is kept in ion's file after a judge's allow", async () => {
+    await fresh().decide(hook, [write("/x")], [], at("auto"));
+    expect(existsSync(file)).toBe(false);
+    expect(await fresh().allowedItems(hook, "c1")).toEqual([]);
+  });
+});
+
+describe("Full: allowed for this chat without asking", () => {
+  it("allows what was blocked, says so, asks nothing, calls no judge", async () => {
+    const o = fresh();
+    await o.decide(hook, [write("/Users/me/log.txt")], [], at("full"));
+    expect(needs.open()).toEqual([]);
+    expect(judged).toEqual([]);
+    expect(notes()).toEqual(["ion let Log write to ~/log.txt: Full access"]);
+    expect(await o.allowedItems(hook, "c1")).toEqual([write("/Users/me/log.txt")]);
+  });
+});
+
+describe("in both modes", () => {
+  for (const access of ["auto", "full"] as const) {
+    // Commit security review, 2026-11-29: a write into an agent's config is code that runs every time.
+    it(`${access}: an agent's settings are only ever your click`, async () => {
+      const o = fresh();
+      const risky = {
+        ...write("/Users/me/.codex/config.toml"),
+        risky: "lets it change Codex's settings, which run every time",
+      };
+      await o.decide(hook, [risky], [], at(access));
+      expect(judged).toEqual([]);
+      const open = needs.open();
+      expect(open).toHaveLength(1);
+      expect(open[0]!.detail).toBe("lets it change Codex's settings, which run every time");
+      expect(await o.allowedItems(hook, "c1")).toEqual([]);
+    });
+
+    it(`${access}: ion's folders are never allowed, never asked; said once`, async () => {
+      const o = fresh();
+      const refused = [{ text: "tried to reach ion's files: not allowed" }];
+      await o.decide(hook, [], refused, at(access));
+      await o.decide(hook, [], refused, at(access));
+      expect(needs.open()).toEqual([]);
+      expect(judged).toEqual([]);
+      expect(notes()).toEqual(["Log tried to reach ion's files: not allowed"]);
+    });
+  }
+});
+
+describe("your answers", () => {
+  const ask = async (o: SandboxAsks) => {
+    verdict = "deny";
+    await o.decide(hook, [write("/a")], [], at("auto"));
+    return needs.open()[0]!.needId;
+  };
+
+  it("Allow once: this chat only, what it runs now", async () => {
+    const o = fresh();
+    o.answer(await ask(o), "Allow once");
+    expect(await o.allowedItems(hook, "c1")).toEqual([write("/a")]);
+    expect(await o.allowedItems(hook, "c2")).toEqual([]);
+    expect(await o.allowedItems({ ...hook, hash: "b" }, "c1")).toEqual([]);
+  });
+
+  it("Always: kept signed for this project, tied to what it runs; any mode, any chat", async () => {
+    const o = fresh();
+    o.answer(await ask(o), "Always");
+    await o.settled();
+    expect(JSON.parse(readFileSync(file, "utf8")).allow["hook:h1@app"].items).toEqual([write("/a")]);
+    expect(await fresh().allowedItems(hook, "c2")).toEqual([write("/a")]);
+    expect(await fresh().allowedItems({ ...hook, hash: "b" }, "c2")).toEqual([]);
+    const list = await fresh().list();
+    expect(list).toEqual([
+      { key: "hook:h1@app", name: "Log", kind: "hook", items: [{ ...write("/a"), text: "write to /a" }] },
+    ]);
+    await fresh().takeBack("hook:h1@app", write("/a"));
+    expect(await fresh().allowedItems(hook, "c2")).toEqual([]);
+  });
+
+  it("No: not asked again in this chat", async () => {
+    const o = fresh();
+    o.answer(await ask(o), "No");
+    await o.decide(hook, [write("/a")], [], at("auto"));
+    expect(needs.open()).toEqual([]);
+  });
+
+  it("no Always for what can change under the same command", async () => {
+    verdict = "deny";
+    const o = fresh();
+    await o.decide({ ...hook, onceOnly: true }, [write("/a")], [], at("auto"));
+    expect(needs.open()[0]!.choices!.map((c) => c.label)).toEqual(["Allow once", "No"]);
+  });
+
+  it("an agent's question says it holds from its next run", async () => {
+    verdict = "unsure";
+    const o = fresh();
+    await o.decide(
+      { key: "agent:opencode@app", hash: "opencode", name: "opencode", kind: "agent" },
+      [write("/a")],
+      [],
+      at("auto"),
+    );
+    expect(needs.open()[0]!.choices![0]!.consequence).toBe("This chat, from its next run");
+  });
+
+  it("allowing tells who restarts (a server in that chat)", async () => {
+    const o = fresh();
+    const heard: string[] = [];
+    o.onAllow((key, chatId) => heard.push(`${key} ${chatId}`));
+    await o.decide(hook, [write("/a")], [], at("full"));
+    expect(heard).toEqual(["hook:h1@app c1"]);
+  });
+});

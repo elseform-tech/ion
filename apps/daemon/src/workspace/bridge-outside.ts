@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type McpSpec, type RunSandbox, withPaths } from "@ion/adapter-kit";
+import { type McpSpec, type RunSandbox, type SandboxAllow, withPaths } from "@ion/adapter-kit";
 import { unpinned } from "./unpinned.js";
 
 type Spec = McpSpec & { transport: "stdio" };
@@ -28,6 +28,22 @@ export type BridgeOutside = {
   used(key: string): void;
   blocked(t: OutsideServer): void;
 };
+
+/** The call a server was on when its sandbox blocked it (ion's words, for the judge). */
+export type BridgeCall = { toolName: string; kind: string; summary: string; input: Record<string, unknown> };
+
+/**
+ * macOS: what the OS says ion's sandbox blocked for a run's servers (the user, 2026-11-29): its sandbox's tag and what's
+ * allowed it in this chat, and hearing what's blocked while it runs, decided with the call going on then.
+ */
+export type BridgeReport = {
+  paths(t: OutsideServer): Promise<{ tag: string; allow: SandboxAllow[] }>;
+  watch(t: OutsideServer, tag: string, call: () => BridgeCall | undefined): { end(): Promise<void> };
+};
+
+/** A browser can't start its own sandbox inside ion's: when LaunchServices' lookup is allowed, Playwright is told. */
+export const browserEnv = (allow: SandboxAllow[]): Record<string, string> =>
+  allow.some((a) => a.op === "mach") ? looseEnv("loose") : {};
 
 /** Its two steps as ion asks about them: the looser sandbox, then none (its key `#none`, saying what it runs). */
 export function stepsOf(spec: Spec): { loose: OutsideServer; none: OutsideServer } {

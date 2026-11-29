@@ -160,7 +160,12 @@ export type SandboxCtx = {
 };
 
 /** A run's sandbox, and whether it's in it (ion's guesses that only guarded its key go then). */
-export type LaunchSandbox = { sandbox?: RunSandbox; sandboxed?: boolean };
+export type LaunchSandbox = {
+  sandbox?: RunSandbox;
+  sandboxed?: boolean;
+  /** macOS: what its sandbox blocks, heard until the run ends (the user, 2026-11-29). */
+  blockedWatch?: { end(): Promise<void> };
+};
 
 /** A chat's run's sandbox, when its agent sandboxes and this computer can (said once in the log when it can't). */
 export function launchSandbox(

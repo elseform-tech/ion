@@ -69,6 +69,7 @@ import { orderIn, routed, usageNow } from "./routing.js";
 import { estimateFor } from "./estimate.js";
 import type { Handoffs } from "../runs/limit-handoff.js";
 import type { Outside } from "../needs/outside.js";
+import type { SandboxAsks } from "../needs/sandbox-asks.js";
 
 export { UserError } from "./errors.js";
 
@@ -143,6 +144,8 @@ export type Ctx = {
   handoffs?: Handoffs;
   /** ion's question when its sandbox blocked a hook or a server, and what you let out (the user, 2026-11-29). */
   outside?: Outside;
+  /** ion's sandbox decisions and questions (the user, 2026-11-29). */
+  asks?: SandboxAsks;
   configFile: string;
   /** ion's data folder (a folder of yours is never added inside it). */
   dataDir?: string;
@@ -221,6 +224,7 @@ export const handlers: Handlers = {
     if (ctx.handoffs?.owns(needId)) await ctx.handoffs.answer(needId, pick, scope);
     // ion's question when its sandbox blocked a hook or a server: Allow once, Always or No.
     else if (ctx.outside?.owns(needId)) ctx.outside.answer(needId, pick);
+    else if (ctx.asks?.owns(needId)) ctx.asks.answer(needId, pick);
     else await ctx.decisions.answer(needId, pick, scope);
     return { ok: true as const };
   },

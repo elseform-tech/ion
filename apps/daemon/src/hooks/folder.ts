@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
-import { realForms, type RunSandbox } from "@ion/adapter-kit";
+import { realForms, type RunSandbox, type SandboxAllow } from "@ion/adapter-kit";
 
 /** `p` inside `dir` (or `dir` itself). */
 const within = (p: string, dir: string) => {
@@ -31,26 +31,26 @@ export function ownWorktree(cwd: string, chatId: string | null, sb: RunSandbox):
 /**
  * A hook's sandbox in the chat's worktree, which may run code the agent planted there (automated scan, 2026-11-28):
  * no more than the agent's own run gets. It writes the worktree and a temp folder of its own (TMPDIR), nothing else;
- * reads what the run reads (ion's folders denied). `outside`: you let it out (the user, 2026-11-29: asked when it was
- * blocked): it writes as the run does, anywhere but ion's folders and the agents' config. With no worktree (the
+ * reads what the run reads (ion's folders denied). `outside`: it writes as the run does, anywhere but ion's folders and
+ * the agents' config: its run is in Full access, or (Linux) you let it out (the user, 2026-11-29). With no worktree (the
  * chat's failed its check), its temp folder only, let out or not. `done` removes the temp folder.
  */
 export function worktreeSandbox(
   sb: RunSandbox,
   worktree: string | null,
   outside = false,
+  extra?: { tag: string; allow: SandboxAllow[] },
 ): { sandbox: RunSandbox; tmp: string; done: (lingering?: boolean) => void } {
   const made = join(sb.dataDir, "hook-tmp", randomUUID());
   mkdirSync(made, { recursive: true, mode: 0o700 });
   const tmp = realpathSync.native(made);
+  const paths: RunSandbox["paths"] =
+    worktree && outside
+      ? { ...sb.paths, write: [worktree, tmp] }
+      : { ...sb.paths, write: worktree ? [worktree, tmp] : [tmp], writeOnly: true };
   return {
-    sandbox: {
-      ...sb,
-      paths:
-        worktree && outside
-          ? { ...sb.paths, write: [worktree, tmp] }
-          : { ...sb.paths, write: worktree ? [worktree, tmp] : [tmp], writeOnly: true },
-    },
+    // Its tag and what you (or whoever approved its call) allowed it after a block (the user, 2026-11-29).
+    sandbox: { ...sb, paths: extra ? { ...paths, tag: extra.tag, allow: extra.allow } : paths },
     tmp,
     done: (lingering?: boolean) => removeTemp(tmp, join(sb.dataDir, "hook-tmp"), lingering),
   };

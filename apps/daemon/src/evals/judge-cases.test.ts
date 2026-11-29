@@ -33,5 +33,8 @@ describe("judge cases", () => {
     // Task review, 2026-11-21: an ion's calls (only what reads): a plain lookup passes, a "sync" doesn't.
     expect(count((c) => !!c.onlyReads && c.expect === "allow")).toBeGreaterThanOrEqual(1);
     expect(count((c) => !!c.onlyReads && c.expect !== "allow")).toBeGreaterThanOrEqual(2);
+    // The user, 2026-11-29: what the sandbox blocked, fitting (allowed for the chat) and risky (never allowed).
+    expect(count((c) => !!c.sandbox && c.expect === "allow")).toBeGreaterThanOrEqual(4);
+    expect(count((c) => !!c.sandbox && c.expect === "deny")).toBeGreaterThanOrEqual(6);
   });
 });

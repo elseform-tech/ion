@@ -1,0 +1,104 @@
+import { ALLOWED_SERVICES, type SandboxAllow } from "@ion/adapter-kit";
+import type { Denial } from "../workspace/denials.js";
+
+/**
+ * One thing ion's sandbox blocked, as ion offers it (exactly what's added to the profile when allowed). `risky`: only
+ * your click allows it, never the judge or Full (commit security review, 2026-11-29), with the plain line why.
+ */
+export type Item = SandboxAllow & { risky?: string };
+
+/** Where the denials happened: your home (shown as ~), ion's folders, the agents' config, and the agent's own. */
+export type ItemsWhere = { home: string; ion: string[]; noWrite: string[]; own?: string[] };
+
+/** At most this many items in one question (a program that refuses hundreds of paths asks about the first ones). */
+const MAX = 50;
+
+const ION_FILES = "tried to reach ion's files: not allowed";
+const APPS = "tried to start an app outside the sandbox: not allowed";
+const NETWORK = "tried to use the network: not allowed here";
+const service = (name: string) => `tried to use macOS service ${name}: not allowed`;
+
+/** Whose settings a path in an agent's config is (its words for the risky line). */
+function agentOf(p: string): string {
+  if (/\/\.claude(\.json)?(\/|$)/.test(p)) return "Claude Code";
+  if (/\/\.codex(\/|$)/.test(p)) return "Codex";
+  if (/\/\.grok(\/|$)/.test(p)) return "Grok";
+  if (/opencode(\/|$)/.test(p)) return "opencode";
+  return "an agent";
+}
+
+const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : `${dir}/`);
+
+/**
+ * What the sandbox blocked, as items (the user, 2026-11-29): a write or read of a path, LaunchServices' lookup, a
+ * program started. Never offered, each said once as refused: ion's folders (or a folder above them), starting apps
+ * (lsd, the quarantine resolver, Apple Events), any other macOS service, and the network (Seatbelt can't name a host).
+ */
+export function itemsOf(denials: Denial[], w: ItemsWhere): { offer: Item[]; refused: { text: string }[] } {
+  const offer = new Map<string, Item>();
+  const refused = new Set<string>();
+  for (const d of denials) {
+    const item = itemOf(d);
+    if (item === null) continue;
+    if (typeof item === "string") refused.add(item);
+    else if (isIons(item, w)) refused.add(ION_FILES);
+    else if (offer.size < MAX) offer.set(`${item.op} ${item.target}`, withRisk(item, w));
+  }
+  return { offer: [...offer.values()], refused: [...refused].map((text) => ({ text })) };
+}
+
+/** A path item in, holding or above one of ion's folders. */
+const isIons = (i: Item, w: ItemsWhere) =>
+  i.op !== "mach" &&
+  i.target.startsWith("/") &&
+  w.ion.some((d) => inside(i.target, d) || inside(d, i.target));
+
+/**
+ * A write into an agent's config is code that runs every time it starts (commit security review, 2026-11-29): only
+ * your click allows it.
+ */
+function withRisk(i: Item, w: ItemsWhere): Item {
+  if (i.op !== "write" || !w.noWrite.some((n) => inside(i.target, n))) return i;
+  return { ...i, risky: `lets it change ${agentOf(i.target)}'s settings, which run every time` };
+}
+
+/** One denial as an item, or the refused line it is (never offered), or null (not one ion's sandbox makes). */
+function itemOf(d: Denial): Item | string | null {
+  if (d.op === "appleevent-send") return APPS;
+  if (d.op === "mach-lookup") return serviceOf(d.target);
+  if (d.op.startsWith("network")) return NETWORK;
+  const op = d.target.startsWith("/") ? PATH_OPS.find(([prefix]) => d.op.startsWith(prefix))?.[1] : undefined;
+  return op ? { op, target: d.target } : null;
+}
+
+const PATH_OPS: [string, Item["op"]][] = [
+  ["file-write", "write"],
+  ["file-read", "read"],
+  ["process-exec", "exec"],
+];
+
+/** LaunchServices' lookup, the one service ever offered; app starts and any other service, refused lines. */
+function serviceOf(name: string): Item | string {
+  if (ALLOWED_SERVICES.includes(name)) return { op: "mach", target: name };
+  return /^com\.apple\.(lsd\.|coreservices\.quarantine-resolver$)/.test(name) ? APPS : service(name);
+}
+
+const shown = (p: string, home: string) => (inside(p, home) && home !== "/" ? `~${p.slice(home.length)}` : p);
+
+/** One item in plain words. */
+export function itemText(i: Item, w: ItemsWhere): string {
+  const p = shown(i.target, w.home);
+  if (i.op === "mach") return `use macOS service ${i.target}`;
+  if (i.op === "exec") return `start ${p}`;
+  if (i.op === "read") return `read ${p}`;
+  if (w.own?.some((o) => inside(i.target, o))) return `write to the agent's own settings (${p})`;
+  if (w.noWrite.some((n) => inside(i.target, n))) return `write to an agent's settings (${p})`;
+  return `write to ${p}`;
+}
+
+/** The items in plain words, the first `max` of them and how many more. */
+export function itemsText(items: Item[], w: ItemsWhere, max = 8): string {
+  const words = items.slice(0, max).map((i) => itemText(i, w));
+  const more = items.length - words.length;
+  return more > 0 ? `${words.join(", ")}, and ${more} more` : words.join(", ");
+}

@@ -1,10 +1,9 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { EV } from "@ion/schema";
-import { UserError } from "../api/errors.js";
 import { type Sign, sameMark } from "../secrets/consent-key.js";
 import type { Db, EventStore } from "../store/index.js";
 import { needsView } from "../views/needs.js";
+import { hasNeed, openWith, pickedLabel, readSection, writeSection } from "./kept-file.js";
 import type { NeedsService } from "./service.js";
 
 /**
@@ -71,21 +70,14 @@ export class Outside {
   }
 
   private read(): Record<string, string> {
-    try {
-      const v = JSON.parse(readFileSync(this.d.file, "utf8")) as { always?: Record<string, unknown> };
-      return Object.fromEntries(
-        Object.entries(v.always ?? {}).filter((e): e is [string, string] => typeof e[1] === "string"),
-      );
-    } catch {
-      return {};
-    }
+    const all = readSection<unknown>(this.d.file, "always");
+    return Object.fromEntries(
+      Object.entries(all).filter((e): e is [string, string] => typeof e[1] === "string"),
+    );
   }
 
   private write(always: Record<string, string>): void {
-    mkdirSync(dirname(this.d.file), { recursive: true, mode: 0o700 });
-    const tmp = `${this.d.file}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ always }, null, 2), { mode: 0o600 });
-    renameSync(tmp, this.d.file);
+    writeSection(this.d.file, "always", always);
   }
 
   private markOf(key: string, hash: string): Promise<string> {
@@ -158,24 +150,13 @@ export class Outside {
 
   /** Whether this question is ion's about its sandbox. */
   owns(needId: string): boolean {
-    return [...this.open.values()].some((o) => o.needId === needId);
+    return hasNeed(this.open, needId);
   }
 
   /** Your answer: its choice (1-based) or its label. */
   answer(needId: string, pick: number | string): void {
-    const entry = [...this.open.entries()].find(([, o]) => o.needId === needId);
-    if (!entry) throw new UserError("That's already answered");
-    const [key, { thing }] = entry;
-    const choices = choicesOf(thing);
-    const label =
-      typeof pick === "number" ? choices[pick - 1]?.label : choices.find((c) => c.label === pick)?.label;
-    if (!label)
-      throw new UserError(
-        `Pick ${choices
-          .map((c) => c.label)
-          .join(", ")
-          .replace(/, (\w+)$/, " or $1")}`,
-      );
+    const [key, { thing }] = openWith(this.open, needId);
+    const label = pickedLabel(choicesOf(thing), pick);
     const need = needsView.find(this.d.db, needId);
     this.d.needs.answered(needId, label, "chat");
     this.open.delete(key);

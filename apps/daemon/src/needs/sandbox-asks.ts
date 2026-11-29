@@ -1,0 +1,252 @@
+import { join } from "node:path";
+import type { ApprovalRequest } from "@ion/adapter-kit";
+import { EV } from "@ion/schema";
+import type { Judge } from "../access/judge.js";
+import { type Sign, sameMark } from "../secrets/consent-key.js";
+import type { Db, EventStore } from "../store/index.js";
+import { needsView } from "../views/needs.js";
+import { type Item, type ItemsWhere, itemsText, itemText } from "./blocked.js";
+import { hasNeed, openWith, pickedLabel, readSection, writeSection } from "./kept-file.js";
+import type { NeedsService } from "./service.js";
+
+/**
+ * What ion's sandbox blocked: a hook, a server or an agent's run. `key`: per project for yours (`hook:<id>@<project>`,
+ * `server:<name>@<project>`, `agent:<harness>@<project>`), a plugin part's own; `hash`: what it runs now.
+ */
+export type BlockedThing = {
+  key: string;
+  hash: string;
+  name: string;
+  kind: "hook" | "server" | "agent";
+  /** What it runs can change under the same command (a worktree script, an unpinned package): never Always. */
+  onceOnly?: true;
+};
+
+/** The call it was blocked in (already allowed by the gate), and the chat's access and request. */
+export type BlockedAt = {
+  chatId: string;
+  runId: string;
+  projectId: string;
+  access: "auto" | "full";
+  request: string;
+  call?: Pick<ApprovalRequest, "toolName" | "kind" | "summary" | "input">;
+};
+
+const ONCE = "Allow once";
+const ALWAYS = "Always";
+const NO = "No";
+
+function choicesOf(t: BlockedThing) {
+  const later = { agent: "from its next run", server: "it starts again", hook: "its next run" }[t.kind];
+  const all = [
+    { label: ONCE, consequence: t.kind === "agent" ? "This chat, from its next run" : `This chat; ${later}` },
+    { label: ALWAYS, consequence: "This project, until what it runs changes; take it back in Settings" },
+    { label: NO, consequence: "Not asked again in this chat" },
+  ];
+  return t.onceOnly ? all.filter((c) => c.label !== ALWAYS) : all;
+}
+
+const sameItem = (a: Item, b: Item) => a.op === b.op && a.target === b.target;
+const plain = (i: Item): Item => ({ op: i.op, target: i.target });
+const union = (a: Item[], b: Item[]) => [...a, ...b.filter((x) => !a.some((y) => sameItem(x, y)))].map(plain);
+
+type Kept = { name: string; kind: BlockedThing["kind"]; hash: string; items: Item[]; mark: string };
+type Deps = {
+  store: EventStore;
+  db: Db;
+  needs: NeedsService;
+  sign: Sign;
+  file: string;
+  where: ItemsWhere;
+  /** Auto's judge (its sandbox prompt); none: what Auto would judge is asked. */
+  judge?: Judge;
+};
+
+/**
+ * ion's one rule for what its sandbox blocked (the user, 2026-11-29): whoever approved the call covers what it needs.
+ * Full: allowed for this chat. Auto: the judge sees the exact items with the call it allowed; if they fit, allowed for
+ * this chat. Risky items, and what the judge doesn't allow, ask you: Allow once (this chat), Always (this project,
+ * kept signed in `sandbox.json`, tied to what it runs; only ever your click), No (not again in this chat). ion's
+ * folders are never allowed or asked, said once in the chat. Nothing allowed here ever changes the gate's decision.
+ */
+export class SandboxAsks {
+  private readonly chat = new Map<string, { hash: string; items: Item[] }>();
+  private readonly open = new Map<
+    string,
+    { needId: string; thing: BlockedThing; items: Item[]; chatId: string }
+  >();
+  /** Chats that said No to a thing, and the refused lines already said in a chat (each said once). */
+  private readonly saidNo = new Set<string>();
+  private readonly said = new Set<string>();
+  private pending: Promise<void> = Promise.resolve();
+  private readonly listeners: ((key: string, chatId: string) => void)[] = [];
+
+  constructor(private readonly d: Deps) {}
+
+  static at(d: Omit<Deps, "file"> & { dataDir: string }): SandboxAsks {
+    return new SandboxAsks({ ...d, file: join(d.dataDir, "sandbox.json") });
+  }
+
+  private read(): Record<string, Kept> {
+    return readSection<Kept>(this.d.file, "allow");
+  }
+
+  private write(allow: Record<string, Kept>): void {
+    writeSection(this.d.file, "allow", allow);
+  }
+
+  private markOf(key: string, hash: string, items: Item[]): Promise<string> {
+    return this.d.sign(`sandbox:${JSON.stringify([key, hash, items.map(plain)])}`);
+  }
+
+  /** What may get through its sandbox now, in this chat: this chat's allows, and your Always as it runs now. */
+  async allowedItems(t: Pick<BlockedThing, "key" | "hash">, chatId: string): Promise<Item[]> {
+    const c = this.chat.get(`${chatId}\0${t.key}`);
+    const here = c && c.hash === t.hash ? c.items : [];
+    const k = this.read()[t.key];
+    if (!k || k.hash !== t.hash || !Array.isArray(k.items)) return here;
+    const ok = sameMark(k.mark, await this.markOf(t.key, t.hash, k.items).catch(() => ""));
+    return ok ? union(here, k.items) : here;
+  }
+
+  /** Called with its key and chat when something is allowed (that chat's server starts again); returns how to stop. */
+  onAllow(f: (key: string, chatId: string) => void): () => void {
+    this.listeners.push(f);
+    return () => void this.listeners.splice(this.listeners.indexOf(f) >>> 0, 1);
+  }
+
+  /** What ion's sandbox blocked for `t` in a call already allowed: decided as above. */
+  async decide(t: BlockedThing, items: Item[], refused: { text: string }[], at: BlockedAt): Promise<void> {
+    for (const r of refused) this.note(at, `${t.name} ${r.text}`, `${t.key}\0${r.text}`);
+    const allowed = await this.allowedItems(t, at.chatId);
+    const fresh = items.filter((i) => !allowed.some((a) => sameItem(a, i)));
+    if (!fresh.length) return;
+    const ask = fresh.filter((i) => i.risky);
+    const fits = fresh.filter((i) => !i.risky);
+    let why = ask.map((i) => i.risky).filter(Boolean)[0];
+    if (fits.length) {
+      const by = await this.cover(t, fits, at);
+      if (by.allowed) this.grant(t, fits, at, by.line);
+      else {
+        ask.push(...fits);
+        why ??= by.line;
+      }
+    }
+    if (ask.length) this.ask(t, ask, at, why);
+  }
+
+  /** Whether whoever approved the call covers these: Full does; in Auto, the judge's allow. */
+  private async cover(
+    t: BlockedThing,
+    items: Item[],
+    at: BlockedAt,
+  ): Promise<{ allowed: boolean; line?: string }> {
+    if (at.access === "full") return { allowed: true, line: "Full access" };
+    if (!this.d.judge) return { allowed: false };
+    const req = {
+      requestId: `sandbox-${at.runId}`,
+      toolId: `sandbox-${at.runId}`,
+      ...(at.call ?? { toolName: t.kind, kind: t.kind, summary: `${t.name} runs`, input: {} }),
+    } as ApprovalRequest;
+    const sandbox = { thing: t.name, items: items.map((i) => itemText(i, this.d.where)) };
+    const v = await this.d
+      .judge({ projectId: at.projectId, text: at.request, req, sandbox })
+      .catch(() => ({ verdict: "unsure" as const, reason: "ion couldn't decide" }));
+    if (v.verdict === "allow") return { allowed: true, line: `fits ${req.summary}, which the judge allowed` };
+    return { allowed: false, line: `ion's judge: ${v.reason}` };
+  }
+
+  private grant(t: BlockedThing, items: Item[], at: { chatId: string; runId: string }, line?: string): void {
+    const k = `${at.chatId}\0${t.key}`;
+    const before = this.chat.get(k);
+    this.chat.set(k, { hash: t.hash, items: union(before?.hash === t.hash ? before.items : [], items) });
+    if (line) this.note(at, `ion let ${t.name} ${itemsText(items, this.d.where)}: ${line}`);
+    for (const f of this.listeners) f(t.key, at.chatId);
+  }
+
+  /** A line in the chat's step (`once`: said only the first time). */
+  private note(at: { chatId: string; runId: string }, text: string, once?: string): void {
+    if (once && this.said.has(`${at.chatId}\0${once}`)) return;
+    if (once) this.said.add(`${at.chatId}\0${once}`);
+    const data = { text: text.slice(0, 1000) };
+    this.d.store.append({ chatId: at.chatId, runId: at.runId, origin: "daemon", type: EV.hookNoted, data });
+  }
+
+  private ask(t: BlockedThing, items: Item[], at: BlockedAt, why?: string): void {
+    const k = `${at.chatId}\0${t.key}`;
+    if (this.saidNo.has(k) || this.open.has(k)) return;
+    const needId = this.d.needs.raiseAsk({
+      chatId: at.chatId,
+      runId: at.runId,
+      question: `${t.name} was blocked by ion's sandbox: ${itemsText(items, this.d.where)}. Allow these?`,
+      choices: choicesOf(t),
+      ...(why ? { why } : {}),
+      noRemember: true,
+      sandbox: true,
+    });
+    this.open.set(k, { needId, thing: t, items: items.map(plain), chatId: at.chatId });
+  }
+
+  /** Whether this question is ion's about its sandbox. */
+  owns(needId: string): boolean {
+    return hasNeed(this.open, needId);
+  }
+
+  /** Your answer: its choice (1-based) or its label. */
+  answer(needId: string, pick: number | string): void {
+    const [k, o] = openWith(this.open, needId);
+    const label = pickedLabel(choicesOf(o.thing), pick);
+    const need = needsView.find(this.d.db, needId);
+    this.d.needs.answered(needId, label, "chat");
+    this.open.delete(k);
+    const at = { chatId: o.chatId, runId: need?.runId ?? "" };
+    if (label === NO) return void this.saidNo.add(k);
+    this.grant(o.thing, o.items, at);
+    if (label === ALWAYS) this.pending = this.pending.then(() => this.keep(o.thing, o.items));
+  }
+
+  /** Your Always, kept signed (merged with what you allowed it before); one that can't be kept holds in this chat. */
+  private async keep(t: BlockedThing, items: Item[]): Promise<void> {
+    try {
+      const all = this.read();
+      const before = all[t.key]?.hash === t.hash ? (all[t.key]?.items ?? []) : [];
+      const merged = union(before, items);
+      const mark = await this.markOf(t.key, t.hash, merged);
+      this.write({
+        ...this.read(),
+        [t.key]: { name: t.name, kind: t.kind, hash: t.hash, items: merged, mark },
+      });
+    } catch (e) {
+      console.warn(`ion couldn't keep your Always for ${t.name}: ${(e as Error).message}`);
+    }
+  }
+
+  /** Resolves once your last Always is kept. */
+  settled(): Promise<void> {
+    return this.pending;
+  }
+
+  /** Every Always you gave, item by item (Settings). */
+  async list(): Promise<{ key: string; name: string; kind: string; items: (Item & { text: string })[] }[]> {
+    return Object.entries(this.read()).map(([key, k]) => ({
+      key,
+      name: k.name,
+      kind: k.kind,
+      items: (k.items ?? []).map((i) => ({ ...plain(i), text: itemText(i, this.d.where) })),
+    }));
+  }
+
+  /** Taken back in Settings: one item (or all of it); asked again next time it's blocked. */
+  async takeBack(key: string, item?: Item): Promise<void> {
+    await this.pending;
+    const all = this.read();
+    const k = all[key];
+    if (!k) return;
+    const items = item ? k.items.filter((i) => !sameItem(i, item)) : [];
+    for (const c of this.chat.keys()) if (c.endsWith(`\0${key}`)) this.chat.delete(c);
+    const rest = Object.fromEntries(Object.entries(all).filter(([x]) => x !== key));
+    if (!items.length) return this.write(rest);
+    const mark = await this.markOf(key, k.hash, items);
+    this.write({ ...rest, [key]: { ...k, items, mark } });
+  }
+}

@@ -10,6 +10,7 @@ import type { AskBlocked, AskingRun, BeforeTool } from "./approvals.js";
 import type { MemoryFiles } from "./history.js";
 import type { KnownAgents } from "./ready.js";
 import type { SandboxCtx } from "./sandbox.js";
+import type { SandboxReport } from "../needs/blocked-watch.js";
 import type { Outside } from "../needs/outside.js";
 
 /** What the run manager is given: ion's config and data folders, and what each run's checks and tools come from. */
@@ -42,6 +43,8 @@ export type RunCtx = {
   servers?: (agent: RunAgent) => Promise<RunServers>;
   /** Asks when ion's sandbox blocks a run's local server; what you let out (the user, 2026-11-29). */
   outside?: Pick<Outside, "allowed" | "used" | "blocked" | "onAllow">;
+  /** macOS: what the OS says ion's sandbox blocked for a run's servers and agent, and how it's decided (2026-11-29). */
+  report?: SandboxReport;
   /** Your skills for a chat's run: a plugin folder made for it (null: none, or its agent doesn't take them). */
   skills?: RunSkills;
   /** What a chat's run brings of its agent's own (its servers, skills and plugins; "Use its own tools"). */

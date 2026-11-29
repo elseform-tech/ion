@@ -1,6 +1,15 @@
 import { createHash } from "node:crypto";
 import type { HookEntry } from "@ion/config";
+import type { SandboxAllow } from "@ion/adapter-kit";
+import {
+  decideBlocked,
+  type RunAt,
+  reportPaths,
+  type SandboxReport,
+  watchTag,
+} from "../needs/blocked-watch.js";
 import type { Outside, OutsideThing } from "../needs/outside.js";
+import type { BlockedAt } from "../needs/sandbox-asks.js";
 import type { HookResult } from "../workspace/hooks.js";
 import type { HookPart } from "./compat.js";
 
@@ -63,3 +72,62 @@ export const partThing = (
   name: `${p.plugin}'s ${p.event} hook`,
   kind: "hook",
 });
+
+/** Where a hook runs, for ion's sandbox decisions: its chat and run, its project, and the call it's on. */
+export type HookAt = {
+  chatId: string | null;
+  runId?: string;
+  projectId: string | null;
+  call?: BlockedAt["call"];
+};
+
+/**
+ * One hook run's sandbox, as ion decides it (the user, 2026-11-29): `full`, its run is in Full access, so it writes as
+ * the agent does (no write question); where the OS reports denials (macOS), its tag, what's allowed it in this chat,
+ * and `start`, which hears what was blocked while it runs and decides it.
+ */
+export type HookPlan = {
+  full: boolean;
+  extra?: { tag: string; allow: SandboxAllow[] };
+  start?: () => { end(): Promise<void> };
+};
+
+export async function hookPlan(
+  o: { report?: SandboxReport; runAt?: (runId: string) => RunAt | null },
+  t: OutsideThing,
+  w: HookAt,
+): Promise<HookPlan> {
+  const run = w.runId ? (o.runAt?.(w.runId) ?? null) : null;
+  const full = run?.access === "full";
+  const rep = o.report;
+  if (!rep || !w.chatId || !w.runId) return { full };
+  const thing = {
+    key: t.key,
+    hash: t.hash,
+    name: t.name,
+    kind: "hook" as const,
+    ...(t.onceOnly ? { onceOnly: t.onceOnly } : {}),
+  };
+  const extra = await reportPaths(rep, t, w.chatId, w.chatId);
+  const at = {
+    chatId: w.chatId,
+    runId: w.runId,
+    projectId: w.projectId ?? "",
+    ...(w.call ? { call: w.call } : {}),
+  };
+  const start = () => watchTag(rep.denials, extra.tag, (ds) => void decideBlocked(rep, thing, ds, at));
+  return { full, extra, start };
+}
+
+/** The call a "Before a tool runs" hook is on, from its payload (ion's words for it). */
+export function callOfPayload(payload: object): BlockedAt["call"] | undefined {
+  const d = (payload as { type?: unknown; data?: Record<string, unknown> }).data;
+  if ((payload as { type?: unknown }).type !== "tool.before" || !d) return undefined;
+  const input = d.input && typeof d.input === "object" ? (d.input as Record<string, unknown>) : {};
+  return {
+    toolName: String(d.tool ?? ""),
+    kind: String(d.kind ?? ""),
+    summary: String(d.summary ?? ""),
+    input,
+  };
+}

@@ -4,7 +4,9 @@ import { EV } from "@ion/schema";
 import type { HarnessEntry } from "../adapters/registry.js";
 import type { EventStore } from "../store/index.js";
 import { type LocalUpstream, type Upstream, upstreamOf } from "../gateway/index.js";
+import { decideBlocked, reportPaths, type SandboxReport, watchTag } from "../needs/blocked-watch.js";
 import type { Outside } from "../needs/outside.js";
+import type { BridgeReport, OutsideServer } from "../workspace/bridge-outside.js";
 import { bridgesFor, type RunBridges, type StdioSpec, type Why } from "../workspace/mcp-bridge.js";
 import { type RunAgent, type RunServers, SECRET_MIN } from "../tools/run-servers.js";
 import { MCP_GROUPS } from "../workspace/server-groups.js";
@@ -96,12 +98,15 @@ export function givenToRun(
     redact: Redact;
     dataDir: string;
     configFile?: string;
-    /** Asks when the sandbox blocks a server; what you let out (the user, 2026-11-29). */
+    /** Linux: asks when the sandbox blocks a server; what you let out (the user, 2026-11-29). */
     outside?: Pick<Outside, "allowed" | "used" | "blocked" | "onAllow">;
+    /** macOS: what the OS says the sandbox blocked, decided by whoever approved the call (the user, 2026-11-29). */
+    report?: SandboxReport;
   },
 ): Given {
   const { local, ...given } = throughIon(yours, o.ion);
   const out = o.outside;
+  const report = o.report ? bridgeReport(o.report, l) : undefined;
   const bridges = bridgesFor(local, {
     ...(out
       ? {
@@ -112,6 +117,7 @@ export function givenToRun(
           },
         }
       : {}),
+    ...(report ? { report } : {}),
     folder: join(o.dataDir, MCP_RUN, l.runId),
     worktree: l.cwd,
     stopped: (name, why) => sayOnce(store, l, [{ id: name, text: `${name} ${GONE[why]}` }]),
@@ -124,11 +130,54 @@ export function givenToRun(
   const retry = (key: string, chatId: string) =>
     chatId === l.chatId && bridges.retry(key.replace(/@[^@]*$/, "").replace(/#none$/, ""));
   const off = out && local.length ? out.onAllow(retry) : () => {};
+  const offAsks = o.report && local.length ? o.report.asks.onAllow(retry) : () => {};
   const close = async () => {
     off();
+    offAsks();
     await bridges.close();
   };
   return { ...given, bridges: { ...bridges, close } };
+}
+
+/** What a run's servers take of ion's run context: its folders, and how its sandbox's blocks are decided. */
+export const serversCtx = (c: {
+  dataDir: string;
+  configFile?: string;
+  outside?: Parameters<typeof givenToRun>[3]["outside"];
+  report?: SandboxReport;
+}) => ({
+  dataDir: c.dataDir,
+  ...(c.configFile ? { configFile: c.configFile } : {}),
+  ...(c.outside ? { outside: c.outside } : {}),
+  ...(c.report ? { report: c.report } : {}),
+});
+
+/**
+ * macOS: a run's servers' sandbox, reported (the user, 2026-11-29): each one's tag in this chat, what's allowed it, and
+ * what's blocked while it runs decided by whoever approved the call it was on (Auto's judge, or Full), else asked.
+ */
+function bridgeReport(
+  r: SandboxReport,
+  l: { chatId: string; runId: string; projectId?: string },
+): BridgeReport {
+  const thingOf = (t: OutsideServer) => {
+    const p = inProject(t, l);
+    return {
+      key: p.key,
+      hash: p.hash,
+      name: p.name,
+      kind: "server" as const,
+      ...(p.onceOnly ? { onceOnly: p.onceOnly } : {}),
+    };
+  };
+  return {
+    paths: (t) => reportPaths(r, thingOf(t), l.chatId, l.chatId),
+    watch: (t, tag, call) =>
+      watchTag(r.denials, tag, (ds) => {
+        const now = call();
+        void decideBlocked(r, thingOf(t), ds, { ...l, ...(now ? { call: now } : {}) });
+      }),
+  };
 }
 
 /**

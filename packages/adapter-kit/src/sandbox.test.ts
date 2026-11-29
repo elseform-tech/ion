@@ -180,9 +180,13 @@ describe("the sandbox's rules", () => {
       { op: "write" as const, target: "/ion-test/scratch/a" },
       { op: "write" as const, target: "/ion-test/home/.claude/settings.json" },
     ];
-    const lines = seatbeltProfile({ ...FIXED, allow }).trim().split("\n");
+    const lines = seatbeltProfile({ ...FIXED, allow })
+      .trim()
+      .split("\n");
     const mine = lines.indexOf('(allow file-write* (literal "/ion-test/scratch/a"))');
-    const again = lines.findIndex((l, i) => i > mine && l.startsWith("(deny file-write*") && l.includes(".claude"));
+    const again = lines.findIndex(
+      (l, i) => i > mine && l.startsWith("(deny file-write*") && l.includes(".claude"),
+    );
     const theirs = lines.indexOf('(allow file-write* (literal "/ion-test/home/.claude/settings.json"))');
     expect(mine).toBeGreaterThan(0);
     expect(again).toBeGreaterThan(mine);

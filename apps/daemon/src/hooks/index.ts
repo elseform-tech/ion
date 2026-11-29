@@ -10,8 +10,10 @@ import { hookEnv, type HookResult, stopHooks } from "../workspace/hooks.js";
 import { pluginsDirOf } from "../tools/plugins/paths.js";
 import { type HookPart, type PluginSay, runPluginHooks } from "./compat.js";
 import { type EventInput, type EventSay, runEventHooks } from "./compat-events.js";
-import { ownWorktree, worktreeSandbox } from "./folder.js";
-import { type OutsideGate, ownThing, partThing, wasBlocked } from "./outside.js";
+import { letOut, ownBox, partBox, plansFor } from "./boxes.js";
+import { ownWorktree } from "./folder.js";
+import type { RunAt, SandboxReport } from "../needs/blocked-watch.js";
+import { type HookPlan, type OutsideGate, type ownThing, partThing, wasBlocked } from "./outside.js";
 import { type HookBox, runBoxed } from "./reach.js";
 import { hookEventOf } from "./catalog.js";
 import { maskKeys } from "./mask.js";
@@ -74,6 +76,13 @@ const dayOf = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const cwdOf = (r: { cwd?: string }) => (r.cwd ? { cwd: r.cwd } : {});
+/** A checked call in ion's words, for the judge's sandbox question. */
+const callOfChecked = (c: CheckedCall) => ({
+  toolName: c.toolName,
+  kind: c.kind,
+  summary: c.summary,
+  input: c.input,
+});
 const accessOf = (r: { access?: "auto" | "full" }) => (r.access ? { access: r.access } : {});
 
 const failedBody = (name: string, timedOut: boolean) =>
@@ -110,8 +119,12 @@ export class Hooks {
       now?: () => Date;
       /** Masks your keys in what's kept of a hook's output. */
       mask?: (text: string) => Promise<string>;
-      /** Asks when the sandbox blocked a hook's write outside the chat's folder; what you let out (2026-11-29). */
+      /** Linux: asks when the sandbox blocked a hook's write outside the chat's folder; what you let out (2026-11-29). */
       outside?: OutsideGate;
+      /** macOS: what the OS says ion's sandbox blocked, and how it's decided (the user, 2026-11-29). */
+      report?: SandboxReport;
+      /** A run's chat, access and request: a hook in a Full run writes as the agent does. */
+      runAt?: (runId: string) => RunAt | null;
     } & HookBox,
   ) {
     this.limits = o.limits ?? LIMITS;
@@ -209,7 +222,17 @@ export class Hooks {
 
   private async plugins(run: PluginRun, call: CheckedCall, o: PluginHooks): Promise<BeforeAnswer> {
     if (this.stopped) return { failed: true };
-    const p = this.pluginPlace(run, await this.letOut(o.parts, run.chatId));
+    const where = {
+      chatId: run.chatId,
+      runId: run.runId,
+      projectId: run.projectId,
+      call: callOfChecked(call),
+    };
+    const p = this.pluginPlace(
+      run,
+      await letOut(this.o.outside, o.parts, run.chatId),
+      await plansFor(this.o, o.parts, where),
+    );
     const at = { run: { ...p.run, ...(o.split ? { split: true } : {}) }, box: p.box };
     return runPluginHooks(o.parts, o.translate(call), at, p.keeper);
   }
@@ -220,11 +243,14 @@ export class Hooks {
    */
   pluginsOn(run: PluginRun, input: EventInput, parts: HookPart[]): Promise<EventSay> {
     if (run.chatId.startsWith("ion:") || !parts.length || this.stopped) return Promise.resolve({});
+    const at = { chatId: run.chatId, runId: run.runId, projectId: run.projectId };
     return this.track(
-      this.letOut(parts, run.chatId).then((out) => {
-        const p = this.pluginPlace(run, out);
-        return runEventHooks(parts, input, { run: p.run, box: p.box }, p.keeper);
-      }),
+      Promise.all([letOut(this.o.outside, parts, run.chatId), plansFor(this.o, parts, at)]).then(
+        ([out, plans]) => {
+          const p = this.pluginPlace(run, out, plans);
+          return runEventHooks(parts, input, { run: p.run, box: p.box }, p.keeper);
+        },
+      ),
     );
   }
 
@@ -239,7 +265,7 @@ export class Hooks {
    * there and in a temp folder of its own (TMPDIR), removed when it ends (`done`); a worktree that failed its check:
    * the project's folder, writing nothing but that temp folder. The plugin's own limits are added by the runner.
    */
-  private pluginPlace(run: PluginRun, out: Set<string> = new Set()) {
+  private pluginPlace(run: PluginRun, out: Set<string> = new Set(), plans = new Map<string, HookPlan>()) {
     const w = { projectId: run.projectId, project: null, chatId: run.chatId, chat: null, ...cwdOf(run) };
     const folder = this.folderOf(w);
     const sb = this.o.sandbox;
@@ -248,11 +274,12 @@ export class Hooks {
     const own =
       sb && (folder.worktree || folder.unchecked)
         ? {
-            perPart: (part: HookPart) =>
-              worktreeSandbox(sb, folder.worktree ?? null, out.has(partThing(part).key)),
+            perPart: (part: HookPart) => partBox(sb, folder.worktree ?? null, part, { out, plans }),
             nothing: { ...sb, paths: { ...sb.paths, write: [], writeOnly: true } },
             ran: (part: HookPart, r: HookResult) =>
-              this.afterRun(partThing(part), r, out.has(partThing(part).key), run),
+              plans.get(partThing(part).key)?.start
+                ? undefined
+                : this.afterRun(partThing(part), r, out.has(partThing(part).key), run),
           }
         : {};
     const box = {
@@ -272,21 +299,6 @@ export class Hooks {
       ...accessOf(run),
     };
     return { run: at, box, keeper };
-  }
-
-  /** The parts you let out of the sandbox now (by key). */
-  private async letOut(parts: HookPart[], chatId: string): Promise<Set<string>> {
-    const gate = this.o.outside;
-    if (!gate) return new Set();
-    const keys = await Promise.all(
-      parts.map(async (p) => ((await gate.allowed(partThing(p), chatId)) ? partThing(p).key : null)),
-    );
-    return new Set(keys.filter((k): k is string => k !== null));
-  }
-
-  /** Whether you let this hook out of the sandbox for this chat. */
-  private async isOut(t: ReturnType<typeof ownThing>, chatId: string | null): Promise<boolean> {
-    return !!chatId && !!this.o.outside && (await this.o.outside.allowed(t, chatId));
   }
 
   /** A hook ran: one let out uses up an Allow once; one the sandbox blocked is asked about in its chat. */
@@ -362,11 +374,8 @@ export class Hooks {
   ): Promise<HookResult> {
     const before = event === "tool.before";
     const folder = this.folderOf(w);
-    const sb = this.o.sandbox;
-    const thing = ownThing(h, w.projectId);
-    const out = !!folder.worktree && (await this.isOut(thing, w.chatId));
-    const box =
-      sb && (folder.worktree || folder.unchecked) ? worktreeSandbox(sb, folder.worktree ?? null, out) : null;
+    const runId = (payload as { runId?: unknown }).runId;
+    const { thing, out, box, watch } = await ownBox(this.o, h, { ...w, folder, payload, runId });
     const run = {
       live: this.live,
       run: h.run,
@@ -386,8 +395,8 @@ export class Hooks {
     const r = await runBoxed(box ? { ...this.o, sandbox: box.sandbox } : this.o, run, w).finally(() =>
       box?.done(),
     );
-    if (box)
-      this.afterRun(thing, r, out, { chatId: w.chatId, runId: (payload as { runId?: unknown }).runId });
+    if (watch) await watch.end();
+    else if (box) this.afterRun(thing, r, out, { chatId: w.chatId, runId });
     if (!(await this.keep(h.id, r, before, folder.unchecked))) this.report(h, r.timedOut);
     return r;
   }

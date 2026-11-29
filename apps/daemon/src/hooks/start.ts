@@ -1,3 +1,4 @@
+import type { RunAt, SandboxReport } from "../needs/blocked-watch.js";
 import { hookSandbox } from "../runs/sandbox.js";
 import type { Sign } from "../secrets/consent-key.js";
 import type { Db, EventStore } from "../store/index.js";
@@ -17,6 +18,9 @@ export function startHooks(
     opts: { dataDir: string; configFile: string };
     tools: { sign: Sign };
     outside?: OutsideGate;
+    /** macOS: what the OS says ion's sandbox blocked, and each run's access (the user, 2026-11-29). */
+    report?: SandboxReport;
+    runAt?: (runId: string) => RunAt | null;
   },
   o: Omit<HookIon, "port"> & { base: () => string },
 ): Hooks {
@@ -27,6 +31,8 @@ export function startHooks(
   const hooks = new Hooks({
     ...{ store: d.store, db: d.db, configFile: d.opts.configFile, sign: d.tools.sign },
     ...{ ion, ...(sandbox ? { sandbox } : {}), ...(d.outside ? { outside: d.outside } : {}) },
+    ...(d.report ? { report: d.report } : {}),
+    ...(d.runAt ? { runAt: d.runAt } : {}),
   });
   hooks.start();
   return hooks;

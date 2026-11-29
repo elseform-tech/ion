@@ -1,0 +1,135 @@
+import { type ChildProcess, spawn } from "node:child_process";
+
+/**
+ * What ion's sandbox refused, as macOS's kernel logged it (the user, 2026-11-29: learned from the OS, never from the
+ * blocked program's text): the process, the operation (`file-write-create`, `mach-lookup`, `network-outbound`…), what
+ * it was on, and ion's tag from the deny rule's message (docs/research/sandbox-denials.md).
+ */
+export type Denial = { tag: string; process: string; op: string; target: string };
+
+/** The kernel's line: `Sandbox: bash(52017) deny(1) file-write-create /Users/x/a.txt` (or N duplicate reports of it). */
+const LINE = /^(?:\d+ duplicate reports? for )?Sandbox: (.+?)\(\d+\) deny\(\d+\) (\S+)(?: (.*))?$/;
+const TAG = /^ion:([A-Za-z0-9_-]{1,64})$/;
+
+/** One logged denial, read: null when it isn't a Sandbox deny carrying ion's tag. */
+export function parseDenial(message: string): Denial | null {
+  const lines = message.split("\n").map((l) => l.trim());
+  const m = LINE.exec(lines[0] ?? "");
+  const tag = lines
+    .slice(1)
+    .map((l) => TAG.exec(l)?.[1])
+    .find(Boolean);
+  if (!m || !tag) return null;
+  return { tag, process: m[1] ?? "", op: m[2] ?? "", target: m[3] ?? "" };
+}
+
+/** Who hears a tag's denials, and how to stop hearing them. */
+export type DenialSource = { watch(tag: string, fn: (d: Denial) => void): () => void };
+
+/**
+ * Only the kernel's own Sandbox entries carrying one of ion's tags: a program can log under its own name, never the
+ * kernel's.
+ */
+const PREDICATE = 'process == "kernel" AND sender == "Sandbox" AND eventMessage CONTAINS "ion:"';
+
+type Spawn = (command: string, args: string[]) => ChildProcess;
+
+/**
+ * ion's one reader of its sandbox's denials (macOS): a `log stream` of the kernel's Sandbox entries that carry ion's
+ * tag, started with ion and kept going (started again a second later if it stops). Each denial goes to whoever
+ * watches its tag. `ready` resolves once the stream is reading.
+ */
+export class DenialReader implements DenialSource {
+  private readonly watchers = new Map<string, Set<(d: Denial) => void>>();
+  private child: ChildProcess | null = null;
+  private stopped = false;
+  private buf = "";
+  private onReady: (() => void) | null = null;
+  ready: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly o: { spawn?: Spawn; command?: string; args?: string[]; restartMs?: number } = {},
+  ) {}
+
+  /** Starts reading (once). */
+  start(): this {
+    if (this.child || this.stopped) return this;
+    this.ready = new Promise((r) => {
+      this.onReady = r;
+    });
+    const command = this.o.command ?? "/usr/bin/log";
+    const args = this.o.args ?? ["stream", "--style", "ndjson", "--predicate", PREDICATE];
+    const child = (this.o.spawn ?? ((c, a) => spawn(c, a, { stdio: ["ignore", "pipe", "ignore"] })))(
+      command,
+      args,
+    );
+    this.child = child;
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (d: string) => this.read(d));
+    const again = () => {
+      if (this.child !== child) return;
+      this.child = null;
+      this.onReady?.();
+      if (!this.stopped) setTimeout(() => this.start(), this.o.restartMs ?? 1000).unref();
+    };
+    child.on("exit", again);
+    child.on("error", again);
+    return this;
+  }
+
+  private read(chunk: string): void {
+    this.buf += chunk;
+    for (let i = this.buf.indexOf("\n"); i >= 0; i = this.buf.indexOf("\n")) {
+      const line = this.buf.slice(0, i);
+      this.buf = this.buf.slice(i + 1);
+      this.line(line);
+    }
+    // A line that never ends isn't kept growing.
+    if (this.buf.length > 1_000_000) this.buf = "";
+  }
+
+  private line(line: string): void {
+    if (!line.startsWith("{")) {
+      // `log stream` says what it filters on first; entries flow a moment after (a denial right then was missed once).
+      const ready = this.onReady;
+      this.onReady = null;
+      if (ready) setTimeout(ready, 300).unref();
+      return;
+    }
+    let message: unknown;
+    try {
+      message = (JSON.parse(line) as { eventMessage?: unknown }).eventMessage;
+    } catch {
+      return;
+    }
+    const d = typeof message === "string" ? parseDenial(message) : null;
+    if (!d) return;
+    for (const fn of this.watchers.get(d.tag) ?? []) fn(d);
+  }
+
+  watch(tag: string, fn: (d: Denial) => void): () => void {
+    const set = this.watchers.get(tag) ?? new Set();
+    set.add(fn);
+    this.watchers.set(tag, set);
+    return () => {
+      set.delete(fn);
+      if (!set.size && this.watchers.get(tag) === set) this.watchers.delete(tag);
+    };
+  }
+
+  /** ion stops: the stream goes. */
+  stop(): void {
+    this.stopped = true;
+    this.child?.kill();
+    this.child = null;
+  }
+}
+
+/** The reader where the OS reports ion's denials (macOS, sandboxed with Seatbelt); none elsewhere. */
+export function denialReader(kind: string): DenialReader | undefined {
+  if (process.platform !== "darwin" || kind !== "seatbelt") return undefined;
+  const r = new DenialReader().start();
+  // Its `log stream` never outlives ion.
+  process.once("exit", () => r.stop());
+  return r;
+}

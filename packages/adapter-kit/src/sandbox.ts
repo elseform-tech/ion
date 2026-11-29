@@ -195,23 +195,41 @@ function allowRules(
 ): { mine: string[]; theirs: string[] } {
   const mine = new Set<string>();
   const theirs = new Set<string>();
-  if (p.readOnly) return { mine: [], theirs: [] };
-  for (const a of p.allow ?? []) {
-    if (a.op === "mach") {
-      if (ALLOWED_SERVICES.includes(a.target))
-        mine.add(`(allow mach-lookup (global-name ${sbString(a.target)}))`);
-      continue;
-    }
-    const op = { write: "file-write*", read: "file-read*", exec: "process-exec*" }[a.op as "write"];
-    if (!op || !a.target.startsWith("/")) continue;
-    const forms = allForms([a.target]);
-    const ok = (f: string) =>
-      !deny.some((d) => inside(f, d) || inside(d, f)) && !noWrite.some((n) => n !== f && inside(n, f));
-    if (!forms.every(ok)) continue;
-    const rule = `(allow ${op} ${literals(forms)})`;
-    (forms.some((f) => noWrite.some((n) => inside(f, n))) ? theirs : mine).add(rule);
+  for (const a of p.readOnly ? [] : (p.allow ?? [])) {
+    const r = ruleOf(a, deny, noWrite);
+    if (r) (r.theirs ? theirs : mine).add(r.rule);
   }
   return { mine: [...mine], theirs: [...theirs] };
+}
+
+const FILE_OPS: Record<string, string> = { write: "file-write*", read: "file-read*", exec: "process-exec*" };
+
+/** One allow's rule (`theirs`: a file in an agent's config), or null when it's never allowed. */
+function ruleOf(a: SandboxAllow, deny: string[], noWrite: string[]): { rule: string; theirs?: true } | null {
+  if (a.op === "mach")
+    return ALLOWED_SERVICES.includes(a.target)
+      ? { rule: `(allow mach-lookup (global-name ${sbString(a.target)}))` }
+      : null;
+  const op = FILE_OPS[a.op];
+  if (!op || !a.target.startsWith("/")) return null;
+  const forms = allForms([a.target]);
+  const ok = (f: string) =>
+    !deny.some((d) => inside(f, d) || inside(d, f)) && !noWrite.some((n) => n !== f && inside(n, f));
+  if (!forms.every(ok)) return null;
+  const rule = `(allow ${op} ${literals(forms)})`;
+  return forms.some((f) => noWrite.some((n) => inside(f, n))) ? { rule, theirs: true } : { rule };
+}
+
+/**
+ * What you allowed, then the agents' config and what starts apps refused again (they always win), then the exact files
+ * you allowed in an agent's config.
+ */
+function allowedLast(p: SandboxPaths, deny: string[], noWrite: string[], m: string): string[] {
+  const { mine, theirs } = allowRules(p, deny, noWrite);
+  if (!mine.length) return theirs;
+  const launchServices = p.launchServices || mine.some((l) => l.includes("mach-lookup"));
+  const again = noWrite.length ? [`(deny file-write* ${subpaths(noWrite)}${m})`] : [];
+  return [...mine, ...outsideRules({ ...p, launchServices }, m), ...again, ...theirs];
 }
 
 /**
@@ -242,20 +260,7 @@ export function seatbeltProfile(p: SandboxPaths): string {
   if (noWrite.length) lines.push(`(deny file-write* ${subpaths(noWrite)}${m})`);
   lines.push(...writeLimits(p, write, noWrite, m));
   if (p.noNetwork) lines.push(`(deny network*${m})`);
-  // What you allowed, then the agents' config and what starts apps refused again (they always win), then the exact
-  // files you allowed in an agent's config.
-  const { mine, theirs } = allowRules(p, deny, noWrite);
-  if (mine.length) {
-    lines.push(
-      ...mine,
-      ...outsideRules(
-        { ...p, launchServices: p.launchServices || mine.some((l) => l.includes("mach-lookup")) },
-        m,
-      ),
-    );
-    if (noWrite.length) lines.push(`(deny file-write* ${subpaths(noWrite)}${m})`);
-  }
-  lines.push(...theirs);
+  lines.push(...allowedLast(p, deny, noWrite, m));
   return `${lines.join("\n")}\n`;
 }
 
