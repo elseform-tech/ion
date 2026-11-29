@@ -44,7 +44,16 @@ export { parseJsonc } from "./jsonc.js";
 export { readSmallFile } from "./read-small.js";
 export { blocksText, TOOL_INPUT_MAX, TOOL_OUTPUT_MAX, toolText } from "./tool-text.js";
 export { parseVersion, projectRoots, readVersion, whichAgent, whichOnPath } from "./system.js";
-export { type Catalog, cachedCatalog, capabilitiesWith, type Model } from "./catalog.js";
+export {
+  type Catalog,
+  type CatalogRead,
+  type CatalogReader,
+  type CatalogStore,
+  cachedCatalog,
+  capabilitiesWith,
+  type Model,
+  type SavedCatalog,
+} from "./catalog.js";
 export { createRpc, type Rpc, RpcError } from "./rpc.js";
 export {
   agentEnv,

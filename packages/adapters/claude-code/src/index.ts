@@ -3,6 +3,7 @@ import { CAPABILITIES, FALLBACK_MODELS, parseAuthStatus } from "./capabilities.j
 import { getSessionMessages, query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import {
   cachedCatalog,
+  type CatalogStore,
   capabilitiesWith,
   parseVersion,
   ResumeFailed,
@@ -24,6 +25,8 @@ export type ClaudeCodeDeps = {
   listModels?: () => Promise<{ value: string; displayName: string }[]>;
   /** Whether Claude Code still has this session for this folder (to continue it). */
   sessionExists?: (sessionId: string, dir: string) => Promise<boolean>;
+  /** Where its last live model list is kept (the daemon's data folder), shown at once after a restart. */
+  saved?: CatalogStore;
 };
 
 /** Claude Code keeps sessions as transcripts per folder; a gone one has no messages. */
@@ -34,6 +37,7 @@ export function createClaudeCodeAdapter(deps: ClaudeCodeDeps = {}): HarnessAdapt
   const exec = deps.exec ?? execNoShell;
   const which = deps.which ?? ((b: string) => whichAgent(b));
   const binary = () => which("claude");
+  const catalog = claudeCatalog(deps, binary);
   return {
     id: "claude-code",
     // ion's sandbox around the claude process (its own covers commands only, not its Read tool).
@@ -46,7 +50,8 @@ export function createClaudeCodeAdapter(deps: ClaudeCodeDeps = {}): HarnessAdapt
       return { installed: true, ...(version ? { version } : {}), path };
     },
     auth: claudeAuth(exec, binary),
-    capabilities: capabilitiesWith(CAPABILITIES, claudeCatalog(deps, binary)),
+    capabilities: capabilitiesWith(CAPABILITIES, catalog),
+    refreshModels: () => catalog.refresh(),
     // The Agent SDK's mcpServers takes both.
     mcpTransports: { http: true },
     // No web on request (ion's dream): its web tools off with disallowedTools.
@@ -105,7 +110,7 @@ function installed(path: string | null): string {
   return path;
 }
 
-/** Claude Code's models, kept for 10 minutes; its aliases when it can't list them. */
+/** Claude Code's models, the last live list kept (`deps.saved`); its aliases when it never listed them. */
 function claudeCatalog(deps: ClaudeCodeDeps, binary: () => string | null) {
   return cachedCatalog(
     async (signal) => {
@@ -118,7 +123,10 @@ function claudeCatalog(deps: ClaudeCodeDeps, binary: () => string | null) {
         .map((m) => ({ id: m.value, label: m.displayName }));
       return { models, defaultModel: null };
     },
-    { fallback: { models: FALLBACK_MODELS, defaultModel: null } },
+    {
+      fallback: { models: FALLBACK_MODELS, defaultModel: null },
+      ...(deps.saved ? { saved: deps.saved } : {}),
+    },
   );
 }
 

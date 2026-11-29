@@ -5,11 +5,11 @@ const live = { models: [{ id: "m1", label: "M1" }], defaultModel: "m1" };
 const fallback = { models: [{ id: "alias", label: "Alias" }], defaultModel: null };
 
 describe("cachedCatalog", () => {
-  it("loads once and keeps the list for 10 minutes", async () => {
+  it("loads once, keeps the list for 10 minutes, then reads it again in the background", async () => {
     let now = 0;
     const load = vi.fn(async () => live);
     const get = cachedCatalog(load, { fallback, now: () => now });
-    expect(await get()).toEqual({ ...live, live: true });
+    expect(await get()).toEqual({ ...live, live: true, at: 0 });
     now = 9 * 60_000;
     await get();
     expect(load).toHaveBeenCalledTimes(1);
@@ -57,5 +57,88 @@ describe("cachedCatalog", () => {
     );
     await get();
     expect(aborted).toBe(true);
+  });
+});
+
+// The user, 2026-11-29: after a restart the picker waited on a fresh Claude Code, then showed ion's built-in list
+// (no Fable). The last live list is kept and answers at once; the built-in one only when none was ever read.
+describe("cachedCatalog with a saved list", () => {
+  const DAY = 24 * 60 * 60_000;
+  const store = (start: (typeof live & { at: number }) | null) => {
+    let kept = start;
+    return {
+      read: () => kept,
+      write: vi.fn((c: typeof live & { at: number }) => {
+        kept = c;
+      }),
+      get kept() {
+        return kept;
+      },
+    };
+  };
+
+  it("answers at once from the saved list, without asking the agent while it's under a day old", async () => {
+    const saved = store({ ...live, at: 0 });
+    const load = vi.fn(() => new Promise<typeof live>(() => {}));
+    const get = cachedCatalog(load, { fallback, now: () => 60 * 60_000, saved });
+    expect(await get()).toEqual({ ...live, live: true, at: 0 });
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("reads a list over a day old again in the background, and keeps the new one", async () => {
+    let now = DAY + 1;
+    const saved = store({ ...live, at: 0 });
+    const fresh = { models: [{ id: "fable", label: "Fable" }], defaultModel: null };
+    const load = vi.fn(async () => fresh);
+    const get = cachedCatalog(load, { fallback, now: () => now, saved });
+    expect(await get()).toEqual({ ...live, live: true, at: 0 });
+    await vi.waitFor(() => expect(saved.write).toHaveBeenCalled());
+    now += 1;
+    expect(await get()).toEqual({ ...fresh, live: true, at: DAY + 1 });
+    expect(saved.kept).toEqual({ ...fresh, at: DAY + 1 });
+  });
+
+  it("keeps the saved list when a read fails (no flip to the built-in list)", async () => {
+    const saved = store({ ...live, at: 0 });
+    const get = cachedCatalog(
+      async () => {
+        throw new Error("not found");
+      },
+      { fallback, now: () => DAY * 2, saved },
+    );
+    expect(await get.refresh()).toBe(false);
+    expect(await get()).toEqual({ ...live, live: true, at: 0 });
+    expect(saved.write).not.toHaveBeenCalled();
+  });
+
+  it("waits on the agent only when nothing was ever read, and saves what it lists", async () => {
+    const saved = store(null);
+    const get = cachedCatalog(async () => live, { fallback, now: () => 5, saved });
+    expect(await get()).toEqual({ ...live, live: true, at: 5 });
+    expect(saved.kept).toEqual({ ...live, at: 5 });
+  });
+
+  it("refresh() reads the agent now, even with a fresh list", async () => {
+    const saved = store({ ...live, at: 0 });
+    const load = vi.fn(async () => live);
+    const get = cachedCatalog(load, { fallback, now: () => 1, saved });
+    expect(await get.refresh()).toBe(true);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the agent when the saved list can't be read", async () => {
+    const get = cachedCatalog(async () => live, {
+      fallback,
+      now: () => 1,
+      saved: {
+        read: () => {
+          throw new Error("broken");
+        },
+        write: () => {
+          throw new Error("read-only");
+        },
+      },
+    });
+    expect(await get()).toEqual({ ...live, live: true, at: 1 });
   });
 });

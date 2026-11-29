@@ -51,6 +51,7 @@ function setup(o: {
   dataDir?: string;
   judge?: (agent: string) => Promise<AgentCheckItem | null>;
   judgeCost?: (agent: string, billing: Billing | null) => string | null;
+  upkeep?: () => Promise<void>;
 }) {
   const dataDir = o.dataDir ?? realpathSync(mkdtempSync(join(tmpdir(), "ion-agent-checks-")));
   const configDir = realpathSync(mkdtempSync(join(tmpdir(), "ion-agent-checks-config-")));
@@ -74,6 +75,7 @@ function setup(o: {
     notify: (body) => notes.push(body),
     ...(o.judge ? { judge: o.judge } : {}),
     ...(o.judgeCost ? { judgeCost: o.judgeCost } : {}),
+    ...(o.upkeep ? { upkeep: o.upkeep } : {}),
     working: o.working ?? (() => false),
     lastEvent: o.lastEvent ?? (() => null),
     now: () => clock.now,
@@ -84,6 +86,31 @@ function setup(o: {
 const nightly = (c: UserConfig): UserConfig => ({ ...c, checks: { ...c.checks, nightly: true } });
 
 describe("ion's nightly check of its agents", () => {
+  // The user, 2026-11-29: the agents' model lists went stale (opencode's own cache too): ion reads them again once a
+  // night as part of the nightly check. Commit security review, 2026-11-29: it ran (unsandboxed, fetching into
+  // opencode's cache) with the nightly check off; only with it on.
+  it("reads the agents' model lists once a night with the nightly check on, never with it off or in the day", async () => {
+    let upkept = 0;
+    const upkeep = async () => {
+      upkept++;
+    };
+    const off = setup({ upkeep });
+    off.clock.now = at(24, "02:00");
+    await off.checks.tick();
+    expect(upkept).toBe(0);
+    const { checks, clock } = setup({ upkeep, config: nightly });
+    clock.now = at(23, "14:00");
+    await checks.tick();
+    expect(upkept).toBe(0);
+    clock.now = at(24, "02:00");
+    await checks.tick();
+    await checks.tick();
+    expect(upkept).toBe(1);
+    clock.now = at(25, "02:00");
+    await checks.tick();
+    expect(upkept).toBe(2);
+  });
+
   it("off by default", async () => {
     const { checks, smoked } = setup({});
     await checks.tick();

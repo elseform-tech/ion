@@ -39,6 +39,11 @@ export type AcpHarness = {
   bin: string;
   args: string[];
   versionArgs: string[];
+  /**
+   * The nightly upkeep of its own model cache, run by ion outside any sandbox (opencode's chats can't write its cache
+   * from inside theirs, so its list went stale; the user, 2026-11-29). Never fails: a cache not refreshed is kept.
+   */
+  refreshCache?: (bin: string) => Promise<void>;
   loginArgs: string[];
   loginHint: string;
   /** ion runs its login and shows its page and code (it needs no terminal); absent: only the command. */
@@ -383,6 +388,15 @@ function opencodeListing(bin: string, provider: string): Promise<string> {
   );
 }
 
+/** `opencode models --refresh`: its model list fetched again from models.dev into its own cache (opencode 1.18.8). */
+function opencodeRefresh(bin: string): Promise<void> {
+  return new Promise((resolve) =>
+    execFile(bin, ["models", "--refresh"], { timeout: 60_000, env: agentEnv(), maxBuffer: 16 << 20 }, () =>
+      resolve(),
+    ),
+  );
+}
+
 /** The model ion runs opencode on when none is picked. */
 const OPENCODE_MODEL = "opencode/big-pickle";
 
@@ -395,6 +409,7 @@ export const OPENCODE: AcpHarness = {
   // Its log (warnings and errors) on stderr: a turn that fails quietly (out of quota) says why there.
   args: ["acp", "--print-logs", "--log-level", "WARN"],
   versionArgs: ["--version"],
+  refreshCache: opencodeRefresh,
   loginArgs: ["auth", "login"],
   loginHint: "opencode auth login",
   // Both ask in a terminal: pick a provider, then paste its key (opencode 1.18.8). Its free models need no sign-in.

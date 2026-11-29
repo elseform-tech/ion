@@ -142,7 +142,9 @@ export class RunManager {
     agentAsks.begin(h.adapter.id);
     let launch: Launch;
     try {
-      await this.ready.check(h, args.model, this.ctx.agents);
+      // Ready, and a model the chat ran on that its agent no longer offers dropped (said once; the user, 2026-11-29).
+      const at = { store: this.store, db: this.db, agents: this.ctx.agents };
+      args = await this.ready.checkAsk(h, args, { ...at, chatId: key, by: opts.by });
       const picks = await picksOfRun(this.ctx.picks, h.adapter.id, args, projectId);
       const how = howOf(opts, byIon(this.db, key));
       const more = { shown: opts.shown, answers: opts.answers, picks, plugin: opts.plugin, ...how };

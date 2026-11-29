@@ -7,7 +7,7 @@ import {
   harnessIds,
   listedHarnessIds,
 } from "../adapters/registry.js";
-import type { HarnessInfo } from "@ion/schema";
+import type { Capabilities, HarnessInfo } from "@ion/schema";
 import { yourAgent } from "./answers.js";
 import type { AuthStatus } from "@ion/adapter-kit";
 import type { Dreams } from "../scheduler/index.js";
@@ -35,6 +35,7 @@ import { needsView } from "../views/needs.js";
 import { UserError } from "./errors.js";
 import { HarnessInfos } from "./harness-infos.js";
 import { AgentSignIns } from "./harness-auth.js";
+import { ModelLists } from "./model-lists.js";
 import { chatMemory, renameChat } from "../runs/ready.js";
 import { projectPath } from "../runs/projects.js";
 import { ionsView } from "../views/ions.js";
@@ -358,8 +359,21 @@ export const handlers: Handlers = {
  */
 export const harnessInfos = new HarnessInfos(harnessIds, harnessInfo, { maxAgeMs: 5 * 60_000 });
 
-/** Sign-ins ion started, and each agent read again once one ends or it signs out. */
-const signIns = new AgentSignIns({ refresh: (id) => harnessInfos.refresh(id) });
+/** Each agent's model list read again in the background, one at a time (the user, 2026-11-29). */
+export const modelLists = new ModelLists({
+  ids: listedHarnessIds,
+  adapter: (id) => getHarness(id)?.adapter,
+  known: (id) => harnessInfos.one(id),
+  reread: (id) => harnessInfos.refresh(id),
+});
+
+/** Sign-ins ion started, and each agent read again once one ends or it signs out (its models too, after). */
+const signIns = new AgentSignIns({
+  refresh: async (id) => {
+    await harnessInfos.refresh(id);
+    void modelLists.refresh(id);
+  },
+});
 
 /** ion is stopping: every sign-in it started is stopped (review of #35, 2026-11-23). */
 export const stopSignIns = (): Promise<void> => signIns.stopAll();
@@ -384,6 +398,8 @@ function listedIds(configFile: string): string[] {
 async function listedAgents(configFile: string, o: ListOpts = {}): Promise<HarnessInfo[]> {
   const listed = listedIds(configFile);
   if (o.fresh) await Promise.all(listed.map((id) => harnessInfos.refresh(id)));
+  // Check again reads their model lists too, in the background (the list shown meanwhile is the last one read).
+  if (o.fresh) void modelLists.refreshAll();
   const infos = o.waitMs && !o.fresh ? await harnessInfos.settled(o.waitMs) : await harnessInfos.list();
   return listed
     .map((id) => infos.find((h) => h.id === id))
@@ -429,8 +445,7 @@ async function readyInfo(id: string, h: NonNullable<ReturnType<typeof getHarness
     label: h.label,
     installed,
     signedIn,
-    models: caps?.models ?? [],
-    defaultModel: caps?.defaultModel ?? null,
+    ...modelsOf(caps),
     ...(h.adapter.ownTools ? { ownTools: true as const } : {}),
     ...(h.adapter.ownHooks ? { ownHooks: true as const } : {}),
     ...(h.adapter.ownOff ? { ownOff: h.adapter.ownOff } : {}),
@@ -441,6 +456,15 @@ async function readyInfo(id: string, h: NonNullable<ReturnType<typeof getHarness
     ...(auth?.unknown ? { signInUnknown: true as const } : {}),
     ...signInOf(h),
   };
+}
+
+/** Its models (none while it isn't signed in), whether they're its own live list, and when that was read. */
+function modelsOf(
+  caps: Capabilities | null,
+): Pick<HarnessInfo, "models" | "defaultModel" | "modelsLive" | "modelsAt"> {
+  if (!caps) return { models: [], defaultModel: null };
+  const at = caps.modelsAt !== undefined ? { modelsAt: caps.modelsAt } : {};
+  return { models: caps.models, defaultModel: caps.defaultModel, modelsLive: caps.modelsLive, ...at };
 }
 
 /** How you install it, and sign in and out: its own commands, and whether ion runs them. */

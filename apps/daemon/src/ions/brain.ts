@@ -18,6 +18,7 @@ import type { Db } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { usageView } from "../views/usage.js";
 import { limitedLine } from "./fallback.js";
+import { offeredOr } from "../runs/gone-model.js";
 
 /** Where an ion's agent is picked from: your config, the chats, and the agents ion can use right now. */
 export type BrainDeps = {
@@ -272,10 +273,20 @@ export async function ionBrain(
   const c = loadUserConfig(d.configFile).config;
   const ion = c.ion;
   if (ionId === DREAM_ION)
-    return c.memory.dreamAgent
-      ? dreamOn(d, c.memory.dreamAgent, ion.quickEffort ?? null)
-      : dreamWithBrain(d, ion.quick ?? "", brainEffort(ion.quickEffort, true));
-  return chiefBrain(d, ion.quick ?? "", brainEffort(ion.quickEffort, o.routine));
+    return offered(
+      d,
+      await (c.memory.dreamAgent
+        ? dreamOn(d, c.memory.dreamAgent, ion.quickEffort ?? null)
+        : dreamWithBrain(d, ion.quick ?? "", brainEffort(ion.quickEffort, true))),
+    );
+  return offered(d, await chiefBrain(d, ion.quick ?? "", brainEffort(ion.quickEffort, o.routine)));
+}
+
+/** The brain on its agent's default when its agent no longer offers its model (said once in the log). */
+async function offered(d: BrainDeps, b: IonBrain | null): Promise<IonBrain | null> {
+  if (!b?.model || d.quiet) return b;
+  const model = await offeredOr(d.agent, { harness: b.harness, model: b.model, what: "ion's brain" });
+  return model === b.model ? b : { ...b, model };
 }
 
 /** ion's brain: [ion] quick while it's ready and not limited, else the strongest (saying it went past a limit). */

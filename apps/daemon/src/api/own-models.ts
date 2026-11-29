@@ -79,7 +79,8 @@ export function ownModels(
   const passed = (id: string) => state.judges?.passed(id) ?? false;
   // A judge, check or quick-model call that finds its agent signed out has it read again (Plan 22 final review, I1).
   const recheck = (id: string) => harnessInfos.recheck(id);
-  const own = ownAgents({ ...opts, record, recheck }, db, { ready: readyAgents, passed, strongest });
+  const known = (id: string) => harnessInfos.one(id);
+  const own = ownAgents({ ...opts, record, recheck, known }, db, { ready: readyAgents, passed, strongest });
   const judge = harnessRunner(own);
   const config = () => loadUserConfig(opts.configFile).config;
   const judges = new JudgeChecks({
