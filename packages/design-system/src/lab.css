@@ -701,6 +701,8 @@ button.arow:hover{background:var(--hover)}
 .trow.plug .chev{transition:transform .15s}.trow.plug.open .chev{transform:rotate(90deg)}
 .srow.more{width:100%;border:0;background:color-mix(in srgb,var(--hover) 45%,transparent);color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer;padding:8px 14px 8px 96px;text-align:left}.srow.more:hover{color:var(--ink)}
 .srow.ev.cat .g{display:flex;align-items:center;gap:8px;color:var(--ink)}.srow.ev.cat .g .lucide{width:14px;height:14px;color:var(--muted)}.srow.ev.cat .g .s{font-weight:400}.srow.ev.cat .g{white-space:nowrap;min-width:0}.srow.ev.cat .g .s{overflow:hidden;text-overflow:ellipsis;min-width:0}.srow.ev.cat .g .mono{flex-shrink:0}
+/* a catalog opens and closes from its header (the user, 2026-11-29): closed at first, with its count */
+.srow.ev.cat .g{flex:1;background:none;border:0;padding:0;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;text-align:left}.srow.ev.cat .g .chev{transition:transform .15s}.srow.ev.cat.open .g .chev{transform:rotate(90deg)}.srow.ev.cat .g .n{flex-shrink:0}
 .srow.inst{background:color-mix(in srgb,var(--hover) 45%,transparent);justify-content:flex-end;padding:10px 14px}.srow.inst .g{font-size:12.5px;color:var(--muted)}
 .group>.trow.sub+.srow,.group>.srow+.trow.sub{border-top:1px solid var(--line)}
 .trow.plug .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

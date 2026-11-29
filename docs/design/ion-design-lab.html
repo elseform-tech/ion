@@ -967,6 +967,8 @@ button.arow:hover{background:var(--hover)}
 .trow.plug .chev{transition:transform .15s}.trow.plug.open .chev{transform:rotate(90deg)}
 .srow.more{width:100%;border:0;background:color-mix(in srgb,var(--hover) 45%,transparent);color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer;padding:8px 14px 8px 96px;text-align:left}.srow.more:hover{color:var(--ink)}
 .srow.ev.cat .g{display:flex;align-items:center;gap:8px;color:var(--ink)}.srow.ev.cat .g .lucide{width:14px;height:14px;color:var(--muted)}.srow.ev.cat .g .s{font-weight:400}.srow.ev.cat .g{white-space:nowrap;min-width:0}.srow.ev.cat .g .s{overflow:hidden;text-overflow:ellipsis;min-width:0}.srow.ev.cat .g .mono{flex-shrink:0}
+/* a catalog opens and closes from its header (the user, 2026-11-29): closed at first, with its count */
+.srow.ev.cat .g{flex:1;background:none;border:0;padding:0;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;text-align:left}.srow.ev.cat .g .chev{transition:transform .15s}.srow.ev.cat.open .g .chev{transform:rotate(90deg)}.srow.ev.cat .g .n{flex-shrink:0}
 .srow.inst{background:color-mix(in srgb,var(--hover) 45%,transparent);justify-content:flex-end;padding:10px 14px}.srow.inst .g{font-size:12.5px;color:var(--muted)}
 .group>.trow.sub+.srow,.group>.srow+.trow.sub{border-top:1px solid var(--line)}
 .trow.plug .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3227,7 +3229,7 @@ const CATALOGS=[
 /* suggested: a few well-known public catalogs, each with where it comes from; ion doesn't vet them (no badge) */
 /* real, checked to exist (2026-11-29): the app suggests claude-plugins-official too, added here already; what each is, not a count (ion hasn't read it yet) */
 const CAT_SUGG=[{n:'superpowers-marketplace',url:'github.com/obra/superpowers-marketplace',d:'Skills and workflows for planning, testing and debugging'}];
-let plugView='installed', plugOpen=new Set(['hookify']), plugAsk='commit-guard', catAdd=false, plugUpd=null, plugQ='', plugCat='', plugReview=null;
+let plugView='installed', plugOpen=new Set(['hookify']), catOpen=new Map(), plugAsk='commit-guard', catAdd=false, plugUpd=null, plugQ='', plugCat='', plugReview=null;
 let toolTab='mcp', keyOpen=null, toolAt=null, toolWho='all';
 /* whose faces: ion's, then each agent's ("From Claude Code") */
 const tfaces=w=>w.map(a=>a==='ion'?'<span title="ion"><canvas class="av" data-ion="lead" aria-hidden="true"></canvas></span>':`<span title="From ${esc(LIB[a].name)}"><canvas class="av" data-bot="${a}" aria-hidden="true"></canvas></span>`).join('');
@@ -3284,14 +3286,17 @@ function plugInstalled(){
 const plugCats=()=>[...new Set(CATALOGS.flatMap(c=>c.plugins.map(p=>p.c).filter(Boolean)))].sort();
 const plugHit=p=>(!plugCat||p.c===plugCat)&&(!plugQ||`${p.n} ${p.d}`.toLowerCase().includes(plugQ.toLowerCase()));
 function plugDiscover(){
-  return `<div class="group"><div class="srow find"><input class="fin" type="search" placeholder="Search" aria-label="Search plugins" value="${esc(plugQ)}" data-pq><select class="fin" aria-label="Category" data-pcat><option value="">All</option>${plugCats().map(c=>`<option${c===plugCat?' selected':''}>${c}</option>`).join('')}</select></div></div>`+(CAT_SUGG.length?`<div class="group"><div class="srow ev"><div class="g">Suggested</div></div>${CAT_SUGG.map(c=>trow('library',c.n,null,`<span class="part">${esc(c.url)}</span><span class="part">${esc(c.d)}</span>`,'',`<button class="btn" type="button" data-catsugg="${esc(c.n)}">Add</button>`)).join('')}</div>`:'')+CATALOGS.map(c=>`<div class="group"><div class="srow ev cat"><div class="g"><i data-lucide="library"></i>${esc(c.n)}<span class="s">${esc(c.url)}</span><span class="s mono" title="Read at this commit">${c.sha}</span></div><button class="ib" type="button" title="Check for a newer commit" aria-label="Check for a newer commit"><i data-lucide="refresh-cw"></i></button><button class="ib" type="button" title="Remove catalog" aria-label="Remove catalog"><i data-lucide="x"></i></button></div>`
-    +c.plugins.filter(plugHit).map(p=>{
+  return `<div class="group"><div class="srow find"><input class="fin" type="search" placeholder="Search" aria-label="Search plugins" value="${esc(plugQ)}" data-pq><select class="fin" aria-label="Category" data-pcat><option value="">All</option>${plugCats().map(c=>`<option${c===plugCat?' selected':''}>${c}</option>`).join('')}</select></div></div>`+(CAT_SUGG.length?`<div class="group"><div class="srow ev"><div class="g">Suggested</div></div>${CAT_SUGG.map(c=>trow('library',c.n,null,`<span class="part">${esc(c.url)}</span><span class="part">${esc(c.d)}</span>`,'',`<button class="btn" type="button" data-catsugg="${esc(c.n)}">Add</button>`)).join('')}</div>`:'')+CATALOGS.map(c=>{ const hits=c.plugins.filter(plugHit), find=!!(plugQ||plugCat), asking=c.plugins.some(p=>p.n===plugAsk&&p.ask);
+    /* closed at first (the user, 2026-11-29: many catalogs stay short); a search opens it where it finds some; your click wins */
+    const open=asking||(catOpen.has(c.id)?catOpen.get(c.id):find&&hits.length>0);
+    return `<div class="group"><div class="srow ev cat${open?' open':''}"><button class="g" type="button" aria-expanded="${open}" data-catopen="${esc(c.id)}"><i data-lucide="chevron-right" class="chev"></i><i data-lucide="library"></i>${esc(c.n)}<span class="s">${esc(c.url)}</span><span class="s mono" title="Read at this commit">${c.sha}</span><span class="s n">${find?`${hits.length} of ${c.plugins.length}`:`${c.plugins.length} plugins`}</span></button><button class="ib" type="button" title="Check for a newer commit" aria-label="Check for a newer commit"><i data-lucide="refresh-cw"></i></button><button class="ib" type="button" title="Remove catalog" aria-label="Remove catalog"><i data-lucide="x"></i></button></div>`
+    +(open?hits:[]).map(p=>{
       const ask=plugAsk===p.n&&p.ask;
       const row=trow('puzzle',p.n,null,`<span class="part">${esc(p.d)}</span>${p.left?`<span class="part warn">Left out: ${p.left}</span>`:''}`,p.k?pcounts(p.k):'',
         p.inst?'<span class="s">Installed</span>':p.left||ask?'':`<button class="btn" type="button" data-pask="${esc(p.n)}">Install</button>`);
       return (p.left?row.replace('<div class="trow','<div class="trow dim'):row)
         +(ask?p.ask.map(x=>prow(`ask:${x.id}`,x)).join('')+`<div class="srow inst"><span class="g"><span class="mono" title="Pinned commit">${c.sha}</span> · ${p.ask.filter(x=>x.on).length} of ${p.ask.length} on</span><button class="btn" type="button" data-pask="">Cancel</button><button class="btn pri" type="button" data-pask="">Install</button></div>`:'');
-    }).join('')+'</div>').join('');
+    }).join('')+'</div>'; }).join('');
 }
 const plugFind=key=>{ const [pid,id]=key.split(':'); if(pid==='ask') return CATALOGS.flatMap(c=>c.plugins).find(p=>p.n===plugAsk).ask.find(x=>x.id===id); return PLUGINS.find(p=>p.id===pid).parts.find(x=>x.id===id); };
 /* a plugin's parts on the other tabs, with the same switch: its MCP server under Connections, its skill under Skills,
@@ -3333,6 +3338,7 @@ document.addEventListener('click',e=>{
   const pv=e.target.closest('[data-pview]'); if(pv){ plugView=pv.dataset.pview; catAdd=false; renderTools(); return; }
   if(e.target.closest('[data-catadd]')){ catAdd=!catAdd; renderTools(); return; }
   const pu=e.target.closest('[data-pupd]'); if(pu){ plugUpd=pu.dataset.pupd||null; renderTools(); return; }
+  const co=e.target.closest('[data-catopen]'); if(co){ catOpen.set(co.dataset.catopen,co.getAttribute('aria-expanded')!=='true'); renderTools(); return; }
   const cs=e.target.closest('[data-catsugg]'); if(cs){ const i=CAT_SUGG.findIndex(c=>c.n===cs.dataset.catsugg); const c=CAT_SUGG.splice(i,1)[0]; CATALOGS.push({id:c.n,n:c.n,url:c.url,sha:'9c41e0a',plugins:c.n==='superpowers-marketplace'?[{n:'superpowers',d:'Skills for planning, testing and debugging',k:{skill:14,hook:1},inst:true},{n:'elements-of-style',d:'Clear writing',k:{skill:1}}]:[]}); renderTools(); return; }
   const pa=e.target.closest('[data-pask]'); if(pa){ plugAsk=pa.dataset.pask||null; renderTools(); return; }
   const pp=e.target.closest('[data-ppart]'); if(pp){ const x=plugFind(pp.dataset.ppart); if(x.st!=='changed'){ x.on=!x.on; x.stale=false; } renderTools(); return; }
@@ -4005,8 +4011,8 @@ document.addEventListener('click',e=>{
   const lk=e.target.closest('[data-libkind]'); if(lk){ libKind=lk.dataset.libkind; renderLibrary(); return; }
 });
 /* Discover's search and category: the list follows as you type (focus kept) */
-document.addEventListener('input',e=>{ if(e.target.matches('[data-pq]')){ plugQ=e.target.value; renderTools(); const i=document.querySelector('[data-pq]'); if(i){ i.focus(); i.setSelectionRange(plugQ.length,plugQ.length); } } });
-document.addEventListener('change',e=>{ if(e.target.matches('[data-pcat]')){ plugCat=e.target.value; renderTools(); } });
+document.addEventListener('input',e=>{ if(e.target.matches('[data-pq]')){ plugQ=e.target.value; catOpen.clear(); renderTools(); const i=document.querySelector('[data-pq]'); if(i){ i.focus(); i.setSelectionRange(plugQ.length,plugQ.length); } } });
+document.addEventListener('change',e=>{ if(e.target.matches('[data-pcat]')){ plugCat=e.target.value; catOpen.clear(); renderTools(); } });
 document.addEventListener('input',e=>{ if(e.target.matches('[data-vrange]')){ vState.x=+e.target.value; e.target.previousElementSibling.style.setProperty('--x',e.target.value+'%'); } });
 mocks(document); renderInChat();
 

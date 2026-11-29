@@ -426,8 +426,40 @@ describe("Settings → Tools → Plugins: Discover", () => {
   const discover = async (d: ReturnType<typeof daemon>) => {
     await show(d);
     fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
+    fireEvent.click(await screen.findByRole("button", { name: /claude-plugins-official/ }));
     await screen.findByText("commit-guard", { selector: ".tname" });
   };
+
+  // The user, 2026-11-29: a catalog starts closed, so Discover stays short with many catalogs added.
+  it("a catalog starts closed with its count, and opens on click", async () => {
+    await show(daemon());
+    fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
+    const head = await screen.findByRole("button", { name: /claude-plugins-official/ });
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+    expect(within(head).getByText("2 plugins")).toBeTruthy();
+    expect(screen.queryByText("commit-guard", { selector: ".tname" })).toBeNull();
+    fireEvent.click(head);
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("commit-guard", { selector: ".tname" })).toBeTruthy();
+    fireEvent.click(head);
+    expect(screen.queryByText("commit-guard", { selector: ".tname" })).toBeNull();
+  });
+
+  it("a search opens the catalogs it finds plugins in, with how many", async () => {
+    await show(daemon());
+    fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
+    const head = await screen.findByRole("button", { name: /claude-plugins-official/ });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search plugins" }), {
+      target: { value: "tests" },
+    });
+    expect(screen.getByText("commit-guard", { selector: ".tname" })).toBeTruthy();
+    expect(within(head).getByText("1 of 2")).toBeTruthy();
+    fireEvent.click(head);
+    expect(screen.queryByText("commit-guard", { selector: ".tname" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search plugins" }), { target: { value: "zzz" } });
+    expect(within(head).getByText("0 of 2")).toBeTruthy();
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+  });
 
   it("searches and filters by category; installed ones say so; left out ones say why", async () => {
     await discover(daemon());
@@ -601,6 +633,7 @@ describe("a catalog on this computer", () => {
     });
     await show(d);
     fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
+    fireEvent.click(await screen.findByRole("button", { name: /claude-plugins-official/ }));
     fireEvent.click(within(await findRow("kit")).getByRole("button", { name: "Install" }));
     await waitFor(() =>
       expect(d.call).toHaveBeenCalledWith("plugins.add", {

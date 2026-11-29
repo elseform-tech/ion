@@ -1,7 +1,7 @@
 import type { IonClient } from "@ion/client/browser";
-import { Library, Puzzle, RefreshCw, Spinner, X } from "@ion/design-system";
+import { ChevronRight, Library, Puzzle, RefreshCw, Spinner, X } from "@ion/design-system";
 import type { CatalogEntry, HarnessInfo, InstalledPlugin, PluginPartKind, SavedCatalog } from "@ion/schema";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { type Run, useCallError, useFetching } from "../callError.js";
 import type { CatalogsData, PluginsData } from "./plugins-data.js";
 import { InstallAsk } from "./plugins-install.js";
@@ -114,18 +114,24 @@ type CatalogProps = {
   run: Run;
 };
 
-/** A catalog's header: its name, where it's from, the commit it was read at; read again, remove. */
-function CatalogHead(p: CatalogProps) {
+/**
+ * A catalog's header: its name, where it's from, the commit it was read at, how many plugins (or how many a search
+ * found); it opens and closes the catalog; read again, remove.
+ */
+function CatalogHead(p: CatalogProps & { open: boolean; toggle: () => void; found: number | null }) {
+  const all = p.c.plugins.length;
   return (
-    <div className="srow ev cat">
-      <div className="g">
+    <div className={`srow ev cat${p.open ? " open" : ""}`}>
+      <button className="g" type="button" aria-expanded={p.open} onClick={p.toggle}>
+        <ChevronRight className="chev" />
         <Library />
         {p.c.name}
         <span className="s">{shortSource(p.c.source)}</span>
         <span className="s mono" title="Read at this commit">
           {p.c.commit.slice(0, 7)}
         </span>
-      </div>
+        <span className="s n">{p.found === null ? `${all} plugins` : `${p.found} of ${all}`}</span>
+      </button>
       <button
         className="ib"
         type="button"
@@ -215,18 +221,26 @@ function Entry(
   );
 }
 
+/** A catalog: closed at first (the user, 2026-11-29: many catalogs stay short); a search opens it where it finds some. */
 function Catalog(p: CatalogProps) {
   const [asking, setAsking] = useState<InstalledPlugin | null>(null);
+  // Your click wins until the search changes; then a search opens it where it finds some.
+  const [opened, setOpened] = useState<boolean | null>(null);
+  useEffect(() => setOpened(null), [p.find.q, p.find.cat]);
   const filtered = !!(p.find.q || p.find.cat);
+  const shown = p.c.plugins.filter((e) => matches(e, p.find));
+  const open = asking !== null || (opened ?? (filtered && shown.length > 0));
   return (
     <div className="group">
-      <CatalogHead {...p} />
-      {p.c.plugins
-        .filter((e) => matches(e, p.find))
-        .map((e) => (
-          <Entry key={e.name} {...p} e={e} asking={asking} setAsking={setAsking} />
-        ))}
-      {!filtered &&
+      <CatalogHead
+        {...p}
+        open={open}
+        toggle={() => setOpened(!open)}
+        found={filtered ? shown.length : null}
+      />
+      {open && shown.map((e) => <Entry key={e.name} {...p} e={e} asking={asking} setAsking={setAsking} />)}
+      {open &&
+        !filtered &&
         leftOut(p.c).map((x) => (
           <ToolRow
             key={x.name}
