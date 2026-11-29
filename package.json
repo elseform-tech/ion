@@ -21,10 +21,10 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
     "@ion/lint-rules": "workspace:*",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-sonarjs": "^4.2.2",
+    "eslint-plugin-sonarjs": "^4.2.3",
     "jscpd": "^5.4.3",
     "knip": "^6.47.0",
     "turbo": "^2.11.13",
