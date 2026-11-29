@@ -651,7 +651,7 @@ button.arow:hover{background:var(--hover)}
 /* lab lines 914-940: settings: tools rows, agents' status, stacked rows; Tools tabs, events and their hooks, menus */
 .trow{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:11px 14px}
 /* Tools → Sandbox: each thing you let past ion's sandbox, item by item (the user, 2026-11-29) */
-.sbx{list-style:none;margin:6px 0 0;padding:0}.sbx li{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink);min-height:26px}.sbx li span{overflow-wrap:anywhere;min-width:0}.sbx li .ib{width:24px;height:24px}.sbx li .ib .lucide{width:14px;height:14px}
+.allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg,.qq .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);overflow:hidden;min-width:0;flex:1}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}.qhead .qq>.lucide{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
 .trow+.trow{border-top:1px solid var(--line)}
 .trow .ti{width:30px;height:30px;border-radius:8px;background:var(--hover);display:grid;place-items:center;color:var(--muted)}
 .trow .ti .lucide{width:16px;height:16px}

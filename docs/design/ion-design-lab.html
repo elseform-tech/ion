@@ -952,7 +952,7 @@ button.arow:hover{background:var(--hover)}
 .tmore{position:relative}.tmore .pmenu{top:50%;left:auto;right:calc(100% + 4px);transform:translateY(-50%);min-width:120px}
 .trow .s code{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* Tools → Sandbox: each thing you let past ion's sandbox, item by item (the user, 2026-11-29) */
-.sbx{list-style:none;margin:6px 0 0;padding:0}.sbx li{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink);min-height:26px}.sbx li span{overflow-wrap:anywhere;min-width:0}.sbx li .ib{width:24px;height:24px}.sbx li .ib .lucide{width:14px;height:14px}
+.allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg,.qq .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);overflow:hidden;min-width:0;flex:1}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}.qhead .qq>.lucide{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
 /* Plan 24 Task 6: Plugins. Installed or Discover beside the kind tabs; a plugin row opens to its parts (indented under
@@ -1526,7 +1526,7 @@ export function sumLines(lines: Line[]) {
 <span class="dim">~/storefront</span> $ ▍</div>
               </div>
               <div class="panel" data-panel="tasks" hidden><div class="tasks"><div class="task"><div class="tc">pnpm vite --port 5173</div><div class="tm"><span class="chip mono">PID 48211</span><span class="chip mono">:5173</span><span class="te">12:04</span></div><button class="ib" type="button" title="Stop"><i data-lucide="square"></i></button></div><div class="task"><div class="tc">node e2e/server.js</div><div class="tw">~/storefront-e2e</div><div class="tm"><span class="chip mono">PID 48377</span><span class="chip mono">:4000</span><span class="te">03:41</span></div><button class="ib" type="button" title="Stop"><i data-lucide="square"></i></button></div></div></div>
-              <div class="panel" data-panel="files" hidden><div class="inchat" id="inChat"></div><div class="tree">
+              <div class="panel" data-panel="files" hidden><div class="allowed" id="allowed"></div><div class="inchat" id="inChat"></div><div class="tree">
                 <div class="lh2">Changed files</div>
                 <div><i data-lucide="folder-open"></i>src/cart</div>
                 <div style="padding-left:26px"><i data-lucide="file"></i>totals.ts<span class="x">M</span></div>
@@ -1657,13 +1657,13 @@ export function sumLines(lines: Line[]) {
               <div class="foot"><div class="fcol">
                 <div class="qbox" role="group" aria-label="Question">
                   <div class="qhead">
-                    <span class="qq" title="opencode was blocked by ion's sandbox: write to an agent's settings (~/.cache/opencode/node_modules/x/index.js). Allow these?">opencode was blocked by ion's sandbox: write to an agent's settings (~/.cache/opencode/node_modules/x/index.js). Allow these?</span>
+                    <span class="qq" title="opencode wants to write ~/.cache/opencode/node_modules/x/index.js"><i data-lucide="pencil"></i>opencode wants to write <span class="tg" title="~/.cache/opencode/node_modules/x/index.js">~/.cache/opencode/no…es/x/index.js</span></span>
                     <button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button>
                   </div>
                   <div class="qd">
-                    <div class="why clamp" role="button" tabindex="0" aria-expanded="false">lets it change opencode's settings, which run every time</div>
+                    <div class="why clamp" role="button" tabindex="0" aria-expanded="false">changes opencode's settings, which run every time</div>
                     <button type="button" class="qopt" title="This chat, from its next run"><b>Allow once</b><span>This chat, from its next run</span></button>
-                    <button type="button" class="qopt" title="This project, until what it runs changes; take it back in Settings"><b>Always</b><span>This project, until what it runs changes; take it back in Settings</span></button>
+                    <button type="button" class="qopt" title="This project, until what it runs changes"><b>Always</b><span>This project, until what it runs changes</span></button>
                     <button type="button" class="qopt" title="Not asked again in this chat"><b>No</b><span>Not asked again in this chat</span></button>
                   </div>
                 </div>
@@ -3178,7 +3178,7 @@ let NEEDS=[
   {id:'store',k:'mobile-app',t:'App Store rejected 2 screenshots',p:'mobile-app',sub:'Needs new 6.7-inch captures',acts:[['Open chat','open'],['Retake them','done']]},
   {id:'tw4',k:null,chat:'ask',t:'Keep the old breakpoints?',p:'storefront',sub:'Tailwind 4 migration',acts:[['Open chat','open'],['Keep them','done']]},
   /* ion's own, when its sandbox blocked a server (the user, 2026-11-29) */
-  {id:'pw',k:null,chat:'sandbox',t:'opencode was blocked by ion’s sandbox: write to an agent’s settings. Allow these?',p:'storefront',sub:'Release notes',acts:[['Open chat','open'],['Allow once','done']]}];
+  {id:'pw',k:null,chat:'sandbox',t:'opencode wants to write ~/.cache/opencode/node_modules/x/index.js',p:'storefront',sub:'Release notes',acts:[['Open chat','open'],['Allow once','done']]}];
 /* evidence that travels with a pin, so you can decide from the pin */
 const EVID={mig:{code:'ALTER TABLE payments\n  ADD COLUMN idempotency_key text UNIQUE;\nCREATE INDEX CONCURRENTLY payments_idem_idx …',note:'Dry run on staging: 0.4 s · no table locks · 0 rows changed',files:[['0042_idempotency.sql','sql'],['dry-run.log',null]]}};
 const needsOf=k=>NEEDS.filter(n=>n.k===k), needsIn=p=>NEEDS.filter(n=>n.p===p);
@@ -3297,11 +3297,13 @@ const CATALOGS=[
 const CAT_SUGG=[{n:'superpowers-marketplace',url:'github.com/obra/superpowers-marketplace',d:'Skills and workflows for planning, testing and debugging'}];
 let plugView='installed', plugOpen=new Set(['hookify']), catOpen=new Map(), plugAsk='commit-guard', catAdd=false, plugUpd=null, plugQ='', plugCat='', plugReview=null;
 let toolTab='mcp', keyOpen=null, toolAt=null, toolWho='all';
-/* Always past ion's sandbox, as Settings → Tools → Sandbox lists them: hook, connection or agent, its project */
-const SBOX=[
-  {n:'Log',k:'webhook',w:'Hook',p:'storefront',items:['write to ~/.npm/_logs/debug.log']},
-  {n:'playwright',k:'plug-zap',w:'Connection',p:'storefront',items:['write to ~/Downloads/release-notes.pdf']},
-  {n:'opencode',k:'bot',w:'Agent',p:'storefront',items:['write to an agent’s settings (~/.cache/opencode/node_modules/x/index.js)','start /usr/local/bin/terraform']}];
+/* The chat's side panel, Files tab (the user, 2026-11-29): what's allowed past ion's sandbox for THIS chat, its Allow once
+   items and the project's Always items, one line each; hidden when there's none. Nothing about the sandbox in Settings. */
+const ALW=[
+  {k:'pencil',v:'write',who:'Grok Build',bot:'grok',t:'~/.codex/log/codex-tui.log',sc:'project'},
+  {k:'pencil',v:'write',who:'Log',ic:'webhook',t:'~/.npm/_logs/2026-11-29T09_14_03_120Z-debug-0.log',sc:'this chat'},
+  {k:'play',v:'start',who:'playwright',ic:'plug-zap',t:'/usr/local/bin/terraform',sc:'this chat'}];
+const mid=(s,n=30)=>s.length<=n?s:s.slice(0,Math.ceil((n-1)/2))+'…'+s.slice(s.length-Math.floor((n-1)/2));
 /* whose faces: ion's, then each agent's ("From Claude Code") */
 const tfaces=w=>w.map(a=>a==='ion'?'<span title="ion"><canvas class="av" data-ion="lead" aria-hidden="true"></canvas></span>':`<span title="From ${esc(LIB[a].name)}"><canvas class="av" data-bot="${a}" aria-hidden="true"></canvas></span>`).join('');
 const twho=x=>toolWho==='all'||x.who.includes(toolWho);
@@ -3398,22 +3400,20 @@ const TBODY={
   /* what you let past ion's sandbox with Always (the user, 2026-11-29): each thing, by kind and project, item by item;
      an x takes one back (asked again next time it's blocked). What the judge or Full allowed holds for its chat only and
      never shows here. Nothing allowed: one muted line. */
-  sandbox:()=>SBOX.length?SBOX.map((x,i)=>`<div class="trow"><span class="ti" title="${x.w}"><i data-lucide="${x.k}"></i></span><div><span class="tname">${esc(x.n)}</span><div class="s">${esc(x.p)}</div><ul class="sbx">${x.items.map((it,j)=>`<li><span title="${esc(it)}">${esc(it)}</span><button class="ib" type="button" title="Take back" aria-label="Take back: ${esc(it)}" data-sbx="${i}:${j}"><i data-lucide="x"></i></button></li>`).join('')}</ul></div><span class="hsup"></span><div class="acts2"></div></div>`).join(''):'<div class="srow"><span class="g s">Nothing allowed</span></div>',
   /* skills: whose each is, by face as Connections shows them; ion's have a switch, an agent's own none */
   skills:()=>TOOLS.skills.filter(twho).map(s=>s.who[0]==='ion'?trow('book-open',s.n,s.st,`<span class="clamp" title="${esc(s.d)}">${esc(s.d)}</span>${stok(s)}`,tfaces(s.who),tsw('skills',s)):town('book-open',s)).join('')+(toolWho==='all'||toolWho==='ion'?plugElse('skill','book-open'):'')};
 function renderTools(){
   const el=document.getElementById('sTools'); if(!el) return;
   const who=[['all','All'],['ion','ion'],...HARNESSES.filter(h=>HCONN[h].st==='on').map(h=>[h,LIB[h].name])];
-  const chips=toolTab==='hooks'||toolTab==='sandbox'||(toolTab==='plugins'&&plugView==='discover')?'':`<span class="seg sm whose" role="group" aria-label="Whose">${who.map(([id,l])=>`<button type="button" class="${toolWho===id?'on':''}" data-twho="${id}" title="${esc(l)}" aria-label="${esc(l)}">${id==='all'?'<i data-lucide="layers"></i>':id==='ion'?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':`<canvas class="av" data-bot="${id}" aria-hidden="true"></canvas>`}</button>`).join('')}</span>`;
+  const chips=toolTab==='hooks'||(toolTab==='plugins'&&plugView==='discover')?'':`<span class="seg sm whose" role="group" aria-label="Whose">${who.map(([id,l])=>`<button type="button" class="${toolWho===id?'on':''}" data-twho="${id}" title="${esc(l)}" aria-label="${esc(l)}">${id==='all'?'<i data-lucide="layers"></i>':id==='ion'?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':`<canvas class="av" data-bot="${id}" aria-hidden="true"></canvas>`}</button>`).join('')}</span>`;
   const lines=toolTab==='mcp'?'<div class="perr">mcp.json: line 12 isn’t valid JSON; showing the last good list</div><div class="perr">ion can’t read your keychain</div>':'';
   el.innerHTML=`<div>
-    <div class="tabs2"><span class="seg sm">${[['mcp','Connections','plug-zap'],['skills','Skills','book-open'],['plugins','Plugins','puzzle'],['hooks','Hooks','webhook'],['sandbox','Sandbox','shield-off']].map(([id,l,ic])=>`<button type="button" class="${toolTab===id?'on':''}" data-ttab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${toolTab==='plugins'?`<span class="seg sm" role="group" aria-label="Plugins">${[['installed','Installed','package-check'],['discover','Discover','compass']].map(([id,l,ic])=>`<button type="button" class="${plugView===id?'on':''}" data-pview="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span><button class="ib" type="button" data-catadd title="${plugView==='discover'?'Add catalog':'Add from URL'}" aria-label="${plugView==='discover'?'Add catalog':'Add from URL'}"><i data-lucide="plus"></i></button>`:''}${toolTab==='mcp'?'<button class="ib" type="button" title="Use on every agent" aria-label="Use on every agent"><i data-lucide="import"></i></button><button class="ib" type="button" title="Open config file" aria-label="Open config file"><i data-lucide="file-cog"></i></button>':''}</div>${chips}
+    <div class="tabs2"><span class="seg sm">${[['mcp','Connections','plug-zap'],['skills','Skills','book-open'],['plugins','Plugins','puzzle'],['hooks','Hooks','webhook']].map(([id,l,ic])=>`<button type="button" class="${toolTab===id?'on':''}" data-ttab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${toolTab==='plugins'?`<span class="seg sm" role="group" aria-label="Plugins">${[['installed','Installed','package-check'],['discover','Discover','compass']].map(([id,l,ic])=>`<button type="button" class="${plugView===id?'on':''}" data-pview="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span><button class="ib" type="button" data-catadd title="${plugView==='discover'?'Add catalog':'Add from URL'}" aria-label="${plugView==='discover'?'Add catalog':'Add from URL'}"><i data-lucide="plus"></i></button>`:''}${toolTab==='mcp'?'<button class="ib" type="button" title="Use on every agent" aria-label="Use on every agent"><i data-lucide="import"></i></button><button class="ib" type="button" title="Open config file" aria-label="Open config file"><i data-lucide="file-cog"></i></button>':''}</div>${chips}
     ${toolTab==='mcp'?IMPORTS.map(l=>`<div class="srow imp"><span class="g">${l}</span><button class="btn" type="button">Import</button><button class="ib" type="button" title="Dismiss" aria-label="Dismiss"><i data-lucide="x"></i></button></div>`).join('')+`<div class="group">${SHOWN.map(([n,src,run,keys,repo])=>trow('plug-zap',n,src,`<code title="${esc(run)}">${esc(run)}</code>`,'',keys.map(k=>`<span class="chip" title="Needs a key">${k}</span>`).join('')+(repo?`<button class="btn" type="button" aria-label="Import ${n}">Import</button>`:''))).join('')}<div class="srow"><span class="g"></span><button class="btn" type="button">Import these</button><button class="ib" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${lines}${toolTab==='plugins'&&catAdd?`<div class="group"><div class="srow"><input class="fin mono" placeholder="${plugView==='discover'?'Catalog URL':'Plugin URL'}" aria-label="URL"><button class="btn" type="button">Add</button><button class="ib" type="button" data-catadd title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${toolTab==='plugins'?TBODY.plugins():`<div class="group">${TBODY[toolTab]()}</div>`}</div>`;
   hydrate(el); icons(el);
 }
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-ttab]'); if(t){ toolTab=t.dataset.ttab; renderTools(); return; }
-  const sx=e.target.closest('[data-sbx]'); if(sx){ const [i,j]=sx.dataset.sbx.split(':').map(Number); SBOX[i].items.splice(j,1); if(!SBOX[i].items.length) SBOX.splice(i,1); renderTools(); return; }
   const tw=e.target.closest('[data-twho]'); if(tw){ toolWho=tw.dataset.twho; renderTools(); return; }
   /* Plan 24 Task 6: plugins */
   const pv=e.target.closest('[data-pview]'); if(pv){ plugView=pv.dataset.pview; catAdd=false; renderTools(); return; }
@@ -4066,6 +4066,11 @@ function closeViewer(){ curView=null;
   if(visibleScreen()==='chat'){ document.getElementById('pview').hidden=true; document.getElementById('psplit').classList.remove('open'); }
   else document.querySelector('.ttabs [data-tab="diff"]').click(); }
 /* Files tab: everything attached to or produced in this chat */
+function renderAllowed(){ const el=document.getElementById('allowed'); el.hidden=!ALW.length;
+  el.innerHTML=ALW.length?`<div class="lh2">Allowed</div>`+ALW.map((a,i)=>{ const full=`${a.who} may ${a.v} ${a.t} (${a.sc})`;
+    return `<div class="alw" title="${esc(full)}"><i data-lucide="${a.k}"></i><span class="who">${a.bot?`<canvas class="av" data-bot="${a.bot}" aria-hidden="true"></canvas>`:`<i data-lucide="${a.ic}"></i>`}${esc(a.who)}</span><span class="tg" title="${esc(a.t)}">${esc(mid(a.t))}</span><span class="sc">${a.sc}</span><button class="ib" type="button" title="Take back" aria-label="Take back: ${esc(full)}" data-alw="${i}"><i data-lucide="x"></i></button></div>`; }).join(''):'';
+  icons(el); if(typeof hydrate==='function') hydrate(el); }
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-alw]'); if(b){ ALW.splice(Number(b.dataset.alw),1); renderAllowed(); } });
 function renderInChat(){ const el=document.getElementById('inChat');
   el.innerHTML=`<div class="lh2">In this chat</div>`+Object.entries(MEDIA).filter(([,m])=>m.chat==='code').map(([id,m])=>`<button type="button" class="mrow" data-view="${id}"><i data-lucide="${m.icon}"></i><span class="g">${esc(m.title)}<small>${esc(m.sub)}</small></span></button>`).join('');
   icons(el); }
@@ -4096,7 +4101,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{ if(e.target.matches('[data-pq]')){ plugQ=e.target.value; catOpen.clear(); renderTools(); const i=document.querySelector('[data-pq]'); if(i){ i.focus(); i.setSelectionRange(plugQ.length,plugQ.length); } } });
 document.addEventListener('change',e=>{ if(e.target.matches('[data-pcat]')){ plugCat=e.target.value; catOpen.clear(); renderTools(); } });
 document.addEventListener('input',e=>{ if(e.target.matches('[data-vrange]')){ vState.x=+e.target.value; e.target.previousElementSibling.style.setProperty('--x',e.target.value+'%'); } });
-mocks(document); renderInChat();
+mocks(document); renderAllowed(); renderInChat();
 
 /* ===== brain = harness + model + effort. One picker; defaults layer harness → project → role → chat → message ===== */
 /* model lists come from each adapter at runtime; the names here are placeholders */
