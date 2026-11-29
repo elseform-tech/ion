@@ -166,7 +166,9 @@ describe("an agent's refused reads", () => {
 
 // Live, 2026-11-29: an agent's ordinary npm test looked up LaunchServices; the judge allowed it once and refused it the
 // next time, so ordinary work asked. The lookup alone starts nothing (lsd and Apple Events stay refused; security
-// review on #62): it's allowed for the chat in both modes, with no judge and no question.
+// review on #62): it's allowed for the chat in both modes, with no judge and no question. And silently: opencode
+// starts every MCP server each run and Playwright's start looks it up, so a line about it landed in every chat (live
+// sandbox eval, 2026-11-29).
 describe("a benign item", () => {
   for (const access of ["auto", "full"] as const)
     it(`${access}: allowed for this chat, no judge, no question`, async () => {
@@ -181,9 +183,7 @@ describe("a benign item", () => {
       expect(judged).toEqual([]);
       expect(needs.open()).toEqual([]);
       expect(await o.allowedItems(hook, "c1")).toEqual([{ op: "mach", target: ls.target }]);
-      expect(notes()).toEqual([
-        "ion let Log use macOS service com.apple.coreservices.launchservicesd: a browser needs it to start",
-      ]);
+      expect(notes()).toEqual([]);
     });
 });
 

@@ -121,7 +121,12 @@ export class SandboxAsks {
     const allowed = await this.allowedItems(t, at.chatId);
     const fresh = items.filter((i) => !allowed.some((a) => sameItem(a, i)));
     const benign = fresh.filter((i) => i.benign && !i.risky);
-    if (benign.length) this.grant(t, benign, at, benign[0]?.benign);
+    // Benign: allowed silently (log only). Nothing was decided by you, so nothing is said in the chat (live, 2026-11-29:
+    // Playwright's start looked LaunchServices up in every chat, as opencode starts every server each run).
+    if (benign.length) {
+      this.grant(t, benign, at);
+      console.info(`ion's sandbox: let ${t.name} ${itemsText(benign, this.d.where)} in ${at.chatId}`);
+    }
     const ask = fresh.filter((i) => i.risky);
     const fits = fresh.filter((i) => !i.risky && !i.benign);
     let why = ask.map((i) => i.risky).filter(Boolean)[0];
