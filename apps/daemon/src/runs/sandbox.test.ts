@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DEFAULT_CONFIG, saveUserConfig } from "@ion/config";
 import { describe, expect, it, vi } from "vitest";
+import { itemsOf } from "../needs/blocked.js";
 import { runEnv } from "./run-env.js";
 import {
   agentConfigs,
@@ -196,30 +198,60 @@ describe("each agent's own housekeeping", () => {
   });
 });
 
-// The user, 2026-11-29: every chat logged "tried to reach ion's files: not allowed" for harmless refusals: opencode and
-// git reading other chats' worktrees (the repo's worktree list), opencode writing ion's own config for it, Grok's temp
-// files at its run home's top and a terminal's hook writing there. Still refused, never logged; anything else logs.
+// The user, 2026-11-29: every chat logged "tried to reach ion's files: not allowed" for harmless refusals: git listing
+// the repo's worktrees (other chats'), opencode writing ion's own config for it, Grok's temp files at its run home's top
+// and a terminal's hook writing there. Still refused, never logged. Commit security review, 2026-11-29: scoped like an
+// agent's housekeeping: git's listing only (never other chats' working files), and each write only from that run's
+// agent, in its own folder; anything else still logs.
 describe("ion's own folders' expected refusals", () => {
-  const s = ionHousekeeping({ dataDir: "/h/data", cacheDir: "/h/.cache" });
-  const silent = (op: "read" | "write", p: string) => s.some((x) => x.op === op && x.path.test(p));
-  it("names exact paths, by operation", () => {
-    expect(silent("read", "/h/data/worktrees/chat-2/src/a.ts")).toBe(true);
-    expect(silent("read", "/h/data/worktrees/chat-2/.git")).toBe(true);
-    // git walks up from another worktree's path: the folders holding the worktrees, themselves only.
-    expect(silent("read", "/h/data")).toBe(true);
-    expect(silent("read", "/h")).toBe(true);
-    expect(silent("read", "/")).toBe(false);
-    expect(silent("write", "/h/data/worktrees/chat-2/src/a.ts")).toBe(false);
-    expect(silent("write", "/h/.cache/ion/opencode/0123456789ab-own/opencode/opencode.json")).toBe(true);
-    expect(silent("write", "/h/.cache/ion/opencode/default-own/opencode/opencode.json")).toBe(true);
-    expect(silent("write", "/h/.cache/ion/opencode/0123456789ab-own/opencode/plugin.js")).toBe(false);
+  const silent = ionHousekeeping({ dataDir: "/h/data", cacheDir: "/h/.cache" }, { ION_HOME: "/h" });
+  const w = { home: "/h", ion: ["/h/data", "/h/.cache/ion"], noWrite: [], silent };
+  const said = (op: string, target: string, by: { process?: string; agent?: string; runId?: string } = {}) =>
+    itemsOf([{ tag: "t", process: by.process ?? "sh", op, target }], w, by.agent, by.runId).refused.length >
+    0;
+  const own = createHash("sha256").update("/h").digest("hex").slice(0, 12);
+
+  it("git listing the worktrees: the folder, another chat's .git and the files in it; nothing else", () => {
+    const git = { process: "git", agent: "opencode", runId: "run_1" };
+    expect(said("file-read-data", "/h/data/worktrees", git)).toBe(false);
+    expect(said("file-read-metadata", "/h/data/worktrees/chat_2/.git", git)).toBe(false);
+    expect(said("file-read-data", "/h/data/worktrees/chat_2/.git/HEAD", git)).toBe(false);
+    expect(said("file-read-data", "/h/data/worktrees/chat_2/src/a.ts", git)).toBe(true);
+    expect(said("file-read-data", "/h/data/worktrees/chat_2/.git", { ...git, process: "opencode" })).toBe(
+      true,
+    );
+    expect(said("file-write-data", "/h/data/worktrees/chat_2/.git", git)).toBe(true);
+    expect(said("file-read-data", "/h/data/daemon.json", git)).toBe(true);
+  });
+
+  it("opencode writing its own config: only from opencode, only its own folder's file", () => {
+    const cfg = `/h/.cache/ion/opencode/${own}-own/opencode/opencode.json`;
+    expect(said("file-write-data", cfg, { process: "opencode", agent: "opencode" })).toBe(false);
+    expect(said("file-write-data", cfg, { process: "grok", agent: "grok-build" })).toBe(true);
+    expect(
+      said("file-write-data", "/h/.cache/ion/opencode/0123456789ab-own/opencode/opencode.json", {
+        agent: "opencode",
+      }),
+    ).toBe(true);
+    expect(
+      said("file-write-data", `/h/.cache/ion/opencode/${own}-own/opencode/plugin.js`, { agent: "opencode" }),
+    ).toBe(true);
+  });
+
+  it("Grok's temp files and a terminal's hook file: only in that run's own home, Grok's temp files only from Grok", () => {
     const home = "/h/data/scratch/agent-homes/run_1/home";
-    expect(silent("write", `${home}/.4242.3.tmp`)).toBe(true);
-    expect(silent("write", `${home}/settings_cache.json.tmp.ab12`)).toBe(true);
-    expect(silent("write", `${home}/hooks/cmux-session.json`)).toBe(true);
-    expect(silent("write", `${home}/config.toml`)).toBe(false);
-    expect(silent("write", `${home}/hooks/gate.sh`)).toBe(false);
-    expect(silent("read", "/h/data/daemon.json")).toBe(false);
-    expect(silent("read", "/h/data/worktrees-x/a")).toBe(false);
+    const grok = { process: "grok", agent: "grok-build", runId: "run_1" };
+    expect(said("file-write-create", `${home}/.4242.3.tmp`, grok)).toBe(false);
+    expect(said("file-write-create", `${home}/settings_cache.json.tmp.ab12`, grok)).toBe(false);
+    expect(said("file-write-create", `${home}/hooks/cmux-session.json`, { ...grok, process: "bash" })).toBe(
+      false,
+    );
+    expect(said("file-write-create", `${home}/.4242.3.tmp`, { ...grok, process: "bash" })).toBe(true);
+    expect(said("file-write-create", `${home}/.4242.3.tmp`, { ...grok, runId: "run_2" })).toBe(true);
+    expect(said("file-write-create", `${home}/hooks/cmux-session.json`, { ...grok, agent: "opencode" })).toBe(
+      true,
+    );
+    expect(said("file-write-create", `${home}/config.toml`, grok)).toBe(true);
+    expect(said("file-write-create", `${home}/hooks/gate.sh`, grok)).toBe(true);
   });
 });

@@ -152,24 +152,43 @@ describe("what the sandbox blocked, as items", () => {
     });
   });
 
-  // The user, 2026-11-29: expected refusals in ion's folders (another chat's worktree read by git, ion's opencode
-  // config, Grok's temp files) logged "tried to reach ion's files" in every chat. Refused and said nowhere; a real
-  // refusal (ion's daemon.json) is still said.
-  it("drops ion's folders' expected refusals entirely, and still says the others", () => {
-    const w = {
-      ...where,
-      silent: [{ op: "read" as const, path: /^\/Users\/me\/\.local\/share\/ion\/worktrees(\/.*)?$/ }],
-    };
-    const quiet = itemsOf(
-      [d("file-read-data", "/Users/me/.local/share/ion/worktrees/c2/.git")],
+  // The user, 2026-11-29: expected refusals in ion's folders (git listing other chats' worktrees, ion's opencode
+  // config, Grok's temp files) logged "tried to reach ion's files" in every chat. Refused and said nowhere, scoped by
+  // program, agent and run (commit security review, 2026-11-29); a real refusal (ion's daemon.json) is still said.
+  it("drops ion's folders' expected refusals entirely, by program, agent and run; still says the others", () => {
+    const silent = [
+      {
+        op: "read" as const,
+        path: /^\/Users\/me\/\.local\/share\/ion\/worktrees\/[^/]+\/\.git$/,
+        process: /^git$/,
+      },
+      {
+        op: "write" as const,
+        path: /^\/Users\/me\/\.local\/share\/ion\/homes\/(?<run>[\w-]+)\/x$/,
+        agent: "grok-build",
+      },
+    ];
+    const w = { ...where, silent };
+    const by = (process: string, op: string, target: string) => [{ tag: "t", process, op, target }];
+    const git = by("git", "file-read-metadata", "/Users/me/.local/share/ion/worktrees/c2/.git");
+    expect(itemsOf(git, w, "opencode")).toEqual({ offer: [], refused: [] });
+    expect(
+      itemsOf(
+        by("opencode", "file-read-metadata", "/Users/me/.local/share/ion/worktrees/c2/.git"),
+        w,
+        "opencode",
+      ).refused,
+    ).toHaveLength(1);
+    const x = by("grok", "file-write-data", "/Users/me/.local/share/ion/homes/run_1/x");
+    expect(itemsOf(x, w, "grok-build", "run_1").refused).toEqual([]);
+    expect(itemsOf(x, w, "grok-build", "run_2").refused).toHaveLength(1);
+    expect(itemsOf(x, w, "opencode", "run_1").refused).toHaveLength(1);
+    const real = itemsOf(
+      by("git", "file-read-data", "/Users/me/.local/share/ion/daemon.json"),
       w,
       "opencode",
     );
-    expect(quiet).toEqual({ offer: [], refused: [] });
-    const write = itemsOf([d("file-write-data", "/Users/me/.local/share/ion/worktrees/c2/a")], w, "opencode");
-    expect(write.refused.map((x) => x.text)).toEqual(["tried to reach ion's files: not allowed"]);
-    const real = itemsOf([d("file-read-data", "/Users/me/.local/share/ion/daemon.json")], w, "opencode");
-    expect(real.refused.map((x) => x.text)).toEqual(["tried to reach ion's files: not allowed"]);
+    expect(real.refused.map((r) => r.text)).toEqual(["tried to reach ion's files: not allowed"]);
   });
 
   it("says when a write is to an agent's settings: the agent's own for its run, another's otherwise", () => {

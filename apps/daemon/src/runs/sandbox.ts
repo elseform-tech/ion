@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { loadUserConfig, mcpFileOf } from "@ion/config";
@@ -95,28 +96,39 @@ export function agentHousekeeping(env: NodeJS.ProcessEnv = process.env): Quiet[]
 
 const escaped = (p: string) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** ion's config folder for opencode with your own tools (the opencode adapter's `ionConfigHome(true)`). */
+const opencodeOwn = (env: NodeJS.ProcessEnv): string =>
+  env.ION_HOME ? createHash("sha256").update(resolve(env.ION_HOME)).digest("hex").slice(0, 12) : "default";
+
 /**
  * Expected refusals in ion's own folders, refused and said nowhere (the user, 2026-11-29: every chat logged "tried to
- * reach ion's files" for them): opencode and git reading other chats' worktrees (the repo's worktree list names them;
- * git walks up from each, reading ion's data folder and the one holding it, those folders themselves only); opencode
- * writing the config ion makes for it; Grok's atomic saves' temp files at its run home's top (grok-home.ts WRITES)
- * and a terminal's own hook writing its session file in that home's hooks. Exact paths only: anything else of ion's
- * is still said. By real forms too.
+ * reach ion's files" for them), each scoped like an agent's housekeeping (commit security review, 2026-11-29): git
+ * listing the repo's worktrees (the folder, another chat's `.git` and the files in it; never its working files);
+ * opencode writing the config ion makes for it, in this ion's own folder; in a run's own Grok home only, Grok's atomic
+ * saves' temp files at its top (grok-home.ts WRITES) and a terminal's own hook writing its session file in its hooks.
+ * Anything else of ion's is still said. By real forms too.
  */
-export function ionHousekeeping(o: { dataDir: string; cacheDir?: string }): Silent[] {
-  const cache = join(o.cacheDir ?? (process.env.XDG_CACHE_HOME || join(homedir(), ".cache")), "ion");
-  const at = (dir: string, op: Silent["op"], rest: string) =>
-    realForms(dir).map((d) => ({ op, path: new RegExp(`^${escaped(d)}${rest}$`) }));
-  const up = [o.dataDir, dirname(o.dataDir)].flatMap(realForms);
+export function ionHousekeeping(
+  o: { dataDir: string; cacheDir?: string },
+  env: NodeJS.ProcessEnv = process.env,
+): Silent[] {
+  const cache = join(o.cacheDir ?? (env.XDG_CACHE_HOME || join(homedir(), ".cache")), "ion");
+  const at = (dir: string, rest: string, s: Omit<Silent, "path">) =>
+    realForms(dir).map((d) => ({ ...s, path: new RegExp(`^${escaped(d)}${rest}$`) }));
+  const homes = join(o.dataDir, "scratch", "agent-homes");
+  const run = "/(?<run>[\\w-]+)/home/";
   return [
-    ...at(join(o.dataDir, "worktrees"), "read", "(/.*)?"),
-    { op: "read", path: new RegExp(`^(${up.map(escaped).join("|")})$`) },
-    ...at(join(cache, "opencode"), "write", "/(default|[0-9a-f]{12})-own/opencode/opencode\\.json"),
-    ...at(
-      join(o.dataDir, "scratch", "agent-homes"),
-      "write",
-      "/[\\w-]+/home/(\\.\\d+\\.\\d+\\.tmp|settings_cache\\.json\\.tmp\\.[^/]+|hooks/cmux-session\\.json)",
-    ),
+    ...at(join(o.dataDir, "worktrees"), "(/[^/]+/\\.git(/[^/]+)?)?", { op: "read", process: /^git$/ }),
+    ...at(join(cache, "opencode", `${opencodeOwn(env)}-own`, "opencode"), "/opencode\\.json", {
+      op: "write",
+      agent: "opencode",
+    }),
+    ...at(homes, `${run}(\\.\\d+\\.\\d+\\.tmp|settings_cache\\.json\\.tmp\\.[^/]+)`, {
+      op: "write",
+      agent: "grok-build",
+      process: /^grok$/,
+    }),
+    ...at(homes, `${run}hooks/cmux-session\\.json`, { op: "write", agent: "grok-build" }),
   ];
 }
 

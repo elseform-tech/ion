@@ -39,11 +39,20 @@ export type Quiet = { agent: string; dir: string; name: RegExp; text: string; pr
 
 /**
  * An expected refusal in ion's own folders (`runs/sandbox.ts` ionHousekeeping): that operation on a path matching
- * exactly. Still refused; said nowhere (no log line, no event).
+ * exactly, from that program (`process`) or that agent's run (`agent`) only; a path with a `run` group, only in that
+ * run's own folder. Still refused; said nowhere (no log line, no event).
  */
-export type Silent = { op: Item["op"]; path: RegExp };
+export type Silent = { op: Item["op"]; path: RegExp; process?: RegExp; agent?: string };
 
-const silentOf = (i: Item, w: ItemsWhere) => w.silent?.some((s) => s.op === i.op && s.path.test(i.target));
+/** Who a denial came from: the program (as the OS names it), the run's agent and the run. */
+type From = { process: string; agent?: string; runId?: string };
+
+const silentOf = (i: Item, w: ItemsWhere, f: From) =>
+  w.silent?.some((s) => {
+    const m = s.op === i.op ? s.path.exec(i.target) : null;
+    if (!m || (s.process && !s.process.test(f.process)) || (s.agent && s.agent !== f.agent)) return false;
+    return m.groups?.run === undefined || m.groups.run === f.runId?.replace(/[^\w-]/g, "_");
+  });
 
 /** That agent's own housekeeping (exact name, directly in its folder): refused quietly, never asked. */
 const quietOf = (i: Item, w: ItemsWhere, agent: string | undefined, process: string) =>
@@ -77,12 +86,17 @@ export function itemsOf(
   denials: Denial[],
   w: ItemsWhere,
   agent?: string,
+  runId?: string,
 ): { offer: Item[]; refused: { text: string }[] } {
   const offer = new Map<string, Item>();
   const refused = new Set<string>();
   for (const d of denials) {
     const item = itemOf(d);
-    if (item === null || (typeof item !== "string" && silentOf(item, w))) continue;
+    if (
+      item === null ||
+      (typeof item !== "string" && silentOf(item, w, { process: d.process, agent, runId }))
+    )
+      continue;
     if (typeof item === "string") refused.add(item);
     else if (isIons(item, w)) refused.add(ION_FILES);
     else if (quietOf(item, w, agent, d.process)) refused.add(quietOf(item, w, agent, d.process)!.text);
