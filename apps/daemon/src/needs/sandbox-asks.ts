@@ -66,7 +66,19 @@ export type AllowedLine = {
   scope: "chat" | "project";
 };
 
-type Kept = { name: string; kind: BlockedThing["kind"]; hash: string; items: Item[]; mark: string };
+/** `project`: the one it was given in (commit review, 2026-11-29: shown from here, never from the key's text). */
+type Kept = {
+  name: string;
+  kind: BlockedThing["kind"];
+  hash: string;
+  items: Item[];
+  mark: string;
+  project?: string;
+};
+
+/** The project an Always is for: the one kept with it, when its key is for it too (else none shown). */
+const keptProject = (key: string, k: Pick<Kept, "project">): string | null =>
+  k.project && key.endsWith(`@${k.project}`) ? k.project : null;
 type Deps = {
   store: EventStore;
   db: Db;
@@ -91,7 +103,7 @@ export class SandboxAsks {
   private readonly yours = new Map<string, { name: string; kind: BlockedThing["kind"]; items: Item[] }>();
   private readonly open = new Map<
     string,
-    { needId: string; thing: BlockedThing; items: Item[]; chatId: string }
+    { needId: string; thing: BlockedThing; items: Item[]; chatId: string; projectId: string }
   >();
   /** Chats that said No to a thing, and the refused lines already said in a chat (each said once). */
   private readonly saidNo = new Set<string>();
@@ -248,7 +260,13 @@ export class SandboxAsks {
       noRemember: true,
       sandbox: true,
     });
-    this.open.set(k, { needId, thing: t, items: items.map(plain), chatId: at.chatId });
+    this.open.set(k, {
+      needId,
+      thing: t,
+      items: items.map(plain),
+      chatId: at.chatId,
+      projectId: at.projectId,
+    });
   }
 
   /** Whether this question is ion's about its sandbox. */
@@ -270,11 +288,11 @@ export class SandboxAsks {
       const before = this.yours.get(k)?.items ?? [];
       this.yours.set(k, { name: o.thing.name, kind: o.thing.kind, items: union(before, o.items) });
     }
-    if (label === ALWAYS) this.pending = this.pending.then(() => this.keep(o.thing, o.items));
+    if (label === ALWAYS) this.pending = this.pending.then(() => this.keep(o.thing, o.items, o.projectId));
   }
 
   /** Your Always, kept signed (merged with what you allowed it before); one that can't be kept holds in this chat. */
-  private async keep(t: BlockedThing, items: Item[]): Promise<void> {
+  private async keep(t: BlockedThing, items: Item[], project: string): Promise<void> {
     try {
       const all = this.read();
       const before = all[t.key]?.hash === t.hash ? (all[t.key]?.items ?? []) : [];
@@ -282,7 +300,7 @@ export class SandboxAsks {
       const mark = await this.markOf(t.key, t.hash, merged);
       this.write({
         ...this.read(),
-        [t.key]: { name: t.name, kind: t.kind, hash: t.hash, items: merged, mark },
+        [t.key]: { name: t.name, kind: t.kind, hash: t.hash, items: merged, mark, project },
       });
     } catch (e) {
       console.warn(`ion couldn't keep your Always for ${t.name}: ${(e as Error).message}`);
@@ -330,9 +348,9 @@ export class SandboxAsks {
           "chat",
         );
     }
-    const suffix = `@${projectId ?? "-"}`;
     for (const [key, x] of Object.entries(kept))
-      if (key.endsWith(suffix) && Array.isArray(x.items)) add(key, x, x.items, "project");
+      if (keptProject(key, x) === (projectId ?? "-") && Array.isArray(x.items))
+        add(key, x, x.items, "project");
     return lines;
   }
 
@@ -357,12 +375,19 @@ export class SandboxAsks {
 
   /** Every Always you gave, item by item (Settings). */
   async list(): Promise<
-    { key: string; name: string; kind: string; items: (Item & { text: string; shown: string })[] }[]
+    {
+      key: string;
+      name: string;
+      kind: string;
+      project: string | null;
+      items: (Item & { text: string; shown: string })[];
+    }[]
   > {
     return Object.entries(this.read()).map(([key, k]) => ({
       key,
       name: k.name,
       kind: k.kind,
+      project: keptProject(key, k),
       items: (k.items ?? []).map((i) => ({
         ...plain(i),
         text: itemText(i, this.d.where),

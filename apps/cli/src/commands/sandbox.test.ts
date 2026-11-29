@@ -23,5 +23,9 @@ describe("ion sandbox", () => {
       ]),
     ).toBe("1  shop  opencode  write ~/x\n2  -  Log  start /bin/tf");
     expect(sandboxLines([])).toBe("Nothing allowed");
+    // Commit review, 2026-11-29: the project column is cleaned too, and an unknown operation is shown, cleaned.
+    expect(sandboxLines([line({ project: "sh\u202eop", op: "net\u0007" as "write" })])).toBe(
+      "1  shop  opencode  net ~/x",
+    );
   });
 });

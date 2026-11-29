@@ -43,7 +43,7 @@ async function setup() {
   await asks.decide(thing, items, [], at);
   asks.answer(needs.open()[0]!.needId, "Always");
   await asks.settled();
-  return { ctx: { asks, db } as unknown as Ctx, asks, thing };
+  return { ctx: { asks, db } as unknown as Ctx, asks, thing, needs };
 }
 
 describe("a chat's allowed lines (its side panel)", () => {
@@ -91,6 +91,22 @@ describe("every Always (ion sandbox)", () => {
       ["opencode", "write", "~/notes.txt", "app"],
       ["opencode", "exec", "/usr/local/bin/tf", "app"],
     ]);
+  });
+});
+
+// Commit review, 2026-11-29: the project shown is the one kept with the Always, never read from a key's last "@" (a
+// server's name can hold one).
+describe("an Always's project", () => {
+  it('is the one kept with it, not a name\'s "@"', async () => {
+    const { ctx, asks, needs } = await setup();
+    const at = { chatId: "c1", runId: "r1", projectId: "app", access: "auto" as const, request: "x" };
+    const odd = { key: "server:pw@evil", hash: "h", name: "pw@evil", kind: "server" as const };
+    await asks.decide(odd, [{ op: "write", target: "/y", risky: "r" }], [], at);
+    asks.answer(needs.open().find((n) => n.summary.startsWith("pw@evil"))!.needId, "Always");
+    await asks.settled();
+    const all = await sandboxHandlers["tools.sandboxAllowed"]({}, ctx);
+    // Kept in project "app", but its key doesn't say so: no project shown, never "evil".
+    expect(all.filter((l) => l.who === "pw@evil").map((l) => l.project)).toEqual([null]);
   });
 });
 

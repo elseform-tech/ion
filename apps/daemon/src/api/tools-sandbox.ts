@@ -42,7 +42,7 @@ async function everyAlways(ctx: Ctx) {
       target: i.target,
       shown: i.shown,
       scope: "project" as const,
-      project: /@([^@]+)$/.exec(x.key)?.[1] ?? null,
+      project: x.project,
     })),
   );
 }

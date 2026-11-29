@@ -4,7 +4,7 @@ import { withClient } from "../connect.js";
 import { type Out, print } from "../output.js";
 import { clean } from "../sanitize.js";
 
-const VERB: Record<AllowedLine["op"], string> = { write: "write", read: "read", exec: "start", mach: "use" };
+const VERB: Partial<Record<string, string>> = { write: "write", read: "read", exec: "start", mach: "use" };
 
 type Line = AllowedLine & { project: string | null };
 
@@ -12,9 +12,10 @@ type Line = AllowedLine & { project: string | null };
 export function sandboxLines(lines: Line[]): string {
   if (!lines.length) return "Nothing allowed";
   return lines
-    .map((l, i) =>
-      [String(i + 1), l.project ?? "-", clean(l.who), `${VERB[l.op]} ${clean(l.shown)}`].join("  "),
-    )
+    .map((l, i) => {
+      const verb = VERB[l.op] ?? clean(l.op);
+      return [String(i + 1), clean(l.project ?? "-"), clean(l.who), `${verb} ${clean(l.shown)}`].join("  ");
+    })
     .join("\n");
 }
 

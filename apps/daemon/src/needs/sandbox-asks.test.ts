@@ -298,6 +298,7 @@ describe("your answers", () => {
         key: "hook:h1@app",
         name: "Log",
         kind: "hook",
+        project: "app",
         items: [{ ...write("/a"), text: "write to /a", shown: "/a" }],
       },
     ]);
