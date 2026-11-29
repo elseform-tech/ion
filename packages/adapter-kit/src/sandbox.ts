@@ -53,10 +53,10 @@ export type SandboxPaths = {
 };
 
 /**
- * One thing you allowed after ion's sandbox blocked it: a write or a read of one path, one macOS service, one network
- * port (or a local socket's path), starting one program.
+ * One thing you allowed after ion's sandbox blocked it: a write or a read of one path, one macOS service, starting
+ * one program. Never the network (see `allowRules`).
  */
-export type SandboxAllow = { op: "write" | "read" | "mach" | "network" | "exec"; target: string };
+export type SandboxAllow = { op: "write" | "read" | "mach" | "exec"; target: string };
 
 /** How this computer sandboxes: macOS's Seatbelt (`sandbox-exec`), Linux's bubblewrap, or not at all. */
 export type SandboxKind = "seatbelt" | "bwrap" | "none";
@@ -164,8 +164,13 @@ const outsideRules = (p: SandboxPaths, m: string) => [
   `(deny appleevent-send${m})`,
 ];
 
-/** What starts an app outside any sandbox: never allowed, whatever you said (task review, 2026-11-21). */
-const NEVER_MACH = /^com\.apple\.(lsd\.|coreservices\.quarantine-resolver$)/;
+/**
+ * The one macOS service ever allowed after a block (commit security review, 2026-11-29): LaunchServices' lookup, which
+ * a browser needs to start; app starts (lsd), the quarantine resolver and Apple Events stay refused, written again
+ * after it. Every other service (securityd, tccd, launchd's own, pasteboard…) is never allowed: ion's profile denies
+ * none of them, and a list of what to refuse would miss one (docs/research/sandbox-denials.md).
+ */
+export const ALLOWED_SERVICES: readonly string[] = ["com.apple.coreservices.launchservicesd"];
 
 /** The deny's message for a tag (letters, digits, `-` and `_` only: it's written into the rules). */
 function messageOf(tag: string | undefined): string {
@@ -176,42 +181,37 @@ function messageOf(tag: string | undefined): string {
 }
 
 /**
- * The rules for what you allowed (the user, 2026-11-29: exactly what was blocked, nothing more), last, so they win:
- * a path only when neither it nor its real path is in, holds, or is above one of ion's folders or the agents' config
- * folders (allowing one above would let it be moved away); a service never one that starts apps; a port 1–65535.
+ * The rules for what you allowed (the user, 2026-11-29: exactly what was blocked, nothing more), after every deny: a
+ * path only when neither it nor its real path is in, holds, or is above one of ion's folders or an agent's config
+ * folder (one above could be moved away); LaunchServices' lookup only; never the network (Seatbelt can't name a host,
+ * and the log hides it: a port rule would reach any host); nothing in a read-only sandbox. `mine`: the rules for what
+ * you allowed outside the agents' config; `theirs`: the exact files you allowed inside it, written after it's denied
+ * again (commit security review, 2026-11-29).
  */
-function allowRules(allow: SandboxAllow[], deny: string[], noWrite: string[]): string[] {
-  const clear = (t: string) => {
-    const forms = allForms([t]);
+function allowRules(
+  p: SandboxPaths,
+  deny: string[],
+  noWrite: string[],
+): { mine: string[]; theirs: string[] } {
+  const mine = new Set<string>();
+  const theirs = new Set<string>();
+  if (p.readOnly) return { mine: [], theirs: [] };
+  for (const a of p.allow ?? []) {
+    if (a.op === "mach") {
+      if (ALLOWED_SERVICES.includes(a.target))
+        mine.add(`(allow mach-lookup (global-name ${sbString(a.target)}))`);
+      continue;
+    }
+    const op = { write: "file-write*", read: "file-read*", exec: "process-exec*" }[a.op as "write"];
+    if (!op || !a.target.startsWith("/")) continue;
+    const forms = allForms([a.target]);
     const ok = (f: string) =>
       !deny.some((d) => inside(f, d) || inside(d, f)) && !noWrite.some((n) => n !== f && inside(n, f));
-    return forms.every(ok) ? forms : [];
-  };
-  const out: string[] = [];
-  for (const a of allow) {
-    if (a.op === "mach") {
-      if (!NEVER_MACH.test(a.target))
-        out.push(`(allow mach-lookup (global-name ${sbString(checked(a.target))}))`);
-    } else if (a.op === "network") out.push(...networkRule(a.target, clear));
-    else {
-      const forms = clear(a.target).filter((f) => f.startsWith("/"));
-      if (!forms.length) continue;
-      const op = { write: "file-write*", read: "file-read*", exec: "process-exec*" }[a.op];
-      out.push(`(allow ${op} ${literals(forms)})`);
-    }
+    if (!forms.every(ok)) continue;
+    const rule = `(allow ${op} ${literals(forms)})`;
+    (forms.some((f) => noWrite.some((n) => inside(f, n))) ? theirs : mine).add(rule);
   }
-  return [...new Set(out)];
-}
-
-/** A network port (`443`), or a local socket by its path. */
-function networkRule(target: string, clear: (t: string) => string[]): string[] {
-  if (/^\d+$/.test(target)) {
-    const port = Number(target);
-    return port >= 1 && port <= 65535 ? [`(allow network-outbound (remote ip "*:${port}"))`] : [];
-  }
-  return clear(target)
-    .filter((f) => f.startsWith("/"))
-    .map((f) => `(allow network-outbound (remote unix-socket (path-literal ${sbString(f)})))`);
+  return { mine: [...mine], theirs: [...theirs] };
 }
 
 /**
@@ -242,8 +242,20 @@ export function seatbeltProfile(p: SandboxPaths): string {
   if (noWrite.length) lines.push(`(deny file-write* ${subpaths(noWrite)}${m})`);
   lines.push(...writeLimits(p, write, noWrite, m));
   if (p.noNetwork) lines.push(`(deny network*${m})`);
-  // What you allowed may write an agent's own settings file (shown as such), never the folders above it.
-  lines.push(...allowRules(p.allow ?? [], deny, noWrite));
+  // What you allowed, then the agents' config and what starts apps refused again (they always win), then the exact
+  // files you allowed in an agent's config.
+  const { mine, theirs } = allowRules(p, deny, noWrite);
+  if (mine.length) {
+    lines.push(
+      ...mine,
+      ...outsideRules(
+        { ...p, launchServices: p.launchServices || mine.some((l) => l.includes("mach-lookup")) },
+        m,
+      ),
+    );
+    if (noWrite.length) lines.push(`(deny file-write* ${subpaths(noWrite)}${m})`);
+  }
+  lines.push(...theirs);
   return `${lines.join("\n")}\n`;
 }
 

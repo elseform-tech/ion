@@ -124,38 +124,69 @@ describe("the sandbox's rules", () => {
     expect(() => seatbeltProfile({ ...FIXED, tag: 'x") (allow default' })).toThrow();
   });
 
-  it("allows exactly what you allowed, after every deny; never ion's folders, the folders above them or app starts", () => {
+  it("allows exactly what you allowed; never ion's folders, the folders above them or an agent's config folder", () => {
     const allow = [
       { op: "write" as const, target: "/ion-test/scratch/note.txt" },
-      { op: "mach" as const, target: "com.apple.coreservices.launchservicesd" },
-      { op: "network" as const, target: "443" },
-      { op: "network" as const, target: "/private/var/run/mDNSResponder" },
       { op: "exec" as const, target: "/ion-test/bin/tool" },
       { op: "write" as const, target: "/ion-test/home/.config/ion/config.toml" },
       { op: "write" as const, target: "/ion-test/home/.config" },
       { op: "read" as const, target: "/ion-test/home/.local/share/ion/daemon.json" },
+      { op: "write" as const, target: "/ion-test/home/.claude" },
+    ];
+    const p = seatbeltProfile({ ...FIXED, writeOnly: true, allow });
+    expect(p).toContain('(allow file-write* (literal "/ion-test/scratch/note.txt"))');
+    expect(p).toContain('(allow process-exec* (literal "/ion-test/bin/tool"))');
+    const at = p.indexOf("note.txt");
+    const after = p.slice(at);
+    expect(after).not.toContain("config.toml");
+    expect(after).not.toContain('(literal "/ion-test/home/.config")');
+    expect(after).not.toContain("daemon.json");
+    expect(after).not.toContain('(literal "/ion-test/home/.claude")');
+  });
+
+  // Commit security review, 2026-11-29 (sandbox-ask): a denylist of services let through others that start apps or
+  // run code outside; a port rule let a part with no network reach any host; a write allowed into an agent's config
+  // is code that runs every time. Only LaunchServices' lookup is ever allowed (lsd and Apple Events stay refused,
+  // written again after what you allowed), never the network, nothing in a read-only sandbox, and the agents' config
+  // denied again after, but for the exact files you allowed.
+  it("allows only LaunchServices' lookup of macOS services, and refuses app starts and Apple Events again after it", () => {
+    const allow = [
+      { op: "mach" as const, target: "com.apple.coreservices.launchservicesd" },
       { op: "mach" as const, target: "com.apple.lsd.mapdb" },
       { op: "mach" as const, target: "com.apple.coreservices.quarantine-resolver" },
-      { op: "network" as const, target: "99999" },
+      { op: "mach" as const, target: "com.apple.securityd" },
+      { op: "mach" as const, target: "com.apple.tccd" },
     ];
-    const p = seatbeltProfile({ ...FIXED, writeOnly: true, noNetwork: true, allow });
+    const p = seatbeltProfile({ ...FIXED, tag: "t", allow });
     const lines = p.trim().split("\n");
-    const firstAllow = lines.findIndex((l) => l.includes('"/ion-test/scratch/note.txt"'));
-    expect(lines.slice(firstAllow).every((l) => l.startsWith("(allow"))).toBe(true);
-    expect(p).toContain('(allow file-write* (literal "/ion-test/scratch/note.txt"))');
-    expect(p).toContain('(allow mach-lookup (global-name "com.apple.coreservices.launchservicesd"))');
-    expect(p).toContain('(allow network-outbound (remote ip "*:443"))');
-    expect(p).toContain(
-      '(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))',
-    );
-    expect(p).toContain('(allow process-exec* (literal "/ion-test/bin/tool"))');
-    const allowed = lines.slice(firstAllow).join("\n");
-    expect(allowed).not.toContain("config.toml");
-    expect(allowed).not.toContain('"/ion-test/home/.config"');
-    expect(allowed).not.toContain("daemon.json");
-    expect(allowed).not.toContain("com.apple.lsd");
-    expect(allowed).not.toContain("quarantine-resolver");
-    expect(allowed).not.toContain("99999");
+    const ls = lines.indexOf('(allow mach-lookup (global-name "com.apple.coreservices.launchservicesd"))');
+    expect(ls).toBeGreaterThan(0);
+    expect(p).not.toMatch(/allow mach-lookup[^\n]*(lsd|quarantine|securityd|tccd)/);
+    const after = lines.slice(ls + 1).join("\n");
+    expect(after).toContain('(global-name-prefix "com.apple.lsd.")');
+    expect(after).toContain("(deny appleevent-send");
+    expect(after).not.toContain('(global-name "com.apple.coreservices.launchservicesd")');
+  });
+
+  it("never allows the network, nor anything in a read-only sandbox", () => {
+    const net = [{ op: "network" as never, target: "443" }];
+    expect(seatbeltProfile({ ...FIXED, noNetwork: true, allow: net })).not.toContain("allow network");
+    const ro = seatbeltProfile({ ...FIXED, readOnly: true, allow: [{ op: "write", target: "/ion-test/x" }] });
+    expect(ro).not.toContain("/ion-test/x");
+  });
+
+  it("denies the agents' config again after what you allowed, but for the exact file you allowed there", () => {
+    const allow = [
+      { op: "write" as const, target: "/ion-test/scratch/a" },
+      { op: "write" as const, target: "/ion-test/home/.claude/settings.json" },
+    ];
+    const lines = seatbeltProfile({ ...FIXED, allow }).trim().split("\n");
+    const mine = lines.indexOf('(allow file-write* (literal "/ion-test/scratch/a"))');
+    const again = lines.findIndex((l, i) => i > mine && l.startsWith("(deny file-write*") && l.includes(".claude"));
+    const theirs = lines.indexOf('(allow file-write* (literal "/ion-test/home/.claude/settings.json"))');
+    expect(mine).toBeGreaterThan(0);
+    expect(again).toBeGreaterThan(mine);
+    expect(theirs).toBe(lines.length - 1);
   });
 
   it("withPaths keeps the tag and what you allowed", () => {

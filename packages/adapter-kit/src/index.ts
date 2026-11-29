@@ -59,6 +59,7 @@ export {
   realForms,
   type RunSandbox,
   type SandboxAllow,
+  ALLOWED_SERVICES,
   sandboxed,
   sandboxKind,
   type SandboxKind,
