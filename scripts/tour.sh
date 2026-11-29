@@ -1,7 +1,7 @@
 #!/bin/bash
 # The UX tour (AGENTS.md): a fresh ion with every chat state, ion threads and ion chief, and the app in a browser.
 #   scripts/tour.sh            start it; prints the app's address
-#   scripts/tour.sh stop       stop the tour's ion and the app
+#   scripts/tour.sh stop       stop the tour's ion and what it started (its app, the sign-in stub), not another tour's
 #   scripts/tour.sh fresh      a brand-new ion (no projects, no chats) for the first run, with a made-up folder that
 #                              isn't a git repo to add (its path is printed); `fresh none`: no agent found (PATH holds the
 #                              system's and node), for the no-agent rows
@@ -14,19 +14,36 @@ export ION_HOME="${ION_TOUR_HOME:-/tmp/ion-tour}" ION_ALLOW_FAKE=1 ION_TOUR=1
 # "slow" runs an hour, so an ion chat waiting for its slot stays waiting while you look.
 export ION_DEBUG=1 ION_FAKE_BILLING=api ION_FAKE_SLOW_S=3600
 ion() { node apps/cli/dist/index.js "$@"; }
+# What this tour started (its app's vite, the sign-in stub), one pid a line, so `stop` stops only those: another
+# worktree's tour keeps its own (the user, 2026-11-29: stop used to kill every worktree's vite).
+PIDS="$ION_HOME/tour.pids"
+# ION_TOUR_APP: the app's address; its port is the one this tour's vite serves on (5173 when unset).
+APP="${ION_TOUR_APP:-http://127.0.0.1:5173}" && APP_PORT="${APP##*:}" && APP_PORT="${APP_PORT%%/*}"
+# A pid from the list that's still the tour's (a vite or the stub), not a stranger that got its number since.
+ours() { ps -o command= -p "$1" 2>/dev/null | grep -qE 'vite|ion-tour-oauth'; }
+stop_ours() {
+  [ -f "$PIDS" ] || return 0
+  while read -r p; do if [ -n "$p" ] && ours "$p"; then kill "$p" 2>/dev/null || true; fi; done < "$PIDS"
+  rm -f "$PIDS"
+}
 if [ "$1" = stop ]; then
   ion daemon stop >/dev/null 2>&1 || true
-  pkill -f "apps/desktop.*vite" >/dev/null 2>&1 || true
-  pkill -f "ion-tour-oauth" >/dev/null 2>&1 || true
+  stop_ours
   exit 0
 fi
 ion daemon stop >/dev/null 2>&1 || true
+# Starting again in the same home keeps what's still running (its pids are carried over the fresh folder).
+KEEP="$(cat "$PIDS" 2>/dev/null || true)"
 rm -rf "$ION_HOME" && mkdir -p "$ION_HOME"
+for p in $KEEP; do if ours "$p"; then echo "$p" >> "$PIDS"; fi; done
 app() {
-  pgrep -f "apps/desktop.*vite" >/dev/null || (cd apps/desktop && nohup pnpm dev >/dev/null 2>&1 &)
-  sleep 3
-  # ION_TOUR_APP: the app's address when your vite runs elsewhere (another worktree's port).
-  node -e 'const j=require(process.env.ION_HOME+"/data/daemon.json");console.log(`${process.env.ION_TOUR_APP||"http://127.0.0.1:5173"}/?port=${j.port}&token=${j.token}`)'
+  # This worktree's app, on this tour's port; one already answering there is used as it is. Vite 8 allows one dev
+  # server per folder unless told otherwise: another tour of this worktree on another port is fine.
+  if ! curl -s -o /dev/null "http://127.0.0.1:$APP_PORT/"; then
+    (cd apps/desktop || exit; nohup node_modules/.bin/vite --port "$APP_PORT" --bypass-lock >"$ION_HOME/vite.log" 2>&1 & echo $! >> "$PIDS")
+    sleep 3
+  fi
+  node -e 'const j=require(process.env.ION_HOME+"/data/daemon.json");console.log(`${process.argv[1]}/?port=${j.port}&token=${j.token}`)' "$APP"
 }
 # Plan 21 Task 6: the first run as a newcomer meets it: ion's defaults (but its projects folder, ion's model and the
 # judge are the tour's), your real agents (no fake one), and a folder of made-up code that isn't a git repo, for the sidebar's + (Open a folder) and its git setup.
@@ -57,7 +74,7 @@ printf '[ion]\nquick = "fake"\n[access]\njudge = "fake"\n[folders]\nprojects = "
 # everything, so signing in goes no further. One already answering (another tour's) is shared, not restarted.
 curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4719/mcp 2>/dev/null | grep -q 401 || (nohup node -e 'require("http").createServer((q, r) => { r.writeHead(401, { "WWW-Authenticate":
   `Bearer resource_metadata="http://127.0.0.1:4719/.well-known/oauth-protected-resource"` }); r.end(); }).listen(4719,
-  "127.0.0.1")' ion-tour-oauth >/dev/null 2>&1 &)
+  "127.0.0.1")' ion-tour-oauth >/dev/null 2>&1 & echo $! >> "$PIDS")
 cat > "$ION_HOME/mcp.json" <<'JSON'
 {
   "mcpServers": {
