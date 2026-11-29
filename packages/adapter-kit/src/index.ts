@@ -58,6 +58,7 @@ export {
   pathsLetThrough,
   realForms,
   type RunSandbox,
+  type SandboxAllow,
   sandboxed,
   sandboxKind,
   type SandboxKind,

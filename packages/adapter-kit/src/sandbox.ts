@@ -43,7 +43,20 @@ export type SandboxPaths = {
    * have a looser sandbox (security review, 2026-11-29). Starting apps (lsd) and Apple Events stay refused.
    */
   launchServices?: boolean;
+  /**
+   * ion's tag for this start (the user, 2026-11-29: ion learns what its sandbox blocked from the OS): every deny
+   * carries `ion:<tag>`, which the kernel logs with each denial (docs/research/sandbox-denials.md). Seatbelt only.
+   */
+  tag?: string;
+  /** Exactly what you allowed after a block, added after every deny (never ion's folders; Seatbelt only). */
+  allow?: SandboxAllow[];
 };
+
+/**
+ * One thing you allowed after ion's sandbox blocked it: a write or a read of one path, one macOS service, one network
+ * port (or a local socket's path), starting one program.
+ */
+export type SandboxAllow = { op: "write" | "read" | "mach" | "network" | "exec"; target: string };
 
 /** How this computer sandboxes: macOS's Seatbelt (`sandbox-exec`), Linux's bubblewrap, or not at all. */
 export type SandboxKind = "seatbelt" | "bwrap" | "none";
@@ -146,10 +159,60 @@ const literals = (ps: string[]) => ps.map((p) => `(literal ${sbString(p)})`).joi
  * LaunchServices, which copied daemon.json): LaunchServices' services, and Apple Events to other apps. node, git,
  * curl, python and the agents themselves don't need them.
  */
-const outsideRules = (p: SandboxPaths) => [
-  `(deny mach-lookup ${p.launchServices ? "" : '(global-name "com.apple.coreservices.launchservicesd") '}(global-name-prefix "com.apple.lsd.") (global-name "com.apple.coreservices.quarantine-resolver"))`,
-  "(deny appleevent-send)",
+const outsideRules = (p: SandboxPaths, m: string) => [
+  `(deny mach-lookup ${p.launchServices ? "" : '(global-name "com.apple.coreservices.launchservicesd") '}(global-name-prefix "com.apple.lsd.") (global-name "com.apple.coreservices.quarantine-resolver")${m})`,
+  `(deny appleevent-send${m})`,
 ];
+
+/** What starts an app outside any sandbox: never allowed, whatever you said (task review, 2026-11-21). */
+const NEVER_MACH = /^com\.apple\.(lsd\.|coreservices\.quarantine-resolver$)/;
+
+/** The deny's message for a tag (letters, digits, `-` and `_` only: it's written into the rules). */
+function messageOf(tag: string | undefined): string {
+  if (tag === undefined) return "";
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(tag))
+    throw new Error(`ion: a sandbox tag is letters and digits: ${JSON.stringify(tag)}`);
+  return ` (with message "ion:${tag}")`;
+}
+
+/**
+ * The rules for what you allowed (the user, 2026-11-29: exactly what was blocked, nothing more), last, so they win:
+ * a path only when neither it nor its real path is in, holds, or is above one of ion's folders or the agents' config
+ * folders (allowing one above would let it be moved away); a service never one that starts apps; a port 1–65535.
+ */
+function allowRules(allow: SandboxAllow[], deny: string[], noWrite: string[]): string[] {
+  const clear = (t: string) => {
+    const forms = allForms([t]);
+    const ok = (f: string) =>
+      !deny.some((d) => inside(f, d) || inside(d, f)) && !noWrite.some((n) => n !== f && inside(n, f));
+    return forms.every(ok) ? forms : [];
+  };
+  const out: string[] = [];
+  for (const a of allow) {
+    if (a.op === "mach") {
+      if (!NEVER_MACH.test(a.target))
+        out.push(`(allow mach-lookup (global-name ${sbString(checked(a.target))}))`);
+    } else if (a.op === "network") out.push(...networkRule(a.target, clear));
+    else {
+      const forms = clear(a.target).filter((f) => f.startsWith("/"));
+      if (!forms.length) continue;
+      const op = { write: "file-write*", read: "file-read*", exec: "process-exec*" }[a.op];
+      out.push(`(allow ${op} ${literals(forms)})`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+/** A network port (`443`), or a local socket by its path. */
+function networkRule(target: string, clear: (t: string) => string[]): string[] {
+  if (/^\d+$/.test(target)) {
+    const port = Number(target);
+    return port >= 1 && port <= 65535 ? [`(allow network-outbound (remote ip "*:${port}"))`] : [];
+  }
+  return clear(target)
+    .filter((f) => f.startsWith("/"))
+    .map((f) => `(allow network-outbound (remote unix-socket (path-literal ${sbString(f)})))`);
+}
 
 /**
  * The Seatbelt profile for a run: everything as it is (`allow default`: network, the agent's login, the project),
@@ -169,27 +232,31 @@ export function seatbeltProfile(p: SandboxPaths): string {
   const between = [...new Set([...read, ...write].flatMap(ancestors))].filter((a) =>
     deny.some((d) => inside(a, d)),
   );
-  const lines = ["(version 1)", "(allow default)", ...outsideRules(p)];
-  if (deny.length) lines.push(`(deny file-read* file-write* ${subpaths(deny)})`);
-  if (above.length) lines.push(`(deny file-write* ${literals(above)})`);
+  const m = messageOf(p.tag);
+  const lines = ["(version 1)", "(allow default)", ...outsideRules(p, m)];
+  if (deny.length) lines.push(`(deny file-read* file-write* ${subpaths(deny)}${m})`);
+  if (above.length) lines.push(`(deny file-write* ${literals(above)}${m})`);
   if (between.length) lines.push(`(allow file-read-metadata ${literals(between)})`);
   if (read.length) lines.push(`(allow file-read* ${subpaths(read)})`);
   if (write.length) lines.push(`(allow file-read* file-write* ${subpaths(write)})`);
-  if (noWrite.length) lines.push(`(deny file-write* ${subpaths(noWrite)})`);
-  lines.push(...writeLimits(p, write, noWrite));
-  if (p.noNetwork) lines.push("(deny network*)");
+  if (noWrite.length) lines.push(`(deny file-write* ${subpaths(noWrite)}${m})`);
+  lines.push(...writeLimits(p, write, noWrite, m));
+  if (p.noNetwork) lines.push(`(deny network*${m})`);
+  // What you allowed may write an agent's own settings file (shown as such), never the folders above it.
+  lines.push(...allowRules(p.allow ?? [], deny, noWrite));
   return `${lines.join("\n")}\n`;
 }
 
 /** A read-only or write-only profile's last rules: no writes anywhere, then back only what it may write. */
-function writeLimits(p: SandboxPaths, write: string[], noWrite: string[]): string[] {
-  if (p.readOnly) return ['(deny file-write* (subpath "/"))', '(allow file-write* (literal "/dev/null"))'];
+function writeLimits(p: SandboxPaths, write: string[], noWrite: string[], m: string): string[] {
+  if (p.readOnly)
+    return [`(deny file-write* (subpath "/")${m})`, '(allow file-write* (literal "/dev/null"))'];
   if (!p.writeOnly) return [];
   return [
-    '(deny file-write* (subpath "/"))',
+    `(deny file-write* (subpath "/")${m})`,
     `(allow file-write* ${literals(DEVICES)} (subpath "/dev/fd"))`,
     ...(write.length ? [`(allow file-write* ${subpaths(write)})`] : []),
-    ...(noWrite.length ? [`(deny file-write* ${subpaths(noWrite)})`] : []),
+    ...(noWrite.length ? [`(deny file-write* ${subpaths(noWrite)}${m})`] : []),
   ];
 }
 
@@ -284,6 +351,8 @@ export function withPaths(sb: RunSandbox | undefined, more: Partial<SandboxPaths
       ...(sb.paths.noNetwork ? { noNetwork: true } : {}),
       ...(sb.paths.writeOnly ? { writeOnly: true } : {}),
       ...(sb.paths.launchServices ? { launchServices: true } : {}),
+      ...(sb.paths.tag ? { tag: sb.paths.tag } : {}),
+      ...(sb.paths.allow?.length ? { allow: sb.paths.allow } : {}),
     },
     dataDir: sb.dataDir,
   };
