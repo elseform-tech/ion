@@ -703,6 +703,42 @@ describe("ruleFor, ion's hook in the worktree", () => {
   });
 });
 
+// The user, 2026-11-29 (sandbox eval on Grok): the gate refused Grok's reads in its own folder, ~/.grok/installed-plugins
+// (where it keeps the plugins it installed, and where it looked for Playwright's tools), as "Touches ion's own files", so
+// Playwright failed on Grok. Only ion's hook in .grok/hooks is ion's: a read elsewhere in .grok goes the usual way;
+// writing there, or reading Grok's sign-in file, is still refused.
+describe("ruleFor, reads in Grok's own folder", () => {
+  const read = (file_path: string): ApprovalRequest => ({
+    ...cmd("x"),
+    kind: "read",
+    toolName: "read_file",
+    input: { file_path },
+  });
+  it("lets a read or a listing in ~/.grok through, never ion's hook, a write, or Grok's sign-in", () => {
+    const plugin = `${home}/.grok/installed-plugins/grok-4548cbf6/skills/x/SKILL.md`;
+    expect(ruleFor(read(plugin), ctx)?.reason).not.toBe("Touches ion's own files");
+    for (const c of [
+      `ls ${home}/.grok/installed-plugins`,
+      "cat ~/.grok/installed-plugins/registry.json",
+      "ls ~/.grok",
+      "find ~/.grok/installed-plugins -name '*.json'",
+    ])
+      expect(ruleFor(cmd(c), ctx)?.reason).not.toBe("Touches ion's own files");
+    expect(ruleFor(read(`${home}/.grok/hooks/ion-gate.json`), ctx)?.reason).toBe("Touches ion's own files");
+    for (const c of [
+      "cat ~/.grok/hooks/ion-gate.json",
+      "echo x > ~/.grok/config.toml",
+      "rm -rf ~/.grok/installed-plugins",
+      "find ~/.grok -delete",
+    ])
+      expect(ruleFor(cmd(c), ctx)?.decision).toBe("deny");
+    expect(ruleFor(read(`${home}/.grok/auth.json`), ctx)).toMatchObject({
+      decision: "deny",
+      reason: "Touches your secrets",
+    });
+  });
+});
+
 // Plan 18, Review Focus 5 (the user, 2026-11-20: servers are added "through a config file", signing in only from the
 // app): a run's agent can't add a server, read a key or change ion's settings.
 describe("ruleFor, ion's config and keys", () => {
