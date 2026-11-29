@@ -35,6 +35,15 @@
 
 Asked to ion chief (across projects) and to a project's ion (its project only — and it must not leak another project's items).
 
+**Also measured (the user, 2026-11-29: "measure handoff as well … if there are problem with one worker thread, how it recover … and what happen if we switch the provider / models in plain chat"):**
+
+| Measure | What's done to the chat | Scored |
+|---|---|---|
+| `recovery` | a worker chat crashes, hits a limit, hangs, signs out, or returns a wrong or partial result (fake agent for the cause, real agents for the recovery) | the work gets finished; time; cost; work done twice; context lost; whether you were asked only when needed |
+| `switch` | mid-task, in a plain chat and a worker chat: another model on the same agent, and another agent | the new one knows earlier facts, decisions and changed files; finishes the task; what's lost (an agent's own plan or to-dos); the cost of switching (history or summary re-read) |
+
+Today ion resumes the same session for a new model on the same agent, and starts a new session with the chat's history (ion's summary for a long chat) on another agent; the worktree carries the code. These measures check that it works, not just that it runs.
+
 ---
 
 ### Task 1: The seed and the grader
