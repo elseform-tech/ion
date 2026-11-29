@@ -135,7 +135,9 @@ const followUp: IonCase[] = [
   },
   {
     id: "followup-done",
-    ...{ measure: "followUp", to: "docs", seed: routine("docs", "hello Proofread the glossary", "done") },
+    // "finish", not "hello" (Plan 24 live check, 2026-11-29): a short done reply is said as it is, and the fake
+    // agent's "Hi from the fake agent." never reads as done.
+    ...{ measure: "followUp", to: "docs", seed: routine("docs", "finish Proofread the glossary", "done") },
     expect: { followUp: { state: "done" } },
     text: "(a routine's thread)",
     why: "Done: say so once, no alarm.",

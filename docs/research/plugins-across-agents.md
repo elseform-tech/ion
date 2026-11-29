@@ -325,3 +325,7 @@ Hooks sit in front of Auto's judge and never run in ion's turns; both evals were
   (4.28, 6 of 18 invented), follow-up 2/5. Grok, 12 cases × 3 (one or two per measure): every case 3/3 but
   `followup-question`. `followup-question` and `followup-done` give no answer on every agent, the fake one too, and
   the same on `main` (846e309): not from the plugins; left for a fix of its own.
+  Fixed after (2026-11-29): a plain report (a short done reply, no changes: no model) was said inside the thread's
+  `run.finished`, so listeners after ion heard it before the thread's end, and the evals found nothing after it; and
+  `followup-done` seeded `hello` ("Hi from the fake agent." never reads as done) instead of `finish`. Both now 3/3 on
+  the fake agent and on opencode `deepseek-v4.1-flash` (plain reports: no tokens).
