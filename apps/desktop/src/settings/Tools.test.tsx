@@ -720,6 +720,12 @@ describe("Settings → Tools: each agent's own", () => {
     // linear is off in ion: Codex's own is what its chats use.
     const linear = rows("linear").find((r) => !within(r).queryByRole("switch"))!;
     expect(within(linear).queryByRole("img", { name: /ion's is used/ })).toBeNull();
+    // Use ion's tools off: nothing of ion's is used, so no mark; an agent's own rows stay as they are, ion's dim.
+    fireEvent.click(tabsBar().getByRole("switch", { name: "Use ion's tools" }));
+    expect(screen.queryByRole("img", { name: /ion's is used/ })).toBeNull();
+    expect(rows("files")[1]!.classList.contains("own")).toBe(true);
+    expect(rows("files")[0]!.classList.contains("own")).toBe(false);
+    expect(document.querySelector(".ionoff")).toBeTruthy();
   });
 
   it("the same name with a different launch shows Differs", async () => {

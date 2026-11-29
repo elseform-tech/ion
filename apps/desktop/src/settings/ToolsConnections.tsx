@@ -166,6 +166,7 @@ function RepoRow({ s, part }: { s: OwnServerInfo; part: Part }) {
           </>
         }
         mid={<Faces who={[s.agent]} agents={part.agents} />}
+        own
         end={
           repo.asks ? (
             <span className="s">Asks in each chat</span>

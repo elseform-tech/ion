@@ -118,6 +118,8 @@ export function ToolRow(p: {
   fresh?: boolean;
   /** Not in use in ion (an agent's own, with its own tools off). */
   dim?: boolean;
+  /** An agent's own (it stays in use with "Use ion's tools" off). */
+  own?: boolean;
 }) {
   const Icon = p.icon;
   const ref = useRef<HTMLDivElement>(null);
@@ -125,7 +127,10 @@ export function ToolRow(p: {
     if (p.at) ref.current?.scrollIntoView?.({ block: "center" });
   }, [p.at]);
   return (
-    <div className={["trow", p.at && "at", p.dim && "dim"].filter(Boolean).join(" ")} ref={ref}>
+    <div
+      className={["trow", p.at && "at", p.dim && "dim", p.own && "own"].filter(Boolean).join(" ")}
+      ref={ref}
+    >
       <span className="ti">
         <Icon />
       </span>

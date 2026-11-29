@@ -11,7 +11,7 @@ import type { SettingsData } from "./data.js";
 import { usePlugins } from "./plugins-data.js";
 import { pluginRowsOf } from "./plugins-install.js";
 import { PluginsBar, PluginsTab, type PlugView } from "./plugins-tab.js";
-import { type Whose, WhoseChips } from "./tools-own.js";
+import { IonTools, type Whose, WhoseChips } from "./tools-own.js";
 import { type ImportData, useImports, useTools } from "./tools-data.js";
 import { Connections } from "./ToolsConnections.js";
 import { ImportAll, ImportLines } from "./ToolsImport.js";
@@ -172,38 +172,40 @@ export function Tools({ client, data, at }: { client: IonClient; data: SettingsD
   const chips = chipsOn(tab, ui.view);
   const ion = useIonTools(client, data);
   return (
-    <div className={ion.on ? undefined : "ionoff"}>
-      <div className="tabs2">
-        <IconTabs label="Tools" tabs={TABS} tab={tab} onPick={setTab} />
-        {tab === "plugins" && (
-          <PluginsBar view={ui.view} setView={ui.setView} adding={ui.adding} setAdding={ui.setAdding} />
+    <IonTools.Provider value={ion.on}>
+      <div className={ion.on ? undefined : "ionoff"}>
+        <div className="tabs2">
+          <IconTabs label="Tools" tabs={TABS} tab={tab} onPick={setTab} />
+          {tab === "plugins" && (
+            <PluginsBar view={ui.view} setView={ui.setView} adding={ui.adding} setAdding={ui.setAdding} />
+          )}
+          {tab === "mcp" && info && (
+            <>
+              <HeadMark lines={connectionProblems(info, imports)} />
+              <ImportAll data={imports} />
+              <OpenPath path={info.mcpFile} name="Open config file" icon={FileCog} onFail={setCantOpen} />
+            </>
+          )}
+          {ion.toggle}
+        </div>
+        {ion.error}
+        {chips && <WhoseChips whose={whose} agents={data.harnesses} onPick={setWhose} />}
+        {tab === "mcp" && (
+          <McpTab
+            {...{ client, data, info, set }}
+            at={atName("mcp")}
+            imports={imports}
+            run={runImport}
+            {...{ whose, error: cantOpen ? CANT_OPEN : importError }}
+            clear={() => {
+              setCantOpen(false);
+              clearImport();
+            }}
+            extra={pluginRowsOf("mcp", { client, agents: data.harnesses, data: plugins })}
+          />
         )}
-        {tab === "mcp" && info && (
-          <>
-            <HeadMark lines={connectionProblems(info, imports)} />
-            <ImportAll data={imports} />
-            <OpenPath path={info.mcpFile} name="Open config file" icon={FileCog} onFail={setCantOpen} />
-          </>
-        )}
-        {ion.toggle}
+        {info && <OtherTabs {...{ tab, client, info, set, data, whose, ui }} at={at ?? null} />}
       </div>
-      {ion.error}
-      {chips && <WhoseChips whose={whose} agents={data.harnesses} onPick={setWhose} />}
-      {tab === "mcp" && (
-        <McpTab
-          {...{ client, data, info, set }}
-          at={atName("mcp")}
-          imports={imports}
-          run={runImport}
-          {...{ whose, error: cantOpen ? CANT_OPEN : importError }}
-          clear={() => {
-            setCantOpen(false);
-            clearImport();
-          }}
-          extra={pluginRowsOf("mcp", { client, agents: data.harnesses, data: plugins })}
-        />
-      )}
-      {info && <OtherTabs {...{ tab, client, info, set, data, whose, ui }} at={at ?? null} />}
-    </div>
+    </IonTools.Provider>
   );
 }
