@@ -204,6 +204,22 @@ describe("QuestionBar", () => {
       "Keep it blocked",
     ]);
   });
+  // The user, 2026-11-29: ion's own question when its sandbox blocked a hook or a server (Allow once, Always, No):
+  // No stays on the bar, as on a call ion stopped.
+  it("shows every option on the bar for ion's own question", () => {
+    const own = {
+      ...question,
+      noRemember: true as const,
+      choices: ["Allow once", "Always", "No"].map((label) => ({ label, consequence: label })),
+    };
+    const { container } = bar(own);
+    collapse();
+    expect([...container.querySelectorAll(".qhead > .btn")].map((b) => b.textContent)).toEqual([
+      "Allow once",
+      "Always",
+      "No",
+    ]);
+  });
   // Plan 09: a question from an ion thread carries its ion's note.
   it("shows the ion's note under the question", () => {
     const { container } = bar({ ...question, note: "storefront's ion: first time this comes up" });

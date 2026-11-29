@@ -31,6 +31,7 @@ export function partActs(
   return {
     turn: (parts, on) => run(turnAll(client, name, parts, on), data.put),
     refuse: (p, on) => run(client.call("plugins.setFailClosed", { name, part: p.id, on }), data.put),
+    keepIn: (p) => run(client.call("tools.keepInSandbox", { key: `plugin:${name}:${p.id}` }), data.reload),
     // A key kept or a sign-in done: the plugin is read again (a sign-in finishes in your browser; focus reads it too).
     access: { client, saved: data.reload },
   };

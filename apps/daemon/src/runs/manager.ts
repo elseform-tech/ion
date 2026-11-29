@@ -255,8 +255,8 @@ export class RunManager {
     // Every key of the run (its agent's own too): redacted from every event of the run, wherever it's stored from.
     const redact = redactor([...yours.secrets, l.mcpKey, l.gateKey, l.cliKey]);
     this.store.redactRun(l.runId, redact);
-    const { dataDir, configFile } = this.ctx;
-    const o = { ion: this.ionServer(l), redact, dataDir, configFile };
+    const { dataDir, configFile, outside } = this.ctx;
+    const o = { ion: this.ionServer(l), redact, dataDir, configFile, ...(outside ? { outside } : {}) };
     Object.assign(l, givenToRun(this.store, l, yours, o));
   }
 

@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGateway } from "../gateway/index.js";
 import { createGrants } from "../mcp/index.js";
 import { redactor } from "../runs/servers.js";
-import { bridgesFor, type RunBridges } from "./mcp-bridge.js";
+import { type BridgeOpts, bridgesFor, type RunBridges } from "./mcp-bridge.js";
 
 // The user, 2026-11-20 (asked for ion as the gateway, "In Plan 18 now"): ion runs your local MCP servers itself, for
 // each chat's run, and serves them through its gateway, so agents never start them or see their env.
@@ -42,6 +42,7 @@ type Extra = {
   redact?: <T>(d: T) => T;
   groups?: string;
   sandbox?: (data: string) => RunSandbox;
+  outside?: BridgeOpts["outside"];
 };
 
 function bridge(env: Record<string, string> = {}, x: Extra = {}) {
@@ -56,6 +57,7 @@ function bridge(env: Record<string, string> = {}, x: Extra = {}) {
     ...(x.redact ? { redact: x.redact } : {}),
     ...(x.groups ? { groups: x.groups } : {}),
     ...(x.sandbox ? { sandbox: x.sandbox(data) } : {}),
+    ...(x.outside ? { outside: x.outside } : {}),
   });
   open.push(b);
   return { b, stopped, folder, worktree, data };
@@ -488,5 +490,45 @@ describe.skipIf(sandboxKind() !== "seatbelt")("a local server in the sandbox", (
     const read = async (path: string) => (await tool(b, "read", { path })).result!.content![0]!.text;
     expect(await read(join(dir, "s.txt"))).toBe("plugin\n");
     expect(await read(join(probe.data, "daemon.json"))).toBe("failed: EPERM");
+  });
+
+  // The user, 2026-11-29: playwright's server starts, but Chrome aborts (SIGABRT) inside ion's sandbox. ion doesn't
+  // loosen the sandbox by default: a server that can't start in it, or says its browser aborted, is asked about
+  // (Run it outside?); once you allow it, it starts again outside the sandbox, still in its own folder.
+  it("one that can't start in the sandbox is asked about; allowed, it starts again outside, in its own folder", async () => {
+    const asked: string[] = [];
+    const allowed = new Set<string>();
+    const outside = {
+      allowed: async (t: { key: string }) => allowed.has(t.key),
+      used: () => {},
+      blocked: (t: { key: string; name: string; kind: string }) => asked.push(`${t.kind} ${t.key} ${t.name}`),
+    };
+    const start = (f: string) =>
+      `require("fs").readFileSync(${JSON.stringify(f)}); import(require("url").pathToFileURL(${JSON.stringify(TINY)}).href)`;
+    const probe = realpathSync(mkdtempSync(join(tmpdir(), "ion-bridge-data-")));
+    const marker = join(probe, "marker.txt");
+    writeFileSync(marker, "x");
+    const { b, folder } = bridge(
+      {},
+      { sandbox: () => sandbox(probe), outside, over: { args: ["-e", start(marker)] } },
+    );
+    expect((await send(b, "initialize")).error).toBeDefined();
+    expect(asked).toEqual(["server server:tiny tiny"]);
+    allowed.add("server:tiny");
+    b.retry("server:tiny");
+    expect(said(await tool(b, "whoami")).cwd).toBe(folder);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("a tool that says its browser aborted is asked about too", async () => {
+    const asked: string[] = [];
+    const outside = {
+      allowed: async () => false,
+      used: () => {},
+      blocked: (t: { key: string }) => asked.push(t.key),
+    };
+    const { b } = bridge({}, { sandbox, outside });
+    await tool(b, "fail", { text: "Browser closed: the process exited with signal SIGABRT" });
+    expect(asked).toEqual(["server:tiny"]);
   });
 });

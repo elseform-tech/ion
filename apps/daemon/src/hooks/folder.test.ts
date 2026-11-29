@@ -96,3 +96,29 @@ describe("a lingering hook's temp folder", () => {
     expect(readdirSync(join(dataDir, "hook-tmp"))).toEqual([]);
   });
 });
+
+// The user, 2026-11-29: a hook writes only the chat's folder and its temp folder, unless you let it out (Allow once or
+// Always, asked when it was blocked); then it writes as the agent's run does, never in ion's folders or the agents'
+// config. One whose worktree failed its check writes nothing but its temp folder, let out or not.
+describe("a hook's sandbox, let out", () => {
+  it("writes as the run does only when let out, and only in a checked worktree", () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "ion-hookw-")));
+    const dataDir = join(home, "data");
+    const wt = join(dataDir, "worktrees", "c1");
+    mkdirSync(wt, { recursive: true });
+    const paths = { deny: [dataDir], read: [], write: [], noWrite: [join(home, ".claude")] };
+    const sb = { kind: "seatbelt" as const, paths, dataDir };
+    const kept = worktreeSandbox(sb, wt);
+    expect(kept.sandbox.paths.writeOnly).toBe(true);
+    kept.done();
+    const out = worktreeSandbox(sb, wt, true);
+    expect(out.sandbox.paths.writeOnly).toBeUndefined();
+    expect(out.sandbox.paths.write).toEqual([wt, out.tmp]);
+    expect(out.sandbox.paths.deny).toEqual([dataDir]);
+    expect(out.sandbox.paths.noWrite).toEqual([join(home, ".claude")]);
+    out.done();
+    const none = worktreeSandbox(sb, null, true);
+    expect(none.sandbox.paths.writeOnly).toBe(true);
+    none.done();
+  });
+});

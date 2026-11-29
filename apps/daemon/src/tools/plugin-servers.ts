@@ -79,11 +79,14 @@ export type PluginServersDeps = {
 const empty = (): RunServers => ({ specs: [], skipped: [], secrets: [], fresh: {}, refs: [] });
 const lower = (n: string) => n.toLowerCase();
 
-/** A local one may read its plugin's folder (in ion's, which the sandbox denies), never write it. */
+/**
+ * A local one may read its plugin's folder (in ion's, which the sandbox denies), never write it. Blocked by the
+ * sandbox, ion asks about it by its part, tied to its files' hash (the user, 2026-11-29).
+ */
 const placed = (spec: McpSpec, name: string, p: McpPart, dataDir: string): McpSpec => {
   if (spec.transport !== "stdio") return { ...spec, name };
   mkdirSync(dataOf(dataDir, p.plugin), { recursive: true, mode: 0o700 });
-  return { ...spec, name, read: [p.folder] };
+  return { ...spec, name, read: [p.folder], letOut: { key: `plugin:${p.plugin}:${p.id}`, hash: p.hash } };
 };
 
 /** One server's place in the run: given (with its keys to redact and a fresh token), or a line why not. */

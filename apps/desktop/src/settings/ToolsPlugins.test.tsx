@@ -272,6 +272,27 @@ describe("Settings → Tools → Plugins: installed", () => {
     expect(within(row("A turn ends")).queryByRole("switch", { name: "Refuse if it fails" })).toBeNull();
   });
 
+  // The user, 2026-11-29: a plugin's part you let out of ion's sandbox (Always) says so; a click keeps it in again.
+  it("a part let out of the sandbox shows it, and a click keeps it in", async () => {
+    const out = hookify();
+    out.parts = out.parts.map((x) => (x.id === "hook:PreToolUse" ? { ...x, outside: true as const } : x));
+    const d = daemon({
+      list: [out],
+      answer: (cmd) => (cmd === "tools.keepInSandbox" ? { ok: true } : undefined),
+    });
+    await show(d);
+    fireEvent.click(await findRow("hookify"));
+    expect(within(row("writing-rules")).queryByRole("button", { name: /in the sandbox/ })).toBeNull();
+    fireEvent.click(
+      within(row("Before a tool runs")).getByRole("button", {
+        name: "Keep Before a tool runs in the sandbox",
+      }),
+    );
+    await waitFor(() =>
+      expect(d.call).toHaveBeenCalledWith("tools.keepInSandbox", { key: "plugin:hookify:hook:PreToolUse" }),
+    );
+  });
+
   it("Changed: Review shows the diff and new uses, then turns it on as it is now", async () => {
     const changed = hookify({
       parts: [

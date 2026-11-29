@@ -4,6 +4,7 @@ import { EV } from "@ion/schema";
 import type { HarnessEntry } from "../adapters/registry.js";
 import type { EventStore } from "../store/index.js";
 import { type LocalUpstream, type Upstream, upstreamOf } from "../gateway/index.js";
+import type { Outside } from "../needs/outside.js";
 import { bridgesFor, type RunBridges, type StdioSpec, type Why } from "../workspace/mcp-bridge.js";
 import { type RunAgent, type RunServers, SECRET_MIN } from "../tools/run-servers.js";
 import { MCP_GROUPS } from "../workspace/server-groups.js";
@@ -90,10 +91,27 @@ export function givenToRun(
   store: EventStore,
   l: { chatId: string; runId: string; cwd: string },
   yours: Omit<RunServers, "skipped">,
-  o: { ion: { url: string; key: string } | null; redact: Redact; dataDir: string; configFile?: string },
+  o: {
+    ion: { url: string; key: string } | null;
+    redact: Redact;
+    dataDir: string;
+    configFile?: string;
+    /** Asks when the sandbox blocks a server; what you let out (the user, 2026-11-29). */
+    outside?: Pick<Outside, "allowed" | "used" | "blocked" | "onAllow">;
+  },
 ): Given {
   const { local, ...given } = throughIon(yours, o.ion);
+  const out = o.outside;
   const bridges = bridgesFor(local, {
+    ...(out
+      ? {
+          outside: {
+            allowed: (t) => out.allowed(t),
+            used: (k) => out.used(k),
+            blocked: (t) => void out.blocked(t, l).catch(() => {}),
+          },
+        }
+      : {}),
     folder: join(o.dataDir, MCP_RUN, l.runId),
     worktree: l.cwd,
     stopped: (name, why) => sayOnce(store, l, [{ id: name, text: `${name} ${GONE[why]}` }]),
@@ -102,7 +120,13 @@ export function givenToRun(
     ...sandboxOf(o),
   });
   for (const s of local) given.upstreams.set(s.name, bridges.get(s.name) as LocalUpstream);
-  return { ...given, bridges };
+  // You let one out while the run goes on: it starts again, outside, on its next request.
+  const off = out && local.length ? out.onAllow((key) => bridges.retry(key)) : () => {};
+  const close = async () => {
+    off();
+    await bridges.close();
+  };
+  return { ...given, bridges: { ...bridges, close } };
 }
 
 /** Local servers run in the OS sandbox, away from ion's folders (when ion knows its config's folder). */

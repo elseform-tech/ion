@@ -27,6 +27,8 @@ export class NeedsService {
     heldFor?: string;
     /** ion's own question when the chat's agent hit its limit (runs/limit-handoff.ts). */
     limit?: HandoffLimit;
+    /** ion's own question when its sandbox blocked a hook or a server (needs/outside.ts). */
+    sandbox?: true;
   }): string {
     const needId = `n${randomBytes(3).toString("hex")}`;
     this.store.append({
@@ -47,6 +49,7 @@ export class NeedsService {
         ...(r.via ? { via: r.via } : {}),
         ...(r.heldFor ? { heldFor: r.heldFor } : {}),
         ...(r.limit ? { limit: r.limit } : {}),
+        ...(r.sandbox ? { sandbox: true } : {}),
       },
     });
     return needId;

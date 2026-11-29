@@ -8,7 +8,16 @@ import { HOOK_EVENT_OF, type PluginsData } from "./plugins-data.js";
 import { partActs } from "./plugins-install.js";
 import { CantFully, Uses } from "./plugins-part.js";
 import { Switch } from "./Switch.js";
-import { type Part, partOf, short, stateOf, type TabProps, ToolRow } from "./tools-parts.js";
+import {
+  OutsideMark,
+  type Part,
+  partOf,
+  reread,
+  short,
+  stateOf,
+  type TabProps,
+  ToolRow,
+} from "./tools-parts.js";
 
 /** A hook's last run, in a few words: "Ran 2m ago", "Failed: exit 1", "Took too long". */
 function lastOf(last: HookLast, now = new Date()): string {
@@ -68,6 +77,9 @@ function HookRow({ h, part }: { h: HookInfo; part: Part }) {
         end={
           <>
             {h.last && <span className="s">{lastOf(h.last)}</span>}
+            {h.outside && (
+              <OutsideMark name={h.name} k={`hook:${h.id}`} client={client} done={reread(part)} />
+            )}
             <Switch
               label={h.name}
               on={h.on}
@@ -154,7 +166,19 @@ function PluginHook(p: PluginHookProps) {
             <CantFully p={x} agents={p.agents} />
           </>
         }
-        end={<Switch label={p.k.name} on={x.on} disabled={!!x.changed} onPick={(on) => acts.turn([x], on)} />}
+        end={
+          <>
+            {x.outside && (
+              <OutsideMark
+                name={p.k.name}
+                k={`plugin:${p.k.name}:${x.id}`}
+                client={p.part.client}
+                done={p.plugins.reload}
+              />
+            )}
+            <Switch label={p.k.name} on={x.on} disabled={!!x.changed} onPick={(on) => acts.turn([x], on)} />
+          </>
+        }
       />
       {error && <div className="perr">{error}</div>}
     </>

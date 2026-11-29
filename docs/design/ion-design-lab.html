@@ -1629,6 +1629,46 @@ export function sumLines(lines: Line[]) {
           </div>
         </section>
 
+        <!-- ion's own question when its sandbox blocked something (the user, 2026-11-29: ion doesn't loosen its sandbox by
+             default; it asks when blocked). A hook's write outside the chat's folder was refused, or a local server
+             couldn't start (playwright's Chrome aborts under sandbox-exec). Allow once (its next run), Always (until what
+             it runs changes; the row then shows the shield-off icon, a click takes it back), No (not asked again in this
+             chat). Every option stays on the bar; no Always box (Always is a choice). -->
+        <section class="chat" data-screen="sandbox" hidden>
+          <div class="head"><span class="title">Release notes</span><span class="muted">storefront</span><span class="sp"></span></div>
+          <div class="split solo">
+            <div class="convo">
+              <div class="msgs"><div class="col">
+                <div class="u">Write the release notes for 2.4 and open the page to check it.</div>
+                <div class="a"><p>Drafted. Opening the page to check the headings.</p></div>
+              </div></div>
+              <div class="foot"><div class="fcol">
+                <div class="qbox" role="group" aria-label="Question">
+                  <div class="qhead">
+                    <span class="qq" title="playwright couldn't start in ion's sandbox. Run it outside?">playwright couldn't start in ion's sandbox. Run it outside?</span>
+                    <button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button>
+                  </div>
+                  <div class="qd">
+                    <button type="button" class="qopt" title="Its next run only"><b>Allow once</b><span>Its next run only</span></button>
+                    <button type="button" class="qopt" title="Until what it runs changes, or you take it back in Settings"><b>Always</b><span>Until what it runs changes, or you take it back in Settings</span></button>
+                    <button type="button" class="qopt" title="Not asked again in this chat"><b>No</b><span>Not asked again in this chat</span></button>
+                    <div class="qd-f"><input class="own" aria-label="Your own answer" placeholder="Something else…"></div>
+                  </div>
+                </div>
+                <!-- the same question for a hook: "Let Log write outside the chat's folder?" -->
+                <div class="cbox">
+                  <textarea aria-label="Message" placeholder="Reply…" rows="1" disabled></textarea>
+                  <div class="bar">
+                    <button class="pill bpill" type="button" data-brain="code" aria-haspopup="dialog"></button>
+                    <span class="sp"></span>
+                    <button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>
+                  </div>
+                </div>
+              </div></div>
+            </div>
+          </div>
+        </section>
+
         <!-- a call ion is wary of (the user, 2026-11-21): a guess, not a rule's no. In Auto the judge saw the scripts that
              would run and said no; in Full it's asked straight away. The call waits up to 4 minutes for your answer. -->
         <section class="chat" data-screen="wary" hidden>
@@ -3117,7 +3157,9 @@ let NEEDS=[
   {id:'pr482',k:null,chat:'code',t:'Open pull request #482?',p:'storefront',sub:'Fix checkout rounding',acts:[['Review','open'],['Open PR','done']]},
   {id:'login',k:'storefront',t:'Use the QA account for staging?',p:'storefront',sub:'Cart drawer e2e',acts:[['I’ll sign in','open'],['Use QA account','done']]},
   {id:'store',k:'mobile-app',t:'App Store rejected 2 screenshots',p:'mobile-app',sub:'Needs new 6.7-inch captures',acts:[['Open chat','open'],['Retake them','done']]},
-  {id:'tw4',k:null,chat:'ask',t:'Keep the old breakpoints?',p:'storefront',sub:'Tailwind 4 migration',acts:[['Open chat','open'],['Keep them','done']]}];
+  {id:'tw4',k:null,chat:'ask',t:'Keep the old breakpoints?',p:'storefront',sub:'Tailwind 4 migration',acts:[['Open chat','open'],['Keep them','done']]},
+  /* ion's own, when its sandbox blocked a server (the user, 2026-11-29) */
+  {id:'pw',k:null,chat:'sandbox',t:'playwright couldn’t start in ion’s sandbox. Run it outside?',p:'storefront',sub:'Release notes',acts:[['Open chat','open'],['Allow once','done']]}];
 /* evidence that travels with a pin, so you can decide from the pin */
 const EVID={mig:{code:'ALTER TABLE payments\n  ADD COLUMN idempotency_key text UNIQUE;\nCREATE INDEX CONCURRENTLY payments_idem_idx …',note:'Dry run on staging: 0.4 s · no table locks · 0 rows changed',files:[['0042_idempotency.sql','sql'],['dry-run.log',null]]}};
 const needsOf=k=>NEEDS.filter(n=>n.k===k), needsIn=p=>NEEDS.filter(n=>n.p===p);
@@ -3130,7 +3172,9 @@ const HARNESSES=['claude','codex','grok','gemini','pi','cursor'];
    agent's own config); hooks run on ion's own events, so they work with every agent; skills: ion passes Claude Code's,
    the other agents read their own. */
 const TOOLS={
-  mcp:[{id:'playwright',n:'playwright',w:'<code>npx @playwright/mcp</code>',on:true},
+  /* out: you let it out of ion's sandbox (the user, 2026-11-29: asked in Needs you when the sandbox blocked it, Always):
+     a shield-off icon on its row, "Outside the sandbox" on hover; a click keeps it in again */
+  mcp:[{id:'playwright',n:'playwright',w:'<code>npx @playwright/mcp</code>',on:true,out:true},
        {id:'github',n:'github',w:'api.githubcopilot.com',on:true},
        {id:'linear',n:'linear',w:'mcp.linear.app',on:false,st:'New',need:'Sign in'},
        {id:'search',n:'search',w:'api.search.example',on:false,need:'Add key',keys:['SEARCH_KEY']},
@@ -3142,7 +3186,7 @@ const TOOLS={
        {id:'vault',n:'vault',w:'<code title="vault-mcp">vault-mcp</code>',on:false,st:'Can’t check'}],
   leftOut:[['old-api','http to a remote host: use https']],
   hooks:[['tool.before','Before a tool runs'],['tool.after','After a tool runs'],['message.before','Before a message is sent'],['session.started','A session starts'],['turn.ended','A turn ends'],['run.started','A chat starts'],['run.finished','A chat finishes'],['run.failed','A chat fails'],['need.raised','Something needs you'],['need.resolved','You answered'],['routine.ran','A routine ran'],['chat.archived','A chat is archived'],['briefing.posted','The briefing is posted']],
-  mine:{'run.finished':[{id:'log',n:'Log',run:'echo done >> ~/ion-hooks.log',on:true,last:'Ran 2m ago'},{id:'say',n:'Say done',run:'say done',on:false,st:'New',by:'Release checklist'}],
+  mine:{'run.finished':[{id:'log',n:'Log',run:'echo done >> ~/ion-hooks.log',on:true,last:'Ran 2m ago',out:true},{id:'say',n:'Say done',run:'say done',on:false,st:'New',by:'Release checklist'}],
         'need.raised':[{id:'slack',n:'Slack',run:'~/bin/slack-ping',on:true,last:'Failed: exit 1'}],
         /* your own hook on a chat's event (Plan 24 Task 6): proposed by ion chief, added on your click */
         'turn.ended':[{id:'turnlog',n:'Log each turn',run:'~/bin/log-turn.sh',on:true}]},
@@ -3196,7 +3240,7 @@ const PLUGINS=[
   {id:'github',n:'github',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
     {id:'m1',k:'mcp',n:'github',line:'api.githubcopilot.com',w:'all',u:['net'],on:false,need:'Add key',key:'GITHUB_PERSONAL_ACCESS_TOKEN'}]},
   {id:'playwright',n:'playwright',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
-    {id:'m1',k:'mcp',n:'playwright',line:'<code title="Pinned from @latest">npx @playwright/mcp@0.0.41</code>',w:'all',u:['node','browser'],on:true},
+    {id:'m1',k:'mcp',n:'playwright',line:'<code title="Pinned from @latest">npx @playwright/mcp@0.0.41</code>',w:'all',u:['node','browser'],on:true,out:true},
     {id:'c1',k:'command',n:'/screenshot',sz:.2,w:['claude','grok'],on:false,stale:true}],
    /* ion checks in the background; an update says what changes per part; changed and new parts start off */
    upd:{sha:'4e2a9c1',parts:[
@@ -3245,6 +3289,8 @@ const SHOWN=[['github','From Claude Code','gh-mcp serve',['GITHUB_TOKEN']],['rep
 /* where a row came from: a chat's agent added it with ion's commands (its source, else Unknown source; the chat) */
 const torg=x=>x&&x.plug?`<span class="org"><span title="From a plugin"><i data-lucide="puzzle"></i>${esc(x.plug)}</span></span>`:x&&(x.by||x.src)?`<span class="org">${x.src?`<button class="ib" type="button" title="${esc(x.src)}" aria-label="Source"><i data-lucide="link"></i></button>`:'<span>Unknown source</span>'}${x.by?`<span title="Added by a chat"><i data-lucide="message-square"></i>${esc(x.by)}</span>`:''}</span>`:'';
 const trow=(ic,n,chip,line,mid,end,x)=>`<div class="trow${x&&x.id===toolAt?' at':''}"><span class="ti"><i data-lucide="${ic}"></i></span><div><span class="tname">${esc(n)}</span>${chip?`<span class="chip">${chip}</span>`:''}${torg(x)}${line?`<div class="s">${line}</div>`:''}</div><span class="hsup">${mid||''}</span><div class="acts2">${end||''}</div></div>`;
+/* let out of the sandbox (Always): the icon says so on hover; clicking it keeps it in again (asked again if blocked) */
+const tout=(key,x)=>x.out?`<button class="ib" type="button" title="Outside the sandbox: click to keep it in" aria-label="Keep ${esc(x.n||pname(x))} in the sandbox" data-tout="${key}"><i data-lucide="shield-off"></i></button>`:'';
 const tsw=(k,x)=>`<button type="button" class="sw${x.on?' on':''}" role="switch" data-tool="${k}:${x.id}" aria-label="${esc(x.n)}" aria-checked="${!!x.on}"></button>`;
 /* Plan 24 Task 6: a plugin part's row, its plugin's row, the Installed and Discover views */
 /* ion's real agents (the user, 2026-11-28: no made-up ones); opencode has no face in the lab, so it isn't drawn */
@@ -3263,7 +3309,7 @@ const pline=x=>[x.m?`<span class="part mono">${esc(x.m)}</span>`:'',x.line?`<spa
 const pchip=x=>x.cantrun?'Can’t run here':x.st==='changed'?'Changed':x.stale?'Not used lately':null;
 const pneed=x=>x.need==='Sign in'?'<span class="part warn">Needs sign-in</span>':x.need?`<span class="part warn">Needs a key: <span class="mono">${x.key}</span></span>`:'';
 /* a part: its switch (off at first); a before-tool hook also has Refuse if it fails (off); a changed one asks for review */
-const prow=(key,x,plug)=>`<div class="trow sub"><span class="ti" title="${PKIND[x.k][1]}"><i data-lucide="${PKIND[x.k][0]}"></i></span><div><span class="tname">${esc(pname(x))}</span>${pchip(x)?`<span class="chip">${pchip(x)}</span>`:''}${plug?`<span class="org"><span title="From a plugin"><i data-lucide="puzzle"></i>${esc(plug)}</span></span>`:''}<div class="s">${pline(x)}</div></div><span class="hsup">${x.cantrun?'':pwhere(x)}</span><div class="acts2">${x.cantrun?'':`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}`}${x.st==='changed'?`<button class="btn" type="button" data-preview="${key}">Review</button>`:''}${'refuse' in x?`<span class="swl" title="Refuse the call if this hook fails"><i data-lucide="shield-x"></i><button type="button" class="sw${x.refuse?' on':''}" role="switch" aria-label="Refuse if it fails" aria-checked="${!!x.refuse}" data-prefuse="${key}"></button></span>`:''}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${key}"${x.st==='changed'?' disabled':''}></button></div></div>`.replace(/<button type="button" class="sw[^>]*data-ppart[^>]*><\/button>/,m=>x.cantrun?'':m);
+const prow=(key,x,plug)=>`<div class="trow sub"><span class="ti" title="${PKIND[x.k][1]}"><i data-lucide="${PKIND[x.k][0]}"></i></span><div><span class="tname">${esc(pname(x))}</span>${pchip(x)?`<span class="chip">${pchip(x)}</span>`:''}${plug?`<span class="org"><span title="From a plugin"><i data-lucide="puzzle"></i>${esc(plug)}</span></span>`:''}<div class="s">${pline(x)}</div></div><span class="hsup">${x.cantrun?'':pwhere(x)}</span><div class="acts2">${x.cantrun?'':`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}`}${x.st==='changed'?`<button class="btn" type="button" data-preview="${key}">Review</button>`:''}${tout('p:'+key,x)}${'refuse' in x?`<span class="swl" title="Refuse the call if this hook fails"><i data-lucide="shield-x"></i><button type="button" class="sw${x.refuse?' on':''}" role="switch" aria-label="Refuse if it fails" aria-checked="${!!x.refuse}" data-prefuse="${key}"></button></span>`:''}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${key}"${x.st==='changed'?' disabled':''}></button></div></div>`.replace(/<button type="button" class="sw[^>]*data-ppart[^>]*><\/button>/,m=>x.cantrun?'':m);
 /* Review: the part's changed files against the commit installed, and anything it newly uses; then turn it on as it is now */
 const pdiff=key=>`<div class="pdiff"><div><span class="warn">New: runs Node</span> · against <span class="mono">22f0b46</span></div><div class="pf">hooks/session-start.sh</div><pre><span class="del">-cat "\${CLAUDE_PLUGIN_ROOT}/skills/using-superpowers/SKILL.md"</span>
 <span class="add">+node "\${CLAUDE_PLUGIN_ROOT}/hooks/context.mjs"</span>
@@ -3302,10 +3348,10 @@ const plugFind=key=>{ const [pid,id]=key.split(':'); if(pid==='ask') return CATA
 /* a plugin's parts on the other tabs, with the same switch: its MCP server under Connections, its skill under Skills,
    its hooks under their event in Hooks; each says which plugin (the puzzle) */
 const plugParts=k=>PLUGINS.flatMap(p=>p.parts.filter(x=>x.k===k).map(x=>[p,x]));
-const plugElse=(k,ic)=>plugParts(k).map(([p,x])=>trow(ic,pname(x),pchip(x),pline(x),tfaces(['ion']),`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`,{plug:p.n})).join('');
-const plugHooks=ev=>plugParts('hook').filter(([,x])=>x.ev===ev&&!x.w&&!x.cantrun).map(([p,x])=>trow('puzzle',p.n,pchip(x),[x.m?`<span class="part mono">${esc(x.m)}</span>`:'',...(x.u||[]).map(u=>`<span class="part use"><i data-lucide="${PUSE[u][0]}"></i>${PUSE[u][1]}</span>`),ptok(x),x.cant?`<span class="part warn" title="${esc(x.why)}">Can’t fully run on ${x.cant.map(a=>LIB[a].name).join(', ')}</span>`:''].join(''),'',`<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(p.n)}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`)).join('');
+const plugElse=(k,ic)=>plugParts(k).map(([p,x])=>trow(ic,pname(x),pchip(x),pline(x),tfaces(['ion']),`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}${tout(`p:${p.id}:${x.id}`,x)}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`,{plug:p.n})).join('');
+const plugHooks=ev=>plugParts('hook').filter(([,x])=>x.ev===ev&&!x.w&&!x.cantrun).map(([p,x])=>trow('puzzle',p.n,pchip(x),[x.m?`<span class="part mono">${esc(x.m)}</span>`:'',...(x.u||[]).map(u=>`<span class="part use"><i data-lucide="${PUSE[u][0]}"></i>${PUSE[u][1]}</span>`),ptok(x),x.cant?`<span class="part warn" title="${esc(x.why)}">Can’t fully run on ${x.cant.map(a=>LIB[a].name).join(', ')}</span>`:''].join(''),'',`${tout(`p:${p.id}:${x.id}`,x)}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(p.n)}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`)).join('');
 const TBODY={
-  mcp:()=>TOOLS.mcp.map(s=>({...s,who:s.id==='playwright'?['ion','claude']:['ion']})).filter(twho).map(s=>trow('plug-zap',s.n,s.st,s.w,tfaces(s.who),`${s.need?`<button class="btn" type="button" data-need="${s.id}">${s.need}</button>`:''}${tsw('mcp',s)}`,s)
+  mcp:()=>TOOLS.mcp.map(s=>({...s,who:s.id==='playwright'?['ion','claude']:['ion']})).filter(twho).map(s=>trow('plug-zap',s.n,s.st,s.w,tfaces(s.who),`${s.need?`<button class="btn" type="button" data-need="${s.id}">${s.need}</button>`:''}${tout('mcp:'+s.id,s)}${tsw('mcp',s)}`,s)
     +(keyOpen===s.id?`<div class="srow">${s.keys.map(k=>`<input class="fin mono" type="password" autocomplete="off" placeholder="${k}" aria-label="${k}">`).join('')}</div>`:'')
     +(s.client?'<div class="srow"><input class="fin mono" placeholder="Client ID" aria-label="Client ID"><input class="fin mono" type="password" placeholder="Client secret" aria-label="Client secret"></div><div class="perr">This server needs a client ID. Register ion with http://127.0.0.1:4100/oauth/callback</div>':'')).join('')
     +(toolWho==='all'||toolWho==='ion'?plugElse('mcp','plug-zap'):'')
@@ -3318,7 +3364,7 @@ const TBODY={
   plugins:()=>plugView==='discover'?plugDiscover():plugInstalled(),
   hooks:()=>TOOLS.hooks.map(([ev,n])=>`<div class="srow ev"><div class="g">${n}</div><button class="ib" type="button" title="Add" aria-label="Add to ${n}"><i data-lucide="plus"></i></button></div>`
     +(ev==='tool.before'?trow('shield-check','Auto-approval','Built in'):'')+(HEV[ev]?plugHooks(HEV[ev]):'')
-    +(TOOLS.mine[ev]||[]).map(h=>trow('webhook',h.n,h.st,`<code title="${esc(h.run)}">${esc(h.run)}</code>`,'',`${h.last?`<span class="s">${h.last}</span>`:''}${tsw('hook',h)}<div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(h.n)}"><i data-lucide="ellipsis"></i></button></div>`,h)).join('')).join(''),
+    +(TOOLS.mine[ev]||[]).map(h=>trow('webhook',h.n,h.st,`<code title="${esc(h.run)}">${esc(h.run)}</code>`,'',`${h.last?`<span class="s">${h.last}</span>`:''}${tout('hook:'+h.id,h)}${tsw('hook',h)}<div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(h.n)}"><i data-lucide="ellipsis"></i></button></div>`,h)).join('')).join(''),
   /* skills: whose each is, by face as Connections shows them; ion's have a switch, an agent's own none */
   skills:()=>TOOLS.skills.filter(twho).map(s=>s.who[0]==='ion'?trow('book-open',s.n,s.st,`<span class="clamp" title="${esc(s.d)}">${esc(s.d)}</span>${stok(s)}`,tfaces(s.who),tsw('skills',s)):town('book-open',s)).join('')+(toolWho==='all'||toolWho==='ion'?plugElse('skill','book-open'):'')};
 function renderTools(){
@@ -3342,6 +3388,7 @@ document.addEventListener('click',e=>{
   const cs=e.target.closest('[data-catsugg]'); if(cs){ const i=CAT_SUGG.findIndex(c=>c.n===cs.dataset.catsugg); const c=CAT_SUGG.splice(i,1)[0]; CATALOGS.push({id:c.n,n:c.n,url:c.url,sha:'9c41e0a',plugins:c.n==='superpowers-marketplace'?[{n:'superpowers',d:'Skills for planning, testing and debugging',k:{skill:14,hook:1},inst:true},{n:'elements-of-style',d:'Clear writing',k:{skill:1}}]:[]}); renderTools(); return; }
   const pa=e.target.closest('[data-pask]'); if(pa){ plugAsk=pa.dataset.pask||null; renderTools(); return; }
   const pp=e.target.closest('[data-ppart]'); if(pp){ const x=plugFind(pp.dataset.ppart); if(x.st!=='changed'){ x.on=!x.on; x.stale=false; } renderTools(); return; }
+  const to=e.target.closest('[data-tout]'); if(to){ const [k,...rest]=to.dataset.tout.split(':'), id=rest.join(':'); const x=k==='p'?plugFind(id):k==='mcp'?TOOLS.mcp.find(m=>m.id===id):Object.values(TOOLS.mine).flat().find(h=>h.id===id); x.out=false; renderTools(); return; }
   const pr=e.target.closest('[data-prefuse]'); if(pr){ const x=plugFind(pr.dataset.prefuse); x.refuse=!x.refuse; renderTools(); return; }
   const pw=e.target.closest('[data-preview]'); if(pw){ plugReview=pw.dataset.preview||null; renderTools(); return; }
   const pt=e.target.closest('[data-pturn]'); if(pt){ const x=plugFind(pt.dataset.pturn); delete x.st; x.on=true; plugReview=null; renderTools(); return; }
@@ -4169,7 +4216,7 @@ document.addEventListener('click',e=>{
 });
 
 /* navigation */
-const SCREEN_MODE={first:'chats',new:'chats',code:'chats',chat:'chats',ask:'chats',wary:'chats',start:'chats',byusage:'chats',queued:'chats',library:'chats',ions:'ions',settings:'settings'};
+const SCREEN_MODE={first:'chats',new:'chats',code:'chats',chat:'chats',ask:'chats',sandbox:'chats',wary:'chats',start:'chats',byusage:'chats',queued:'chats',library:'chats',ions:'ions',settings:'settings'};
 function go(id){
   if(id==='start'&&curScreen!=='start') startFrom=Date.now(); curScreen=id;
   const mode=SCREEN_MODE[id]; railMode=mode;
@@ -4199,6 +4246,7 @@ const CHATS=[
   {t:'Postgres or SQLite?',go:'chat',tm:'Tue'},
   {t:'Tailwind 4 migration',p:'storefront',go:'ask',wait:1,code:1},
   {t:'Release build',p:'storefront',go:'wary',wait:1,code:1},
+  {t:'Release notes',p:'storefront',go:'sandbox',wait:1,code:1},
   {t:'Cache product images',p:'storefront',run:1,code:1,go:'start'},
   {t:'Onboarding email ideas',go:'chat',tm:'Mon'},
   {t:'v2.3 changelog',p:'docs',ion:'docs',go:'code',code:1,tm:'Sun'}];

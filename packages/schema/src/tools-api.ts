@@ -31,6 +31,11 @@ export type ToolsCommands = {
   };
   "tools.removeHook": { args: { id: string }; result: ToolsInfo };
   /**
+   * Takes back an Always that let a hook or a server out of ion's sandbox (`hook:<id>`, `server:<name>`,
+   * `plugin:<plugin>:<part>`): in the sandbox again, and asked again if it's blocked (the user, 2026-11-29).
+   */
+  "tools.keepInSandbox": { args: { key: string }; result: { ok: true } };
+  /**
    * Starts signing in to a remote server (OAuth): the page the app opens in your browser. A server that can't
    * register ion needs a client ID (and maybe a secret, kept in the keychain).
    */
@@ -69,3 +74,28 @@ export type ToolsCommands = {
   /** "Ions can use" for one of a server's tools: your switch, kept with what the tool is now. */
   "tools.setIonUse": { args: { id: string; tool: string; on: boolean }; result: { ok: true } };
 };
+
+/** The tools commands, in the contract's order (part of the command list). */
+export const TOOLS_COMMANDS = [
+  "tools.list",
+  "tools.setOn",
+  "tools.setKey",
+  "tools.addHook",
+  "tools.updateHook",
+  "tools.removeHook",
+  "tools.keepInSandbox",
+  "tools.signIn",
+  "tools.signOut",
+  "tools.search",
+  "tools.add",
+  "tools.verify",
+  "tools.doctor",
+  "tools.remove",
+  "tools.items",
+  "tools.importable",
+  "tools.import",
+  "tools.dismissImport",
+  "tools.picks",
+  "tools.serverTools",
+  "tools.setIonUse",
+] as const;

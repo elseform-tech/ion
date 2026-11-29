@@ -24,6 +24,8 @@ export type HookPart = {
   timeout?: number;
   /** It refuses the call when it fails (cut, crashed, an answer ion can't read): your setting, off by default. */
   failClosed?: true;
+  /** Its files' hash: what you let out of the sandbox is tied to it. */
+  hash?: string;
 };
 
 /** The run asking: its id (the hook's `session_id`), its worktree (`cwd`), its agent and access. */
@@ -48,7 +50,9 @@ export type CompatBox = {
   budgetMs?: number;
   deadline?: number;
   /** Each part's own sandbox and temp folder (#58's worktree sandbox; its TMPDIR), removed when the part ends. */
-  perPart?: () => { sandbox: RunSandbox; tmp: string; done: (lingering?: boolean) => void };
+  perPart?: (part: HookPart) => { sandbox: RunSandbox; tmp: string; done: (lingering?: boolean) => void };
+  /** Each part's run, once it ended: ion asks about one its sandbox blocked (the user, 2026-11-29). */
+  ran?: (part: HookPart, r: HookResult) => void;
   /** A sandbox that writes nothing, for a part whose own can't be made. */
   nothing?: RunSandbox;
 };
@@ -254,6 +258,7 @@ export async function runPart(part: HookPart, payload: object, run: CompatRun, b
       ...withSandbox(sandboxOf(part, { ...box, ...withSandbox(own.sandbox) })),
     });
     lingering = !!result.lingering;
+    box.ran?.(part, result);
     return { result, outOfTime: result.timedOut && limitMs < limitOf(part) };
   } finally {
     own.done(lingering);
@@ -273,7 +278,7 @@ function ownBox(
 ): { sandbox?: RunSandbox; tmp?: string; done: (lingering?: boolean) => void } | null {
   if (!box.perPart) return { ...withSandbox(box.sandbox), done: () => {} };
   try {
-    return box.perPart();
+    return box.perPart(part);
   } catch {
     // Never the broad sandbox: a write-nothing one, else the part doesn't run (scan, 2026-11-28).
     if (part.failClosed || !box.nothing) return null;

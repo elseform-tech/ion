@@ -119,12 +119,13 @@ function Keep({ q, on, set }: { q: Question; on: boolean; set: (v: boolean) => v
 const ON_BAR = 2;
 
 /**
- * The options a collapsed panel shows. ion's own question about a call it stopped shows them all, so saying no is
- * always there. An agent's question shows the first two, with the recommended one kept.
+ * The options a collapsed panel shows. ion's own questions (a call it stopped, its sandbox blocking a hook or a
+ * server, a limit) show them all, so saying no is always there. An agent's question shows the first two, with the
+ * recommended one kept.
  */
 function onBar(q: Question) {
   const all = q.choices.map((c, i) => ({ c, i }));
-  if (q.blocked) return all;
+  if (q.blocked || q.noRemember) return all;
   const rec = all.find((x) => x.c.recommended);
   const first = all.slice(0, ON_BAR);
   if (!rec || first.includes(rec)) return first;

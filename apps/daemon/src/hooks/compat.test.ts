@@ -28,6 +28,8 @@ import {
   runPluginHooks,
   sandboxOf,
 } from "./compat.js";
+import { Outside } from "../needs/outside.js";
+import { NeedsService } from "../needs/service.js";
 import { Hooks } from "./index.js";
 
 // Plan 24 Task 3 (docs/research/plugins-across-agents.md, "Hard cases", "Security"): a Claude-format plugin's
@@ -417,6 +419,29 @@ describe.runIf(process.platform === "darwin")("a plugin's hook in ion's hook san
     const tmp = readFileSync(join(r.cwd, "tmpdir.txt"), "utf8").trim();
     expect(tmp).toContain(join(dataDir, "hook-tmp"));
     expect(existsSync(tmp)).toBe(false);
+  });
+
+  // The user, 2026-11-29: a plugin's hook blocked writing outside the chat's folder is asked about once, by its part;
+  // Allow once lets only its next run out; a part whose files changed (another hash) is asked again.
+  it("asks once by part when blocked; Allow once lets its next run write outside, then it's in again", async () => {
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), "ion-outside-")));
+    const sandbox = hookSandbox({ dataDir, configFile });
+    const needs = new NeedsService(store, db);
+    const out = new Outside({ store, db, needs, sign, file: join(dataDir, "outside.json") });
+    const h = new Hooks({ store, db, configFile, sign, outside: out, ...(sandbox ? { sandbox } : {}) });
+    const r = chat();
+    const p = part(`echo x >> "${outside}/log.txt"; true`, { hash: "h1" });
+    await ask(h, r, bash("ls"), [p]);
+    await ask(h, r, bash("ls"), [p]);
+    expect(existsSync(join(outside, "log.txt"))).toBe(false);
+    expect(needs.open().map((x) => x.summary)).toEqual([
+      "Let kit's PreToolUse hook write outside the chat's folder?",
+    ]);
+    out.answer(needs.open()[0]!.needId, "Allow once");
+    await ask(h, r, bash("ls"), [p]);
+    await ask(h, r, bash("ls"), [p]);
+    expect(readFileSync(join(outside, "log.txt"), "utf8")).toBe("x\n");
+    expect(needs.open()).toHaveLength(1);
   });
 
   // Scan, 2026-11-28 (b6b53b3): the temp folder went before what the hook left running was gone, and one temp folder

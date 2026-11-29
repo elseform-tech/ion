@@ -11,6 +11,7 @@ import {
   type LucideIcon,
   PlugZap,
   Puzzle,
+  ShieldOff,
   ShieldX,
   SquareTerminal,
   Webhook,
@@ -162,6 +163,8 @@ function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
 export type PartActs = {
   turn: (parts: PluginPart[], on: boolean) => void;
   refuse?: (p: PluginPart, on: boolean) => void;
+  /** A part let out of ion's sandbox (Always), kept in again (the user, 2026-11-29). */
+  keepIn?: (p: PluginPart) => void;
   review?: (p: PluginPart) => void;
   access?: { client: IonClient; saved: () => void };
 };
@@ -252,6 +255,17 @@ function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: Rea
       {first.changed && p.acts.review && (
         <button className="btn" type="button" onClick={() => p.acts.review?.(first)}>
           Review
+        </button>
+      )}
+      {first.outside && p.acts.keepIn && (
+        <button
+          className="ib"
+          type="button"
+          title="Outside the sandbox: click to keep it in"
+          aria-label={`Keep ${p.name} in the sandbox`}
+          onClick={() => p.acts.keepIn?.(first)}
+        >
+          <ShieldOff />
         </button>
       )}
       {ionHook && p.acts.refuse && (

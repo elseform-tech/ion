@@ -5,7 +5,7 @@ import { pluginLookup, pluginServerId, pluginServerOf, shownName } from "../tool
 import type { McpPart } from "../tools/plugins/index.js";
 import type { Ctx } from "./commands.js";
 
-type NeedsCtx = Pick<Ctx, "tools" | "oauth" | "plugins" | "dataDir">;
+type NeedsCtx = Pick<Ctx, "tools" | "oauth" | "plugins" | "dataDir" | "outside">;
 
 /**
  * What a plugin's server needs before a chat can use it, as your own connections show it (Settings → Tools): its keys
@@ -27,8 +27,22 @@ async function partWith(ctx: NeedsCtx, p: PluginPart, found: McpPart | undefined
   return { ...p, connection, ...(await needsOf(ctx, s, p.on).catch(() => ({}))) };
 }
 
-/** Each plugin with its servers' keys and sign-in, as `plugins.*` answer it. */
-export async function withNeeds(ctx: NeedsCtx, list: InstalledPlugin[]): Promise<InstalledPlugin[]> {
+/** Each part you let out of ion's sandbox (Always, as its files are now; the user, 2026-11-29) says so. */
+async function withOutside(ctx: NeedsCtx, list: InstalledPlugin[]): Promise<InstalledPlugin[]> {
+  const out = ctx.outside;
+  if (!out) return list;
+  const one = async (k: InstalledPlugin, p: PluginPart): Promise<PluginPart> =>
+    (p.kind === "hook" || p.kind === "mcp") && (await out.always(`plugin:${k.name}:${p.id}`, p.hash))
+      ? { ...p, outside: true }
+      : p;
+  return Promise.all(
+    list.map(async (k) => ({ ...k, parts: await Promise.all(k.parts.map((p) => one(k, p))) })),
+  );
+}
+
+/** Each plugin with its servers' keys and sign-in, and what you let out of the sandbox, as `plugins.*` answer it. */
+export async function withNeeds(ctx: NeedsCtx, given: InstalledPlugin[]): Promise<InstalledPlugin[]> {
+  const list = await withOutside(ctx, given);
   if (!list.some((k) => k.parts.some((p) => p.kind === "mcp"))) return list;
   const servers = await ctx.plugins.servers().catch(() => []);
   const of = (k: InstalledPlugin, p: PluginPart) => servers.find((x) => x.plugin === k.name && x.id === p.id);

@@ -172,6 +172,33 @@ const row = (name: string) => screen.getByText(name, { selector: ".tname" }).clo
 // The user, 2026-11-20: "connections, adding new mcp required us to follow industry standard… oauth, api-key or some
 // kind of login"; "it is better to import custom mcp through a config file rather than on app, but there should be a
 // way to access the config file". Connections lists mcp.json, opens it, and signs in; there's no Add form.
+// The user, 2026-11-29: what you let out of ion's sandbox (Always, asked when the sandbox blocked it) says so on its
+// row (an icon, "Outside the sandbox" on hover); a click keeps it in again.
+describe("Settings → Tools: let out of the sandbox", () => {
+  it("a server and a hook you let out show it, and a click keeps each in", async () => {
+    let now = info();
+    now = {
+      ...now,
+      mcp: now.mcp.map((m) => (m.id === "files" ? { ...m, outside: true as const } : m)),
+      hooks: now.hooks.map((g) => ({ ...g, hooks: g.hooks.map((h) => ({ ...h, outside: true as const })) })),
+    };
+    const c = toolsClient(
+      () => now,
+      (cmd) => (cmd === "tools.keepInSandbox" ? Promise.resolve({ ok: true }) : undefined),
+    );
+    await open(c);
+    const files = await findRow("files");
+    expect(within(row("linear")).queryByRole("button", { name: /in the sandbox/ })).toBeNull();
+    const keep = within(files).getByRole("button", { name: "Keep files in the sandbox" });
+    expect(keep.getAttribute("title")).toBe("Outside the sandbox: click to keep it in");
+    fireEvent.click(keep);
+    await waitFor(() => expect(c.call).toHaveBeenCalledWith("tools.keepInSandbox", { key: "server:files" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
+    fireEvent.click(within(await findRow("Log")).getByRole("button", { name: "Keep Log in the sandbox" }));
+    await waitFor(() => expect(c.call).toHaveBeenCalledWith("tools.keepInSandbox", { key: "hook:h1" }));
+  });
+});
+
 describe("Settings → Tools → Connections", () => {
   it("lists servers from the file, opens the file, and shows a broken file plainly", async () => {
     let now = info({ mcpProblem: "mcp.json: line 3 isn't valid JSON" });

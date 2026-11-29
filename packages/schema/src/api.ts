@@ -1,7 +1,7 @@
 import type { EffortLevel } from "./capabilities.js";
 import type { ActivityInfo } from "./activity.js";
 import type { IonEvent } from "./events.js";
-import type { ToolsCommands } from "./tools-api.js";
+import { TOOLS_COMMANDS, type ToolsCommands } from "./tools-api.js";
 import { PLUGIN_COMMANDS, type PluginCommands } from "./plugins.js";
 import type { DreamInfo, DreamMode, MemoryChangeInfo, MemoryFileInfo, MemoryInfo } from "./memory.js";
 import type { MemorySee, MemoryType } from "./memory.js";
@@ -528,26 +528,7 @@ export const COMMANDS = [
   "usage.list",
   "usage.own",
   "usage.estimate",
-  "tools.list",
-  "tools.setOn",
-  "tools.setKey",
-  "tools.addHook",
-  "tools.updateHook",
-  "tools.removeHook",
-  "tools.signIn",
-  "tools.signOut",
-  "tools.search",
-  "tools.add",
-  "tools.verify",
-  "tools.doctor",
-  "tools.remove",
-  "tools.items",
-  "tools.importable",
-  "tools.import",
-  "tools.dismissImport",
-  "tools.picks",
-  "tools.serverTools",
-  "tools.setIonUse",
+  ...TOOLS_COMMANDS,
   ...PLUGIN_COMMANDS,
 ] as const;
 

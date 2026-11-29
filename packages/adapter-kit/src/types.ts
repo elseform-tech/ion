@@ -52,6 +52,11 @@ export type McpSpec =
       cwd?: string;
       /** Folders inside ion's own it may read (a plugin's server: its plugin's folder), never write. */
       read?: string[];
+      /**
+       * What ion asks you about when its sandbox blocks this server (a plugin's part: its key and files' hash; the
+       * user, 2026-11-29); absent: your server, by its name and what it runs.
+       */
+      letOut?: { key: string; hash: string };
     };
 
 /** A remote (Streamable HTTP) MCP server: the only kind a run's agent is given (a local one is ion's URL for it). */

@@ -58,6 +58,11 @@ export type PluginPart = {
   partial?: string[];
   /** A hook that refuses the call when it fails (`plugins.setFailClosed`). */
   failClosed?: true;
+  /**
+   * You let it out of ion's sandbox (Always, when ion asked after the sandbox blocked it; the user, 2026-11-29), as its
+   * files are now: taken back with `tools.keepInSandbox` and its key, `plugin:<plugin>:<part>`.
+   */
+  outside?: true;
 };
 
 /** What an update changes in one part: changed, new or removed, and anything it newly uses. */

@@ -1,0 +1,116 @@
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { EV } from "@ion/schema";
+import { beforeEach, describe, expect, it } from "vitest";
+import { type Db, EventStore, openDb } from "../store/index.js";
+import { allViews } from "../views/index.js";
+import { Outside } from "./outside.js";
+import { NeedsService } from "./service.js";
+
+// The user, 2026-11-29: don't loosen ion's sandbox by default. When a hook's writes or a server's start are blocked by
+// it, ion asks in Needs you: Allow once, Always (remembered, tied to what it runs), No (not asked again in that chat).
+
+let db: Db;
+let store: EventStore;
+let needs: NeedsService;
+let file: string;
+const sign = async (t: string) => `m:${t}`;
+const hook = { key: "hook:h1", hash: "a", name: "Log", kind: "hook" as const };
+const at = { chatId: "c1", runId: "r1" };
+
+const fresh = () => new Outside({ store, db, needs, sign, file });
+
+beforeEach(() => {
+  db = openDb(":memory:");
+  store = new EventStore(db, allViews);
+  for (const chatId of ["c1", "c2"])
+    store.append({
+      chatId,
+      runId: null,
+      origin: "daemon",
+      type: EV.chatCreated,
+      data: { title: "t", projectId: "app" },
+    });
+  needs = new NeedsService(store, db);
+  file = join(mkdtempSync(join(tmpdir(), "ion-outside-")), "outside.json");
+});
+
+describe("ion's question when its sandbox blocked something", () => {
+  it("asks once while the question is open, in plain words", async () => {
+    const o = fresh();
+    await o.blocked(hook, at);
+    await o.blocked(hook, { chatId: "c2", runId: "r2" });
+    const open = needs.open();
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ summary: "Let Log write outside the chat's folder?", chatId: "c1" });
+    expect(open[0]!.choices!.map((c) => c.label)).toEqual(["Allow once", "Always", "No"]);
+    expect(o.owns(open[0]!.needId)).toBe(true);
+  });
+
+  it("its questions from before ion restarted are closed, never answered as an agent's", async () => {
+    await fresh().blocked(hook, at);
+    fresh().sweep();
+    expect(needs.open()).toEqual([]);
+  });
+
+  it("a server's question says it couldn't start", async () => {
+    const o = fresh();
+    await o.blocked({ key: "server:pw", hash: "s", name: "playwright", kind: "server" }, at);
+    expect(needs.open()[0]!.summary).toBe("playwright couldn't start in ion's sandbox. Run it outside?");
+  });
+
+  it("Allow once lets the next run out, only that one", async () => {
+    const o = fresh();
+    await o.blocked(hook, at);
+    o.answer(needs.open()[0]!.needId, 1);
+    expect(needs.open()).toEqual([]);
+    expect(await o.allowed(hook)).toBe(true);
+    o.used(hook.key);
+    expect(await o.allowed(hook)).toBe(false);
+  });
+
+  it("Always is remembered (across a restart) until what it runs changes, then asks again", async () => {
+    const o = fresh();
+    const heard: string[] = [];
+    o.onAllow((k) => heard.push(k));
+    await o.blocked(hook, at);
+    o.answer(needs.open()[0]!.needId, "Always");
+    await o.settled();
+    expect(heard).toEqual(["hook:h1"]);
+    o.used(hook.key);
+    expect(await fresh().allowed(hook)).toBe(true);
+    expect(await fresh().always(hook.key, hook.hash)).toBe(true);
+    const changed = { ...hook, hash: "b" };
+    expect(await fresh().allowed(changed)).toBe(false);
+    await fresh().blocked(changed, at);
+    expect(needs.open()).toHaveLength(1);
+  });
+
+  it("an Always written by hand isn't taken", async () => {
+    writeFileSync(file, JSON.stringify({ always: { "hook:h1": "made-up" } }));
+    expect(await fresh().allowed(hook)).toBe(false);
+  });
+
+  it("No isn't asked again in that chat; another chat is asked", async () => {
+    const o = fresh();
+    await o.blocked(hook, at);
+    o.answer(needs.open()[0]!.needId, "No");
+    await o.blocked(hook, at);
+    expect(needs.open()).toEqual([]);
+    expect(await o.allowed(hook)).toBe(false);
+    await o.blocked(hook, { chatId: "c2", runId: "r2" });
+    expect(needs.open()).toHaveLength(1);
+  });
+
+  it("taking it back puts it in the sandbox again", async () => {
+    const o = fresh();
+    await o.blocked(hook, at);
+    o.answer(needs.open()[0]!.needId, 2);
+    await o.settled();
+    expect(await o.allowed(hook)).toBe(true);
+    o.forget(hook.key);
+    expect(await o.allowed(hook)).toBe(false);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ always: {} });
+  });
+});
