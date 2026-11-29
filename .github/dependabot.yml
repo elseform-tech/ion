@@ -11,3 +11,11 @@ updates:
     groups:
       dev-tools:
         dependency-type: development
+    # Majors of these are planned upgrades, not weekly bumps (TypeScript 7, ESLint 10, Node types).
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
