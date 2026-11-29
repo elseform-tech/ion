@@ -216,7 +216,8 @@ only what ion's Plugins page has on (`docs/research/plugins-across-agents.md`, "
 
 - **The gate refused Grok's reads in its own folder** (`~/.grok/installed-plugins`, where it looked for Playwright's
   tools) as "Touches ion's own files": only ion's hook in `.grok/hooks` is ion's now; Grok's sign-in files
-  (`auth.json`, `auth/`, `mcp_credentials.json`) stay secrets.
+  (`auth.json`, `auth/`, `mcp_credentials.json`) stay secrets, and so does its `config.toml` (it can hold its servers'
+  header keys; Grok reads it itself, outside the gate).
 - **Playwright on Grok, 0/4 in the first 2 runs**: its first start looked LaunchServices up, ion allowed that for the
   chat at once and restarted the server, and Grok meets a chat's servers only at its start, so it lost the handshake
   and had no browser tools. A local server starts with that lookup allowed now (it was always allowed at the first

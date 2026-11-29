@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+
 // ion's gate for opencode: every tool call is reported to ion before it runs, and runs only if ion allows it.
 // Loaded by ion through OPENCODE_CONFIG_CONTENT; it does nothing outside a run ion started (no ION_GATE_URL).
 // Fail closed: if ion doesn't answer, the call is blocked.
@@ -48,6 +50,8 @@ export const IonGate = async () => ({
   "shell.env": async (_input, output) => {
     const yours = process.env.ION_XDG_CONFIG_HOME;
     if (yours) output.env.XDG_CONFIG_HOME = yours;
+    // And opencode's own home (moved so ~/.opencode doesn't load in ion's chats; the user, 2026-11-29).
+    output.env.OPENCODE_TEST_HOME = homedir();
     output.env.ION_GATE_URL = "";
     output.env.OPENCODE_CONFIG_CONTENT = "";
   },

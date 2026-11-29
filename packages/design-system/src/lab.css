@@ -1,24 +1,22 @@
 /*
   The design lab's app window (docs/design/ion-design-lab.html), copied verbatim by scripts/copy-lab.mjs: every
-  rule below is the lab's, in the lab's order. Only the block at the end ("app: not in the lab") is ion's own.
-  Change the lab, then copy again.
+  rule below is the lab's, in the lab's order but the search palette, last so its .pin wins. Only the block at the
+  end ("app: not in the lab") is ion's own. Change the lab, then copy again.
 */
 
-/* lab lines 31-35: general (buttons, focus, icons, spinner) */
+/* lab: general (buttons, focus, icons, spinner) */
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .lucide{width:16px;height:16px;stroke-width:1.75;flex-shrink:0}
 @keyframes spin{to{transform:rotate(360deg)}}
 .spin{width:12px;height:12px;border-radius:50%;border:1.6px solid var(--line);border-top-color:var(--muted);animation:spin .9s linear infinite;flex-shrink:0}
 @media (prefers-reduced-motion: reduce){.spin{animation:none;border-top-color:var(--faint)}}
 
-/* lab lines 40-41: brand wordmark */
+/* lab: brand wordmark */
 .brand{font-family:var(--display);font-weight:800;font-size:24px;letter-spacing:-.05em;color:var(--brand-on)}
 .brand i{font-style:normal;color:var(--brand)}
 
-/* lab lines 47-47: window */
+/* lab: window, rail, chats sidebar, chat, empty state, tools */
 /* window */
-
-/* lab lines 48-164: window, rail, chats sidebar, chat, empty state, tools */
 .win{min-width:1180px;height:760px;border-radius:14px;background:var(--win);border:1px solid var(--line);box-shadow:var(--shadow);display:grid;grid-template-columns:64px minmax(0,1fr);overflow:hidden;position:relative}
 .ib{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--muted);cursor:pointer;position:relative;flex-shrink:0}
 .ib:hover{background:var(--hover);color:var(--ink)}
@@ -135,8 +133,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .tree .lucide{width:14px;height:14px;color:var(--faint)}
 .tree .x{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--wait)}
 
-
-/* lab lines 165-202: ions: panel, ion chat, bubbles, thread links, quick replies */
+/* lab: ions: panel, ion chat, bubbles, thread links, quick replies */
 /* ions (agent layer) */
 .ions{grid-template-columns:var(--ions-w,300px) minmax(0,1fr)}
 .ipanel{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
@@ -176,7 +173,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .quick button:hover{background:var(--hover)}
 .typing{display:inline-flex;gap:4px;padding:12px 14px;background:var(--hover);border-radius:18px 18px 18px 6px;justify-self:start}
 
-/* lab lines 209-265: settings: nav, groups, rows, switches, ion page, agent and colour pickers; a bad button */
+/* lab: settings: nav, groups, rows, switches, ion page, agent and colour pickers; a bad button */
 .settings{grid-template-columns:220px minmax(0,1fr)}
 .snav{background:var(--side);border-right:1px solid var(--line);padding:16px 10px;display:grid;align-content:start;gap:1px}
 .snav b{padding:0 10px 10px;font-weight:600}
@@ -239,7 +236,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .chip{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--hover);color:var(--muted)}
 .btn.bad{color:var(--bad)}
 
-/* lab lines 267-283: ions: new-ion card, notes */
+/* lab: ions: new-ion card, notes */
 /* new-ion card */
 .ncard{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;padding:12px;border-radius:16px;background:var(--win);box-shadow:0 0 0 1px var(--line);max-width:430px}
 .ncard canvas{width:44px;height:44px}
@@ -258,13 +255,13 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .note button{border:0;background:transparent;color:var(--accent);cursor:pointer;padding:0;font-size:12.5px}
 .ir .nw{font-size:10.5px;font-weight:500;font-style:normal;color:var(--accent);margin-left:6px}
 
-/* lab lines 293-293: keys (kbd) */
+/* lab: keys (kbd) */
 kbd{font-family:var(--body);font-size:11px;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:0 5px;min-width:18px;text-align:center;display:inline-block;line-height:17px}
 
-/* lab lines 305-305: empty lists */
+/* lab: empty lists */
 .pempty{padding:28px;text-align:center;color:var(--faint)}
 
-/* lab lines 310-330: chips, project picker */
+/* lab: chips, project picker */
 /* chips, project picker, stats */
 .chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;padding:3px 10px;border-radius:999px;background:var(--hover);color:var(--ink);border:0}
@@ -287,7 +284,7 @@ kbd{font-family:var(--body);font-size:11px;color:var(--faint);border:1px solid v
 .spk rect.b:hover{opacity:1}
 .spk rect.z{fill:var(--line)}
 
-/* lab lines 331-360: activity: its row, upcoming and recent runs, pause all */
+/* lab: activity: its row, upcoming and recent runs, pause all */
 /* activity */
 .actrow{margin:0 8px;width:calc(100% - 16px)}
 .aico{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--hover);color:var(--ink)}
@@ -319,7 +316,7 @@ button.arow:hover{background:var(--hover)}
 .pban{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;border-radius:var(--r-lg);background:var(--hover);font-size:13px;margin-top:8px}
 .pban .g{flex:1}
 
-/* lab lines 361-378: project menu */
+/* lab: project menu */
 /* project menu */
 .pwrap{position:relative;margin-right:auto}
 .pwrap .proj{margin-right:0}
@@ -339,23 +336,23 @@ button.arow:hover{background:var(--hover)}
 .tile .tname{font-size:15px;line-height:1.2;letter-spacing:-.04em}
 .head .hname{font-size:17px;line-height:1;letter-spacing:-.04em;overflow:visible}
 
-/* lab lines 396-397: form fields */
+/* lab: form fields */
 .fin{width:100%;font:inherit;color:var(--ink);background:var(--hover);border:1px solid transparent;border-radius:var(--r-md);padding:8px 10px;resize:none;outline:none}
 .fin:focus{border-color:var(--accent)}.srow.stack .fin{box-sizing:border-box}
 
-/* lab lines 400-400: field labels */
+/* lab: field labels */
 .fl{display:grid;gap:8px;font-size:12.5px;color:var(--faint);font-weight:500}
 
-/* lab lines 404-407: segmented control */
+/* lab: segmented control */
 .seg{display:inline-flex;background:var(--hover);border-radius:var(--r-md);padding:2px;justify-self:start}
 .seg button{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--muted);padding:5px 10px;border-radius:6px;cursor:pointer;font-size:12.5px}
 .seg button.on{background:var(--sel);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 .seg .lucide{width:14px;height:14px}
 
-/* lab lines 411-411: disabled button */
+/* lab: disabled button */
 .btn[disabled]{opacity:.4;pointer-events:none}
 
-/* lab lines 456-463: ions: ion chief tile */
+/* lab: ions: ion chief tile */
 .ihead .pwrap{margin-left:14px}
 .chief{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;margin:4px 8px 6px;padding:10px;border-radius:14px;border:0;background:transparent;text-align:left;cursor:pointer;width:calc(100% - 16px)}
 .chief:hover{background:var(--hover)}
@@ -365,7 +362,7 @@ button.arow:hover{background:var(--hover)}
 .chief small{display:block;font-size:12px;color:var(--muted)}
 .chief .wd{width:8px;height:8px;border-radius:50%;background:var(--wait)}
 
-/* lab lines 478-484: ions: route card */
+/* lab: ions: route card */
 .route{display:grid;grid-template-columns:14px minmax(0,1fr) 14px;align-items:center;gap:10px;margin-top:2px;padding:8px 12px;border-radius:12px;border:0;background:transparent;box-shadow:inset 0 0 0 1px var(--line);color:var(--muted);font-size:13px;cursor:pointer;text-align:left}
 .route:hover{color:var(--ink);box-shadow:inset 0 0 0 1px var(--faint)}
 .route b{color:var(--ink);font-weight:500}
@@ -374,7 +371,7 @@ button.arow:hover{background:var(--hover)}
 .route .l1{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .route .why{display:block;font-size:12px;color:var(--faint)}
 
-/* lab lines 503-515: ions: scalable panel rows */
+/* lab: ions: scalable panel rows */
 /* scalable ions panel */
 .lh{display:flex;justify-content:space-between;font-size:12px;color:var(--faint);font-weight:500;padding:12px 10px 4px}
 .lh span{font-weight:400}
@@ -389,20 +386,20 @@ button.arow:hover{background:var(--hover)}
 .stack canvas:first-child{margin-left:0}
 .stack .more{font-size:11px;color:var(--faint);margin-left:4px}
 
-/* lab lines 516-516: count badge */
+/* lab: count badge */
 .nb{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--wait);color:#1a1205;font-size:11px;font-weight:600;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}
 
-/* lab lines 517-520: ions: star */
+/* lab: ions: star */
 .star{opacity:0;width:28px;height:28px}
 .prow:hover .star,.star.on,.star:focus-visible{opacity:1}
 .star.on{color:var(--wait)}
 .star.on .lucide{fill:currentColor}
 
-/* lab lines 521-522: starred project */
+/* lab: starred project */
 .stari{color:var(--wait);fill:var(--wait)}
 .stari.sm{width:12px;height:12px;vertical-align:-1px}
 
-/* lab lines 530-548: ions: needs pinned atop ion chief */
+/* lab: ions: needs pinned atop ion chief */
 .chief .nb{margin-right:2px}
 /* pins */
 .pins{position:sticky;top:-28px;z-index:2;max-width:640px;margin:-14px auto 18px;padding:10px;border-radius:16px;background:var(--side);box-shadow:0 0 0 1px var(--line),0 10px 30px -14px rgba(0,0,0,.7);display:grid;gap:4px}
@@ -423,7 +420,7 @@ button.arow:hover{background:var(--hover)}
 .utag{font-size:11px;font-weight:500;color:var(--bad);display:inline-flex;align-items:center;gap:4px}
 .utag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--bad)}
 
-/* lab lines 549-560: pins, await (hidden), project menu search */
+/* lab: pins, await (hidden), project menu search */
 .pinl{display:inline-flex;align-items:center;gap:5px}
 .pinl .lucide{width:12px;height:12px}
 .r .wd.urg{background:var(--bad)}
@@ -437,11 +434,11 @@ button.arow:hover{background:var(--hover)}
 .pmenu .nb{margin-left:auto}
 .pmenu .nb+.ck{margin-left:6px}
 
-/* lab lines 567-568: notification icons; segmented control, small */
+/* lab: notification icons; segmented control, small */
 .nic{color:var(--muted)}
 .seg.sm button{padding:4px 9px;font-size:12px}
 
-/* lab lines 571-639: media: code blocks */
+/* lab: media: code blocks */
 /* ===== media ===== */
 .uatt{justify-self:end;display:flex;gap:6px;margin-top:-14px}
 .att{display:flex;align-items:center;gap:10px;padding:5px 12px 5px 5px;border-radius:12px;border:0;background:var(--hover);cursor:pointer;text-align:left}
@@ -512,7 +509,7 @@ button.arow:hover{background:var(--hover)}
 .acard>.lucide{color:var(--faint)}
 .aic{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;background:var(--hover);color:var(--accent)}
 
-/* lab lines 688-702: panel: in this chat (.inchat), its label (.lh2), media rows (.mrow); tasks */
+/* lab: panel: in this chat (.inchat), its label (.lh2), media rows (.mrow); tasks */
 .inchat{padding:8px 8px 4px;display:grid;gap:1px;border-bottom:1px solid var(--line)}
 .lh2{font-size:12px;color:var(--faint);font-weight:500;padding:6px 6px 4px}
 .mrow{display:flex;align-items:center;gap:10px;padding:6px;border-radius:8px;border:0;background:transparent;text-align:left;cursor:pointer;font-size:13px}
@@ -529,8 +526,7 @@ button.arow:hover{background:var(--hover)}
 .task .ib{grid-row:1/span 2;grid-column:2}
 .task:has(.tw) .ib{grid-row:1/span 3}
 
-/* lab lines 725-736: ions: needs strip, collapsed */
-
+/* lab: ions: needs strip, collapsed */
 .pins.mini{display:flex;align-items:center;gap:8px;width:100%;border:0;cursor:pointer;padding:9px 14px;font-size:13px;color:var(--muted);text-align:left;margin:-14px auto 14px}
 .pins.mini:hover{box-shadow:0 0 0 1px var(--faint),0 10px 30px -14px rgba(0,0,0,.7)}
 .pins.mini .lucide{width:14px;height:14px}
@@ -543,7 +539,7 @@ button.arow:hover{background:var(--hover)}
 .pins.mini .open{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;white-space:nowrap}
 .pinh .ib{width:26px;height:26px}
 
-/* lab lines 773-843: brain picker; work */
+/* lab: brain picker; work */
 /* brain picker */
 .bpill{gap:6px;padding:4px 8px}
 .bpill .bsep{color:var(--faint)}
@@ -616,7 +612,7 @@ button.arow:hover{background:var(--hover)}
 .wsum .wst .lucide{width:13px;height:13px}
 .wsrc{font-size:11px;color:var(--faint);margin-left:6px}
 
-/* lab lines 844-863: ions: suggestion cards */
+/* lab: ions: suggestion cards */
 /* suggestions: optional, never counted as needs; two slim lines (what it asks and your answer; its evidence) */
 .sugg{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:6px 8px 8px 12px;border-radius:12px;background:var(--win);box-shadow:0 0 0 1px var(--line);max-width:560px}
 .sugg .sk{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--faint);padding-left:22px}
@@ -638,21 +634,18 @@ button.arow:hover{background:var(--hover)}
 .sugg .done{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);flex-shrink:0}
 .sugg .done .lucide{width:14px;height:14px;color:var(--good)}
 
-/* lab lines 873-873: settings: effort bars in a value */
+/* lab: settings: effort bars in a value */
 .srow .val .ebars{color:var(--ink)}
 
-/* lab lines 902-903: settings: ion's model slots */
+/* lab: settings: ion's model slots */
 .slot{display:inline-flex;align-items:center;gap:6px}
 .slot .lucide{width:14px;height:14px;color:var(--accent)}
 
-/* lab lines 908-908: settings: model separator */
+/* lab: settings: model separator */
 .val .bsep{color:var(--faint);margin:0 2px}
 
-/* lab lines 914-940: settings: tools rows, agents' status, stacked rows; Tools tabs, events and their hooks, menus */
+/* lab: settings: tools rows, agents' status, stacked rows; Tools tabs, events and their hooks, menus; the sandbox's items */
 .trow{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:11px 14px}
-/* Tools → Sandbox: each thing you let past ion's sandbox, item by item (the user, 2026-11-29) */
-.qits{display:grid;gap:1px;margin:2px 0 4px;max-height:160px;overflow:auto}.qit{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;padding:1px 0}.qit .lucide{width:13px;height:13px;color:var(--muted);flex-shrink:0}.qit .tg{font-family:var(--mono);font-size:11.5px;color:var(--ink)}.qit.risky .lucide,.qit.risky .tg{color:var(--wait)}
-.allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg,.qq .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);flex:1}.tg{display:inline-flex;min-width:0;max-width:100%;overflow:hidden;vertical-align:bottom}.tg .h{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.tg .t{flex-shrink:0;white-space:nowrap}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}.qhead .qq>.lucide{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
 .trow+.trow{border-top:1px solid var(--line)}
 .trow .ti{width:30px;height:30px;border-radius:8px;background:var(--hover);display:grid;place-items:center;color:var(--muted)}
 .trow .ti .lucide{width:16px;height:16px}
@@ -686,6 +679,9 @@ button.arow:hover{background:var(--hover)}
 .trow .tname+.chip{margin-left:6px;padding:0 8px;line-height:18px}.trow .acts2{align-items:center;justify-content:flex-end;min-width:150px}.trow.dim{opacity:.55}.seg.whose{display:flex;width:max-content;margin:0 0 10px}.seg.whose button{display:inline-grid;place-items:center}.seg.whose canvas{width:16px;height:16px;display:block}.trow .s .part+.part::before{content:" · "}
 .tmore{position:relative}.tmore .pmenu{top:50%;left:auto;right:calc(100% + 4px);transform:translateY(-50%);min-width:120px}
 .trow .s code{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* Tools → Sandbox: each thing you let past ion's sandbox, item by item (the user, 2026-11-29) */
+.qits{display:grid;gap:1px;margin:2px 0 4px;max-height:160px;overflow:auto}.qit{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;padding:1px 0}.qit .lucide{width:13px;height:13px;color:var(--muted);flex-shrink:0}.qit .tg{font-family:var(--mono);font-size:11.5px;color:var(--ink)}.qit.risky .lucide,.qit.risky .tg{color:var(--wait)}
+.allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg,.qq .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);flex:1}.tg{display:inline-flex;min-width:0;max-width:100%;overflow:hidden;vertical-align:bottom}.tg .h{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.tg .t{flex-shrink:0;white-space:nowrap}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}.qhead .qq>.lucide{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
 /* Quiet settings (the user, 2026-11-29): a state is an icon with its words on hover; an error sits by its control with its close; a confirmation is a toast that leaves */
@@ -725,10 +721,10 @@ button.arow:hover{background:var(--hover)}
 .pdiff pre .add{color:var(--good)}.pdiff pre .del{color:var(--del-ink)}.pdiff .warn{color:var(--wait)}.pdiff .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 @media (max-width:1100px){.trow.plug .hsup{display:none}.trow.sub{padding-left:36px}.srow.more{padding-left:74px}.hsup .all .wt{display:none}.hsup .kc{margin-left:2px}.pdiff{padding-left:36px}}
 
-/* lab lines 1009-1009: activity: rows */
+/* lab: activity: rows */
 .arow,.drow{box-sizing:border-box}
 
-/* lab lines 1072-1089: ions: project ion rows, a thread open beside its ion's chat; routines' instructions */
+/* lab: ions: project ion rows, a thread open beside its ion's chat; routines' instructions */
 /* project ions */
 .prow .pmain canvas{width:30px;height:30px;flex-shrink:0}
 .pmain small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -749,7 +745,7 @@ button.arow:hover{background:var(--hover)}
 .rh2 canvas{width:18px;height:18px;display:block}
 .chip.mono,.mono{font-family:var(--mono);font-size:12px}
 
-/* lab lines 1095-1100: the frame: the top strip, each screen inside it; the sidebar hidden */
+/* lab: the frame: the top strip, each screen inside it; the sidebar hidden */
 /* the frame: the rail and a strip along the top, one colour; each screen sits inside it, its edge a quiet line */
 .frame{display:flex;align-items:center;gap:6px;padding:0 10px 0 2px}
 .frame .ib .lucide{width:16px;height:16px}
@@ -757,7 +753,7 @@ button.arow:hover{background:var(--hover)}
 .side-off .side,.side-off .ipanel,.side-off .snav{display:none}
 .side,.ipanel{position:relative}
 
-/* lab lines 1101-1107: queued messages above the message box */
+/* lab: queued messages above the message box */
 /* queued messages: one line each, oldest first, right above the message box; Send now, Edit, Remove named on hover */
 .queue{border:1px solid var(--line);border-radius:14px;background:var(--win);padding:2px 4px 2px 12px;display:grid;font-size:13px}
 .qline{display:flex;align-items:center;gap:2px;min-height:30px;min-width:0}
@@ -766,14 +762,14 @@ button.arow:hover{background:var(--hover)}
 .qline .ib{width:26px;height:26px}
 .qline .ib .lucide{width:14px;height:14px}
 
-/* lab lines 1108-1112: settings: chats at once, times, a shortcut's keys */
+/* lab: settings: chats at once, times, a shortcut's keys */
 /* settings: General's chats at once (Auto or a number), times typed in a row, a shortcut's keys */
 .stepper .n{width:auto;min-width:26px;padding:0 6px}
 .fin.time{width:auto;padding:4px 8px;font-variant-numeric:tabular-nums}
 .acts2{align-items:center}.acts2 .dash{color:var(--faint)}
 .keys{display:flex;gap:4px}
 
-/* lab lines 1113-1119: the message box's / and @ menu, picks as chips; a server's tools */
+/* lab: the message box's / and @ menu, picks as chips; a server's tools */
 /* the message box's "/" and "@": the menu above the box (skills and commands; connections), picks as chips; a server's tools, each with Ions can use */
 .smenu{top:auto;bottom:calc(100% + 6px);left:8px;right:8px;max-height:280px;overflow:auto}
 .smenu button.act{background:var(--hover);color:var(--ink)}
@@ -782,7 +778,7 @@ button.arow:hover{background:var(--hover)}
 .u .catt,.bu .catt{margin:0 0 6px;justify-content:flex-end}.u .catt .chip{margin-left:0}.bu .chip.pick{background:rgba(255,255,255,.16);color:inherit}
 .stools{display:grid;padding-left:28px}.stools>.s{padding:6px 0 6px 10px}.stools .trow .s{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
-/* lab lines 1120-1126: settings: Memory (whose, search, rows, a file, history, to-dos); ion chief's open to-dos */
+/* lab: settings: Memory (whose, search, rows, a file, history, to-dos); ion chief's open to-dos */
 /* settings: Memory: whose (you, each project), search, rows with who changed each and when; a file's text, its history; your to-dos, done ones folded; ion chief's open to-dos */
 .mscope{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.group+.mscope{margin-top:12px}.mscope .chip{border:0;cursor:pointer}.msearch{margin:0 0 10px}.mscope+.group{margin-bottom:10px}
 .trow .mby{display:block;color:var(--faint);font-size:12px;margin-top:2px}.trow .mby .late{color:var(--del-ink)}.trow.done .tname{color:var(--faint);text-decoration:line-through}.trow.mrow2{cursor:pointer}.trow.mrow2:hover{background:var(--hover)}.trow button.tname{border:0;background:transparent;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}.msee{display:inline-flex;align-items:center;gap:8px;color:var(--faint)}.msee .lucide{width:15px;height:15px}
@@ -791,14 +787,14 @@ button.arow:hover{background:var(--hover)}
 .srow .when{color:var(--faint);font-size:12px;white-space:nowrap}.srow.ask .g{font-size:13px}.mfold{width:100%;border:0;background:transparent;font:inherit;color:var(--muted);cursor:pointer;text-align:left}.mfold:hover{color:var(--ink)}.mfold .lucide{width:14px;height:14px}
 .head .todos{width:auto;padding:0 8px;gap:5px;display:inline-flex;align-items:center}.head .todos .ct{font-size:12px;font-variant-numeric:tabular-nums}
 
-/* lab lines 1129-1133: the first run: your agents, pick a folder, ask (Plan 21) */
+/* lab: the first run: your agents, pick a folder, ask (Plan 21) */
 /* first run (Plan 21): no projects and no chats yet; your agents, pick a folder, ask: three steps on one screen */
 .first{display:grid;place-items:center;padding:20px 28px 56px;overflow:auto}.first .inner{width:100%;max-width:640px;display:grid;gap:22px}.first h3{margin:0;font-family:var(--display);font-weight:600;font-size:24px;letter-spacing:-.02em;text-align:center}
 .fstep{display:grid;gap:8px}.fh2{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--muted);min-height:28px}.fh2 .n{width:18px;height:18px;border-radius:50%;background:var(--hover);display:grid;place-items:center;font-size:11px;color:var(--ink)}.fh2 .sp{flex:1}
 .fagents{border-radius:12px;box-shadow:inset 0 0 0 1px var(--line)}.farow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:8px 12px;font-size:13.5px;min-height:40px;box-sizing:border-box}.farow+.farow{border-top:1px solid var(--line)}.farow .nm{flex:0 0 104px;font-weight:500}.farow .ok{color:var(--good);display:inline-flex;align-items:center;gap:6px;font-size:13px}.farow .g{color:var(--muted);font-size:13px}.farow code{font:12.5px var(--mono);color:var(--ink);background:var(--hover);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}.farow .sp{flex:1}.farow .hsign{flex-basis:100%;padding-left:112px}
 .ffolder{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.ffolder .fin{flex:1;min-width:200px}.ffolder .perr{flex-basis:100%;font-size:12.5px;color:var(--del-ink)}.fex{display:flex;flex-wrap:wrap;gap:6px}.fex .chip{cursor:pointer;color:var(--muted)}.fex .chip:hover{color:var(--ink)}.fwait{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px}.fwait .lucide{width:14px;height:14px}
 
-/* lab lines 289-312: search palette (Plan 21 Task 4: the app's Search) */
+/* lab: search palette (Plan 21 Task 4: the app's Search) */
 /* search palette */
 .pal{position:absolute;inset:0;z-index:5;background:rgba(12,14,18,.16);display:grid;justify-items:center;align-items:start;padding-top:92px}
 .pal[hidden]{display:none}
@@ -822,7 +818,7 @@ button.arow:hover{background:var(--hover)}
 .pfoot span{display:inline-flex;align-items:center;gap:4px}
 .pfoot .sp{flex:1}
 
-/* lab lines 1142-1145: Settings' More; a chat beside its ion in a narrow window (Plan 21 Task 4) */
+/* lab: Settings' More; a chat beside its ion in a narrow window (Plan 21 Task 4) */
 /* Plan 21 Task 4: Settings' More (the pages you haven't used), quieter than a page */
 .snav .smore{color:var(--faint)}.snav .smore .lucide{width:14px;height:14px}.snav button[hidden]{display:none}
 /* Plan 21 Task 4 (tour at 900×700): a chat open beside its ion got ~100 px; in a narrow window the ions list steps aside */

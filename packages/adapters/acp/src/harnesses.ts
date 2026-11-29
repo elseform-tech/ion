@@ -442,14 +442,8 @@ export const OPENCODE: AcpHarness = {
   toCall: opencodeToCall,
   toClaude: opencodeClaudeCall,
   toAfter: opencodeAfterCall,
-  // ~/.opencode/plugin and the plugins listed in ~/.opencode's config still load: opencode has no switch for that
-  // folder short of moving HOME (which moves its sign-in). Task review, 2026-11-21.
-  ownTools: true,
-  // opencode's plugins are hook code: those in your config never come (the user, 2026-11-29), but ~/.opencode's still
-  // load, whatever the switch says.
-  ownHooks: true,
-  // Off: its servers and skills stay out; ~/.opencode's plugins still load.
-  ownOff: { servers: true, skills: true, plugins: false },
+  // Its plugins (hook code) never load in ion's chats, ~/.opencode's included (OPENCODE_TEST_HOME; the user,
+  // 2026-11-29); with "Use its own tools" off its servers and skills stay out too.
   // opencode runs a prompt that starts with `/command` as that command (its ACP agent lists them).
   picks: "slash",
   notResponding: (own) => (settingUp(own) ? "Not responding — opencode is setting up, try again" : undefined),
@@ -505,10 +499,19 @@ function opencodeAskEnv(gate?: GateEnv, own = false): Record<string, string> {
     // commands opencode runs your config folder back.
     XDG_CONFIG_HOME: home,
     ION_XDG_CONFIG_HOME: userConfigHome(),
+    ...noLegacy(home),
     OPENCODE_CONFIG: "",
     OPENCODE_CONFIG_DIR: "",
   };
 }
+
+/**
+ * opencode's own home moved to ion's folder for it (which has no .opencode), so `~/.opencode` (its plugin folder, its
+ * config's plugins and servers) doesn't load (the user, 2026-11-29, found in #72). opencode 1.18.8 reads
+ * OPENCODE_TEST_HOME as its home only to find `~/.opencode`, to show "~" in paths, and in its API's path answer; its
+ * sign-in is in its data folder, and HOME stays yours. ion's plugin gives the commands opencode runs your home back.
+ */
+const noLegacy = (home: string) => ({ OPENCODE_TEST_HOME: home });
 
 /**
  * The run's skills folder in opencode's inline config (Plan 24), for this process only: an inline `skills.paths`
@@ -533,7 +536,7 @@ function opencodeNoWeb(own: boolean): { env: Record<string, string>; read: strin
   const web = { webfetch: "deny", websearch: "deny" };
   const config = { ...opencodeConfig(own, web), tools: { webfetch: false, websearch: false } };
   const home = writeIonConfig(config, own, true);
-  return { env: { XDG_CONFIG_HOME: home }, read: [home] };
+  return { env: { XDG_CONFIG_HOME: home, ...noLegacy(home) }, read: [home] };
 }
 
 /**
@@ -548,7 +551,7 @@ function opencodeBare(): { env: Record<string, string> } {
   // Kept as ion's at each start (anything else there goes; ion's plugin package refreshed); the config itself is
   // rewritten only when it changed (writeIonConfig).
   const home = writeIonConfig({ ...base, agent, tools: none }, false, "bare");
-  return { env: { XDG_CONFIG_HOME: home } };
+  return { env: { XDG_CONFIG_HOME: home, ...noLegacy(home) } };
 }
 
 /** ion's opencode config: edits and shell ask, `web` as given, ion's plugin its only plugin. */
