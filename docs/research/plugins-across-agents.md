@@ -248,17 +248,17 @@ Plan 24 (`docs/superpowers/plans/2026-11-28-24-plugins-for-every-agent.md`) buil
 the plugins above from the `claude-plugins-official` catalog at `0fbfda5` (superpowers from its own repo at `22f0b46`)
 through the app (Settings → Tools → Plugins → Discover), turned parts on one by one, and ran chats on opencode
 (`opencode-go/deepseek-v4.1-flash`), Grok (`grok-4.7-build-fast`) and Codex (`gpt-5.6-luna`, low effort) in a fresh ion
-home (`scripts/tour.sh fresh`). Claude Code had no live turn (its quota kept; its rows are from the tests and the
-research). A made-up plugin, `probe-kit` (a 15-line stdio server answering `MCP-MARKER-7731`, a skill whose word is
+home (`scripts/tour.sh fresh`). Claude Code was checked live in a follow-up on 2026-11-29 (`haiku`, low effort, three
+tiny turns; below). A made-up plugin, `probe-kit` (a 15-line stdio server answering `MCP-MARKER-7731`, a skill whose word is
 `SKILL-WORD-4482`), stood in where the catalog's own servers can't answer without you (below).
 
 ### Each part as it now runs
 
 | Plugin · part | Where ion puts it | Claude Code | Codex | Grok Build | opencode |
 |---|---|---|---|---|---|
-| hookify `PreToolUse` | ion's gate, once per call | from the tests | **refused `rm -rf`** (live) | **refused** (live) | **refused** (live) |
+| hookify `PreToolUse` | ion's gate, once per call | **refused `rm -rf`** (live, 2026-11-29) | **refused `rm -rf`** (live) | **refused** (live) | **refused** (live) |
 | hookify `PostToolUse`, `UserPromptSubmit`, `Stop` | ion (after a call, before a message, at a turn's end) | ion runs them | ion | ion | ion |
-| hookify's four hooks: rules on `transcript` | — | full | can't fully run | can't fully run | can't fully run |
+| hookify's four hooks: rules on the conversation (`transcript`) | — | full | Claude Code only (muted note) | same | same |
 | hookify `writing-rules` skill | each agent natively | SDK plugin | `skills/extraRoots/set` | `--plugin-dir` | `skills.paths` (**read live**) |
 | hookify 4 commands, 1 subagent; feature-dev 1 command, 3 subagents | the agents that read them | yes | — | yes | — |
 | superpowers 15 skills (14 in the research) | each agent natively | yes | yes | yes | yes |
@@ -267,9 +267,9 @@ research). A made-up plugin, `probe-kit` (a 15-line stdio server answering `MCP-
 | security-guidance 6 hooks with `if`, `asyncRewake` or PowerShell | Claude Code only, labelled | native | — | — | — |
 | context7 (hosted, no key) | ion's gateway | "Needs sign-in" | same | same | same |
 | github (hosted, `${GITHUB_PERSONAL_ACCESS_TOKEN}`) | ion's gateway | "Needs a key" | same | same | same |
-| playwright (`npx @playwright/mcp@latest`) | ion's gateway, pinned to `@0.0.86` at install | server answers, browser can't start | same | same | **server answered, Chrome aborted** (live) |
-| a plugin's local stdio server (`probe-kit`) | ion's gateway | from the tests | **`mcp__probe__marker`** (live) | **`probe__marker`** (live) | **`probe_marker`** (live) |
-| a plugin's skill (`probe-kit`) | each agent natively | from the tests | **`sed` of its SKILL.md** (live, after the fix below) | **Read of its SKILL.md** (live) | **its `skill` tool** (live) |
+| playwright (`npx @playwright/mcp@latest`) | ion's gateway, pinned to `@0.0.86` at install; asks to run outside the sandbox | as opencode | same | same | **Chrome aborted in the sandbox; ion asked; after Always, read example.com's title** (live, 2026-11-29) |
+| a plugin's local stdio server (`probe-kit`) | ion's gateway | **`mcp__probe__marker`** (live, 2026-11-29) | **`mcp__probe__marker`** (live) | **`probe__marker`** (live) | **`probe_marker`** (live) |
+| a plugin's skill (`probe-kit`) | each agent natively | **its `Skill` tool, via the SDK plugin** (live, 2026-11-29) | **`sed` of its SKILL.md** (live, after the fix below) | **Read of its SKILL.md** (live) | **its `skill` tool** (live) |
 
 Every refusal was recorded once (`approval.resolved`, `by: "hook"`); the double firing the research saw on Grok's and
 Codex's MCP calls is gone (`hook.ran` once per call). ion chief and tip-calc's ion, thinking on opencode and then on
@@ -281,16 +281,25 @@ and I can't call a tool named marker"), and Grok's ion process started without `
 - **context7 needs a sign-in in its plugin.** Its `.mcp.json` adds `?client=claude-code-plugin`, and that address
   answers 401 with OAuth metadata (the bare `https://mcp.context7.com/mcp` answers without one). ion shows "Needs
   sign-in" and a chat says "context7 isn't signed in, so this chat runs without it".
-- **playwright's server can't open a browser in ion.** ion runs local servers in its OS sandbox (Plan 18 Task 12);
-  Chrome started by `@playwright/mcp` aborts there (`SIGABRT`). The server itself answers. Open: a part that may run
-  outside the sandbox, with your consent.
+- **playwright's server can't open a browser in ion's sandbox.** ion runs local servers in its OS sandbox (Plan 18
+  Task 12); Chrome started by `@playwright/mcp` aborts there (`SIGABRT`: Chromium can't set up its own sandbox nested
+  in sandbox-exec). The server itself answers. Since 2026-11-29 ion asks when that happens: "playwright couldn't start
+  in ion's sandbox. Run it outside?" (Allow once, Always, No). Always is kept signed in ion's data folder, tied to the
+  part's hash, so a changed part asks again; the server starts again outside, still in its own folder with only its
+  own keys, and never in ion's own turns. Settings shows it on the part's row (a shield-off icon; a click keeps it in).
 - **security-guidance is split, not Claude-only.** Three of its nine hooks use no Claude-only field, so ion offers to
   run them (off, labelled with the network and your Claude account); the six with `if`, `asyncRewake` or PowerShell
   are Claude Code only.
 - **Commands and subagents go to Claude Code and Grok Build only.** opencode's `command` table isn't used.
-- **hookify can't fully run outside Claude Code, on all four hooks.** Its scripts read `transcript_path` in
-  `core/rule_engine.py`, a module they import; a rule on `transcript` never matches with ion's `null`. Found in this
-  check (below).
+- **hookify's rules on the conversation fire on Claude Code only.** Its scripts read `transcript_path` in
+  `core/rule_engine.py`, a module they import; a rule on `transcript` never matches with ion's `null`. Its Bash and file
+  rules work everywhere, so its hooks carry a muted note, "Rules on the conversation: Claude Code only" (2026-11-29),
+  not "Can't fully run on …", which stays for a part that truly can't run on an agent.
+- **Hooks stay in the sandbox; ion asks when one is blocked.** A hook (yours or a plugin's) writes only the chat's
+  folder and a temp folder of its own. When a write outside is refused, ion asks once, "Let <hook> write outside the
+  chat's folder?" (Allow once, Always, No); let out, it writes as the agent's run does, never in ion's folders or the
+  agents' config. Checked live 2026-11-29: a hook appending to a file in the scratchpad was blocked, asked, and wrote
+  after Always.
 - **A local server's part changes with any file of its plugin.** It may read its whole folder, so an edit to a skill
   of the same plugin turns the server off too, until you review it.
 
@@ -311,6 +320,20 @@ and I can't call a tool named marker"), and Grok's ion process started without `
   while ion fetches.
 - Settings → Tools → Hooks didn't say a plugin's hook can't fully run (the Plugins tab and the lab do); a part's uses
   ran under its switch; a catalog's header broke over two lines at 900×700.
+
+### Claude Code, checked live (2026-11-29)
+
+Fresh ion home, `haiku` at low effort, a local made-up plugin (`probe-claude`: a stdio server answering
+`MCP-MARKER-5519`, a skill whose word is `SKILL-WORD-9031`) and hookify's `PreToolUse` with a `block-rm-rf` rule in
+the project:
+
+- the skill, through the SDK plugin: `Used Skill` → `SKILL-WORD-9031` ($0.0025);
+- the same chat, resumed: `mcp__probe__marker` through ion's gateway → `MCP-MARKER-5519` ($0.0008);
+- `rm -rf ./scratch-dir`: refused by hookify in ion's gate ("Asked to use rm -rf ./scratch-dir — denied (hook)"), one
+  `hook.ran` with hookify's deny.
+
+The SDK's `total_cost_usd` is each run's own cost, not the session's running total: the resumed run reported
+0.00076 after the first run's 0.00253. No errors in daemon.log or the chats' events.
 
 ### Evals after the plugins (2026-11-29)
 
