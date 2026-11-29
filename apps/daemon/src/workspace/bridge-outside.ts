@@ -57,8 +57,12 @@ export function stepsOf(spec: Spec): { loose: OutsideServer; none: OutsideServer
         .slice(0, 32),
     name: spec.name,
     kind: "server",
-    // An unpinned package can change under the same command: never Always (security review, 2026-11-29).
-    ...(unpinned(spec.command, spec.args) ? { onceOnly: true as const } : {}),
+    // What it runs can change under the same command: never Always. An unpinned package (security review, 2026-11-29);
+    // a repo's own server, run from its project's folder, or one from the chat's worktree, where the agent can edit
+    // the script (background security review, 2026-11-29).
+    ...(unpinned(spec.command, spec.args) || spec.cwd || spec.worktreeCode
+      ? { onceOnly: true as const }
+      : {}),
   };
   const line = [spec.command, ...spec.args].join(" ");
   return { loose, none: { ...loose, key: `${loose.key}#none`, none: true, line } };

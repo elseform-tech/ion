@@ -118,7 +118,16 @@ const WORKTREE_REF = /\$\{ION_WORKTREE\}/g;
 function withWorktree(spec: StdioSpec, worktree = ""): StdioSpec {
   const fill = (t: string) => t.replace(WORKTREE_REF, () => worktree);
   const env = Object.fromEntries(Object.entries(spec.env).map(([k, v]) => [k, fill(v)]));
-  return { ...spec, command: fill(spec.command), args: spec.args.map(fill), env };
+  const named = [spec.command, ...spec.args, ...Object.values(spec.env)].some((t) =>
+    t.includes("${ION_WORKTREE}"),
+  );
+  return {
+    ...spec,
+    command: fill(spec.command),
+    args: spec.args.map(fill),
+    env,
+    ...(named ? { worktreeCode: true } : {}),
+  };
 }
 
 /** The run's folder for its servers, made empty and 0700 (once per run, at its first server's start). */

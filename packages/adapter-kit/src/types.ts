@@ -57,6 +57,12 @@ export type McpSpec =
        * user, 2026-11-29); absent: your server, by its name and what it runs.
        */
       letOut?: { key: string; hash: string };
+      /**
+       * It runs from the chat's worktree (`${ION_WORKTREE}` in its command, args or env), where the agent can change
+       * what it runs under the same command: let out once at a time, never Always (background security review,
+       * 2026-11-29).
+       */
+      worktreeCode?: true;
     };
 
 /** A remote (Streamable HTTP) MCP server: the only kind a run's agent is given (a local one is ion's URL for it). */
