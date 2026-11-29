@@ -32,9 +32,10 @@ import type { RunCtx } from "./run-ctx.js";
 import type { Between } from "./retry.js";
 import { keep, pause, planRetry, type RetryState, type RunError, type TryEnd } from "./retry.js";
 import { defaultProject, projectPath } from "./projects.js";
-import { type Given, givenToRun, redactor, runMcp, type Served, yourServers } from "./servers.js";
+import { type Given, givenToRun, redactor, runMcp, type Served, serversCtx, yourServers } from "./servers.js";
 import { type RunKeys, runEnv, runKeys } from "./run-env.js";
 import { type LaunchSandbox, launchSandbox } from "./sandbox.js";
+import { agentReport, type RunAt, runAtOf } from "./sandbox-report.js";
 import { agentText, picksOfRun, type RunPicks, shownPicks } from "../skills/picks.js";
 import { type OwnForRun, ownOpts, skillsAndOwn, withOwnServers } from "../tools/own-run.js";
 
@@ -233,6 +234,7 @@ export class RunManager {
     } finally {
       // A run's local servers never outlive it.
       await l.bridges?.close();
+      void l.blockedWatch?.end();
       // Its skills plugin goes too, without holding up the chat (its next run has its own).
       void this.ctx.skills?.remove(l.runId).catch(() => {});
       this.store.endRedaction(l.runId);
@@ -249,12 +251,12 @@ export class RunManager {
   private async setUp(l: Launch): Promise<void> {
     Object.assign(l, await skillsAndOwn(this.ctx, l));
     Object.assign(l, launchSandbox(l.h.adapter.sandbox, this.ctx, { ...l, harness: l.h.adapter.id }));
+    Object.assign(l, await agentReport(this.ctx.report, { ...l, harness: l.h.adapter.id, label: l.h.label }));
     const yours = withOwnServers(await yourServers(this.store, this.ctx.servers, l), l.own);
     // Every key of the run (its agent's own too): redacted from every event of the run, wherever it's stored from.
     const redact = redactor([...yours.secrets, l.mcpKey, l.gateKey, l.cliKey]);
     this.store.redactRun(l.runId, redact);
-    const { dataDir, configFile, outside } = this.ctx;
-    const o = { ion: this.ionServer(l), redact, dataDir, configFile, ...(outside ? { outside } : {}) };
+    const o = { ion: this.ionServer(l), redact, ...serversCtx(this.ctx) };
     Object.assign(l, givenToRun(this.store, l, yours, o));
   }
 
@@ -460,10 +462,11 @@ export class RunManager {
     });
   }
 
+  /** A run's chat, project, access and your request, while it's going (ion's sandbox decisions); null once it ended. */
+  runAt = (runId: string): RunAt | null => runAtOf(runId, this.launches.get(runId));
+
   /** What you asked in a run, while it's queued or going (the judge's "request"); null once it ended. */
-  requestOf(runId: string): string | null {
-    return this.launches.get(runId)?.request ?? null;
-  }
+  requestOf = (runId: string): string | null => this.launches.get(runId)?.request ?? null;
 
   /** A tool call a run's hook reported (its gate key's run); null when the harness's payload isn't one. */
   async gate(runId: string, payload: unknown): Promise<GateAnswer | null> {

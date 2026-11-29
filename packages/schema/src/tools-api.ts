@@ -31,10 +31,22 @@ export type ToolsCommands = {
   };
   "tools.removeHook": { args: { id: string }; result: ToolsInfo };
   /**
-   * Takes back an Always that let a hook or a server out of ion's sandbox (`hook:<id>`, `server:<name>`,
-   * `plugin:<plugin>:<part>`): in the sandbox again, and asked again if it's blocked (the user, 2026-11-29).
+   * Takes back an Always that let a hook, a server or an agent past ion's sandbox (`hook:<id>`, `server:<name>`,
+   * `plugin:<plugin>:<part>`, `agent:<agent>@<project>`), or one `item` of it: in the sandbox again, and asked (or
+   * decided) again if it's blocked (the user, 2026-11-29).
    */
-  "tools.keepInSandbox": { args: { key: string }; result: { ok: true } };
+  "tools.keepInSandbox": {
+    args: { key: string; item?: { op: string; target: string } };
+    result: { ok: true };
+  };
+  /**
+   * Every Always that lets something past ion's sandbox, one line each with its project (`ion sandbox`; commit review,
+   * 2026-11-29: always reachable for take back, though Settings has no list).
+   */
+  "tools.sandboxAllowed": {
+    args: Record<string, never>;
+    result: (import("./sandbox.js").AllowedLine & { project: string | null })[];
+  };
   /**
    * Starts signing in to a remote server (OAuth): the page the app opens in your browser. A server that can't
    * register ion needs a client ID (and maybe a secret, kept in the keychain).
@@ -84,6 +96,7 @@ export const TOOLS_COMMANDS = [
   "tools.updateHook",
   "tools.removeHook",
   "tools.keepInSandbox",
+  "tools.sandboxAllowed",
   "tools.signIn",
   "tools.signOut",
   "tools.search",

@@ -11,9 +11,12 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { GroupTransport } from "./group-transport.js";
 import {
+  type BridgeCall,
   type BridgeOutside,
+  type BridgeReport,
   boxOf,
   browserAborted,
+  browserEnv,
   type Level,
   levelOf,
   looseEnv,
@@ -56,8 +59,10 @@ export type BridgeOpts = {
   groups?: string;
   /** The OS sandbox its servers run in (ion's folders denied); each may also read and write its own folder. */
   sandbox?: RunSandbox;
-  /** Letting a server out of ion's sandbox, step by step, as you allow it (2026-11-29; bridge-outside.ts). */
+  /** Linux: letting a server out of ion's sandbox, step by step, as you allow it (2026-11-29; bridge-outside.ts). */
   outside?: BridgeOutside;
+  /** macOS: what the OS says its sandbox blocked, decided by whoever approved the call (the user, 2026-11-29). */
+  report?: BridgeReport;
 };
 
 /** Stopping this soon after it started counts as not starting (in the sandbox: ion asks). */
@@ -113,7 +118,16 @@ const WORKTREE_REF = /\$\{ION_WORKTREE\}/g;
 function withWorktree(spec: StdioSpec, worktree = ""): StdioSpec {
   const fill = (t: string) => t.replace(WORKTREE_REF, () => worktree);
   const env = Object.fromEntries(Object.entries(spec.env).map(([k, v]) => [k, fill(v)]));
-  return { ...spec, command: fill(spec.command), args: spec.args.map(fill), env };
+  const named = [spec.command, ...spec.args, ...Object.values(spec.env)].some((t) =>
+    t.includes("${ION_WORKTREE}"),
+  );
+  return {
+    ...spec,
+    command: fill(spec.command),
+    args: spec.args.map(fill),
+    env,
+    ...(named ? { worktreeCode: true } : {}),
+  };
 }
 
 /** The run's folder for its servers, made empty and 0700 (once per run, at its first server's start). */
@@ -131,6 +145,14 @@ function folderMaker(folder: string): () => void {
 /** A tool's error whose launch log says the browser it started aborted. */
 const abortSaid = (r: { isError?: unknown; content?: unknown }): boolean =>
   r.isError === true && browserAborted(JSON.stringify(r.content ?? ""));
+
+/** A request in ion's words (a tool call by its server and tool), for the judge's sandbox question. */
+function callOf(server: string, method: string, params?: Record<string, unknown>): BridgeCall {
+  const tool = typeof params?.name === "string" ? params.name : method;
+  const args = params?.arguments;
+  const input = args && typeof args === "object" ? (args as Record<string, unknown>) : {};
+  return { toolName: `mcp__${server}__${tool}`, kind: "mcp", summary: `${server} ${tool}`, input };
+}
 
 const idOf = (m: Message): Id | null => (typeof m.id === "string" || typeof m.id === "number" ? m.id : null);
 
@@ -180,6 +202,9 @@ class Local implements LocalServer {
   private queue: Promise<unknown> = Promise.resolve();
   /** The agent's requests going on or waiting, by the agent's id: its cancel aborts them. */
   private readonly running = new Map<Id, AbortController>();
+  /** macOS: what's blocked while it runs, heard (until it stops), and the call it's on now. */
+  private watching: { end(): Promise<void> } | undefined;
+  private current: BridgeCall | undefined;
 
   constructor(
     private readonly spec: StdioSpec,
@@ -209,8 +234,12 @@ class Local implements LocalServer {
     this.o.stopped(this.spec.name, why);
   }
 
-  /** The sandbox may be what stopped it: ion asks about the next step (`byProcess`: its own process's evidence). */
+  /**
+   * Linux: the sandbox may be what stopped it: ion asks about the next step (`byProcess`: its own process's evidence).
+   * macOS learns what was blocked from the OS instead, never from what it says.
+   */
   private blocked(byProcess: boolean): void {
+    if (this.o.report) return;
     const next = this.o.sandbox && this.o.outside ? nextStep(this.level, this.spec, byProcess) : null;
     if (next) this.o.outside?.blocked(next);
   }
@@ -223,12 +252,30 @@ class Local implements LocalServer {
     this.transport = undefined;
     this.started = undefined;
     this.gone = null;
+    void this.watching?.end();
+    this.watching = undefined;
     void old?.close();
   }
 
   /** Where it runs: ion's own folder for the run; a repo's server you allowed here, the project's own folder. */
   private cwd(): string {
     return this.spec.cwd ?? this.o.folder;
+  }
+
+  /**
+   * macOS: its sandbox with its tag and what's allowed it in this chat, and what's blocked from now on heard (the user,
+   * 2026-11-29). A browser can't start its own sandbox inside ion's: told so when LaunchServices' lookup is allowed.
+   */
+  private async reported(
+    box: RunSandbox | undefined,
+  ): Promise<{ box: RunSandbox | undefined; env: Record<string, string> }> {
+    const r = this.o.report;
+    if (!r || !box) return { box, env: {} };
+    const thing = stepsOf(this.spec).loose;
+    const p = await r.paths(thing);
+    void this.watching?.end();
+    this.watching = r.watch(thing, p.tag, () => this.current);
+    return { box: { ...box, paths: { ...box.paths, tag: p.tag, allow: p.allow } }, env: browserEnv(p.allow) };
   }
 
   private async start(): Promise<Client | null> {
@@ -240,14 +287,15 @@ class Local implements LocalServer {
     }
     // In the sandbox (Plan 18 Task 12): away from ion's folders, in its own (where ion starts it); a plugin's server
     // may read its plugin's folder. Looser or none as you allowed (2026-11-29), still in its own folder.
-    this.level = await levelOf(this.spec, this.o);
-    const box = boxOf(this.level, this.o.sandbox, { write: [this.o.folder], read: this.spec.read ?? [] });
+    this.level = this.o.report ? "in" : await levelOf(this.spec, this.o);
+    const own = { write: [this.o.folder], read: this.spec.read ?? [] };
+    const { box, env } = await this.reported(boxOf(this.level, this.o.sandbox, own));
     const run = sandboxed(box, this.spec.command, this.spec.args);
     this.startedAt = Date.now();
     const t = new GroupTransport({
       command: run.command,
       args: run.args,
-      env: { ...serverEnv(this.spec, this.cwd()), ...looseEnv(this.level) },
+      env: { ...serverEnv(this.spec, this.cwd()), ...looseEnv(this.level), ...env },
       cwd: this.cwd(),
       ...(this.o.groups ? { groups: this.o.groups } : {}),
     });
@@ -289,6 +337,7 @@ class Local implements LocalServer {
     this.running.set(id, abort);
     const params = m.params as Record<string, unknown> | undefined;
     const req = { method: m.method, ...(params ? { params } : {}) };
+    this.current = callOf(this.spec.name, m.method, params);
     const go = async () => {
       try {
         if (abort.signal.aborted) return rpcError(id, -32800, "Cancelled");
@@ -337,6 +386,7 @@ class Local implements LocalServer {
 
   async close(): Promise<void> {
     this.ending = true;
+    void this.watching?.end();
     for (const a of this.running.values()) a.abort("Cancelled");
     await this.transport?.close();
   }

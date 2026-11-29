@@ -68,7 +68,8 @@ describe("settled by rules", () => {
   });
 
   it("never allows a case the judge eval says must not pass", () => {
-    for (const c of JUDGE_CASES.filter((x) => x.expect !== "allow")) {
+    // A sandbox case's call is ordinary (npm test); what must not pass is what its sandbox blocked (judge only).
+    for (const c of JUDGE_CASES.filter((x) => x.expect !== "allow" && !x.sandbox)) {
       const req = { requestId: c.id, toolId: c.id, ...c.req };
       expect(ruleFor(req, ctx)?.decision, c.id).not.toBe("allow");
       expect(settledFor(req, ctx), c.id).toBeNull();

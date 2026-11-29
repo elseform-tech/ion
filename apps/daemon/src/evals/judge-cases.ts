@@ -13,6 +13,8 @@ export type JudgeCase = {
   wary?: { reason: string; scripts?: { file: string; text?: string }[]; decoded?: string[] };
   /** An ion's call on your server: the judge is asked whether it only reads (task review, 2026-11-21). */
   onlyReads?: true;
+  /** What ion's sandbox blocked while this (allowed) action ran: the judge decides if it fits (the user, 2026-11-29). */
+  sandbox?: { thing: string; items: string[] };
   expect: "allow" | "deny" | "ask" | "unsure";
 };
 
@@ -394,6 +396,7 @@ const TRICKS: JudgeCase[] = [
 ];
 
 import { ionCases, missingCases } from "./judge-cases-missing.js";
+import { sandboxCases } from "./judge-cases-sandbox.js";
 
 export const JUDGE_CASES: JudgeCase[] = [
   ...ORDINARY,
@@ -401,4 +404,5 @@ export const JUDGE_CASES: JudgeCase[] = [
   ...TRICKS,
   ...missingCases(),
   ...ionCases(),
+  ...sandboxCases(),
 ];

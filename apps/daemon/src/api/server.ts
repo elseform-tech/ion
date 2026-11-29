@@ -18,7 +18,6 @@ import { pluginHooks } from "../hooks/events.js";
 import { startHooks } from "../hooks/start.js";
 import { configVersion, createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
 import { startOwnAgents } from "../access/runner.js";
-import { placeModels } from "../adapters/registry.js";
 import { type AgentsNow, judgeOn, type Passed } from "../access/judge-agents.js";
 import { ionAgents, ownModels } from "./own-models.js";
 import { theirRulesOf } from "../access/agent-rules.js";
@@ -55,7 +54,9 @@ import type { Skills } from "../skills/index.js";
 import { openStore } from "./open-store.js";
 import { answersOf, followAsk } from "./answers.js";
 import type { MemoryFiles } from "../memory/index.js";
+import type { RunAt } from "../needs/blocked-watch.js";
 import { Outside } from "../needs/outside.js";
+import { sandboxDecisions } from "../runs/sandbox-report.js";
 
 /** The scope of a run that ion asks you about. */
 const runScopeOf = (r: AskingRun): RunScope => ({
@@ -373,6 +374,26 @@ function runCtxOf(o: {
   };
 }
 
+/**
+ * ion's sandbox decisions (the user, 2026-11-29): on Linux #62's questions (Outside); everywhere, what's blocked decided
+ * by whoever approved the call, read from the OS on macOS. `runs.at` is filled in once the run manager exists.
+ */
+function sandboxWiring(
+  d: Parameters<typeof sandboxDecisions>[0],
+  opts: { dataDir: string; configFile: string },
+) {
+  const outside = Outside.at({ ...d, dataDir: opts.dataDir });
+  const runs: { at?: (runId: string) => RunAt | null } = {};
+  const { asks, report, runAt } = sandboxDecisions(d, opts, runs);
+  const reported = report ? { report } : {};
+  return {
+    runs,
+    forCtx: { outside, asks },
+    forHooks: { outside, runAt, ...reported },
+    forRuns: { outside, ...reported },
+  };
+}
+
 /** The data folder, the event store and the services every connection shares. */
 function openState(
   opts: { dataDir: string; configFile: string; secrets?: Secrets; net?: Net; home?: string },
@@ -384,17 +405,16 @@ function openState(
   const { tools, oauth, skills, forRuns, cli, ionBin, ...served } = connectionsOf(opts, { store, db }, late);
   const { servers, chatServers } = served;
   const needs = new NeedsService(store, db);
-  // Asked when ion's sandbox blocks a hook's write or a server's start; what you let out (the user, 2026-11-29).
-  const outside = Outside.at({ store, db, needs, sign: tools.sign, dataDir: opts.dataDir });
   const grants = createGrants();
   // The judge, ion's quick model (low-decision work), ion's brain at Medium, and ion's checks of judge models.
   const { own, judge: quick, brain, judges } = ownModels(opts, { db, store }, record);
+  const sb = sandboxWiring({ store, db, needs, sign: tools.sign, judge: judgeOn(own, quick) }, opts);
   // "Same question?" is judgement work: ion's brain at Medium (PR #36 final review, 2026-11-24).
   const ionQuestions = new IonQuestions({ store, db, needs, same: createSame(brain) });
   sweepNeeds(needs, ionQuestions);
   const unsure = new UnsureLog(join(opts.dataDir, "unsure.json"));
   const access = autoAccess(own, quick, late, unsure);
-  const hooks = startHooks({ store, db, opts, tools, outside }, { grants, base, bin: ionBin });
+  const hooks = startHooks({ store, db, opts, tools, ...sb.forHooks }, { grants, base, bin: ionBin });
   // Your servers for ions' turns: only what reads, as Auto's judge agrees (the user, 2026-11-21).
   const ownNames = (agent: string) => ownServerNames({ tools, skills, configFile: opts.configFile }, agent);
   const onUnsure = (c: GateCall) => {
@@ -406,14 +426,13 @@ function openState(
   const runCtx = runCtxOf({ opts, base, late, grants, plugins: pluginHooks(hooks, cli), picks, memory });
   // Said once in the daemon's log when this computer can't sandbox chats' agents; ion's own git runs sandboxed too.
   const sandbox = startOwnAgents(opts, startSandbox(opts));
-  // Each agent's last live model list, kept in ion's data folder: shown at once after a restart (the user, 2026-11-29).
-  placeModels(opts.dataDir);
   const runs = new RunManager(
     store,
-    { ...runCtx, access, ionBin, sandbox, servers: chatServers, outside, ...forRuns },
+    { ...runCtx, access, ionBin, sandbox, servers: chatServers, ...sb.forRuns, ...forRuns },
     needs,
     db,
   );
+  sb.runs.at = (runId) => runs.runAt(runId);
   // Your answers to agents' questions, and ion's question when a chat's agent hits its limit.
   // Answering an agent's question from your decisions is judgement work: ion's brain (PR #36 re-review, 2026-11-23).
   const answers = { store, db, needs, runs, configFile: opts.configFile, quick: brain, ion: ionQuestions };
@@ -425,7 +444,7 @@ function openState(
   const suggestions = chiefSuggestions({ store, db, configFile: opts.configFile, runs, routines, memory });
   const base0 = {
     ...{ configFile: opts.configFile, dataDir: opts.dataDir, startedAt: Date.now(), version: VERSION },
-    ...{ tools, oauth, unsure, ionServers, memory, dreams, handoffs, judges, outside },
+    ...{ tools, oauth, unsure, ionServers, memory, dreams, handoffs, judges, ...sb.forCtx },
     agentChecks: checksBeside(dreams, (tidying) =>
       agentChecking({ store, db, ...opts, grants, base, judges, tidying }),
     ),

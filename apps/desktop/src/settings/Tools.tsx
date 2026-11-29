@@ -20,7 +20,10 @@ import { Hooks } from "./ToolsHooks.js";
 import { Skills } from "./ToolsSkills.js";
 
 type Tab = "mcp" | "skills" | "plugins" | "hooks";
-/** By kind (the user, 2026-11-21): Connections, Skills, Plugins, then Hooks (ion's own). */
+/**
+ * By kind (the user, 2026-11-21): Connections, Skills, Plugins, then Hooks (ion's own). What's allowed past ion's
+ * sandbox is in each chat's side panel, never here (the user, 2026-11-29).
+ */
 const TABS: [Tab, string, LucideIcon][] = [
   ["mcp", "Connections", PlugZap],
   ["skills", "Skills", BookOpen],

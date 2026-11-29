@@ -1,6 +1,7 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
 import type { FileDiff } from "@ion/schema";
 import { Cpu, Eye, File as FileIcon, FolderOpen, FolderTree, GitCompare } from "@ion/design-system";
+import { Allowed, type AllowedLines } from "./Allowed.js";
 import { InChat, useArtifacts } from "./Artifacts.js";
 import { Preview, Tasks } from "./Preview.js";
 import { Fragment, memo, useEffect, useRef, useState } from "react";
@@ -163,6 +164,8 @@ type PanelProps = Changes & {
   /** The chat, for the Preview and Tasks tabs. */
   client?: IonClient;
   chatId?: string;
+  /** What's allowed past ion's sandbox for the chat, in its Files tab. */
+  allowed?: AllowedLines;
 };
 
 type ChatTabsProps = { tab: Tab; client: IonClient; chatId: string; files: FileDiff[]; pick: string | null };
@@ -210,7 +213,7 @@ function ChangeTabs(p: {
   return null;
 }
 
-export function ToolsPanel({ diff, error, focus, client, chatId, version }: PanelProps) {
+export function ToolsPanel({ diff, error, focus, client, chatId, version, allowed }: PanelProps) {
   const [tab, setTab] = useState<Tab>("diff");
   const [pick, setPick] = useState<string | null>(null);
   useFocus(focus, diff !== null, setTab);
@@ -230,6 +233,7 @@ export function ToolsPanel({ diff, error, focus, client, chatId, version }: Pane
       <Tabs tab={tab} onTab={setTab} live={chat !== null} />
       <div className="panel">
         {error && <div className="changes-empty">{error}</div>}
+        <Allowed allowed={allowed} shown={tab === "files"} />
         {inChat && <InChat made={made} onOpen={open} />}
         <ChangeTabs
           tab={tab}

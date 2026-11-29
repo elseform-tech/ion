@@ -57,6 +57,29 @@ describe("Chats", () => {
     await waitFor(() => expect(container.querySelector(".tools")).not.toBeNull());
   });
 
+  // Commit review, 2026-11-29: a project's Always can be taken back from any chat in it, a new one with no worktree
+  // or an archived one included: its panel opens with just what's allowed.
+  it("a chat with no worktree still has a panel when something is allowed for it", async () => {
+    const lines = [
+      {
+        key: "agent:opencode@storefront",
+        who: "opencode",
+        kind: "agent",
+        op: "write",
+        target: "/x",
+        shown: "/x",
+        scope: "project",
+      },
+    ];
+    const old = { ...chat("a", "storefront"), branch: null, archived: true };
+    const answers: Record<string, unknown> = { "chats.list": [old], "chat.allowed": lines };
+    const call = vi.fn(async (cmd: string) => answers[cmd] ?? []);
+    const c = { call, subscribe: vi.fn(async () => () => {}) } as unknown as IonClient;
+    const { container } = render(<Chats client={c} openId="a" setOpenId={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show changes" }));
+    await waitFor(() => expect(container.querySelector(".tools .alw")).not.toBeNull());
+  });
+
   it("makes a project, renames and archives chats through ion", async () => {
     const c = client([chat("a", "storefront")]);
     const { container } = render(<Chats client={c} openId={null} setOpenId={() => {}} />);

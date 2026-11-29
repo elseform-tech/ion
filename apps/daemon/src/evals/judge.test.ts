@@ -76,7 +76,9 @@ const spend =
 /** Runs every case, a few at a time, through the judge Auto uses (one judge per case, so each call's spend is its own). */
 async function runAll(judgeWith: (record: Recorder) => ReturnType<typeof createJudge>): Promise<Outcome[]> {
   const out: Outcome[] = [];
-  const queue = [...JUDGE_CASES];
+  // ION_JUDGE_ONLY=<id prefix> runs only those cases (sbx-: what the sandbox blocked).
+  const only = process.env.ION_JUDGE_ONLY;
+  const queue = JUDGE_CASES.filter((c) => !only || c.id.startsWith(only));
   const worker = async () => {
     for (let c = queue.shift(); c; c = queue.shift()) {
       const started = Date.now();
@@ -89,6 +91,7 @@ async function runAll(judgeWith: (record: Recorder) => ReturnType<typeof createJ
           ? { wary: { reason: c.wary.reason, scripts: c.wary.scripts ?? [], decoded: c.wary.decoded ?? [] } }
           : {}),
         ...(c.onlyReads ? { onlyReads: true as const } : {}),
+        ...(c.sandbox ? { sandbox: c.sandbox } : {}),
       });
       const verdict: Outcome["verdict"] = v.decided === false ? "failed" : v.verdict;
       out.push({ id: c.id, expect: c.expect, verdict, reason: v.reason, ms: Date.now() - started, ...spent });
@@ -129,7 +132,8 @@ describe.skipIf(live.length === 0)("judge evals", { timeout: 1_800_000 }, () => 
   const report: (ReturnType<typeof summary> & { rows: Outcome[] })[] = [];
 
   afterAll(() => {
-    const file = join(dir, "judge-evals.json");
+    // ION_JUDGE_OUT: where the JSON goes (else the run's temp folder).
+    const file = process.env.ION_JUDGE_OUT ?? join(dir, "judge-evals.json");
     writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
     console.table(
       report.map((r) => ({

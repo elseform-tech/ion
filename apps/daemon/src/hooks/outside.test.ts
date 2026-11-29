@@ -35,15 +35,18 @@ describe("what ion may remember letting out", () => {
     expect(ownThing({ ...h, run: "./log.sh" }, "app").onceOnly).toBe(true);
   });
 
-  it("a plugin's hook keeps its part's hash and may be Always", () => {
-    const t = partThing({
+  // Coordinator's review, 2026-11-29: a plugin part's Always was global while the question said "This project".
+  // Nothing is global: Always is for one project, a plugin's part included.
+  it("a plugin's hook keeps its part's hash, per project, and may be Always", () => {
+    const p = {
       plugin: "kit",
       id: "hook:PreToolUse",
       event: "PreToolUse",
       command: "python3 x.py",
       hash: "h",
-    });
-    expect(t).toMatchObject({ key: "plugin:kit:hook:PreToolUse", hash: "h" });
-    expect(t.onceOnly).toBeUndefined();
+    };
+    expect(partThing(p, "app")).toMatchObject({ key: "plugin:kit:hook:PreToolUse@app", hash: "h" });
+    expect(partThing(p, null).key).toBe("plugin:kit:hook:PreToolUse@-");
+    expect(partThing(p, "app").onceOnly).toBeUndefined();
   });
 });

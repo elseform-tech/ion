@@ -43,7 +43,20 @@ export type SandboxPaths = {
    * have a looser sandbox (security review, 2026-11-29). Starting apps (lsd) and Apple Events stay refused.
    */
   launchServices?: boolean;
+  /**
+   * ion's tag for this start (the user, 2026-11-29: ion learns what its sandbox blocked from the OS): every deny
+   * carries `ion:<tag>`, which the kernel logs with each denial (docs/research/sandbox-denials.md). Seatbelt only.
+   */
+  tag?: string;
+  /** Exactly what you allowed after a block, added after every deny (never ion's folders; Seatbelt only). */
+  allow?: SandboxAllow[];
 };
+
+/**
+ * One thing you allowed after ion's sandbox blocked it: a write or a read of one path, one macOS service, starting
+ * one program. Never the network (see `allowRules`).
+ */
+export type SandboxAllow = { op: "write" | "read" | "mach" | "exec"; target: string };
 
 /** How this computer sandboxes: macOS's Seatbelt (`sandbox-exec`), Linux's bubblewrap, or not at all. */
 export type SandboxKind = "seatbelt" | "bwrap" | "none";
@@ -146,10 +159,78 @@ const literals = (ps: string[]) => ps.map((p) => `(literal ${sbString(p)})`).joi
  * LaunchServices, which copied daemon.json): LaunchServices' services, and Apple Events to other apps. node, git,
  * curl, python and the agents themselves don't need them.
  */
-const outsideRules = (p: SandboxPaths) => [
-  `(deny mach-lookup ${p.launchServices ? "" : '(global-name "com.apple.coreservices.launchservicesd") '}(global-name-prefix "com.apple.lsd.") (global-name "com.apple.coreservices.quarantine-resolver"))`,
-  "(deny appleevent-send)",
+const outsideRules = (p: SandboxPaths, m: string) => [
+  `(deny mach-lookup ${p.launchServices ? "" : '(global-name "com.apple.coreservices.launchservicesd") '}(global-name-prefix "com.apple.lsd.") (global-name "com.apple.coreservices.quarantine-resolver")${m})`,
+  `(deny appleevent-send${m})`,
 ];
+
+/**
+ * The one macOS service ever allowed after a block (commit security review, 2026-11-29): LaunchServices' lookup, which
+ * a browser needs to start; app starts (lsd), the quarantine resolver and Apple Events stay refused, written again
+ * after it. Every other service (securityd, tccd, launchd's own, pasteboard…) is never allowed: ion's profile denies
+ * none of them, and a list of what to refuse would miss one (docs/research/sandbox-denials.md).
+ */
+export const ALLOWED_SERVICES: readonly string[] = ["com.apple.coreservices.launchservicesd"];
+
+/** The deny's message for a tag (letters, digits, `-` and `_` only: it's written into the rules). */
+function messageOf(tag: string | undefined): string {
+  if (tag === undefined) return "";
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(tag))
+    throw new Error(`ion: a sandbox tag is letters and digits: ${JSON.stringify(tag)}`);
+  return ` (with message "ion:${tag}")`;
+}
+
+/**
+ * The rules for what you allowed (the user, 2026-11-29: exactly what was blocked, nothing more), after every deny: a
+ * path only when neither it nor its real path is in, holds, or is above one of ion's folders or an agent's config
+ * folder (one above could be moved away); LaunchServices' lookup only; never the network (Seatbelt can't name a host,
+ * and the log hides it: a port rule would reach any host); nothing in a read-only sandbox. `mine`: the rules for what
+ * you allowed outside the agents' config; `theirs`: the exact files you allowed inside it, written after it's denied
+ * again (commit security review, 2026-11-29).
+ */
+function allowRules(
+  p: SandboxPaths,
+  deny: string[],
+  noWrite: string[],
+): { mine: string[]; theirs: string[] } {
+  const mine = new Set<string>();
+  const theirs = new Set<string>();
+  for (const a of p.readOnly ? [] : (p.allow ?? [])) {
+    const r = ruleOf(a, deny, noWrite);
+    if (r) (r.theirs ? theirs : mine).add(r.rule);
+  }
+  return { mine: [...mine], theirs: [...theirs] };
+}
+
+const FILE_OPS: Record<string, string> = { write: "file-write*", read: "file-read*", exec: "process-exec*" };
+
+/** One allow's rule (`theirs`: a file in an agent's config), or null when it's never allowed. */
+function ruleOf(a: SandboxAllow, deny: string[], noWrite: string[]): { rule: string; theirs?: true } | null {
+  if (a.op === "mach")
+    return ALLOWED_SERVICES.includes(a.target)
+      ? { rule: `(allow mach-lookup (global-name ${sbString(a.target)}))` }
+      : null;
+  const op = FILE_OPS[a.op];
+  if (!op || !a.target.startsWith("/")) return null;
+  const forms = allForms([a.target]);
+  const ok = (f: string) =>
+    !deny.some((d) => inside(f, d) || inside(d, f)) && !noWrite.some((n) => n !== f && inside(n, f));
+  if (!forms.every(ok)) return null;
+  const rule = `(allow ${op} ${literals(forms)})`;
+  return forms.some((f) => noWrite.some((n) => inside(f, n))) ? { rule, theirs: true } : { rule };
+}
+
+/**
+ * What you allowed, then the agents' config and what starts apps refused again (they always win), then the exact files
+ * you allowed in an agent's config.
+ */
+function allowedLast(p: SandboxPaths, deny: string[], noWrite: string[], m: string): string[] {
+  const { mine, theirs } = allowRules(p, deny, noWrite);
+  if (!mine.length) return theirs;
+  const launchServices = p.launchServices || mine.some((l) => l.includes("mach-lookup"));
+  const again = noWrite.length ? [`(deny file-write* ${subpaths(noWrite)}${m})`] : [];
+  return [...mine, ...outsideRules({ ...p, launchServices }, m), ...again, ...theirs];
+}
 
 /**
  * The Seatbelt profile for a run: everything as it is (`allow default`: network, the agent's login, the project),
@@ -169,27 +250,30 @@ export function seatbeltProfile(p: SandboxPaths): string {
   const between = [...new Set([...read, ...write].flatMap(ancestors))].filter((a) =>
     deny.some((d) => inside(a, d)),
   );
-  const lines = ["(version 1)", "(allow default)", ...outsideRules(p)];
-  if (deny.length) lines.push(`(deny file-read* file-write* ${subpaths(deny)})`);
-  if (above.length) lines.push(`(deny file-write* ${literals(above)})`);
+  const m = messageOf(p.tag);
+  const lines = ["(version 1)", "(allow default)", ...outsideRules(p, m)];
+  if (deny.length) lines.push(`(deny file-read* file-write* ${subpaths(deny)}${m})`);
+  if (above.length) lines.push(`(deny file-write* ${literals(above)}${m})`);
   if (between.length) lines.push(`(allow file-read-metadata ${literals(between)})`);
   if (read.length) lines.push(`(allow file-read* ${subpaths(read)})`);
   if (write.length) lines.push(`(allow file-read* file-write* ${subpaths(write)})`);
-  if (noWrite.length) lines.push(`(deny file-write* ${subpaths(noWrite)})`);
-  lines.push(...writeLimits(p, write, noWrite));
-  if (p.noNetwork) lines.push("(deny network*)");
+  if (noWrite.length) lines.push(`(deny file-write* ${subpaths(noWrite)}${m})`);
+  lines.push(...writeLimits(p, write, noWrite, m));
+  if (p.noNetwork) lines.push(`(deny network*${m})`);
+  lines.push(...allowedLast(p, deny, noWrite, m));
   return `${lines.join("\n")}\n`;
 }
 
 /** A read-only or write-only profile's last rules: no writes anywhere, then back only what it may write. */
-function writeLimits(p: SandboxPaths, write: string[], noWrite: string[]): string[] {
-  if (p.readOnly) return ['(deny file-write* (subpath "/"))', '(allow file-write* (literal "/dev/null"))'];
+function writeLimits(p: SandboxPaths, write: string[], noWrite: string[], m: string): string[] {
+  if (p.readOnly)
+    return [`(deny file-write* (subpath "/")${m})`, '(allow file-write* (literal "/dev/null"))'];
   if (!p.writeOnly) return [];
   return [
-    '(deny file-write* (subpath "/"))',
+    `(deny file-write* (subpath "/")${m})`,
     `(allow file-write* ${literals(DEVICES)} (subpath "/dev/fd"))`,
     ...(write.length ? [`(allow file-write* ${subpaths(write)})`] : []),
-    ...(noWrite.length ? [`(deny file-write* ${subpaths(noWrite)})`] : []),
+    ...(noWrite.length ? [`(deny file-write* ${subpaths(noWrite)}${m})`] : []),
   ];
 }
 
@@ -284,6 +368,8 @@ export function withPaths(sb: RunSandbox | undefined, more: Partial<SandboxPaths
       ...(sb.paths.noNetwork ? { noNetwork: true } : {}),
       ...(sb.paths.writeOnly ? { writeOnly: true } : {}),
       ...(sb.paths.launchServices ? { launchServices: true } : {}),
+      ...(sb.paths.tag ? { tag: sb.paths.tag } : {}),
+      ...(sb.paths.allow?.length ? { allow: sb.paths.allow } : {}),
     },
     dataDir: sb.dataDir,
   };

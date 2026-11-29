@@ -113,6 +113,97 @@ describe("the sandbox's rules", () => {
     expect(withPaths(sb, { read: ["/r"] })?.paths.launchServices).toBe(true);
   });
 
+  // The user, 2026-11-29: ion learns what its sandbox blocked from the OS (each deny carries ion's tag, logged by the
+  // kernel), and allows exactly what you allowed, never ion's folders or what would start an app outside.
+  it("tags every deny with ion's message when given a tag; none without", () => {
+    const tagged = seatbeltProfile({ ...FIXED, noNetwork: true, writeOnly: true, tag: "hook-ab12" });
+    const denies = tagged.split("\n").filter((l) => l.startsWith("(deny"));
+    expect(denies.length).toBeGreaterThan(4);
+    for (const l of denies) expect(l).toContain('(with message "ion:hook-ab12")');
+    expect(seatbeltProfile(FIXED)).not.toContain("with message");
+    expect(() => seatbeltProfile({ ...FIXED, tag: 'x") (allow default' })).toThrow();
+  });
+
+  it("allows exactly what you allowed; never ion's folders, the folders above them or an agent's config folder", () => {
+    const allow = [
+      { op: "write" as const, target: "/ion-test/scratch/note.txt" },
+      { op: "exec" as const, target: "/ion-test/bin/tool" },
+      { op: "write" as const, target: "/ion-test/home/.config/ion/config.toml" },
+      { op: "write" as const, target: "/ion-test/home/.config" },
+      { op: "read" as const, target: "/ion-test/home/.local/share/ion/daemon.json" },
+      { op: "write" as const, target: "/ion-test/home/.claude" },
+    ];
+    const p = seatbeltProfile({ ...FIXED, writeOnly: true, allow });
+    expect(p).toContain('(allow file-write* (literal "/ion-test/scratch/note.txt"))');
+    expect(p).toContain('(allow process-exec* (literal "/ion-test/bin/tool"))');
+    const at = p.indexOf("note.txt");
+    const after = p.slice(at);
+    expect(after).not.toContain("config.toml");
+    expect(after).not.toContain('(literal "/ion-test/home/.config")');
+    expect(after).not.toContain("daemon.json");
+    expect(after).not.toContain('(literal "/ion-test/home/.claude")');
+  });
+
+  // Commit security review, 2026-11-29 (sandbox-ask): a denylist of services let through others that start apps or
+  // run code outside; a port rule let a part with no network reach any host; a write allowed into an agent's config
+  // is code that runs every time. Only LaunchServices' lookup is ever allowed (lsd and Apple Events stay refused,
+  // written again after what you allowed), never the network, nothing in a read-only sandbox, and the agents' config
+  // denied again after, but for the exact files you allowed.
+  it("allows only LaunchServices' lookup of macOS services, and refuses app starts and Apple Events again after it", () => {
+    const allow = [
+      { op: "mach" as const, target: "com.apple.coreservices.launchservicesd" },
+      { op: "mach" as const, target: "com.apple.lsd.mapdb" },
+      { op: "mach" as const, target: "com.apple.coreservices.quarantine-resolver" },
+      { op: "mach" as const, target: "com.apple.securityd" },
+      { op: "mach" as const, target: "com.apple.tccd" },
+    ];
+    const p = seatbeltProfile({ ...FIXED, tag: "t", allow });
+    const lines = p.trim().split("\n");
+    const ls = lines.indexOf('(allow mach-lookup (global-name "com.apple.coreservices.launchservicesd"))');
+    expect(ls).toBeGreaterThan(0);
+    expect(p).not.toMatch(/allow mach-lookup[^\n]*(lsd|quarantine|securityd|tccd)/);
+    const after = lines.slice(ls + 1).join("\n");
+    expect(after).toContain('(global-name-prefix "com.apple.lsd.")');
+    expect(after).toContain("(deny appleevent-send");
+    expect(after).not.toContain('(global-name "com.apple.coreservices.launchservicesd")');
+  });
+
+  it("never allows the network, nor anything in a read-only sandbox", () => {
+    const net = [{ op: "network" as never, target: "443" }];
+    expect(seatbeltProfile({ ...FIXED, noNetwork: true, allow: net })).not.toContain("allow network");
+    const ro = seatbeltProfile({ ...FIXED, readOnly: true, allow: [{ op: "write", target: "/ion-test/x" }] });
+    expect(ro).not.toContain("/ion-test/x");
+  });
+
+  it("denies the agents' config again after what you allowed, but for the exact file you allowed there", () => {
+    const allow = [
+      { op: "write" as const, target: "/ion-test/scratch/a" },
+      { op: "write" as const, target: "/ion-test/home/.claude/settings.json" },
+    ];
+    const lines = seatbeltProfile({ ...FIXED, allow })
+      .trim()
+      .split("\n");
+    const mine = lines.indexOf('(allow file-write* (literal "/ion-test/scratch/a"))');
+    const again = lines.findIndex(
+      (l, i) => i > mine && l.startsWith("(deny file-write*") && l.includes(".claude"),
+    );
+    const theirs = lines.indexOf('(allow file-write* (literal "/ion-test/home/.claude/settings.json"))');
+    expect(mine).toBeGreaterThan(0);
+    expect(again).toBeGreaterThan(mine);
+    expect(theirs).toBe(lines.length - 1);
+  });
+
+  it("withPaths keeps the tag and what you allowed", () => {
+    const sb = {
+      kind: "seatbelt" as const,
+      paths: { ...FIXED, tag: "t1", allow: [{ op: "mach" as const, target: "a.b" }] },
+      dataDir: "/d",
+    };
+    const more = withPaths(sb, { read: ["/r"] });
+    expect(more?.paths.tag).toBe("t1");
+    expect(more?.paths.allow).toEqual([{ op: "mach", target: "a.b" }]);
+  });
+
   it("adds an agent's own paths", () => {
     const sb = withPaths({ kind: "seatbelt", paths: FIXED, dataDir: "/d" }, { noWrite: ["/h/.grok/hooks"] });
     expect(sb?.paths.noWrite).toEqual([...FIXED.noWrite, "/h/.grok/hooks"]);
@@ -358,6 +449,24 @@ describe.skipIf(!real)("a run in the real sandbox (macOS)", () => {
     }
     expect(existsSync(join(wt, "w.txt"))).toBe(true);
     expect(existsSync(join(home, "w"))).toBe(false);
+  });
+
+  // The user, 2026-11-29: what you allowed after a block (exactly that path) works the next time; nothing else does.
+  it("write-only with one write allowed: that file, nothing beside it", () => {
+    const rw = sb;
+    const target = join(home, "scratch.txt");
+    sb = {
+      ...rw,
+      paths: { ...rw.paths, write: [wt], writeOnly: true, tag: "t-allow", allow: [{ op: "write", target }] },
+    };
+    try {
+      expect(run('echo hi > "$T"', { T: target }).status).toBe(0);
+      expect(run('echo hi > "$T"', { T: join(home, "other.txt") }).status).not.toBe(0);
+    } finally {
+      sb = rw;
+    }
+    expect(readFileSync(target, "utf8")).toBe("hi\n");
+    expect(existsSync(join(home, "other.txt"))).toBe(false);
   });
 
   it("can't read daemon.json (cat, python, a script it wrote, a link, a moved folder)", () => {

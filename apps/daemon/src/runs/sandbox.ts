@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { loadUserConfig, mcpFileOf } from "@ion/config";
-import { type RunSandbox, type SandboxKind, sandboxKind } from "@ion/adapter-kit";
+import { type RunSandbox, realForms, type SandboxKind, sandboxKind } from "@ion/adapter-kit";
+import type { Quiet } from "../needs/blocked.js";
 import { sandboxGit } from "../workspace/index.js";
 
 let said = false;
@@ -37,6 +38,60 @@ const CONFIGS: Record<string, (env: NodeJS.ProcessEnv, home: string) => string[]
   ],
   "grok-build": (env, home) => [env.GROK_HOME || join(home, ".grok")],
 };
+
+/**
+ * Each agent's own housekeeping writes in its read-only folders, which it runs fine without: refused quietly, never
+ * asked (exact names only; any other write to an agent's settings is still asked). Live sandbox evals, 2026-11-29:
+ * opencode refreshing its models list in its plugin cache (written as `models.json.<pid>.<time>.tmp`), and every Grok
+ * chat start writing its plugin list's lock (Grok live sandbox eval, 2026-11-29: the chats carried on fine), and the
+ * Claude Code plugin hooks Grok runs keeping their log in ~/.claude/security.
+ */
+const QUIET: Record<string, (env: NodeJS.ProcessEnv, home: string) => Omit<Quiet, "agent">[]> = {
+  opencode: (env, home) => [
+    {
+      dir: join(env.XDG_CACHE_HOME || join(home, ".cache"), "opencode"),
+      name: /^models\.json(\.\d+\.\d+\.tmp)?$/,
+      text: "tried to refresh opencode's models list: not allowed",
+    },
+  ],
+  "grok-build": (env, home) => [
+    {
+      dir: join(env.GROK_HOME || join(home, ".grok"), "installed-plugins"),
+      name: /^registry\.lock$/,
+      text: "tried to lock Grok's plugin list: not allowed",
+    },
+    // Grok runs your Claude Code plugins' hooks: the security guidance hook keeps its log and state in Claude Code's
+    // folder (Grok live sandbox eval, second run, 2026-11-29: asked in every Grok chat; the hook works without).
+    {
+      dir: join(env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "security"),
+      name: /^(log\.txt(\.\d+)?|security_warnings_state_[0-9a-f-]+\.(lock|json))$/,
+      text: "a Claude Code plugin's hook tried to keep its log in ~/.claude: not allowed",
+    },
+    // ...and that hook starts Claude Code itself (`claude.exe`, the Agent SDK), which keeps its state in ~/.claude.json
+    // and backs it up (Grok live sandbox eval, third run, 2026-11-29). Only Claude Code's own program, exact files:
+    // the same write from Grok or anything else is still asked.
+    {
+      dir: env.CLAUDE_CONFIG_DIR || home,
+      name: /^\.claude\.json$/,
+      text: "Claude Code, started by a plugin's hook, tried to save its state: not allowed",
+      process: /^claude(\.exe)?$/,
+    },
+    {
+      dir: join(env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "backups"),
+      name: /^\.claude\.json\.backup\.\d+$/,
+      text: "Claude Code, started by a plugin's hook, tried to save its state: not allowed",
+      process: /^claude(\.exe)?$/,
+    },
+  ],
+};
+
+/** Every agent's own housekeeping (above), each folder by its real forms too. */
+export function agentHousekeeping(env: NodeJS.ProcessEnv = process.env): Quiet[] {
+  const home = env.HOME || homedir();
+  return Object.entries(QUIET).flatMap(([agent, of]) =>
+    of(env, home).flatMap((q) => realForms(q.dir).map((dir) => ({ ...q, agent, dir }))),
+  );
+}
 
 /**
  * Every other agent's config, read-only to a run (task review, 2026-11-21: a Grok run could add a hook to ~/.claude
@@ -160,7 +215,12 @@ export type SandboxCtx = {
 };
 
 /** A run's sandbox, and whether it's in it (ion's guesses that only guarded its key go then). */
-export type LaunchSandbox = { sandbox?: RunSandbox; sandboxed?: boolean };
+export type LaunchSandbox = {
+  sandbox?: RunSandbox;
+  sandboxed?: boolean;
+  /** macOS: what its sandbox blocks, heard until the run ends (the user, 2026-11-29). */
+  blockedWatch?: { end(): Promise<void> };
+};
 
 /** A chat's run's sandbox, when its agent sandboxes and this computer can (said once in the log when it can't). */
 export function launchSandbox(

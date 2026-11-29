@@ -255,3 +255,67 @@ describe("QuestionBar", () => {
     expect(container.querySelector(".qbox .wd")).toBeNull();
   });
 });
+
+// The user, 2026-11-29: the sandbox question says "<icon> <who> wants to <verb> <target>" (the target in mono, cut in
+// the middle, full on hover). Commit security review, 2026-11-29: with more than one item, every one is listed in the
+// card, one line each (a risky one in the warning colour), never "and N more" or only on hover.
+describe("ion's sandbox question", () => {
+  const sbx = (items: { op: "write" | "exec"; target: string; risky?: true }[]) => ({
+    ...question,
+    question: "opencode wants to …",
+    why: "changes opencode's settings, which run every time",
+    sandbox: true,
+    wants: { who: "opencode", kind: "agent" as const, items },
+  });
+
+  it("titles one item: who wants to do what, the target in mono, full on hover", () => {
+    const t = "~/.cache/opencode/node_modules/some-plugin/dist/index.js";
+    const { container } = bar(sbx([{ op: "write", target: t, risky: true }]));
+    const qq = container.querySelector(".qq")!;
+    expect(qq.textContent).toBe(`opencode wants to write ${t}`);
+    expect(qq.querySelector(".tg .t")!.textContent).toBe("index.js");
+    expect(qq.querySelector(".tg")!.getAttribute("title")).toBe(t);
+    expect(qq.querySelector("svg")).toBeTruthy();
+    expect(container.querySelectorAll(".qit")).toHaveLength(0);
+  });
+
+  it("lists every item when there are more, the risky one marked", () => {
+    const { container } = bar(
+      sbx([
+        { op: "write", target: "~/.codex/config.toml", risky: true },
+        { op: "write", target: "~/a.txt" },
+        { op: "exec", target: "/bin/tf" },
+      ]),
+    );
+    const rows = [...container.querySelectorAll(".qit")];
+    expect(rows.map((r) => r.textContent)).toEqual(["~/.codex/config.toml", "~/a.txt", "/bin/tf"]);
+    expect(rows.map((r) => r.classList.contains("risky"))).toEqual([true, false, false]);
+    expect(container.querySelector(".qq")!.textContent).toBe("opencode wants to:");
+  });
+});
+
+// Commit review, 2026-11-29: who and each target are text from a hook's name or a path: control and direction
+// characters stripped and clamped before they're drawn, like an agent's words.
+describe("ion's sandbox question's words", () => {
+  it("strips control and direction characters and clamps who and each target", () => {
+    const q = {
+      ...question,
+      sandbox: true,
+      wants: {
+        who: `Log\u202e${"x".repeat(200)}`,
+        kind: "hook" as const,
+        items: [
+          { op: "write" as const, target: `/a\u0007\u202eb${"y".repeat(900)}` },
+          { op: "write" as const, target: "/c" },
+        ],
+      },
+    };
+    const { container } = bar(q);
+    const title = container.querySelector(".qq")!.textContent!;
+    expect([..."\u202e\u0007"].some((ch) => title.includes(ch))).toBe(false);
+    expect(title.length).toBeLessThanOrEqual(80);
+    const first = container.querySelector(".qit .tg")!.textContent!;
+    expect([..."\u202e\u0007"].some((ch) => first.includes(ch))).toBe(false);
+    expect(first.length).toBeLessThanOrEqual(500);
+  });
+});
