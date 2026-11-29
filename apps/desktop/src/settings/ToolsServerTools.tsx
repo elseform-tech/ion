@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useCallError } from "../callError.js";
 import { Switch } from "./Switch.js";
 import { ToolRow } from "./tools-parts.js";
+import { ErrorLine } from "./marks.js";
 
 /**
  * A server's tools under its row (the user, 2026-11-21), each with "Ions can use": on as the server labels it (read-only
@@ -13,7 +14,7 @@ import { ToolRow } from "./tools-parts.js";
 export function ServerToolsList({ client, id }: { client: IonClient; id: string }) {
   const [got, setGot] = useState<ServerTools | null>(null);
   const [reads, setReads] = useState(0);
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   // Read when it opens, and again after each switch.
   useEffect(() => {
     let live = true;
@@ -48,7 +49,7 @@ export function ServerToolsList({ client, id }: { client: IonClient; id: string 
           }
         />
       ))}
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
     </div>
   );
 }

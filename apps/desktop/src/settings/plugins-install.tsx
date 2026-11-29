@@ -4,6 +4,7 @@ import { useState } from "react";
 import { type Run, useCallError } from "../callError.js";
 import { type PluginsData, rowsOf } from "./plugins-data.js";
 import { type PartActs, PartRow } from "./plugins-part.js";
+import { ErrorLine } from "./marks.js";
 
 /** A part that follows a moving version: its row says so, and turning it on is your yes (`confirm`). */
 const moving = (p: PluginPart) => /newest version|version ion can't tell/.test(p.why ?? "");
@@ -49,7 +50,7 @@ export function InstallAsk(p: {
   done: () => void;
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const k = p.plugin;
   const rows = rowsOf(k.parts);
   const acts: PartActs = { turn: (parts, on) => setPicked((s) => toggled(s, parts, on)) };
@@ -70,7 +71,7 @@ export function InstallAsk(p: {
           acts={acts}
         />
       ))}
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
       <InstallBar commit={k.commit} on={on} all={rows.length} cancel={cancel} install={install} />
     </>
   );
@@ -125,7 +126,7 @@ function ElseRow(p: {
   agents: HarnessInfo[];
   data: PluginsData;
 }) {
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   return (
     <>
       <PartRow
@@ -135,7 +136,7 @@ function ElseRow(p: {
         plugin={p.k.name}
         flat
       />
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
     </>
   );
 }

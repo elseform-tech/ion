@@ -9,6 +9,8 @@ import { CANT_OPEN } from "../opener.js";
 import { whoOf } from "./memory-data.js";
 import { ForgetAsk, ForgetButton, IconButton, TypeIcon } from "./memory-parts.js";
 import { OpenPath } from "./OpenPath.js";
+import { clearing, ErrorLine } from "./marks.js";
+import { toast } from "../toast.js";
 
 type Props = {
   client: IonClient;
@@ -88,13 +90,11 @@ const Back = ({ onBack }: { onBack: () => void }) => (
   </button>
 );
 
-/** A memory file opened from its row: its text, read-only, with Open (your editor), History and Forget. */
-export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
+/** A memory file's text and history as read, and Restore; why the last read or Restore failed, and its close. */
+function useMemoryFile(client: IonClient, path: string) {
   const [file, setFile] = useState<MemoryFileInfo | null>(null);
   const [changes, setChanges] = useState<MemoryChangeInfo[] | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [cantOpen, setCantOpen] = useState(false);
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const load = useCallback(
     (withHistory: boolean) => {
       run(client.call("memory.read", { name: path }), setFile);
@@ -104,10 +104,30 @@ export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
   );
   useEffect(() => load(false), [load]);
   // Restore reads the file and its history again either way: refused (changed meanwhile), you see what's there now.
-  const [refused, runRestore] = useCallError();
+  const [refused, runRestore, clearRefused] = useCallError();
   const restore = (text: string) =>
     file &&
-    runRestore(client.call("memory.write", { path, text, expect: file.hash }).finally(() => load(true)));
+    runRestore(
+      client.call("memory.write", { path, text, expect: file.hash }).finally(() => load(true)),
+      () => toast("Restored"),
+    );
+  return {
+    file,
+    changes,
+    setChanges,
+    load,
+    run,
+    restore,
+    error: error ?? refused,
+    clear: clearing(clear, clearRefused),
+  };
+}
+
+/** A memory file opened from its row: its text, read-only, with Open (your editor), History and Forget. */
+export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
+  const { file, changes, setChanges, load, run, restore, error, clear } = useMemoryFile(client, path);
+  const [asking, setAsking] = useState(false);
+  const [cantOpen, setCantOpen] = useState(false);
   return (
     <>
       <Back onBack={onBack} />
@@ -121,13 +141,21 @@ export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
           onCantOpen={setCantOpen}
         />
       )}
-      {(error || refused || cantOpen) && <div className="perr">{error ?? refused ?? CANT_OPEN}</div>}
+      <ErrorLine
+        error={error ?? (cantOpen ? CANT_OPEN : null)}
+        onClear={clearing(clear, () => setCantOpen(false))}
+      />
       {asking && file && (
         <div className="group">
           <ForgetAsk
             name={file.name}
             onCancel={() => setAsking(false)}
-            onForget={() => run(client.call("memory.forget", { memoryId: path }), onBack)}
+            onForget={() =>
+              run(client.call("memory.forget", { memoryId: path }), () => {
+                toast("Forgotten");
+                onBack();
+              })
+            }
           />
         </div>
       )}

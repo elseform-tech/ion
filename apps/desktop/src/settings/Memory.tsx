@@ -17,6 +17,8 @@ import { More } from "./More.js";
 import { OpenPath } from "./OpenPath.js";
 import { Switch } from "./Switch.js";
 import { projectName } from "../projectName.js";
+import { clearing, ErrorLine, HeadMark, Mark } from "./marks.js";
+import { toast } from "../toast.js";
 
 type Tab = "all" | "todos";
 const TABS: [Tab, string, LucideIcon][] = [
@@ -45,6 +47,7 @@ function MemoryRow({ m, ions, client, run, onOpen }: RowProps) {
         </button>
         {m.suggested && <span className="chip">Suggested</span>}
         {tidiedByIon(m) && <span className="chip">Tidied by ion</span>}
+        {m.problem && <Mark kind="alert" text={m.problem} />}
         <div className="s">
           {/* A to-do's description is often its name: said once. */}
           {m.description !== m.name && <span className="clamp">{m.description}</span>}
@@ -58,7 +61,7 @@ function MemoryRow({ m, ions, client, run, onOpen }: RowProps) {
           <button
             className="btn"
             type="button"
-            onClick={() => run(client.call("memory.keep", { path: m.memoryId }))}
+            onClick={() => run(client.call("memory.keep", { path: m.memoryId }), () => toast("Kept"))}
           >
             Keep
           </button>
@@ -223,13 +226,25 @@ function MemoryList(p: ListProps) {
   );
 }
 
-/** A call that failed, then each file that can't be read: one plain line each. */
-const Lines = ({ lines }: { lines: string[] }) =>
-  lines.map((line) => (
-    <div className="perr" key={line}>
-      {line}
+/** Memory's bar: its tabs, one marker for files that can't be read (each line on hover; the user, 2026-11-29), Open. */
+function MemoryBar(p: {
+  tab: Tab;
+  setTab: (t: Tab) => void;
+  folder: MemoryData["folder"];
+  onCantOpen: (failed: boolean) => void;
+}) {
+  return (
+    <div className="tabs2">
+      <IconTabs label="Memory" tabs={TABS} tab={p.tab} onPick={p.setTab} />
+      {p.folder && (
+        <>
+          <HeadMark lines={p.folder.problems ?? []} />
+          <OpenPath path={p.folder.path} name="Open memory folder" icon={FolderOpen} onFail={p.onCantOpen} />
+        </>
+      )}
     </div>
-  ));
+  );
+}
 
 /** Where Settings → Memory opened (`at`), and whether Dream's More starts open (`more`: Search found it). */
 type MemoryProps = { client: IonClient; data: SettingsData; at?: SettingsAt | null; more?: boolean };
@@ -244,7 +259,7 @@ export function Memory({ client, data, at, more }: MemoryProps) {
   const [open, setOpen] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>({ scope: "you", q: "" });
   const [cantOpen, setCantOpen] = useState(false);
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   if (open)
     return (
       <MemoryFile
@@ -257,13 +272,11 @@ export function Memory({ client, data, at, more }: MemoryProps) {
     );
   return (
     <div>
-      <div className="tabs2">
-        <IconTabs label="Memory" tabs={TABS} tab={tab} onPick={setTab} />
-        {mem.folder && (
-          <OpenPath path={mem.folder.path} name="Open memory folder" icon={FolderOpen} onFail={setCantOpen} />
-        )}
-      </div>
-      <Lines lines={[...(error || cantOpen ? [error ?? CANT_OPEN] : []), ...(mem.folder?.problems ?? [])]} />
+      <MemoryBar tab={tab} setTab={setTab} folder={mem.folder} onCantOpen={setCantOpen} />
+      <ErrorLine
+        error={error ?? (cantOpen ? CANT_OPEN : null)}
+        onClear={clearing(clear, () => setCantOpen(false))}
+      />
       {tab === "todos" ? (
         <MemoryTodos files={mem.files} projects={data.projects} client={client} run={run} />
       ) : (

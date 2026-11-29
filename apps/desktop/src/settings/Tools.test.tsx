@@ -174,6 +174,9 @@ const row = (name: string) => screen.getByText(name, { selector: ".tname" }).clo
 // way to access the config file". Connections lists mcp.json, opens it, and signs in; there's no Add form.
 // The user, 2026-11-29: what you let out of ion's sandbox (Always, asked when the sandbox blocked it) says so on its
 // row (an icon, "Outside the sandbox" on hover); a click keeps it in again.
+/** The bar above a Tools tab: its buttons and its one marker. */
+const tabsBar = () => within(document.querySelector(".tabs2") as HTMLElement);
+
 describe("Settings → Tools: let out of the sandbox", () => {
   it("a server and a hook you let out show it, and a click keeps each in", async () => {
     let now = info();
@@ -217,7 +220,9 @@ describe("Settings → Tools → Connections", () => {
     expect(within(row("linear")).getByText("mcp.linear.app")).toBeTruthy();
     expect(within(row("linear")).queryByText(/\/mcp/)).toBeNull();
     expect(within(row("linear")).getByText("New")).toBeTruthy();
-    expect(screen.getByText("mcp.json: line 3 isn't valid JSON")).toBeTruthy();
+    // Quiet settings (the user, 2026-11-29): one marker by the tab's buttons, the problem on hover, not a line.
+    expect(tabsBar().getByRole("img", { name: "mcp.json: line 3 isn't valid JSON" })).toBeTruthy();
+    expect(screen.queryByText("mcp.json: line 3 isn't valid JSON")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Add/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open config file" }));
     expect(openFile).toHaveBeenCalledWith("/home/you/.ion/mcp.json");
@@ -373,13 +378,13 @@ describe("Settings → Tools → Connections: Ions can use", () => {
     expect(
       within(search).getByRole("switch", { name: "Ions can use search" }).getAttribute("aria-checked"),
     ).toBe("true");
-    expect(within(row("write")).getByText("Changed")).toBeTruthy();
+    expect(within(row("write")).getByRole("img", { name: /^Changed/ })).toBeTruthy();
     tools = {
       tools: [{ ...tools.tools[0]! }, { ...tools.tools[1]!, ions: true, changed: undefined as never }],
     };
     fireEvent.click(within(row("write")).getByRole("switch", { name: "Ions can use write" }));
     expect(c.call).toHaveBeenCalledWith("tools.setIonUse", { id: "files", tool: "write", on: true });
-    await waitFor(() => expect(within(row("write")).queryByText("Changed")).toBeNull());
+    await waitFor(() => expect(within(row("write")).queryByRole("img", { name: /^Changed/ })).toBeNull());
   });
 });
 
@@ -412,10 +417,10 @@ describe("Settings → Tools → Hooks", () => {
       "Hooks",
     );
     expect(await within(row("Ran")).findByText("Ran 2m ago")).toBeTruthy();
-    expect(within(row("Broke")).getByText("Failed: exit 1")).toBeTruthy();
+    expect(within(row("Broke")).getByRole("img", { name: "Failed: exit 1" })).toBeTruthy();
     // Tour, 2026-11-21: the last result sat in the 20px agents' column; it's with the switch.
     expect(within(row("Ran")).getByText("Ran 2m ago").closest(".acts2")).toBeTruthy();
-    expect(within(row("Slow")).getByText("Took too long")).toBeTruthy();
+    expect(within(row("Slow")).getByRole("img", { name: "Took too long" })).toBeTruthy();
     expect(within(row("Ran")).getByText("echo done >> /tmp/ion-tour-hooks.log")).toBeTruthy();
   });
 
@@ -483,13 +488,13 @@ describe("Settings → Tools with a locked keychain", () => {
     const skills = [{ ...base.skills[0]!, new: undefined, changed: true as const }];
     const now = info({ keychainProblem: "ion can't read your keychain", mcp: [server], hooks, skills });
     await open(toolsClient(() => now));
-    expect(await within(row("files")).findByText("Can't check")).toBeTruthy();
-    expect(screen.getByText("ion can't read your keychain")).toBeTruthy();
+    expect(await within(row("files")).findByRole("img", { name: /^Can't check/ })).toBeTruthy();
+    expect(tabsBar().getByRole("img", { name: "ion can't read your keychain" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
-    expect(await within(row("Log")).findByText("Can't check")).toBeTruthy();
+    expect(await within(row("Log")).findByRole("img", { name: /^Can't check/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Skills" }));
-    expect(await within(row("release")).findByText("Can't check")).toBeTruthy();
-    expect(screen.queryByText("Changed")).toBeNull();
+    expect(await within(row("release")).findByRole("img", { name: /^Can't check/ })).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /^Changed/ })).toBeNull();
   });
 });
 
@@ -574,7 +579,7 @@ describe("Settings → Tools: Import", () => {
     await open(c);
     fireEvent.click(await toolbar().findByRole("button", { name: "Use on every agent" }));
     expect(screen.queryByText("3 servers in Claude Code")).toBeNull();
-    expect(screen.getByText("ion couldn't read ~/.grok/config.toml")).toBeTruthy();
+    expect(toolbar().getByRole("img", { name: "ion couldn't read ~/.grok/config.toml" })).toBeTruthy();
     // Shown first: what each runs and the keys it needs. Nothing is imported yet.
     const gh = await findRow("github");
     expect(within(gh).getByText("github-mcp serve")).toBeTruthy();
@@ -690,8 +695,8 @@ describe("Settings → Tools: each agent's own", () => {
     const both = rows("sentry");
     expect(both).toHaveLength(2);
     for (const r of both) {
-      const chip = within(r).getByText("Differs");
-      expect(chip.getAttribute("title")).toBe("Runs something else");
+      const mark = within(r).getByRole("img", { name: "Differs: Runs something else" });
+      expect(mark.getAttribute("title")).toBe("Differs: Runs something else");
     }
   });
 
@@ -721,7 +726,7 @@ describe("Settings → Tools: each agent's own", () => {
     await open(c);
     await screen.findAllByText("sentry", { selector: ".tname" });
     const fresh = rows("sentry").find((r) => within(r).queryByText("New"))!;
-    expect(within(fresh).getByText("Differs").getAttribute("title")).toBe("Runs something else");
+    expect(within(fresh).getByRole("img", { name: "Differs: Runs something else" })).toBeTruthy();
   });
 
   it("an agent whose own tools are off in ion shows its rows dimmed, Off in ion", async () => {

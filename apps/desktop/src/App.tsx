@@ -10,6 +10,7 @@ import { useSystemNotifications } from "./notify.js";
 import { type Mode, Rail, useNeedCount } from "./Rail.js";
 import { openSearch, type Place, Search } from "./Search.js";
 import { Settings } from "./settings/Settings.js";
+import { Toasts } from "./toast.js";
 
 /** The first letter of your account's name, for the rail (the lab's "Y"). */
 function useInitial(): string {
@@ -97,6 +98,7 @@ export function App() {
         )}
       </div>
       <Search client={client} go={(to) => goTo(to, go)} />
+      <Toasts />
     </div>
   );
 }

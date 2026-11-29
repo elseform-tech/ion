@@ -1,9 +1,11 @@
 import { ApiCallError } from "@ion/client/browser";
-import { Folder, FolderOpen, Info } from "@ion/design-system";
+import { FolderOpen } from "@ion/design-system";
 import type { ProjectInfo } from "@ion/schema";
 import { open } from "@tauri-apps/plugin-dialog";
 import { type KeyboardEvent, useState } from "react";
 import { why } from "../callError.js";
+import { ErrorLine } from "../settings/marks.js";
+import { toast } from "../toast.js";
 
 /** A folder ion added: `gitSetUp` when it set up git there first (the files in its first commit; how many were left out). */
 export type Added = ProjectInfo & { gitSetUp?: { files: number; left: number } };
@@ -47,6 +49,8 @@ function useAddFolder(add: AddFolderFn, onAdded: (p: Added) => void) {
           setAdded(r);
           setError(null);
           setPath("");
+          // ion's git setup is a confirmation: a toast, not a line left under the menu (the user, 2026-11-29).
+          if (r.gitSetUp) toast(setUpLine(r.gitSetUp));
           onAdded(r);
         },
         (e: unknown) =>
@@ -69,11 +73,14 @@ function useAddFolder(add: AddFolderFn, onAdded: (p: Added) => void) {
     setError(null);
   };
   const yes = () => asking && void go(asking.path, true);
-  const clear = () => setAdded(null);
-  return { path, edit, error, added, browse, onKey, asking, working, yes, no: () => setAsking(null), clear };
+  const [clear, dismiss, no] = [() => setAdded(null), () => setError(null), () => setAsking(null)];
+  return {
+    ...{ path, edit, error, added, browse, onKey },
+    ...{ asking, working, yes, no, clear, dismiss },
+  };
 }
 
-/** What adding a folder says under it: ion's question, that it's working, or what it set up. */
+/** What adding a folder says under it: ion's question, or that it's working (what it set up is a toast). */
 function Status({ f }: { f: ReturnType<typeof useAddFolder> }) {
   if (f.working)
     return (
@@ -96,55 +103,11 @@ function Status({ f }: { f: ReturnType<typeof useAddFolder> }) {
       </div>
     );
   }
-  if (!f.added?.gitSetUp) return null;
-  return (
-    <div className="quiet">
-      <Info />
-      {setUpLine(f.added.gitSetUp)}
-    </div>
-  );
+  return null;
 }
 
 /**
- * Pick a folder of yours (Plan 21 audit, 2026-11-23: the app couldn't add one; only `ion projects add` could): the
- * system's folder picker in the app, a typed path in a browser. One that isn't a git repo gets ion's git setup once
- * you say yes, said in one line.
- */
-export function PickFolder({ add, onAdded }: { add: AddFolderFn; onAdded: (p: Added) => void }) {
-  const f = useAddFolder(add, onAdded);
-  return (
-    <>
-      <div className="ffolder">
-        {inTauri() ? (
-          <button className="btn" type="button" onClick={f.browse}>
-            <FolderOpen />
-            Pick a folder
-          </button>
-        ) : (
-          <input
-            className="fin"
-            aria-label="Folder"
-            placeholder="Folder path"
-            value={f.path}
-            onChange={(e) => f.edit(e.target.value)}
-            onKeyDown={f.onKey}
-          />
-        )}
-        {f.added && (
-          <span className="chip">
-            <Folder />
-            {f.added.name ?? f.added.id}
-          </span>
-        )}
-        {f.error && <div className="perr">{f.error}</div>}
-      </div>
-      <Status f={f} />
-    </>
-  );
-}
-
-/**
- * The project menu's Add folder (beside New project): the folder picker in the app; in a browser, a path typed in
+ * The sidebar's Open a folder (beside New project, under +; the user, 2026-11-29): the folder picker in the app; in a browser, a path typed in
  * its place. ion's question and its git setup are said under it.
  */
 export function AddFolder({ add, onAdded }: { add: AddFolderFn; onAdded: (p: Added) => void }) {
@@ -164,7 +127,7 @@ export function AddFolder({ add, onAdded }: { add: AddFolderFn; onAdded: (p: Add
           onChange={(e) => f.edit(e.target.value)}
           onKeyDown={(e) => (e.key === "Escape" ? setTyping(false) : f.onKey(e))}
         />
-        {f.error && <div className="perr">{f.error}</div>}
+        <ErrorLine error={f.error} onClear={f.dismiss} />
       </div>
     );
   return (
@@ -179,9 +142,9 @@ export function AddFolder({ add, onAdded }: { add: AddFolderFn; onAdded: (p: Add
         }}
       >
         <FolderOpen />
-        Add folder
+        Open a folder
       </button>
-      {f.error && <div className="perr">{f.error}</div>}
+      <ErrorLine error={f.error} onClear={f.dismiss} />
       <Status f={f} />
     </>
   );

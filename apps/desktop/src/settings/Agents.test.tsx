@@ -113,9 +113,8 @@ describe("Settings → Agents", () => {
     fireEvent.click(check);
     expect(c.call).toHaveBeenCalledWith("judge.check", { harness: "codex" });
     const grokRow = screen.getByRole("switch", { name: "Grok Build: avoid unless I ask" }).closest(".hrow")!;
-    expect(grokRow.textContent).toContain("Checked as judge");
-    // Plan 21 Task 3: "judge" is explained on hover, not in hint text.
-    expect(within(grokRow as HTMLElement).getByText("Checked as judge").title).toMatch(
+    // Plan 21 Task 3: "judge" is explained on hover, not in hint text; quiet settings (2026-11-29): a mark, not a line.
+    expect(within(grokRow as HTMLElement).getByRole("img", { name: /^Checked as judge/ }).title).toMatch(
       /decides Auto's calls/,
     );
   });

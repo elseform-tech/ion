@@ -3,12 +3,13 @@ import { PlugZap, Wrench } from "@ion/design-system";
 import type { HarnessInfo, McpToolInfo, OwnServerInfo, ToolsInfo } from "@ion/schema";
 import { type ReactNode, useState } from "react";
 import { useCallError } from "../callError.js";
-import { AccessFields, Needs, useAccess } from "./server-access.js";
+import { AccessFields, NeedMark, Needs, useAccess } from "./server-access.js";
 import { Switch } from "./Switch.js";
 import { ServerToolsList } from "./ToolsServerTools.js";
 import { OutsideMark, reread, short, stateOf, ToolRow } from "./tools-parts.js";
 import { Faces, fromOf, type Merged, merge, OwnRow, offIn, type Whose, whoseRows } from "./tools-own.js";
 import { projectsFile } from "../projectName.js";
+import { ErrorLine } from "./marks.js";
 
 type Part = {
   client: IonClient;
@@ -67,7 +68,7 @@ function ToolsButton(p: { s: McpToolInfo; open: boolean; onClick: () => void }) 
 }
 
 function ServerRow({ s, part, r }: { s: McpToolInfo; part: Part; r: Merged<McpToolInfo> }) {
-  const { error, run, open, setOpen, signIn, saveKeys } = useAccess(part.client, s.id, part.set);
+  const { error, clear, run, open, setOpen, signIn, saveKeys } = useAccess(part.client, s.id, part.set);
   const [tools, setTools] = useState(false);
   const state = s.needs === "can't reach" ? "Can't reach" : stateOf(s, part.locked);
   const chip = state ?? (r.differs ? "Differs" : null);
@@ -79,6 +80,7 @@ function ServerRow({ s, part, r }: { s: McpToolInfo; part: Part; r: Merged<McpTo
         name={s.name}
         chip={chip}
         {...(chip === "Differs" && r.differs ? { chipTitle: r.differs } : {})}
+        marks={<NeedMark needs={s.needs} missing={missing} />}
         line={whereOf(s)}
         {...(s.origin ? { origin: s.origin } : {})}
         at={part.at === s.name}
@@ -110,7 +112,7 @@ function ServerRow({ s, part, r }: { s: McpToolInfo; part: Part; r: Merged<McpTo
       />
       {tools && <ServerToolsList client={part.client} id={s.id} />}
       <AccessFields open={open} missing={missing} saveKeys={saveKeys} signIn={signIn} />
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
     </>
   );
 }
@@ -130,7 +132,7 @@ function rowsOf(info: ToolsInfo): Merged<McpToolInfo>[] {
  * turn it on, which is consent to exactly what it runs; one that runs code from the repo has none: ion asks in each chat.
  */
 function RepoRow({ s, part }: { s: OwnServerInfo; part: Part }) {
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const repo = s.repo!;
   return (
     <>
@@ -162,7 +164,7 @@ function RepoRow({ s, part }: { s: OwnServerInfo; part: Part }) {
           )
         }
       />
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
     </>
   );
 }
@@ -190,8 +192,6 @@ export function Connections(p: {
   const repos = info.own.servers.filter((s) => s.repo && (p.whose === "all" || p.whose === s.agent));
   return (
     <>
-      {info.mcpProblem && <div className="perr">{info.mcpProblem}</div>}
-      {info.keychainProblem && <div className="perr">{info.keychainProblem}</div>}
       {(rows.length > 0 || leftOut.length > 0 || repos.length > 0 || extra.length > 0) && (
         <div className="group">
           {rows.map((r, i) =>

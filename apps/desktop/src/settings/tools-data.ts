@@ -1,6 +1,7 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
 import { EV, type ImportInfo, type ToolsInfo } from "@ion/schema";
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "../toast.js";
 
 /** What the daemon's Tools events mean here: read the list again. */
 const REREAD: string[] = [EV.toolSignedIn, EV.toolNeedsSignIn, EV.hookRan];
@@ -69,6 +70,8 @@ export function useImports(client: IonClient, set: (info: ToolsInfo) => void): I
     const r = await client.call("tools.import", { names, ...(repo ? { repo } : {}) });
     show(null);
     await Promise.all([client.call("tools.list", {}).then(set), read()]);
+    const n = names.length - r.skipped.length;
+    if (n > 0) toast(n === 1 ? "Imported" : `Imported ${n}`);
     // What didn't come in, and why (task review, 2026-11-21: it was never said).
     if (r.skipped.length)
       throw new ApiCallError("invalid", r.skipped.map((x) => `${x.name}: ${x.why}`).join("\n"));

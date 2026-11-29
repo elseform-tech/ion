@@ -112,6 +112,12 @@ export {
   Library,
   PackageCheck,
   RefreshCw,
+  // Settings' state marks (quiet settings, 2026-11-29)
+  Ban,
+  CircleArrowUp,
+  Lock,
+  LogIn,
+  Unplug,
 } from "lucide-react";
 export { Avatar, type BotState } from "./Avatar.js";
 export { botFor } from "./bots.js";

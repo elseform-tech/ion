@@ -10,6 +10,7 @@ import {
 import { useEffect, useState } from "react";
 import { useCallError } from "../callError.js";
 import { Switch } from "./Switch.js";
+import { ErrorLine } from "./marks.js";
 
 const NAME = "Check the agents each night";
 
@@ -90,7 +91,7 @@ function changed(i: AgentChecksInfo, c: Change): AgentChecksInfo {
 function useChecks(client: IonClient) {
   const [info, setInfo] = useState<AgentChecksInfo | null>(null);
   const [going, setGoing] = useState(false);
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   // An older ion without the check: nothing to show.
   useEffect(
     () =>
@@ -112,7 +113,7 @@ function useChecks(client: IonClient) {
       setInfo,
     );
   };
-  return { info, busy: going || !!info?.running, error, save, now };
+  return { info, busy: going || !!info?.running, error, clear, save, now };
 }
 
 /**
@@ -122,7 +123,7 @@ function useChecks(client: IonClient) {
  * that failed), which opens what failed.
  */
 export function AgentChecks({ client }: { client: IonClient }) {
-  const { info, busy, error, save, now } = useChecks(client);
+  const { info, busy, error, clear, save, now } = useChecks(client);
   const [open, setOpen] = useState(false);
   if (!info) return null;
   return (
@@ -154,7 +155,7 @@ export function AgentChecks({ client }: { client: IonClient }) {
         info.agents.map((a) => (
           <AgentLine key={a.agent} a={a} onPick={(on) => save({ pick: { [a.agent]: on } })} />
         ))}
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
     </div>
   );
 }

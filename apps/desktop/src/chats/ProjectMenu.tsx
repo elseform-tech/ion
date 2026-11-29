@@ -1,9 +1,10 @@
-import { Check, ChevronsUpDown, Folder, FolderPlus, Layers, Search, Star } from "@ion/design-system";
+import { Check, ChevronsUpDown, Folder, FolderPlus, Layers, Plus, Search, Star } from "@ion/design-system";
 import type { NeedInfo, ProjectInfo } from "@ion/schema";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { useDismiss } from "./dismiss.js";
 import { type AddFolderFn, AddFolder } from "../start/PickFolder.js";
 import { projectName } from "../projectName.js";
+import { ErrorLine } from "../settings/marks.js";
 
 type Pick = { project: string | null; onPick: (id: string | null) => void };
 
@@ -116,32 +117,53 @@ export function NewProject({
         }}
         onKeyDown={onKey}
       />
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={() => setError(null)} />
     </div>
   );
 }
 
-/** The menu's New project, and Add folder (Plan 21) where ion can add one. */
-function Adders(p: {
+/**
+ * The sidebar's + (the user, 2026-11-29: projects aren't a first-run step): New project (ion makes its folder in its own
+ * projects folder) and Open a folder of yours, where ion can add one (ion's git setup asked first for one that isn't a
+ * repo). What you added opens, with a new chat in it.
+ */
+export function AddProject(p: {
   onNew: (name: string) => Promise<unknown>;
-  onAddFolder?: AddFolderFn;
+  onAddFolder: AddFolderFn | undefined;
   onPick: (id: string) => void;
-  close: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const close = () => setOpen(false);
+  useDismiss(open, wrap, close);
   return (
-    <>
-      <NewProject onNew={(name) => p.onNew(name).then(p.close)} />
-      {p.onAddFolder && (
-        <AddFolder
-          add={p.onAddFolder}
-          onAdded={(added) => {
-            p.onPick(added.id);
-            // ion's git setup is said in the menu; otherwise it's done.
-            if (!added.gitSetUp) p.close();
-          }}
-        />
+    <div className="pwrap padd" ref={wrap}>
+      <button
+        className="ib"
+        type="button"
+        title="Add project"
+        aria-label="Add project"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Plus />
+      </button>
+      {open && (
+        <div className="pmenu">
+          <NewProject onNew={(name) => p.onNew(name).then(close)} />
+          {p.onAddFolder && (
+            <AddFolder
+              add={p.onAddFolder}
+              onAdded={(added) => {
+                p.onPick(added.id);
+                close();
+              }}
+            />
+          )}
+        </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -149,9 +171,6 @@ export function ProjectMenu(
   p: Pick & {
     projects: ProjectInfo[];
     needs: NeedInfo[];
-    onNew: (name: string) => Promise<unknown>;
-    /** Adds a folder of yours (Plan 21: the app couldn't). */
-    onAddFolder?: AddFolderFn;
   },
 ) {
   const [open, setOpen] = useState(false);
@@ -190,7 +209,6 @@ export function ProjectMenu(
             close();
           }}
         />
-        <Adders onNew={p.onNew} onAddFolder={p.onAddFolder} onPick={p.onPick} close={close} />
       </div>
     </div>
   );
