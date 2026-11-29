@@ -81,6 +81,9 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
     daemon's log only, because its own tools look around on ordinary work. Live, opencode's git read other chats'
     worktrees on a plain "say hi".
   - App starts (`com.apple.lsd.*`, the quarantine resolver, Apple Events).
+  - opencode refreshing its models list in its own cache (`models.json`, via `models.json.<pid>.<time>.tmp`). The
+    cache is read-only to every run because opencode's npm plugin code lives there, and opencode runs fine without
+    the refresh. Live, once the list was stale, every opencode chat asked about it.
   - Every other macOS service.
   - The network.
 

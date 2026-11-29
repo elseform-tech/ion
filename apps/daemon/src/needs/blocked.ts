@@ -23,6 +23,18 @@ const ION_FILES = "tried to reach ion's files: not allowed";
 const APPS = "tried to start an app outside the sandbox: not allowed";
 const NETWORK = "tried to use the network: not allowed here";
 const service = (name: string) => `tried to use macOS service ${name}: not allowed`;
+const MODELS = "tried to refresh opencode's models list: not allowed";
+
+/**
+ * opencode refreshing its models list in its own cache folder (`models.json`, written as `models.json.<pid>.<time>.tmp`
+ * then renamed): read-only to every run, since opencode's npm plugin code lives there too (final review, 2026-11-22),
+ * and opencode runs fine without it. Refused, never asked (live sandbox eval, 2026-11-29: once the list was stale,
+ * every opencode chat asked about it).
+ */
+const isModelsRefresh = (i: Item, w: ItemsWhere) =>
+  i.op === "write" &&
+  /\/opencode\/models\.json(\.\d+\.\d+\.tmp)?$/.test(i.target) &&
+  w.noWrite.some((n) => inside(i.target, n));
 
 /** Whose settings a path in an agent's config is (its words for the risky line). */
 function agentOf(p: string): string {
@@ -48,6 +60,7 @@ export function itemsOf(denials: Denial[], w: ItemsWhere): { offer: Item[]; refu
     if (item === null) continue;
     if (typeof item === "string") refused.add(item);
     else if (isIons(item, w)) refused.add(ION_FILES);
+    else if (isModelsRefresh(item, w)) refused.add(MODELS);
     else if (offer.size < MAX) offer.set(`${item.op} ${item.target}`, withRisk(item, w));
   }
   return { offer: [...offer.values()], refused: [...refused].map((text) => ({ text })) };

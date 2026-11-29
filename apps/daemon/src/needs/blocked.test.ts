@@ -82,6 +82,24 @@ describe("what the sandbox blocked, as items", () => {
     ]);
   });
 
+  // Live sandbox eval, 2026-11-29: opencode refreshing its models list in its read-only cache asked in every chat once
+  // the list was stale; it runs fine without it, so it's refused, never asked.
+  it("refuses opencode's models list refresh, never asks", () => {
+    const cache = "/Users/me/.cache/opencode";
+    const w = { ...where, noWrite: [...where.noWrite, cache] };
+    const r = itemsOf(
+      [
+        d("file-write-create", `${cache}/models.json.75626.1795961682602.tmp`),
+        d("file-write-create", `${cache}/models.json`),
+        d("file-write-create", `${cache}/node_modules/x/index.js`),
+      ],
+      w,
+    );
+    expect(r.refused.map((x) => x.text)).toEqual(["tried to refresh opencode's models list: not allowed"]);
+    expect(r.offer.map((i) => i.target)).toEqual([`${cache}/node_modules/x/index.js`]);
+    expect(r.offer[0]?.risky).toBeTruthy();
+  });
+
   it("says when a write is to an agent's settings: the agent's own for its run, another's otherwise", () => {
     const writes = [d("file-write-create", "/Users/me/.claude/settings.json")];
     expect(itemsOf(writes, where).offer[0]?.risky).toBe(
