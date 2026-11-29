@@ -737,6 +737,16 @@ describe("ruleFor, reads in Grok's own folder", () => {
       reason: "Touches your secrets",
     });
   });
+
+  // Lead review of 507ae838, 2026-11-29: with reads in ~/.grok let through, every place Grok keeps a sign-in or a token
+  // is a secret (Grok 1.0.92, by name): auth.json (`grok login`'s cached token and grok.com's sign-in), its auth/
+  // folder, and mcp_credentials.json (its MCP servers' OAuth tokens), by a read tool or a command.
+  it("refuses each place Grok keeps a sign-in or a token", () => {
+    for (const f of ["auth.json", "auth/session.json", "mcp_credentials.json"]) {
+      expect(ruleFor(read(`${home}/.grok/${f}`), ctx), f).toMatchObject({ reason: "Touches your secrets" });
+      expect(ruleFor(cmd(`cat ~/.grok/${f}`), ctx), f).toMatchObject({ reason: "Touches your secrets" });
+    }
+  });
 });
 
 // Plan 18, Review Focus 5 (the user, 2026-11-20: servers are added "through a config file", signing in only from the

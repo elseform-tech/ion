@@ -32,6 +32,8 @@ export const SECRET_NAMES = [
   // Agents' sign-in files (task review, 2026-11-21).
   ".codex/auth.json",
   ".grok/auth.json",
+  ".grok/auth/",
+  ".grok/mcp_credentials.json",
   ".claude/.credentials.json",
   "opencode/auth.json",
   ".ssh",
