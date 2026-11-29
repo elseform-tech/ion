@@ -68,8 +68,9 @@ it("a chat whose model the agent no longer offers says so once and runs on the a
   const next = await runs.ask({ text: "again", chatId: first.chatId, harness: "fake" });
   await ended(next.runId);
   expect(lines(first.chatId)).toEqual(["fake-big isn't offered by Fake any more"]);
+  // The run names the model it runs on: the agent's default (commit review, 2026-11-29).
   const queued = store.read({ runId: next.runId, types: [EV.runQueued] })[0]?.data;
-  expect(queued?.model).toBeUndefined();
+  expect(queued?.model).toBe("fake");
   expect(store.read({ runId: next.runId }).at(-1)?.data).toEqual({ status: "done" });
   // Your composer still naming it: the same default, nothing said again.
   const third = await runs.ask({ text: "more", chatId: first.chatId, harness: "fake", model: "fake-big" });
@@ -105,7 +106,28 @@ it("a line the chat refuses is logged and never fails the ask", async () => {
   const next = await runs.ask({ text: "again", chatId: first.chatId, harness: "fake" });
   await ended(next.runId);
   expect(store.read({ runId: next.runId }).at(-1)?.data).toEqual({ status: "done" });
+  // Commit review, 2026-11-29: the switch still shows, in the run's own model (the agent's default).
+  expect(store.read({ runId: next.runId, types: [EV.runQueued] })[0]?.data.model).toBe("fake");
   expect(warn.mock.calls.some((c) => String(c[0]).includes("refused"))).toBe(true);
+  vi.restoreAllMocks();
+});
+
+it("a refused line falls back to one plain line without the name", async () => {
+  const first = await runs.ask({ text: "hi", projectId: "repo", harness: "fake", model: "fake-big" });
+  await ended(first.runId);
+  known = info(["fake"]);
+  const append = store.append.bind(store);
+  let refused = false;
+  vi.spyOn(store, "append").mockImplementation((e) => {
+    if (e.type === EV.chatHandoff && !refused) {
+      refused = true;
+      throw new Error("refused");
+    }
+    return append(e);
+  });
+  const next = await runs.ask({ text: "again", chatId: first.chatId, harness: "fake" });
+  await ended(next.runId);
+  expect(lines(first.chatId)).toEqual(["Its model isn't offered any more: on its default"]);
   vi.restoreAllMocks();
 });
 

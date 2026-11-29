@@ -50,9 +50,11 @@ export async function withoutGone<A extends { model?: string }>(
   if (!info || !notOffered(info, model)) return args;
   if (c.chatId) sayGone(d.store, { chatId: c.chatId, text: goneLine(model, info.label), harness: c.harness });
   else sayOnce(`A chat ion starts: ${goneLine(model, info.label)}; it uses its default`);
+  // The run names the model it runs on, the agent's default, so the chat's pill and events show the change even when
+  // its line couldn't be kept (commit review, 2026-11-29); an agent with no named default runs on its own.
   const rest = { ...args };
   delete rest.model;
-  return rest;
+  return info.defaultModel ? { ...rest, model: info.defaultModel } : rest;
 }
 
 /** The chat's one line, said once per chat and model; a line the chat refuses is logged, never failing the ask. */
@@ -62,12 +64,23 @@ function sayGone(store: EventStore, l: { chatId: string; text: string; harness: 
       .read({ chatId: l.chatId, types: [EV.chatHandoff] })
       .some((e) => e.data.text === l.text);
     if (said) return;
-    const data = { kind: "model", text: l.text, to: l.harness };
-    store.append({ chatId: l.chatId, runId: null, origin: "daemon", type: EV.chatHandoff, data });
-  } catch (e) {
-    console.warn(`A model no longer offered: the chat's line wasn't kept (${(e as Error).message})`);
+    append(store, l.chatId, { kind: "model", text: l.text, to: l.harness });
+  } catch {
+    // One plain line without the name, then the log (commit review, 2026-11-29).
+    try {
+      append(store, l.chatId, {
+        kind: "model",
+        text: "Its model isn't offered any more: on its default",
+        to: l.harness,
+      });
+    } catch (e) {
+      console.warn(`A model no longer offered: the chat's line wasn't kept (${(e as Error).message})`);
+    }
   }
 }
+
+const append = (store: EventStore, chatId: string, data: Record<string, unknown>) =>
+  store.append({ chatId, runId: null, origin: "daemon", type: EV.chatHandoff, data });
 
 /** What ion said of models no longer offered, once each (the daemon's log). */
 const saidOwn = new Set<string>();

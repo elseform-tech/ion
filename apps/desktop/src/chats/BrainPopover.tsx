@@ -218,6 +218,15 @@ function useFit(harness: string) {
 }
 
 /** The lab's `.bpop`: Agent, Model and Effort columns; agents not ready are disabled and say why. */
+/**
+ * Where the brain comes from, for the footer: your pick (a new chat has no chat yet: tour of PR #63, 2026-11-29), this
+ * chat's (an open chat's pick), else the agent's own.
+ */
+function sourceOf(picked: boolean, fresh: boolean, h: HarnessInfo | undefined): string {
+  if (picked) return fresh ? "your pick" : "this chat";
+  return h?.label ?? "the agent";
+}
+
 export function BrainPopover(p: {
   harnesses: HarnessInfo[];
   brain: Brain;
@@ -258,7 +267,7 @@ export function BrainPopover(p: {
       <div className="bp-f">
         <Layers />
         <span>
-          {effortLabel(b.effort)} · from <b>{p.picked ? "this chat" : (h?.label ?? "the agent")}</b>
+          {effortLabel(b.effort)} · from <b>{sourceOf(p.picked, !!p.auto, h)}</b>
         </span>
       </div>
     </div>
