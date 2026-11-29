@@ -104,17 +104,17 @@ describe("a catalog's counts", () => {
   });
 });
 
+/** A marketplace folder (no git needed: read as fetched). */
+function market(plugins: object[], make: (root: string) => void = () => {}) {
+  const root = mkdtempSync(join(tmpdir(), "ion-market-"));
+  put(join(root, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "m", plugins }));
+  make(root);
+  return root;
+}
+
 // Commit security review, 2026-11-29: the walk counted only files (a tree of empty folders went uncapped), each entry
 // had its own budget while entries were unbounded, and the same folder was walked once per entry.
 describe("a catalog's counts share one budget", () => {
-  /** A marketplace folder (no git needed: read as fetched). */
-  function market(plugins: object[], make: (root: string) => void = () => {}) {
-    const root = mkdtempSync(join(tmpdir(), "ion-market-"));
-    put(join(root, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "m", plugins }));
-    make(root);
-    return root;
-  }
-
   it("a folder of many empty folders gets none", async () => {
     const { mkdirSync } = await import("node:fs");
     const { readCatalog } = await import("./catalog.js");
@@ -138,7 +138,7 @@ describe("a catalog's counts share one budget", () => {
     // Room for the kit once, not twice: both still get counts (the same folder, read once).
     const files = (await import("./tree.js")).filesUnder(join(twice, "kit")).length;
     const caps = { entry: { files: 1000, bytes: 1e8 }, all: { files: files + 15, bytes: 1e8 } };
-    const one = readCatalog(twice, "u", "c", caps);
+    const one = readCatalog(twice, "u", "c", { caps });
     expect(one.plugins.map((p) => p.counts?.skill)).toEqual([1, 1]);
     const two = market(
       [
@@ -150,7 +150,7 @@ describe("a catalog's counts share one budget", () => {
         kit(join(root, "b"));
       },
     );
-    const shared = readCatalog(two, "u", "c", caps);
+    const shared = readCatalog(two, "u", "c", { caps });
     expect(shared.plugins[0]!.counts?.skill).toBe(1);
     expect(shared.plugins[1]!.counts).toBeUndefined();
   });
@@ -164,5 +164,53 @@ describe("a catalog's counts share one budget", () => {
     const c = readCatalog(market(many), "u", "c");
     expect(c.plugins).toHaveLength(500);
     expect(c.notes).toContain("3 more plugins left out: ion reads the first 500");
+  });
+});
+
+// Commit review, 2026-11-29: the shared budget was checked only after a folder's walk, a refused folder was walked
+// again for each entry naming it, and a walk that stopped early or failed didn't charge what it had spent.
+describe("a catalog's counting budget, exactly", () => {
+  const many = (root: string, n: number) => {
+    for (let i = 0; i < n; i++) put(join(root, `${i}.txt`), "x");
+  };
+
+  it("never walks past what's left of the catalog's budget", async () => {
+    const { readCatalog } = await import("./catalog.js");
+    const at = market(
+      [
+        { name: "a", source: "./a" },
+        { name: "b", source: "./b" },
+      ],
+      (root) => {
+        kit(join(root, "a"));
+        many(join(root, "b"), 600);
+      },
+    );
+    const caps = { entry: { files: 1e6, bytes: 1e9 }, all: { files: 100, bytes: 1e9 } };
+    const spent = { files: 0, bytes: 0 };
+    const c = readCatalog(at, "u", "c", { caps, spent });
+    expect(c.plugins[0]!.counts?.skill).toBe(1);
+    expect(c.plugins[1]!.counts).toBeUndefined();
+    expect(spent.files).toBeLessThanOrEqual(caps.all.files + 1);
+  });
+
+  it("a refused folder is walked once, however many entries name it", async () => {
+    const { readCatalog } = await import("./catalog.js");
+    const names = Array.from({ length: 5 }, (_, i) => ({ name: `p${i}`, source: "./big" }));
+    const at = market(names, (root) => many(join(root, "big"), 300));
+    const caps = { entry: { files: 100, bytes: 1e9 }, all: { files: 1e6, bytes: 1e9 } };
+    const spent = { files: 0, bytes: 0 };
+    readCatalog(at, "u", "c", { caps, spent });
+    expect(spent.files).toBeLessThanOrEqual(101);
+  });
+
+  it("a walk charges files and bytes together, and a folder it can't read is over", async () => {
+    const { smallEnough } = await import("./tree.js");
+    const at = mkdtempSync(join(tmpdir(), "ion-walk-"));
+    put(join(at, "f.txt"), "0123456789");
+    const spent = { files: 0, bytes: 0 };
+    expect(smallEnough(at, { files: 0, bytes: 100 }, spent)).toBe(false);
+    expect(spent).toEqual({ files: 1, bytes: 10 });
+    expect(smallEnough(join(at, "nope"), { files: 10, bytes: 100 })).toBe(false);
   });
 });

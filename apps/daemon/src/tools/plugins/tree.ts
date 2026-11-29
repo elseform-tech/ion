@@ -40,7 +40,12 @@ export type Spent = { files: number; bytes: number };
  * folder is looked at before it's read (Plan 24 Task 6 review and commit security review, 2026-11-29).
  */
 export function smallEnough(dir: string, max: Spent, spent: Spent = { files: 0, bytes: 0 }): boolean {
-  const over = (size: number) => ++spent.files > max.files || (spent.bytes += size) > max.bytes;
+  // Both always charged (commit review, 2026-11-29: a short-circuit skipped the bytes); what's walked stays spent.
+  const over = (size: number) => {
+    spent.files += 1;
+    spent.bytes += size;
+    return spent.files > max.files || spent.bytes > max.bytes;
+  };
   const walk = (at: string, depth: number): boolean =>
     readdirSync(at).every((n) => {
       const st = lstatSync(join(at, n));
@@ -48,7 +53,12 @@ export function smallEnough(dir: string, max: Spent, spent: Spent = { files: 0, 
       const deeper = st.isDirectory() && n !== ".git" && depth < MAX_DEPTH;
       return !deeper || walk(join(at, n), depth + 1);
     });
-  return walk(dir, 0);
+  // A folder ion can't read or look at is over: nothing is counted from it.
+  try {
+    return walk(dir, 0);
+  } catch {
+    return false;
+  }
 }
 
 /**

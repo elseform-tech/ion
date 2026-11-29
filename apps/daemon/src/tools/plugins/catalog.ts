@@ -77,6 +77,26 @@ const ENTRIES_MAX = 500;
 type Counting = { caps: Caps; spent: Spent; seen: Map<string, Pick<CatalogEntry, "counts">> };
 
 /**
+ * A folder's counts, walked within its own cap and what's left of the catalog's (checked before, never after: the
+ * whole read walks no more than the catalog's budget); what the walk spent is charged, however it ended.
+ */
+function walkedCounts(at: string, c: Counting): Pick<CatalogEntry, "counts"> {
+  const left = (k: keyof Spent) => Math.min(c.caps.entry[k], c.caps.all[k] - c.spent[k]);
+  const max = { files: left("files"), bytes: left("bytes") };
+  if (max.files <= 0 || max.bytes <= 0) return {};
+  const mine: Spent = { files: 0, bytes: 0 };
+  try {
+    if (!smallEnough(at, max, mine)) return {};
+  } finally {
+    c.spent.files += mine.files;
+    c.spent.bytes += mine.bytes;
+  }
+  const counts: Partial<Record<PluginPartKind, number>> = {};
+  for (const p of readParts(at, at)) counts[p.kind] = (counts[p.kind] ?? 0) + 1;
+  return Object.keys(counts).length ? { counts } : {};
+}
+
+/**
  * Its parts by kind, read from its folder when that's in this repo (nothing is run). The folder must be a real one
  * inside the fetched repo (no `..`, nothing absolute, no link on the way: install's rules) and fit both its own cap and
  * what's left of the catalog's; each folder is read once. Else no counts (Plan 24 Task 6 review and commit security
@@ -88,14 +108,9 @@ function countsOf(dir: string, s: Source, url: string, c: Counting): Pick<Catalo
     const at = folderIn(dir, s.path);
     const known = c.seen.get(at);
     if (known) return known;
-    const mine: Spent = { files: 0, bytes: 0 };
-    const fits = smallEnough(at, c.caps.entry, mine);
-    c.spent.files += mine.files;
-    c.spent.bytes += mine.bytes;
-    if (!fits || c.spent.files > c.caps.all.files || c.spent.bytes > c.caps.all.bytes) return {};
-    const counts: Partial<Record<PluginPartKind, number>> = {};
-    for (const p of readParts(at, at)) counts[p.kind] = (counts[p.kind] ?? 0) + 1;
-    const got = Object.keys(counts).length ? { counts } : {};
+    // Refused too is kept: a folder is walked once, however many entries name it (commit review, 2026-11-29).
+    c.seen.set(at, {});
+    const got = walkedCounts(at, c);
     c.seen.set(at, got);
     return got;
   } catch {
@@ -104,7 +119,15 @@ function countsOf(dir: string, s: Source, url: string, c: Counting): Pick<Catalo
 }
 
 /** The marketplace in the repo fetched to `dir` at `commit`; each entry left out is a line in `notes`. */
-export function readCatalog(dir: string, url: string, commit: string, caps: Caps = CAPS): PluginCatalog {
+/** `o.spent`: what counting walked, in all (tests read it). */
+export function readCatalog(
+  dir: string,
+  url: string,
+  commit: string,
+  o: { caps?: Caps; spent?: Spent } = {},
+): PluginCatalog {
+  const caps = o.caps ?? CAPS;
+  const spent = o.spent ?? { files: 0, bytes: 0 };
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(join(dir, ".claude-plugin", "marketplace.json"), "utf8"));
@@ -115,7 +138,7 @@ export function readCatalog(dir: string, url: string, commit: string, caps: Caps
   const root = clip(isObj(raw.metadata) ? raw.metadata.pluginRoot : "", 300) || ".";
   const here = { url, commit, root };
   const notes: string[] = [];
-  const counting: Counting = { caps, spent: { files: 0, bytes: 0 }, seen: new Map() };
+  const counting: Counting = { caps, spent, seen: new Map() };
   const all = (Array.isArray(raw.plugins) ? raw.plugins : []).filter(isObj);
   if (all.length > ENTRIES_MAX)
     notes.push(`${all.length - ENTRIES_MAX} more plugins left out: ion reads the first ${ENTRIES_MAX}`);
