@@ -3221,10 +3221,13 @@ const EVN={pre:'Before a tool runs',post:'After a tool runs',prompt:'Before a me
 const ION_WHERE={pre:'ion, before each tool call',post:'ion, after each tool call',prompt:'ion, before each message',session:'ion, when a session starts',turn:'ion, when a turn ends'};
 const PLUGINS=[
   {id:'hookify',n:'hookify',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
-    {id:'h1',k:'hook',ev:'pre',m:'Bash|Edit|Write|MultiEdit',u:['python'],on:true,refuse:false},
-    {id:'h2',k:'hook',ev:'post',m:'Bash|Edit|Write|MultiEdit',u:['python'],on:false},
-    {id:'h3',k:'hook',ev:'prompt',u:['python'],on:false},
-    {id:'h4',k:'hook',ev:'turn',u:['python'],on:false,cant:['codex','grok'],why:'Needs Claude Code’s transcript'},
+    /* conv: its rules on the conversation (Claude's transcript) fire on Claude Code only, its Bash and file rules
+       everywhere (the user, 2026-11-29): a muted note; "Can't fully run on …" (warning) only for a part that truly
+       can't run on an agent */
+    {id:'h1',k:'hook',ev:'pre',m:'Bash|Edit|Write|MultiEdit',u:['python'],on:true,refuse:false,conv:true},
+    {id:'h2',k:'hook',ev:'post',m:'Bash|Edit|Write|MultiEdit',u:['python'],on:false,conv:true},
+    {id:'h3',k:'hook',ev:'prompt',u:['python'],on:false,conv:true},
+    {id:'h4',k:'hook',ev:'turn',u:['python'],on:false,conv:true},
     {id:'s1',k:'skill',n:'writing-rules',sz:1.8,w:'all',on:true},
     {id:'c1',k:'command',n:'/hookify',line:'and /hookify:list, :configure, :help',cnt:4,sz:.9,w:['claude','grok'],on:false},
     {id:'a1',k:'agent',n:'conversation-analyzer',sz:.6,w:['claude','grok'],on:false}]},
@@ -3304,7 +3307,7 @@ const pwhere=x=>`<span class="all" title="${esc(pwt(x))}">${x.k==='hook'&&!x.w?p
 const pagents=x=>x.w==='all'?AG4:x.w||[];
 const ptok=x=>x.sz?`<span class="part" title="${pagents(x).map((a,i)=>`${LIB[a].name} ${(x.sz+(i?0:.1)).toFixed(1)}k`).join(' · ')}">${x.sz.toFixed(1)}k tokens</span>`:'';
 const pline=x=>[x.m?`<span class="part mono">${esc(x.m)}</span>`:'',x.line?`<span class="part">${x.line}</span>`:'',
-  ...(x.u||[]).map(u=>`<span class="part use"><i data-lucide="${PUSE[u][0]}"></i>${PUSE[u][1]}</span>`),ptok(x),
+  ...(x.u||[]).map(u=>`<span class="part use"><i data-lucide="${PUSE[u][0]}"></i>${PUSE[u][1]}</span>`),ptok(x),x.conv?'<span class="part" title="Its other rules run on every agent">Rules on the conversation: Claude Code only</span>':'',
   x.cant?`<span class="part warn" title="${esc(x.why)}">Can’t fully run on ${x.cant.map(a=>LIB[a].name).join(', ')}</span>`:'',pneed(x),x.cantrun?`<span class="part warn">${esc(x.cantrun)}</span>`:''].join('');
 const pchip=x=>x.cantrun?'Can’t run here':x.st==='changed'?'Changed':x.stale?'Not used lately':null;
 const pneed=x=>x.need==='Sign in'?'<span class="part warn">Needs sign-in</span>':x.need?`<span class="part warn">Needs a key: <span class="mono">${x.key}</span></span>`:'';
@@ -3349,7 +3352,7 @@ const plugFind=key=>{ const [pid,id]=key.split(':'); if(pid==='ask') return CATA
    its hooks under their event in Hooks; each says which plugin (the puzzle) */
 const plugParts=k=>PLUGINS.flatMap(p=>p.parts.filter(x=>x.k===k).map(x=>[p,x]));
 const plugElse=(k,ic)=>plugParts(k).map(([p,x])=>trow(ic,pname(x),pchip(x),pline(x),tfaces(['ion']),`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}${tout(`p:${p.id}:${x.id}`,x)}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`,{plug:p.n})).join('');
-const plugHooks=ev=>plugParts('hook').filter(([,x])=>x.ev===ev&&!x.w&&!x.cantrun).map(([p,x])=>trow('puzzle',p.n,pchip(x),[x.m?`<span class="part mono">${esc(x.m)}</span>`:'',...(x.u||[]).map(u=>`<span class="part use"><i data-lucide="${PUSE[u][0]}"></i>${PUSE[u][1]}</span>`),ptok(x),x.cant?`<span class="part warn" title="${esc(x.why)}">Can’t fully run on ${x.cant.map(a=>LIB[a].name).join(', ')}</span>`:''].join(''),'',`${tout(`p:${p.id}:${x.id}`,x)}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(p.n)}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`)).join('');
+const plugHooks=ev=>plugParts('hook').filter(([,x])=>x.ev===ev&&!x.w&&!x.cantrun).map(([p,x])=>trow('puzzle',p.n,pchip(x),[x.m?`<span class="part mono">${esc(x.m)}</span>`:'',...(x.u||[]).map(u=>`<span class="part use"><i data-lucide="${PUSE[u][0]}"></i>${PUSE[u][1]}</span>`),ptok(x),x.conv?'<span class="part" title="Its other rules run on every agent">Rules on the conversation: Claude Code only</span>':'',x.cant?`<span class="part warn" title="${esc(x.why)}">Can’t fully run on ${x.cant.map(a=>LIB[a].name).join(', ')}</span>`:''].join(''),'',`${tout(`p:${p.id}:${x.id}`,x)}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(p.n)}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`)).join('');
 const TBODY={
   mcp:()=>TOOLS.mcp.map(s=>({...s,who:s.id==='playwright'?['ion','claude']:['ion']})).filter(twho).map(s=>trow('plug-zap',s.n,s.st,s.w,tfaces(s.who),`${s.need?`<button class="btn" type="button" data-need="${s.id}">${s.need}</button>`:''}${tout('mcp:'+s.id,s)}${tsw('mcp',s)}`,s)
     +(keyOpen===s.id?`<div class="srow">${s.keys.map(k=>`<input class="fin mono" type="password" autocomplete="off" placeholder="${k}" aria-label="${k}">`).join('')}</div>`:'')

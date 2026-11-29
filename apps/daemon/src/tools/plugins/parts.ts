@@ -19,9 +19,11 @@ const CLAUDE_GROK = ["claude-code", "grok-build"];
 const ION_EVENTS = new Set(["PreToolUse", "PostToolUse", "UserPromptSubmit", "SessionStart", "Stop"]);
 /** Hook fields only Claude Code knows (security-guidance's). */
 const CLAUDE_FIELDS = ["if", "asyncRewake", "rewakeMessage"];
-/** A hook ion runs that reads Claude's transcript (Review Focus 5): shown, never as fully working. */
-const TRANSCRIPT_WHY =
-  "can't fully run outside Claude Code: it reads transcript_path, which ion gives as null";
+/**
+ * A hook ion runs that reads Claude's transcript (Review Focus 5): its rules on the conversation fire on Claude Code
+ * only (ion gives the others `transcript_path` as null); its other rules everywhere (the user, 2026-11-29).
+ */
+export const TRANSCRIPT_WHY = "rules on the conversation: Claude Code only";
 /** Manifest keys ion reads, or that are only about the plugin. */
 const KNOWN = new Set(
   [

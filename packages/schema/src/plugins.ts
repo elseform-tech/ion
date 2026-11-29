@@ -54,8 +54,13 @@ export type PluginPart = {
   tokens?: Record<string, number>;
   /** On, installed over 30 days ago and not used in a chat for 30 days: shown, never turned off for you. */
   stale?: true;
-  /** The agents it can't fully run on (a hook reading Claude's transcript; an after-tool hook on an agent without one). */
+  /** The agents it can't fully run on (an after-tool hook on an agent without one). */
   partial?: string[];
+  /**
+   * A hook whose rules may read the conversation (Claude's transcript): those rules fire on Claude Code only, the rest
+   * on every agent (the user, 2026-11-29: a muted note, not "can't fully run").
+   */
+  conversation?: true;
   /** A hook that refuses the call when it fails (`plugins.setFailClosed`). */
   failClosed?: true;
   /**

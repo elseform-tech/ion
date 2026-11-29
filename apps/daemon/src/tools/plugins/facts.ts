@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type PluginPart, promptTokens } from "@ion/schema";
-import type { Obj } from "./parts.js";
+import { type Obj, TRANSCRIPT_WHY } from "./parts.js";
 
 /**
  * What Settings → Tools → Plugins shows of a part besides its switch (Plan 24 Task 6): a hook's event and matcher, what a
@@ -107,13 +107,16 @@ function keysOf(server: Obj): string[] {
   return [...new Set(names)].filter((n) => !PLUGIN_VARS.has(n));
 }
 
-/** The agents a hook ion runs can't fully run on: all but Claude Code when it reads the transcript; afterless ones. */
+/** The agents a hook ion runs can't fully run on: the ones with no after-tool hook of their own, for an after-tool hook. */
 function partialOf(p: Source, at: FactsAt): string[] | undefined {
   if (p.kind !== "hook" || p.runsIn !== "ion") return undefined;
-  if (p.why?.includes("transcript_path")) return AGENT_IDS.filter((a) => a !== "claude-code");
   if (p.hook?.event === "PostToolUse" && at.afterless?.length) return at.afterless;
   return undefined;
 }
+
+/** A hook ion runs whose rules on the conversation fire on Claude Code only (it reads the transcript). */
+const conversationOf = (p: Source): boolean =>
+  p.kind === "hook" && p.runsIn === "ion" && !!p.why?.includes(TRANSCRIPT_WHY);
 
 /** On, installed over 30 days ago, and no chat used it in 30 days. */
 function staleOf(p: Source, at: FactsAt): boolean {
@@ -143,6 +146,7 @@ export function factsOf(p: Source, at: FactsAt): Partial<PluginPart> {
     ...(keys.length ? { keys } : {}),
     ...(tokens ? { tokens } : {}),
     ...(partial?.length ? { partial } : {}),
+    ...(conversationOf(p) ? { conversation: true as const } : {}),
     ...(staleOf(p, at) ? { stale: true as const } : {}),
   };
 }

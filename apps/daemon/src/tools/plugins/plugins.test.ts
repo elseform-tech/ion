@@ -72,8 +72,11 @@ describe("plugins in ion's home", () => {
     const p = await plugins.add(src.dir);
     expect(part(p, "hook:PreToolUse")).toMatchObject({
       runsIn: "ion",
-      why: "can't fully run outside Claude Code: it reads transcript_path, which ion gives as null",
+      why: "rules on the conversation: Claude Code only",
+      conversation: true,
     });
+    // The user, 2026-11-29: its Bash and file rules run everywhere; only rules on the conversation are Claude's.
+    expect(part(p, "hook:PreToolUse").partial).toBeUndefined();
     expect(part(await plugins.add(repo().dir), "hook:PreToolUse").why).toBeUndefined();
   });
 
@@ -99,7 +102,7 @@ describe("plugins in ion's home", () => {
       );
     });
     const p = await plugins.add(src.dir);
-    const why = "can't fully run outside Claude Code: it reads transcript_path, which ion gives as null";
+    const why = "rules on the conversation: Claude Code only";
     expect(part(p, "hook:Stop").why).toBe(why);
     expect(part(p, "hook:PostToolUse").why).toBe(why);
   });

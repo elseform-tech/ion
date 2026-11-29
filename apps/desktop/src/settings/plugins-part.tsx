@@ -113,13 +113,24 @@ function chipOf(p: PluginPart): string | null {
   return p.stale ? "Not used lately" : null;
 }
 
-/** "Can't fully run on Codex, …": the agents a part can't fully run on, and why on hover; nothing when none. */
+/**
+ * "Can't fully run on Codex, …": the agents a part can't fully run on, and why on hover (a warning); a hook whose
+ * rules on the conversation fire on Claude Code only, a muted note (the user, 2026-11-29); nothing when neither.
+ */
 export function CantFully({ p, agents }: { p: PluginPart; agents: HarnessInfo[] }) {
-  if (!p.partial?.length) return null;
   return (
-    <span className="part warn" title={p.why}>
-      Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
-    </span>
+    <>
+      {p.conversation && (
+        <span className="part" title="Its other rules run on every agent">
+          Rules on the conversation: Claude Code only
+        </span>
+      )}
+      {p.partial?.length ? (
+        <span className="part warn" title={p.why}>
+          Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
+        </span>
+      ) : null}
+    </>
   );
 }
 
