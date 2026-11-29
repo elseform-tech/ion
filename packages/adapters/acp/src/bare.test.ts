@@ -172,6 +172,24 @@ describe("a bare start (ion's judge) on an ACP agent", () => {
     expect(alive(two!)).toBe(true);
   });
 
+  // Sandbox eval on Grok, 2026-11-29: after the fix above, a judge asked for while the daemon was closing still
+  // started, and outlived it ("left 1 process"). A closed data folder starts none, until a daemon opens it again.
+  it("starts no warm agent for a data folder whose daemon closed, until it opens again", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
+    process.env.FAKE_ACP_RECORD = join(base, "log");
+    const sandbox = {
+      kind: "none" as const,
+      paths: { deny: [], read: [], write: [base], noWrite: [] },
+      dataDir: join(base, "data"),
+    };
+    closeWarm(join(base, "data"));
+    await expect(verdict(judge, mkdtempSync(join(base, "s-")), { sandbox })).rejects.toThrow(
+      "ion is stopping",
+    );
+    closeWarm(join(base, "data"), true);
+    await expect(verdict(judge, mkdtempSync(join(base, "s-")), { sandbox })).resolves.toBeTruthy();
+  });
+
   it("starts with the harness's bare arguments, every tool refused, on its fast model", async () => {
     const cwd = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
     const log = join(cwd, "log");

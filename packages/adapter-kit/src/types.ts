@@ -203,11 +203,6 @@ export interface HarnessAdapter {
   /** It can start with its own web search and fetch off (`StartOpts.noWeb`). */
   noWeb?: true;
   /**
-   * Stops the agent processes it keeps warm for ion's judge that a daemon with this data folder started (the daemon's
-   * close; the user, 2026-11-29: Grok's judge outlived it).
-   */
-  stopWarm?(dataDir: string): void;
-  /**
    * A lean start (`StartOpts.lean`) keeps its session in ion's folder for that one turn, which goes after it: ion's
    * turns on it never resume one, and are told ion's summary of what came before instead (Plan 22 Task 4).
    */

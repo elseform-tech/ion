@@ -44,15 +44,27 @@ type Warm = {
 /** ion's warm judges: one agent process per harness, folder, sandbox and env. */
 const warm = new Map<string, Warm>();
 
+/** The data folders of daemons that closed: no warm agent starts for them (one asked for during the close outlived it). */
+const closed = new Set<string>();
+
 /**
- * Stops the warm agents a daemon with this data folder started (its close; the user, 2026-11-29: ion's Grok judge
- * outlived the daemon), or every one (tests).
+ * Stops the warm agents a daemon with this data folder started, and starts none for it after (its close; the user,
+ * 2026-11-29: ion's Grok judge outlived the daemon), or every one (tests). `open`: a daemon with that folder starts
+ * again, and may have them again.
  */
-export function closeWarm(dataDir?: string): void {
-  const dirs = dataDir === undefined ? null : [dataDir, real(dataDir)];
-  const under = (p?: string) => !!p && !!dirs?.some((d) => p === d || p.startsWith(d + sep));
-  for (const [key, w] of warm) if (!dirs || under(w.owner)) stop(key, w);
+export function closeWarm(dataDir?: string, open = false): void {
+  const dirs = dataDir === undefined ? null : [...new Set([dataDir, real(dataDir)])];
+  for (const d of dirs ?? []) {
+    if (open) closed.delete(d);
+    else closed.add(d);
+  }
+  if (open) return;
+  for (const [key, w] of warm) if (!dirs || under(w.owner, dirs)) stop(key, w);
 }
+
+/** A path in one of these folders. */
+const under = (p: string | undefined, dirs: string[]) =>
+  !!p && dirs.some((d) => p === d || p.startsWith(d + sep));
 
 /** A folder's real path (macOS's /var is /private/var), or itself when it's gone. */
 function real(p: string): string {
@@ -96,13 +108,7 @@ export async function bareConnect(
 ): Promise<Connection> {
   // Not its folder: each verdict's session opens in a folder of its own (PR #25 review, 2026-11-22).
   const key = JSON.stringify([h.id, bin, o.args ?? null, o.sandbox ?? null, o.envDrop ?? null]);
-  let w = warm.get(key);
-  if (!w) {
-    w = warmUp(h, bin, o, key);
-    const by = owner ?? o.sandbox?.dataDir;
-    if (by) w.owner = by;
-    warm.set(key, w);
-  }
+  const w = warmFor(h, bin, o, { key, by: owner ?? o.sandbox?.dataDir });
   clearTimeout(w.idle);
   try {
     const a = await w.ready;
@@ -120,6 +126,23 @@ export async function bareConnect(
     if (warm.get(key) === w && !w.routes.size) stop(key, w);
     throw startError(h, o, e);
   }
+}
+
+/** The warm agent for this key, started now if there's none; none for a daemon that closed. */
+function warmFor(
+  h: AcpHarness,
+  bin: string,
+  o: ConnectOpts,
+  k: { key: string; by: string | undefined },
+): Warm {
+  if (under(k.by, [...closed])) throw new Error("ion is stopping");
+  let w = warm.get(k.key);
+  if (!w) {
+    w = warmUp(h, bin, o, k.key);
+    if (k.by) w.owner = k.by;
+    warm.set(k.key, w);
+  }
+  return w;
 }
 
 /**

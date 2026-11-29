@@ -1,4 +1,5 @@
 import { type Billing, EV } from "@ion/schema";
+import { stopWarmAgents } from "../adapters/registry.js";
 import { harnessRunner } from "../access/index.js";
 import { ownAgents, readyNow } from "../access/judge-agents.js";
 import { JudgeChecks, judgeCheckTime } from "../access/judge-check.js";
@@ -67,6 +68,8 @@ export function ownModels(
   record: Recorder,
 ) {
   const { db } = d;
+  // A daemon with this data folder may have warm judges again (one closed before, in this process, ended them).
+  stopWarmAgents(opts.dataDir, true);
   const state: { judges?: JudgeChecks } = {};
   const strongest = async () => {
     const b = await strongestBrain({
