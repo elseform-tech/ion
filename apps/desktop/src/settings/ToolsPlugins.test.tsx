@@ -160,10 +160,11 @@ describe("Settings → Tools → Plugins: installed", () => {
     expect(note.className).not.toContain("warn");
     expect(within(row("A turn ends")).queryByText(/Can't fully run/)).toBeNull();
     expect(within(row("writing-rules")).getByText("Every agent")).toBeTruthy();
-    expect(within(row("docs")).getByText("Needs a key:")).toBeTruthy();
+    // Quiet settings (the user, 2026-11-29): what it needs is a mark by its name, the key's name on hover.
+    expect(within(row("docs")).getByRole("img", { name: "Needs a key: DOCS_KEY" })).toBeTruthy();
     // Security review, 2026-11-29: every ${NAME} it uses is on its row once, given or not (tour: not twice).
     expect(within(row("docs")).getByTitle("Keys it uses").textContent).toBe("DOCS_HOST");
-    expect(within(row("docs")).getAllByText(/DOCS_KEY/)).toHaveLength(1);
+    expect(within(row("docs")).queryAllByText(/DOCS_KEY/)).toHaveLength(0);
     expect(within(row("docs")).getByText("network")).toBeTruthy();
     // The plugin's row: its source, pinned commit, and how many parts are on.
     expect(within(row("hookify")).getByText("0fbfda5")).toBeTruthy();
@@ -195,7 +196,7 @@ describe("Settings → Tools → Plugins: installed", () => {
       answer: (cmd) => (cmd === "tools.signIn" ? { url: "https://auth.example.com/x" } : undefined),
     });
     await show(d);
-    expect(within(await findRow("hookify")).getByText("Needs a key")).toBeTruthy();
+    expect(within(await findRow("hookify")).getByRole("img", { name: "Needs a key" })).toBeTruthy();
     fireEvent.click(row("hookify"));
     fireEvent.click(within(row("docs")).getByRole("button", { name: "Add key" }));
     const box = screen.getByLabelText("DOCS_KEY");
@@ -212,7 +213,7 @@ describe("Settings → Tools → Plugins: installed", () => {
     await waitFor(() =>
       expect(d.call.mock.calls.filter(([c]) => c === "plugins.list")).toHaveLength(lists + 1),
     );
-    expect(within(row("hosted")).getByText("Needs sign-in")).toBeTruthy();
+    expect(within(row("hosted")).getByRole("img", { name: "Needs sign-in" })).toBeTruthy();
     fireEvent.click(within(row("hosted")).getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(d.call).toHaveBeenCalledWith("tools.signIn", { id: "plugin:hookify:hosted" }));
   });
@@ -245,7 +246,7 @@ describe("Settings → Tools → Plugins: installed", () => {
     fireEvent.click(await findRow("hookify"));
     const size = within(row("writing-rules")).getByText("1.8k tokens");
     expect(size.getAttribute("title")).toBe("Claude Code 1.8k · Codex 1.8k");
-    expect(within(row("writing-rules")).getByText("Not used lately")).toBeTruthy();
+    expect(within(row("writing-rules")).getByRole("img", { name: "Not used lately" })).toBeTruthy();
     expect(
       within(row("writing-rules"))
         .getByRole("switch", { name: "writing-rules" })
@@ -315,7 +316,7 @@ describe("Settings → Tools → Plugins: installed", () => {
     });
     await show(d);
     const p = await findRow("hookify");
-    expect(within(p).getByText("Changed")).toBeTruthy();
+    expect(within(p).getByRole("img", { name: /^Changed/ })).toBeTruthy();
     fireEvent.click(p);
     expect(within(row("writing-rules")).getByRole("switch", { name: "writing-rules" })).toHaveProperty(
       "disabled",
@@ -389,7 +390,7 @@ describe("Settings → Tools → Plugins: installed", () => {
     });
     await show(d);
     const p = await findRow("hookify");
-    expect(within(p).getByText("Update available")).toBeTruthy();
+    expect(within(p).getByRole("img", { name: "Update available" })).toBeTruthy();
     fireEvent.click(within(p).getByRole("button", { name: "Update" }));
     expect(within(row("browser-testing")).getByText("New")).toBeTruthy();
     expect(within(row("docs")).getByText("New: network")).toBeTruthy();
@@ -488,7 +489,7 @@ describe("Settings → Tools → Plugins: Discover", () => {
   it("searches and filters by category; installed ones say so; left out ones say why", async () => {
     await discover(daemon());
     expect(within(row("hookify")).getByText("Installed")).toBeTruthy();
-    expect(screen.getByText("Left out: its pin abc isn't a commit's full SHA")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Left out: its pin abc isn't a commit's full SHA" })).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "security" } });
     expect(screen.queryByText("commit-guard", { selector: ".tname" })).toBeNull();
     fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "" } });

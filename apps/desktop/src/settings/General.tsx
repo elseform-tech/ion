@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useCallError } from "../callError.js";
 import type { SettingsData } from "./data.js";
 import { Row } from "./IonPage.js";
+import { ErrorLine } from "./marks.js";
 
 /** The fewest and most chats at once the daemon takes (resources.max_runs). */
 const FEWEST = 1;
@@ -77,7 +78,7 @@ function useHeldRuns(saved: MaxRuns | undefined) {
  * wait). New chats start on Auto; the composer's access icon switches it.
  */
 export function General({ client, data }: { client: IonClient; data: SettingsData }) {
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const s = data.settings;
   const [maxRuns, hold] = useHeldRuns(s?.maxRuns);
   if (!s || maxRuns === undefined) return null;
@@ -96,7 +97,7 @@ export function General({ client, data }: { client: IonClient; data: SettingsDat
             }}
           />
         </Row>
-        {error && <div className="perr">{error}</div>}
+        <ErrorLine error={error} onClear={clear} />
       </div>
     </div>
   );

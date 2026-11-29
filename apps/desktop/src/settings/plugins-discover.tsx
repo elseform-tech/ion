@@ -7,6 +7,7 @@ import type { CatalogsData, PluginsData } from "./plugins-data.js";
 import { InstallAsk } from "./plugins-install.js";
 import { ToolRow } from "./tools-parts.js";
 import { Counts, shortSource } from "./ToolsPlugins.js";
+import { ErrorLine, Mark } from "./marks.js";
 
 /**
  * Settings → Tools → Plugins → Discover, as the lab's plugDiscover (Plan 24 Task 6): a search box and a category filter
@@ -247,7 +248,7 @@ function Catalog(p: CatalogProps) {
             icon={Puzzle}
             name={x.name}
             dim
-            line={<span className="part warn">Left out: {x.why}</span>}
+            marks={<Mark kind="cantRun" text={`Left out: ${x.why}`} />}
           />
         ))}
     </div>
@@ -261,14 +262,14 @@ export function Discover(p: {
   cats: CatalogsData;
 }) {
   const [find, setFind] = useState<Find>({ q: "", cat: "" });
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const cats = [
     ...new Set(p.cats.added.flatMap((c) => c.plugins.flatMap((e) => (e.category ? [e.category] : [])))),
   ].sort();
   return (
     <>
       <FindRow find={find} set={setFind} cats={cats} />
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
       <Suggested cats={p.cats} client={p.client} run={run} />
       {p.cats.added.map((c) => (
         <Catalog

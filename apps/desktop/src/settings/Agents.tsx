@@ -18,13 +18,14 @@ import { useEvents } from "../events.js";
 import { useCallError } from "../callError.js";
 import { ready, type SettingsData } from "./data.js";
 import { Switch } from "./Switch.js";
+import { Mark } from "./marks.js";
 import { useAgentSignIn, useSignInsWaiting } from "./AgentSignIn.js";
 
-/** An agent's state, in plain words. */
-function stateOf(h: HarnessInfo): string {
-  if (ready(h)) return "Signed in";
-  if (h.installed && h.signInUnknown) return "Couldn't tell if it's signed in";
-  return h.installed ? "Not signed in" : "Not installed";
+/** An agent's state, as a dot (ready) or a mark, its words on hover (the user, 2026-11-29: icons, not lines). */
+function StateMark({ h }: { h: HarnessInfo }) {
+  if (ready(h)) return <i className="okd" role="img" aria-label="Signed in" title="Signed in" />;
+  if (h.installed && h.signInUnknown) return <Mark kind="alert" text="Couldn't tell if it's signed in" />;
+  return h.installed ? <Mark kind="signIn" text="Not signed in" /> : <Mark kind="info" text="Not installed" />;
 }
 
 /**
@@ -55,40 +56,38 @@ function UsageMeter({ u }: { u: AgentUsage | undefined }) {
   );
 }
 
-/** What's worth knowing about an agent, each in a quiet line (how it treats its own tools: under More). */
+/**
+ * What's worth knowing about an agent, each a mark by its name with its words on hover (how it treats its own tools:
+ * under More).
+ */
 function AgentNotes({ h, more }: { h: HarnessInfo; more: boolean }) {
   return (
     <>
       {/* Task review, 2026-11-21 (ruled line): it loads a project's own tools by its own trust list. */}
-      {more && h.ownTrust && <div className="s">Uses its own trust for project tools</div>}
+      {more && h.ownTrust && <Mark kind="info" text="Uses its own trust for project tools" />}
       {/* Plan 18 Task 12: its chats run without the OS sandbox on this computer. */}
-      {h.notSandboxed && <div className="s">Not sandboxed</div>}
+      {h.notSandboxed && <Mark kind="outside" text="Not sandboxed" />}
       {/* Plan 18 Task 14: its own allow and deny rules count as your decisions in its chats. */}
-      {h.ownRules ? <div className="s">Uses its own allow/deny rules ({h.ownRules})</div> : null}
+      {h.ownRules ? <Mark kind="info" text={`Uses its own allow/deny rules (${h.ownRules})`} /> : null}
       {/* Final review, 2026-11-22: how often its judge didn't answer (too slow, or failed) this week. */}
       {h.judgeMisses ? (
-        <div className="s">
-          Judge didn't answer {h.judgeMisses === 1 ? "once" : `${h.judgeMisses} times`} this week
-        </div>
+        <Mark
+          kind="alert"
+          text={`Judge didn't answer ${h.judgeMisses === 1 ? "once" : `${h.judgeMisses} times`} this week`}
+        />
       ) : null}
     </>
   );
 }
 
-/** An agent's name (with its chip, if any) and whether it's ready. */
-function AgentName({ h, chip }: { h: HarnessInfo; chip: string | false | undefined }) {
+/** An agent's name, its state and its marks (its chip among them). */
+function AgentName({ h, chip, more }: { h: HarnessInfo; chip: string | false | undefined; more: boolean }) {
   return (
     <>
       {h.label}
-      {chip && (
-        <span className="chip" title={chip}>
-          {chip}
-        </span>
-      )}
-      <div className="s">
-        {ready(h) && <i className="okd" />}
-        {stateOf(h)}
-      </div>
+      <StateMark h={h} />
+      {chip && <Mark kind="info" text={chip} />}
+      <AgentNotes h={h} more={more} />
     </>
   );
 }
@@ -150,8 +149,7 @@ function AgentRow(p: {
     <div className="hrow">
       <Avatar harness={h.id} />
       <div>
-        <AgentName h={h} chip={chip} />
-        <AgentNotes h={h} more={more} />
+        <AgentName h={h} chip={chip} more={more} />
         {p.judge}
       </div>
       {/* The lab's third column: its usage, for an agent that's ready. */}
@@ -225,7 +223,7 @@ function OwnUseRow({ text }: { text: string }) {
  */
 export function Agents(p: { client: IonClient; data: SettingsData; more?: boolean }) {
   const { client, data } = p;
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const set = (patch: SettingsPatch) => run(client.call("settings.set", { patch }), data.reload);
   const { usage, own: ownLine } = useUsage(client, data.harnesses);
   useSignInsWaiting(data.harnesses, data.reload);
@@ -234,7 +232,7 @@ export function Agents(p: { client: IonClient; data: SettingsData; more?: boolea
   const judge = useJudgeCheck(client, data, run, more);
   return (
     <>
-      <IonModels data={data} set={set} error={error} />
+      <IonModels data={data} set={set} error={error} clear={clear} />
       <div>
         <h4>Coding agents</h4>
         <div className="group">
@@ -342,17 +340,12 @@ function useJudgeCheck(
     const j = data.settings?.judges?.[h.id];
     if (!j || !ready(h)) return null;
     // "judge" is clarified on hover (Plan 21 Task 3): what it does, never as hint text.
-    if (j.checked)
-      return (
-        <div className="s" title={JUDGE}>
-          Checked as judge
-        </div>
-      );
+    if (j.checked) return <Mark kind="checked" text={`Checked as judge\n${JUDGE}`} />;
     if (j.checking || going.includes(h.id)) return <div className="s">Checking as judge…</div>;
     // Plan 21, 2026-11-28: ion's own check stopped at the agent's limit; you can check it again yourself.
     const failed = j.ranOut ? "Its free use ran out during the check · " : failedLine(j.last);
     // Plan 21 Task 4: Check as judge waits under More; a check that failed still says so.
-    if (!more) return failed ? <div className="s">{failed.slice(0, -3)}</div> : null;
+    if (!more) return failed ? <Mark kind="alert" text={failed.slice(0, -3)} /> : null;
     return (
       <div className="s">
         {failed}

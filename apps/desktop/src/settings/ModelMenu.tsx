@@ -1,6 +1,7 @@
 import { Avatar, List, type LucideIcon } from "@ion/design-system";
 import { ready, type SettingsData } from "./data.js";
 import type { HarnessInfo } from "@ion/schema";
+import { Mark } from "./marks.js";
 
 /** One menu of an agent's models; "Default" (the empty value) is the agent's own. A long list stays one line. */
 export function ModelMenu(p: {
@@ -116,7 +117,6 @@ export function ModelRow(p: {
   const h = ok.find((x) => x.id === agent);
   const models = h?.models ?? [];
   const gone = goneFrom(h, p.spec ? model : "");
-  const note = gone ?? p.note;
   const Icon = p.icon;
   return (
     <div className="srow">
@@ -124,8 +124,10 @@ export function ModelRow(p: {
         <span className="slot">
           <Icon />
           {p.label}
+          {/* The user, 2026-11-29: a state that needs you is an icon with its words on hover, not a line. */}
+          {gone && <Mark kind="alert" text={gone} />}
         </span>
-        {note && <div className="s">{note}</div>}
+        {!gone && p.note && <div className="s">{p.note}</div>}
       </div>
       <AgentPicker
         agents={ok}

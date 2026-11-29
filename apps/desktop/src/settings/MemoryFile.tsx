@@ -9,6 +9,8 @@ import { CANT_OPEN } from "../opener.js";
 import { whoOf } from "./memory-data.js";
 import { ForgetAsk, ForgetButton, IconButton, TypeIcon } from "./memory-parts.js";
 import { OpenPath } from "./OpenPath.js";
+import { ErrorLine } from "./marks.js";
+import { toast } from "../toast.js";
 
 type Props = {
   client: IonClient;
@@ -94,7 +96,7 @@ export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
   const [changes, setChanges] = useState<MemoryChangeInfo[] | null>(null);
   const [asking, setAsking] = useState(false);
   const [cantOpen, setCantOpen] = useState(false);
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const load = useCallback(
     (withHistory: boolean) => {
       run(client.call("memory.read", { name: path }), setFile);
@@ -104,10 +106,13 @@ export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
   );
   useEffect(() => load(false), [load]);
   // Restore reads the file and its history again either way: refused (changed meanwhile), you see what's there now.
-  const [refused, runRestore] = useCallError();
+  const [refused, runRestore, clearRefused] = useCallError();
   const restore = (text: string) =>
     file &&
-    runRestore(client.call("memory.write", { path, text, expect: file.hash }).finally(() => load(true)));
+    runRestore(
+      client.call("memory.write", { path, text, expect: file.hash }).finally(() => load(true)),
+      () => toast("Restored"),
+    );
   return (
     <>
       <Back onBack={onBack} />
@@ -121,13 +126,25 @@ export function MemoryFile({ client, path, folder, ions, onBack }: Props) {
           onCantOpen={setCantOpen}
         />
       )}
-      {(error || refused || cantOpen) && <div className="perr">{error ?? refused ?? CANT_OPEN}</div>}
+      <ErrorLine
+        error={error ?? refused ?? (cantOpen ? CANT_OPEN : null)}
+        onClear={() => {
+          clear();
+          clearRefused();
+          setCantOpen(false);
+        }}
+      />
       {asking && file && (
         <div className="group">
           <ForgetAsk
             name={file.name}
             onCancel={() => setAsking(false)}
-            onForget={() => run(client.call("memory.forget", { memoryId: path }), onBack)}
+            onForget={() =>
+              run(client.call("memory.forget", { memoryId: path }), () => {
+                toast("Forgotten");
+                onBack();
+              })
+            }
           />
         </div>
       )}

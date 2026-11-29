@@ -1,6 +1,7 @@
 import { ChevronsUpDown, Copy } from "@ion/design-system";
 import type { Element, Text } from "hast";
 import { type HTMLAttributes, useState } from "react";
+import { copy } from "../toast.js";
 
 const FOLD = 12;
 
@@ -33,7 +34,7 @@ export function CodeBlock({ node }: HTMLAttributes<HTMLPreElement> & { node?: El
           className="ib"
           type="button"
           title="Copy"
-          onClick={() => void navigator.clipboard?.writeText(text)}
+          onClick={() => copy(text)}
         >
           <Copy />
         </button>

@@ -30,22 +30,12 @@ export function ImportAll({ data }: { data: ImportData }) {
 }
 
 /**
- * Above Connections: what Import would bring in (once asked), and a config ion couldn't read. Quiet otherwise (the
- * user, 2026-11-21: agents bring their own, so Import is optional): nothing here runs or contacts a server.
+ * Above Connections: what Import would bring in, once asked (a config ion couldn't read is the tab's marker). Quiet
+ * otherwise (the user, 2026-11-21: agents bring their own, so Import is optional): nothing here runs or contacts a server.
  */
 export function ImportLines({ data, run }: Props) {
-  const i = data.imports;
-  if (!i) return null;
-  return (
-    <>
-      <Shown data={data} run={run} />
-      {i.problems.map((line) => (
-        <div key={line} className="perr">
-          {line}
-        </div>
-      ))}
-    </>
-  );
+  if (!data.imports) return null;
+  return <Shown data={data} run={run} />;
 }
 
 /** Where a server is from: your agent, or a project's own file (the repo wrote it, not you). */

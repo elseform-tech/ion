@@ -132,18 +132,21 @@ describe("Settings", () => {
   it("says at the top when your config doesn't load", async () => {
     const problem = "config.toml: resources.max_runs must be a number";
     render(<Settings client={client({ problem })} onOpenIon={() => {}} />);
-    const line = await screen.findByText(problem);
-    expect(line.className).toContain("perr");
+    // Quiet settings (the user, 2026-11-29): one marker by Settings' name, its words on hover, not a line.
+    const mark = await screen.findByRole("img", { name: problem });
+    expect(mark.getAttribute("title")).toBe(problem);
+    expect(mark.closest("nav")).toBeTruthy();
+    expect(document.querySelector(".spage > .perr")).toBeNull();
     cleanup();
     render(<Settings client={client()} onOpenIon={() => {}} />);
-    await screen.findByText("Signed in");
-    expect(document.querySelector(".spage > .perr")).toBeNull();
+    await screen.findAllByRole("img", { name: "Signed in" });
+    expect(screen.queryByRole("img", { name: problem })).toBeNull();
   });
 
   it("lists the agents and whether each is ready", async () => {
     render(<Settings client={client()} onOpenIon={() => {}} />);
-    expect(await screen.findByText("Not signed in")).toBeTruthy();
-    expect(screen.getByText("Signed in")).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Not signed in" })).toBeTruthy();
+    expect(screen.getAllByRole("img", { name: "Signed in" }).length).toBeGreaterThan(0);
     // The user, 2026-11-23: ion's own model is picked on its page (Ions → ion), not here; the judge stays.
     expect(screen.queryByRole("radiogroup", { name: "Quick" })).toBeNull();
   });
@@ -159,8 +162,8 @@ describe("Settings", () => {
     );
     const rows = await screen.findAllByText(/^(Claude Code|Grok Build)$/);
     expect(rows).toHaveLength(2);
-    expect(screen.getAllByText("Also loads its own")).toHaveLength(1);
-    const own = screen.getByText("Also loads its own");
+    expect(screen.getAllByRole("img", { name: "Also loads its own" })).toHaveLength(1);
+    const own = screen.getByRole("img", { name: "Also loads its own" });
     expect(own.closest(".hrow")?.textContent).toContain("Grok Build");
   });
 
@@ -172,12 +175,12 @@ describe("Settings", () => {
     await agentsMore();
     const sw = await screen.findByRole("switch", { name: "Grok Build: use its own tools" });
     expect(sw.getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText("Its own hooks run too").closest(".hrow")?.textContent).toContain("Grok Build");
-    expect(screen.queryByText("Also loads its own")).toBeNull();
+    expect(screen.getByRole("img", { name: "Its own hooks run too" }).closest(".hrow")?.textContent).toContain("Grok Build");
+    expect(screen.queryByRole("img", { name: "Also loads its own" })).toBeNull();
     fireEvent.click(sw);
     expect(c.call).toHaveBeenCalledWith("settings.set", { patch: { ownTools: { "grok-build": false } } });
     // Task review, 2026-11-21 (ruled line): an agent that trusts a project's tools by its own list says so.
-    expect(screen.getByText("Uses its own trust for project tools").closest(".hrow")?.textContent).toContain(
+    expect(screen.getByRole("img", { name: "Uses its own trust for project tools" }).closest(".hrow")?.textContent).toContain(
       "Grok Build",
     );
   });
@@ -193,8 +196,9 @@ describe("Settings", () => {
     ["Judge didn't answer 4 times this week", "Grok Build"],
   ])("says %s for that agent only", async (line, agent) => {
     render(<Settings client={client()} onOpenIon={() => {}} />);
-    await screen.findByText("Not signed in");
-    const lines = screen.getAllByText(line);
+    await screen.findByRole("img", { name: "Not signed in" });
+    // Quiet settings (the user, 2026-11-29): a mark by the agent's name, its words on hover.
+    const lines = screen.getAllByRole("img", { name: line });
     expect(lines).toHaveLength(1);
     expect(lines[0]!.closest(".hrow")?.textContent).toContain(agent);
   });
@@ -569,12 +573,12 @@ describe("advanced things appear when they matter", () => {
 
   it("advanced sections stay tucked away until used", async () => {
     render(<Settings client={newcomer()} onOpenIon={() => {}} />);
-    await screen.findByText("Signed in");
+    await screen.findAllByRole("img", { name: "Signed in" });
     await waitFor(() => expect(navNames()).toEqual(["General", "Agents", "Memory", "More"]));
     // Agents: each agent's switches, Check as judge and Prefer in this order wait under the page's More.
     expect(screen.queryByRole("switch", { name: "Grok Build: use its own tools" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Grok Build: avoid unless I ask" })).toBeNull();
-    expect(screen.queryByText("Its own hooks run too")).toBeNull();
+    expect(screen.queryByRole("img", { name: "Its own hooks run too" })).toBeNull();
     expect(screen.queryByText("Prefer in this order")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByRole("switch", { name: "Grok Build: use its own tools" })).toBeTruthy();

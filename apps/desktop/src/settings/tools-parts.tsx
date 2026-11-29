@@ -3,6 +3,7 @@ import type { IonClient } from "@ion/client/browser";
 import type { OutsideLevel, ToolOrigin, ToolsInfo } from "@ion/schema";
 import { type ReactNode, useEffect, useRef } from "react";
 import { openLink } from "../opener.js";
+import { Mark, type MarkKind } from "./marks.js";
 
 /** What each Tools tab is given: the list, how to show a change, and the row a chat's link opened. */
 export type TabProps = {
@@ -76,6 +77,26 @@ function Origin({ o }: { o: ToolOrigin }) {
   );
 }
 
+/** A row's state that needs you, as an icon with its words on hover (the user, 2026-11-29), by the chip it was. */
+const MARK_OF: Record<string, [MarkKind, string]> = {
+  Changed: ["changed", "Changed since you turned it on"],
+  "Can't check": ["unchecked", "Can't check: the keychain is locked"],
+  "Can't reach": ["unreachable", "Can't reach"],
+  Differs: ["differs", "Differs"],
+};
+
+/** A label (New, Built in, From Claude Code) as a chip; a state (Changed, Can't reach, Differs) as its mark. */
+function ChipOrMark({ chip, title }: { chip?: string | null | undefined; title?: string | undefined }) {
+  if (!chip) return null;
+  const mark = MARK_OF[chip];
+  if (mark) return <Mark kind={mark[0]} text={title ? `${mark[1]}: ${title}` : mark[1]} />;
+  return (
+    <span className="chip" {...(title ? { title } : {})}>
+      {chip}
+    </span>
+  );
+}
+
 /**
  * The lab's .trow: an icon, the name (and a chip, and where it came from), one line under it, then what it works
  * with, then its controls. `at`: the row a chat's link opened (shown, and scrolled to).
@@ -91,6 +112,8 @@ export function ToolRow(p: {
   at?: boolean;
   /** What the chip means, on hover. */
   chipTitle?: string;
+  /** States that need you, as marks after the name. */
+  marks?: ReactNode;
   /** "New" before the chip (an agent's own server that appeared since ion last listed them). */
   fresh?: boolean;
   /** Not in use in ion (an agent's own, with its own tools off). */
@@ -109,11 +132,8 @@ export function ToolRow(p: {
       <div>
         <span className="tname">{p.name}</span>
         {p.fresh && <span className="chip">New</span>}
-        {p.chip && (
-          <span className="chip" {...(p.chipTitle ? { title: p.chipTitle } : {})}>
-            {p.chip}
-          </span>
-        )}
+        <ChipOrMark chip={p.chip} title={p.chipTitle} />
+        {p.marks}
         {p.origin && <Origin o={p.origin} />}
         {p.line && <div className="s">{p.line}</div>}
       </div>

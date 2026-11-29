@@ -6,6 +6,7 @@ import { why } from "../callError.js";
 import type { SettingsData } from "./data.js";
 import { Switch } from "./Switch.js";
 import { projectName } from "../projectName.js";
+import { ErrorLine } from "./marks.js";
 
 type Notifs = NonNullable<SettingsPatch["notifications"]>;
 
@@ -79,7 +80,7 @@ function Time(p: { label: string; value: string; onPick: (at: string) => Promise
 type Part = { client: IonClient; data: SettingsData; n: SettingsInfo["notifications"] };
 
 /** Saves a change to notifications: [the daemon's reason when it said no, save]. */
-function useSave({ client, data }: Part): [string | null, (p: Notifs) => Promise<boolean>] {
+function useSave({ client, data }: Part): [string | null, (p: Notifs) => Promise<boolean>, () => void] {
   const [error, setError] = useState<string | null>(null);
   return [
     error,
@@ -95,12 +96,13 @@ function useSave({ client, data }: Part): [string | null, (p: Notifs) => Promise
           return false;
         },
       ),
+    () => setError(null),
   ];
 }
 
 /** The daily briefing and quiet hours: each a time (or two) and a switch. */
 function Timing(part: Part) {
-  const [error, save] = useSave(part);
+  const [error, save, clear] = useSave(part);
   const n = part.n;
   return (
     <div>
@@ -120,7 +122,7 @@ function Timing(part: Part) {
             <Switch label="Quiet hours" on={n.quiet.on} onPick={(on) => save({ quiet: { on } })} />
           </div>
         </Line>
-        {error && <div className="perr">{error}</div>}
+        <ErrorLine error={error} onClear={clear} />
       </div>
     </div>
   );
@@ -128,7 +130,7 @@ function Timing(part: Part) {
 
 /** Each project's level: All, Needs me (the default), Digest or Muted. */
 function PerProject(part: Part) {
-  const [error, save] = useSave(part);
+  const [error, save, clear] = useSave(part);
   const { data, n } = part;
   if (!data.projects.length) return null;
   return (
@@ -161,7 +163,7 @@ function PerProject(part: Part) {
             </Line>
           );
         })}
-        {error && <div className="perr">{error}</div>}
+        <ErrorLine error={error} onClear={clear} />
       </div>
     </div>
   );

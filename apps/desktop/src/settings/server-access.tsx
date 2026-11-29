@@ -3,6 +3,8 @@ import { Copy } from "@ion/design-system";
 import { useState } from "react";
 import { useCallError } from "../callError.js";
 import { CANT_OPEN, openLink } from "../opener.js";
+import { Mark } from "./marks.js";
+import { copy, toast } from "../toast.js";
 
 /**
  * What a connection needs before a chat can use it, and giving it: its keys (saved to the keychain) and its sign-in.
@@ -74,7 +76,7 @@ function LocalPage({ url }: { url: string }) {
         type="button"
         title="Copy"
         aria-label="Copy"
-        onClick={() => void navigator.clipboard?.writeText(url).catch(() => {})}
+        onClick={() => copy(url)}
       >
         <Copy />
       </button>
@@ -97,6 +99,13 @@ export function Needs(p: { needs: string | undefined; onSignIn: () => void; onKe
         Add key
       </button>
     );
+  return null;
+}
+
+/** What a connection needs, as its mark: the keys it's missing, or a sign-in (with Add key or Sign in beside it). */
+export function NeedMark({ needs, missing }: { needs: string | undefined; missing?: string[] | undefined }) {
+  if (needs === "key") return <Mark kind="key" text={missing?.length ? `Needs a key: ${missing.join(", ")}` : "Needs a key"} />;
+  if (needs === "sign in" || needs === "sign in again") return <Mark kind="signIn" text="Needs sign-in" />;
   return null;
 }
 
@@ -131,13 +140,14 @@ export function useAccess<T>(client: IonClient, id: string, saved: (t: T) => voi
     try {
       for (const [name, key] of given) saved((await client.call("tools.setKey", { id, name, key })) as T);
       clear();
+      if (given.length) toast(given.length === 1 ? "Key saved" : "Keys saved");
       return given.length > 0;
     } catch (e) {
       run(Promise.reject(e));
       return false;
     }
   };
-  return { error, run, open, setOpen, signIn, saveKeys };
+  return { error, clear, run, open, setOpen, signIn, saveKeys };
 }
 
 /** What opens under a connection's row: its key boxes, its client ID boxes, or a local sign-in page's address. */

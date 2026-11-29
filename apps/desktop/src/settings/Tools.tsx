@@ -15,6 +15,7 @@ import { type Whose, WhoseChips } from "./tools-own.js";
 import { type ImportData, useImports, useTools } from "./tools-data.js";
 import { Connections } from "./ToolsConnections.js";
 import { ImportAll, ImportLines } from "./ToolsImport.js";
+import { ErrorLine, HeadMark } from "./marks.js";
 import { Hooks } from "./ToolsHooks.js";
 import { Skills } from "./ToolsSkills.js";
 
@@ -37,12 +38,13 @@ function McpTab(p: {
   imports: ImportData;
   run: Run;
   error: string | null;
+  clear: () => void;
   whose: Whose;
   extra: ReactNode[];
 }) {
   return (
     <>
-      {p.error && <div className="perr">{p.error}</div>}
+      <ErrorLine error={p.error} onClear={p.clear} />
       <ImportLines data={p.imports} run={p.run} />
       {p.info && (
         <Connections
@@ -112,6 +114,16 @@ function OtherTabs(p: {
 /** Hooks are ion's; Discover lists catalogs, not anyone's tools: no Whose chips there (the lab). */
 const chipsOn = (tab: Tab, view: PlugView) => tab !== "hooks" && !(tab === "plugins" && view === "discover");
 
+/**
+ * What Connections can't read (mcp.json, the keychain, an agent's config): one marker by the tab's buttons, each line
+ * on hover, never lines left above the list (the user, 2026-11-29).
+ */
+const connectionProblems = (info: ToolsInfo, imports: ImportData): string[] => [
+  ...(info.mcpProblem ? [info.mcpProblem] : []),
+  ...(info.keychainProblem ? [info.keychainProblem] : []),
+  ...(imports.imports?.problems ?? []),
+];
+
 const TAB_OF: Record<ToolsAt["kind"], Tab> = { mcp: "mcp", hook: "hooks", skill: "skills" };
 
 /**
@@ -122,7 +134,7 @@ const TAB_OF: Record<ToolsAt["kind"], Tab> = { mcp: "mcp", hook: "hooks", skill:
 export function Tools({ client, data, at }: { client: IonClient; data: SettingsData; at?: ToolsAt | null }) {
   const { info, set } = useTools(client);
   const imports = useImports(client, set);
-  const [importError, runImport] = useCallError();
+  const [importError, runImport, clearImport] = useCallError();
   const [tab, setTab] = useState<Tab>(at ? TAB_OF[at.kind] : "mcp");
   const atName = (kind: ToolsAt["kind"]) => (at?.kind === kind ? at.name : null);
   const [cantOpen, setCantOpen] = useState(false);
@@ -139,6 +151,7 @@ export function Tools({ client, data, at }: { client: IonClient; data: SettingsD
         )}
         {tab === "mcp" && info && (
           <>
+            <HeadMark lines={connectionProblems(info, imports)} />
             <ImportAll data={imports} />
             <OpenPath path={info.mcpFile} name="Open config file" icon={FileCog} onFail={setCantOpen} />
           </>
@@ -152,6 +165,10 @@ export function Tools({ client, data, at }: { client: IonClient; data: SettingsD
           imports={imports}
           run={runImport}
           {...{ whose, error: cantOpen ? CANT_OPEN : importError }}
+          clear={() => {
+            setCantOpen(false);
+            clearImport();
+          }}
           extra={pluginRowsOf("mcp", { client, agents: data.harnesses, data: plugins })}
         />
       )}

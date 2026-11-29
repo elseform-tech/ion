@@ -159,8 +159,9 @@ describe("Settings → Memory", () => {
     const c = await openMemory();
     expect(screen.getByText("Sam")).toBeTruthy();
     expect(screen.queryByText("Deploy")).toBeNull();
-    // The broken file's line, and the folder.
-    expect(screen.getByText("shop/notes.md can't be read").className).toContain("perr");
+    // The broken file: one marker by the tabs, its line on hover (quiet settings, 2026-11-29), and the folder.
+    expect(screen.getByRole("img", { name: "shop/notes.md can't be read" }).closest(".tabs2")).toBeTruthy();
+    expect(screen.queryByText("shop/notes.md can't be read")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open memory folder" }));
     expect(openFile).toHaveBeenCalledWith("/d/memory");
     // A project's files.

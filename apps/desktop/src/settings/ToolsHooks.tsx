@@ -18,6 +18,8 @@ import {
   type TabProps,
   ToolRow,
 } from "./tools-parts.js";
+import { ErrorLine } from "./marks.js";
+import { toast } from "../toast.js";
 
 /** A hook's last run, in a few words: "Ran 2m ago", "Failed: exit 1", "Took too long". */
 function lastOf(last: HookLast, now = new Date()): string {
@@ -63,7 +65,7 @@ function HookMenu({ name, onRemove }: { name: string; onRemove: () => void }) {
 }
 
 function HookRow({ h, part }: { h: HookInfo; part: Part }) {
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const { client, set } = part;
   return (
     <>
@@ -93,25 +95,31 @@ function HookRow({ h, part }: { h: HookInfo; part: Part }) {
             />
             <HookMenu
               name={h.name}
-              onRemove={() => run(client.call("tools.removeHook", { id: h.id }), set)}
+              onRemove={() =>
+                run(client.call("tools.removeHook", { id: h.id }), (t) => {
+                  set(t);
+                  toast("Removed");
+                })
+              }
             />
           </>
         }
       />
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
     </>
   );
 }
 
 /** A new hook on this event: its name and command, added on Enter. */
 function AddHook({ g, part, onDone }: { g: HookGroup; part: Part; onDone: () => void }) {
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const [name, setName] = useState("");
   const [cmd, setCmd] = useState("");
   const add = () =>
     run(part.client.call("tools.addHook", { name: name.trim(), event: g.event, run: cmd.trim() }), (t) => {
       part.set(t);
       onDone();
+      toast("Added");
     });
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") add();
@@ -139,7 +147,7 @@ function AddHook({ g, part, onDone }: { g: HookGroup; part: Part; onDone: () => 
           onKeyDown={keys}
         />
       </div>
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
     </>
   );
 }
@@ -156,7 +164,7 @@ type PluginHookProps = {
   agents: HarnessInfo[];
 };
 function PluginHook(p: PluginHookProps) {
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const acts = partActs(p.part.client, p.k.name, p.plugins, run);
   const { x } = p;
   return (
@@ -187,7 +195,7 @@ function PluginHook(p: PluginHookProps) {
           </>
         }
       />
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
     </>
   );
 }

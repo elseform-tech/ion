@@ -24,6 +24,8 @@ import { AgentPicker, ModelMenu } from "./ModelMenu.js";
 import { EffortSeg } from "./IonModels.js";
 import { More } from "./More.js";
 import { Routines } from "./Routines.js";
+import { ErrorLine } from "./marks.js";
+import { toast } from "../toast.js";
 
 /** Effort choices: "" is the agent's own default. */
 
@@ -219,10 +221,13 @@ function Profile({ project, patch }: Pick<SetupProps, "project" | "patch">) {
           aria-label="Profile"
           rows={2}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (e.target.value.trim().length <= PROFILE_MAX) setLong(false);
+          }}
           onBlur={save}
         />
-        {long && <div className="perr">Keep it under 300 characters</div>}
+        <ErrorLine error={long ? "Keep it under 300 characters" : null} onClear={() => setLong(false)} />
       </div>
       {suggested && <Suggested text={suggested} patch={patch} />}
     </>
@@ -319,7 +324,7 @@ export function IonPage(p: PageProps) {
   const ion = p.data.ions.find((x) => x.ionId === p.ionId);
   const project = p.data.projects.find((x) => x.id === p.ionId);
   const stats = useIonStats(p.client, p.ionId);
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const [at, setAt] = useState<"setup" | "rules">("setup");
   // Plan 21 Task 4: its chats' agent and its routines wait under More until it has them (or it suggests a routine).
   const [more, setMore] = useState(false);
@@ -330,11 +335,14 @@ export function IonPage(p: PageProps) {
     (where: typeof at): Patch =>
     (fields) => {
       setAt(where);
-      run(p.client.call("project.update", { projectId: p.ionId, ...fields }), p.data.reload);
+      run(p.client.call("project.update", { projectId: p.ionId, ...fields }), () => {
+        p.data.reload();
+        if ("profile" in fields) toast("Saved");
+      });
     };
   const patch = patchIn("rules");
   const setup = { ion, data: p.data, patch: patchIn("setup") };
-  const shown = (where: typeof at) => error && at === where && <div className="perr">{error}</div>;
+  const shown = (where: typeof at) => at === where && <ErrorLine error={error} onClear={clear} />;
   return (
     <>
       <button className="back" type="button" onClick={p.onBack}>

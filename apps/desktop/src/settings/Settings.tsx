@@ -11,6 +11,7 @@ import { Memory } from "./Memory.js";
 import { Notifications } from "./Notifications.js";
 import { SETTINGS_PAGES, type SettingsPage } from "./pages.js";
 import { Shortcuts } from "./Shortcuts.js";
+import { HeadMark } from "./marks.js";
 import { Tools } from "./Tools.js";
 import { useUsedPages } from "./used.js";
 
@@ -38,7 +39,8 @@ const tabOf = (page: Page): Tab => (page.kind === "ion" ? "ions" : page.kind);
  * Settings' pages, each named beside its icon: General, Agents and Memory, then any page you've used, then More with
  * the rest (Plan 21 Task 4). More starts open when you're on one of its pages, and stays as you leave it.
  */
-function Nav({ page, used, onPick }: { page: Page; used: Set<Tab>; onPick: (t: Tab) => void }) {
+function Nav(p: { page: Page; used: Set<Tab>; onPick: (t: Tab) => void; problem?: string | undefined }) {
+  const { page, used, onPick } = p;
   const hidden = SETTINGS_PAGES.filter((p) => p.tucked && !used.has(p.id));
   const [more, setMore] = useState(() => hidden.some((p) => p.id === tabOf(page)));
   const button = ({ id, label, icon: Icon }: (typeof SETTINGS_PAGES)[number]) => (
@@ -49,7 +51,11 @@ function Nav({ page, used, onPick }: { page: Page; used: Set<Tab>; onPick: (t: T
   );
   return (
     <nav className="snav" aria-label="Settings">
-      <b>Settings</b>
+      <b>
+        Settings
+        {/* Your config.toml can't be read: one marker, its words on hover (the user, 2026-11-29). */}
+        <HeadMark lines={p.problem ? [p.problem] : []} />
+      </b>
       {SETTINGS_PAGES.filter((p) => !hidden.includes(p)).map(button)}
       {hidden.length > 0 && (
         <button
@@ -81,10 +87,9 @@ export function Settings({ client, onOpenIon, at: link }: Props) {
   const [page, setPage] = useState<Page>({ kind: firstPage(at) });
   return (
     <>
-      <Nav page={page} used={used} onPick={(kind) => setPage({ kind })} />
+      <Nav page={page} used={used} onPick={(kind) => setPage({ kind })} problem={data.settings?.problem} />
       <div className="sbody">
         <div className="spage">
-          {data.settings?.problem && <div className="perr">{data.settings.problem}</div>}
           {page.kind === "general" && <General client={client} data={data} />}
           {page.kind === "agents" && <Agents client={client} data={data} more={more} />}
           {page.kind === "ions" && (
