@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readSmallFile, type SandboxPaths } from "@ion/adapter-kit";
 import { parse, stringify } from "smol-toml";
 import { type GateEnv, grokGateEnv } from "./gate.js";
-import { grokHome, writeFresh } from "./grok-bare.js";
+import { GROK_DIRS, GROK_FILES, grokHome, writeFresh } from "./grok-bare.js";
 
 /**
  * A Grok chat's own home (the user, 2026-11-29: a worker chat gets exactly what ion's Plugins page has on, nothing
@@ -35,10 +35,16 @@ const leftOut = (name: string, own: boolean) =>
   name.startsWith("config.toml") ||
   name.startsWith("auth");
 
-/** What a run may never write in its home: what loads code, or says what loads (security scan, 2026-11-28). */
-const FIXED = [
-  ...["config.toml", "hooks", "skills", "plugins", "agents", "AGENTS.md", "trusted_folders.toml"],
-  ...["managed_config.toml", "requirements.toml", "marketplace-cache"],
+/**
+ * What a run may write in its home (commit security review, 2026-11-29: an allowlist, never "all but"): what Grok writes
+ * as it runs (Grok 1.0.92, seen live; the same list as ion's own turns'), less `installed-plugins`, of which only its
+ * lock. Its atomic saves' temp files in the top folder (`.<pid>.<n>.tmp`, `settings_cache.json.tmp.*`) are refused:
+ * live, the chat runs on without them (only those caches go unsaved).
+ */
+const WRITES = [
+  ...GROK_DIRS.filter((d) => d !== "installed-plugins"),
+  ...GROK_FILES,
+  "installed-plugins/registry.lock",
 ];
 
 /** The sections of your config.toml a chat never gets: they load plugins, catalogs of them, and hooks. */
@@ -117,6 +123,8 @@ export function grokChatHome(
   }
   for (const name of names.filter((n) => !leftOut(n, o.own))) symlinkSync(join(grok, name), join(home, name));
   writeFresh(join(home, "config.toml"), chatConfig({ grok, home: user, own: o.own }));
+  // Grok locks its plugin list at every start: the folder is there, so only the lock is written.
+  mkdirSync(join(home, "installed-plugins"), { mode: 0o700 });
   if (o.gate) grokGateEnv(o.gate, home);
   return {
     env: {
@@ -125,9 +133,9 @@ export function grokChatHome(
       // Its official catalog isn't added, nor its plugins installed, in a home of ion's.
       GROK_OFFICIAL_MARKETPLACE_AUTO_REGISTER: "false",
     },
-    // In ion's folder, which a run's sandbox keeps from it: all of it may be read and written (Grok writes temp files
-    // of its own there, `.<pid>.<n>.tmp`: live, 2026-11-29), but never what loads code or says what loads (its config,
-    // ion's hook, skills, plugins, subagents, AGENTS.md, trust); the home is made fresh at each start.
-    paths: { read: [home], write: [home], noWrite: FIXED.map((f) => join(home, f)) },
+    // In ion's folder, which a run's sandbox keeps from it: all of it may be read; only what Grok must write, written
+    // (nothing that loads code or says what loads: its config, ion's hook, skills, plugins, agents, commands, rules,
+    // AGENTS.md, servers' files, trust). The home is made fresh at each start.
+    paths: { read: [home], write: WRITES.map((f) => join(home, f)) },
   };
 }

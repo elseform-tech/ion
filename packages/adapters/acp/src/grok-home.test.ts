@@ -3,17 +3,44 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   writeFileSync,
 } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "smol-toml";
+import { sandboxed, sandboxKind, withPaths } from "@ion/adapter-kit";
 import { describe, expect, it } from "vitest";
 import { grokChatHome } from "./grok-home.js";
 
 type Conf = Record<string, Record<string, unknown> | undefined>;
+
+/** What Grok 1.0.92 loads from its home (code, or what says what loads): never writable by a chat's run. */
+const LOADERS = [
+  ...[
+    "config.toml",
+    "hooks",
+    "skills",
+    "plugins",
+    "installed-plugins",
+    "agents",
+    "subagents",
+    "commands",
+    "rules",
+  ],
+  ...[
+    "workflows",
+    "AGENTS.md",
+    "mcp.json",
+    "mcp_servers.json",
+    "trusted_folders.toml",
+    "managed_config.toml",
+  ],
+  ...["requirements.toml", "marketplace-cache", ".config", ".env"],
+];
 
 /** A made-up ~/.grok and home: Grok's own config, plugins, hooks and sessions; Claude Code's plugins and skills. */
 function homes() {
@@ -72,22 +99,20 @@ describe("a Grok chat's home of ion's making", () => {
     expect(env.GROK_AUTH_PATH).toBe(join(h.grok, "auth.json"));
     expect(env.GROK_OFFICIAL_MARKETPLACE_AUTO_REGISTER).toBe("false");
     expect(readlinkSync(join(home, "sessions"))).toBe(join(h.grok, "sessions"));
-    for (const f of ["hooks", "skills", "installed-plugins", "trusted_folders.toml", "auth.json"])
+    for (const f of ["hooks", "skills", "trusted_folders.toml", "auth.json"])
       expect(existsSync(join(home, f))).toBe(false);
+    // Its plugin list's folder is ion's and empty: only its lock is written there.
+    expect(readdirSync(join(home, "installed-plugins"))).toEqual([]);
     expect(lstatSync(join(home, "config.toml")).isSymbolicLink()).toBe(false);
-    // Live, 2026-11-29: Grok writes temp files of its own in its home's top folder; never what loads code.
+    // Commit security review, 2026-11-29: an allowlist of what Grok writes as it runs, never its home's top folder nor
+    // anything that loads code or says what loads.
     expect(paths.read).toEqual([home]);
-    expect(paths.write).toEqual([home]);
-    for (const f of [
-      "config.toml",
-      "hooks",
-      "skills",
-      "plugins",
-      "agents",
-      "AGENTS.md",
-      "trusted_folders.toml",
-    ])
-      expect(paths.noWrite).toContain(join(home, f));
+    expect(paths.write).toContain(join(home, "sessions"));
+    expect(paths.write).toContain(join(home, "installed-plugins", "registry.lock"));
+    expect(paths.write).not.toContain(home);
+    const reaches = (f: string) =>
+      paths.write?.some((w) => w === join(home, f) || join(home, f).startsWith(`${w}/`));
+    for (const f of LOADERS) expect(reaches(f), f).toBe(false);
   });
 
   it("turns every Claude Code plugin off by name and ignores other agents' skills; your plugins and catalogs never come", () => {
@@ -123,5 +148,42 @@ describe("a Grok chat's home of ion's making", () => {
     expect(existsSync(join(h.dir, "home", "planted.txt"))).toBe(false);
     expect(readFileSync(join(h.dir, "home", "hooks", "ion-gate.json"), "utf8")).toContain("PreToolUse");
     expect(existsSync(join(h.grok, "hooks", "ion-gate.json"))).toBe(false);
+  });
+});
+
+// Commit security review, 2026-11-29: under the real Seatbelt profile a chat's Grok gets, its run can't plant a
+// subagent, a command, a server file or a config in its home; Grok's own runtime files still save.
+describe.skipIf(sandboxKind() !== "seatbelt")("a Grok chat's home under Seatbelt", () => {
+  it("refuses a planted subagent, agent, command or server file; its runtime files still save", () => {
+    const h = homes();
+    const dataDir = join(h.dir, "..", "..");
+    mkdirSync(dataDir, { recursive: true });
+    const { paths } = grokChatHome(h.dir, { own: false, grok: h.grok, home: h.home });
+    const base = {
+      kind: "seatbelt" as const,
+      paths: { deny: [dataDir], read: [], write: [], noWrite: [] },
+      dataDir,
+    };
+    const sb = withPaths(base, paths);
+    const home = join(h.dir, "home");
+    const sh = (line: string) => {
+      const r = sandboxed(sb, "/bin/sh", ["-c", line]);
+      return spawnSync(r.command, r.args, { encoding: "utf8" }).status;
+    };
+    for (const f of [
+      "subagents/x.md",
+      "agents/x.md",
+      "commands/x.md",
+      "mcp.json",
+      "config.toml",
+      "AGENTS.md",
+      "x.tmp",
+    ])
+      expect(
+        sh(`mkdir -p "$(dirname '${join(home, f)}')" 2>/dev/null; echo x > '${join(home, f)}'`),
+        f,
+      ).not.toBe(0);
+    expect(sh(`echo x > '${join(home, "installed-plugins", "registry.lock")}'`)).toBe(0);
+    expect(sh(`echo x > '${join(home, "worktrees.db")}'`)).toBe(0);
   });
 });
