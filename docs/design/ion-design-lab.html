@@ -952,7 +952,7 @@ button.arow:hover{background:var(--hover)}
 .tmore{position:relative}.tmore .pmenu{top:50%;left:auto;right:calc(100% + 4px);transform:translateY(-50%);min-width:120px}
 .trow .s code{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* Tools → Sandbox: each thing you let past ion's sandbox, item by item (the user, 2026-11-29) */
-.sbx{list-style:none;margin:6px 0 0;padding:0}.sbx li{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink);min-height:26px}.sbx li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.sbx li .ib{width:24px;height:24px}.sbx li .ib .lucide{width:14px;height:14px}
+.sbx{list-style:none;margin:6px 0 0;padding:0}.sbx li{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink);min-height:26px}.sbx li span{overflow-wrap:anywhere;min-width:0}.sbx li .ib{width:24px;height:24px}.sbx li .ib .lucide{width:14px;height:14px}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
 /* Plan 24 Task 6: Plugins. Installed or Discover beside the kind tabs; a plugin row opens to its parts (indented under
@@ -1640,8 +1640,9 @@ export function sumLines(lines: Line[]) {
 
         <!-- ion's own question when its sandbox blocked something and no one who approved the call covers it (the user,
              2026-11-29: learned from macOS, never from the program's words; ask only on a real risk). Full and Auto's
-             judge allow what fits the call for the chat, said in the step instead ("ion let Log write to ~/logs/hook.log:
-             fits "npm test", which the judge allowed"). Asked: what the judge didn't allow, and an agent's settings (only
+             judge allow what fits the call for the chat, said in the step instead ("ion let Log write to ~/.npm/_logs/x.log:
+             fits "npm test", which the judge allowed"). Said nowhere: LaunchServices' lookup, a hook's write to a path its
+             own command writes, an agent's own housekeeping (refused). Asked: what the judge didn't allow, and an agent's settings (only
              ever your click, in both modes), with why under the question. Allow once (this chat), Always (this project,
              until what it runs changes; listed in Settings → Tools → Sandbox, item by item), No (not asked again in this
              chat). An agent's holds from its next run. Every option stays on the bar. -->
@@ -1656,7 +1657,7 @@ export function sumLines(lines: Line[]) {
               <div class="foot"><div class="fcol">
                 <div class="qbox" role="group" aria-label="Question">
                   <div class="qhead">
-                    <span class="qq" title="opencode was blocked by ion's sandbox: write to an agent's settings (~/.cache/opencode/models.json). Allow these?">opencode was blocked by ion's sandbox: write to an agent's settings (~/.cache/opencode/models.json). Allow these?</span>
+                    <span class="qq" title="opencode was blocked by ion's sandbox: write to an agent's settings (~/.cache/opencode/node_modules/x/index.js). Allow these?">opencode was blocked by ion's sandbox: write to an agent's settings (~/.cache/opencode/node_modules/x/index.js). Allow these?</span>
                     <button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button>
                   </div>
                   <div class="qd">
@@ -3298,9 +3299,9 @@ let plugView='installed', plugOpen=new Set(['hookify']), catOpen=new Map(), plug
 let toolTab='mcp', keyOpen=null, toolAt=null, toolWho='all';
 /* Always past ion's sandbox, as Settings → Tools → Sandbox lists them: hook, connection or agent, its project */
 const SBOX=[
-  {n:'Log',k:'webhook',w:'Hook',p:'storefront',items:['write to ~/logs/hook.log']},
+  {n:'Log',k:'webhook',w:'Hook',p:'storefront',items:['write to ~/.npm/_logs/debug.log']},
   {n:'playwright',k:'plug-zap',w:'Connection',p:'storefront',items:['write to ~/Downloads/release-notes.pdf']},
-  {n:'opencode',k:'bot',w:'Agent',p:'storefront',items:['write to an agent’s settings (~/.cache/opencode/models.json)','start /usr/local/bin/terraform']}];
+  {n:'opencode',k:'bot',w:'Agent',p:'storefront',items:['write to an agent’s settings (~/.cache/opencode/node_modules/x/index.js)','start /usr/local/bin/terraform']}];
 /* whose faces: ion's, then each agent's ("From Claude Code") */
 const tfaces=w=>w.map(a=>a==='ion'?'<span title="ion"><canvas class="av" data-ion="lead" aria-hidden="true"></canvas></span>':`<span title="From ${esc(LIB[a].name)}"><canvas class="av" data-bot="${a}" aria-hidden="true"></canvas></span>`).join('');
 const twho=x=>toolWho==='all'||x.who.includes(toolWho);
