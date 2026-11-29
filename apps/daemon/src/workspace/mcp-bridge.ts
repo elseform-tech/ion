@@ -190,9 +190,10 @@ class Local implements LocalServer {
       this.fail("start");
       return null;
     }
-    // In the sandbox (Plan 18 Task 12): away from ion's folders, in its own (where ion starts it).
+    // In the sandbox (Plan 18 Task 12): away from ion's folders, in its own (where ion starts it); a plugin's server
+    // may read its plugin's folder.
     const run = sandboxed(
-      withPaths(this.o.sandbox, { write: [this.o.folder] }),
+      withPaths(this.o.sandbox, { write: [this.o.folder], read: this.spec.read ?? [] }),
       this.spec.command,
       this.spec.args,
     );

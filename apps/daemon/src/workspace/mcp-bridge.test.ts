@@ -1,5 +1,13 @@
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -451,12 +459,12 @@ describe("ion's gateway checks a local server's traffic like a remote one's", ()
 // The user, 2026-11-21 (Plan 18 Task 12): ion's local servers run in the OS sandbox too, away from ion's folders
 // (they get their values through their env), in their own folder.
 describe.skipIf(sandboxKind() !== "seatbelt")("a local server in the sandbox", () => {
+  const sandbox = (data: string): RunSandbox => ({
+    kind: "seatbelt",
+    paths: { deny: [data], read: [], write: [], noWrite: [] },
+    dataDir: data,
+  });
   it("can't read ion's folders; its own folder and the project it can", async () => {
-    const sandbox = (data: string): RunSandbox => ({
-      kind: "seatbelt",
-      paths: { deny: [data], read: [], write: [], noWrite: [] },
-      dataDir: data,
-    });
     const { b, data, folder, worktree } = bridge({}, { sandbox });
     writeFileSync(join(data, "daemon.json"), "full-token\n");
     writeFileSync(join(worktree, "p.txt"), "project\n");
@@ -464,5 +472,21 @@ describe.skipIf(sandboxKind() !== "seatbelt")("a local server in the sandbox", (
     expect(await read(join(data, "daemon.json"))).toBe("failed: EPERM");
     expect(await read(join(worktree, "p.txt"))).toBe("project\n");
     expect(said(await tool(b, "whoami")).cwd).toBe(folder);
+  });
+
+  // Plan 24 Task 6 builder found plugin MCP parts never reached runs, 2026-11-29: a plugin's server runs a script in
+  // its plugin's folder, which is inside ion's: it may read that folder, and nothing else of ion's.
+  it("a plugin's server reads its plugin's folder, and nothing else of ion's", async () => {
+    const plugin = (data: string) => join(data, "plugins", "echo", "source");
+    const probe = bridge({}, { sandbox });
+    const dir = plugin(probe.data);
+    await probe.b.close();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "s.txt"), "plugin\n");
+    writeFileSync(join(probe.data, "daemon.json"), "full-token\n");
+    const { b } = bridge({}, { sandbox: () => sandbox(probe.data), over: { read: [dir] } });
+    const read = async (path: string) => (await tool(b, "read", { path })).result!.content![0]!.text;
+    expect(await read(join(dir, "s.txt"))).toBe("plugin\n");
+    expect(await read(join(probe.data, "daemon.json"))).toBe("failed: EPERM");
   });
 });

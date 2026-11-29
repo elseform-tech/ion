@@ -29,7 +29,7 @@ export type Tools = {
 };
 
 /** A remote server's URL with its `${NAME}`s filled in where they can be (else as written). */
-async function filledUrl(s: McpServer & { transport: "http" }, lookup: Lookup): Promise<string> {
+export async function filledUrl(s: McpServer & { transport: "http" }, lookup: Lookup): Promise<string> {
   const r = await fillServer(s, lookup).catch(() => null);
   return r && "server" in r && r.server.transport === "http" ? r.server.url : s.url;
 }

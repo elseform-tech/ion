@@ -50,6 +50,8 @@ export type McpSpec =
        * its .mcp.json from, which chats don't write), never the chat's worktree (security review, 2026-11-21).
        */
       cwd?: string;
+      /** Folders inside ion's own it may read (a plugin's server: its plugin's folder), never write. */
+      read?: string[];
     };
 
 /** A remote (Streamable HTTP) MCP server: the only kind a run's agent is given (a local one is ion's URL for it). */

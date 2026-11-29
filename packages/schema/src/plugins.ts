@@ -41,6 +41,13 @@ export type PluginPart = {
   /** The `${NAME}`s a server needs. */
   keys?: string[];
   /**
+   * A server's: the id its keys and sign-in are kept under (`tools.setKey`, `tools.signIn`, `tools.signOut`), what it
+   * still needs before a chat can use it, and the keys not given yet.
+   */
+  connection?: string;
+  needs?: "key" | "sign in" | "sign in again";
+  missing?: string[];
+  /**
    * Its size in each prompt, in tokens, by agent: only the agents that load it (Plan 22 Task 5). Shown, never used to
    * turn anything off.
    */

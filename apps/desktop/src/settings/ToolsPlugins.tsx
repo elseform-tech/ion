@@ -165,7 +165,7 @@ function PluginHead(
   const k = p.plugin;
   const rows = rowsOf(k.parts);
   const on = rows.filter((r) => r.parts.some((x) => x.on)).length;
-  const needs = k.parts.some((x) => x.keys?.length);
+  const need = k.parts.find((x) => x.needs)?.needs;
   return (
     <div className={`trow plug${p.open ? " open" : ""}`} aria-expanded={p.open} onClick={p.toggle}>
       <span className="ti">
@@ -175,7 +175,7 @@ function PluginHead(
         <span className="tname">{k.name}</span>
         {k.parts.some((x) => x.changed) && <span className="chip">Changed</span>}
         {k.update && <span className="chip">Update available</span>}
-        {needs && <span className="chip">Needs a key</span>}
+        {need && <span className="chip">{need === "key" ? "Needs a key" : "Needs sign-in"}</span>}
         <div className="s">
           <span className="part">{shortSource(k.source)}</span>
           <span
@@ -229,7 +229,7 @@ function OpenParts(
   p: RowProps & { reviewing: PluginPart | null; setReviewing: (x: PluginPart | null) => void },
 ) {
   const k = p.plugin;
-  const acts = { ...partActs(p.client, k.name, p.data.put, p.run), review: p.setReviewing };
+  const acts = { ...partActs(p.client, k.name, p.data, p.run), review: p.setReviewing };
   const turnOn = (id: string, hash: string) =>
     p.run(p.client.call("plugins.setPart", { name: k.name, part: id, on: true, hash }), p.data.put);
   return rowsOf(k.parts).map((r) => (

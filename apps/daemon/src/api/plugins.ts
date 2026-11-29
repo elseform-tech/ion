@@ -4,6 +4,7 @@ import { readPlugins } from "../tools/plugins.js";
 import { parseSource } from "../tools/plugins/install.js";
 import { SUGGESTED } from "../tools/plugins/catalogs.js";
 import { withLabels } from "../tools/plugins/native.js";
+import { oneWithNeeds, withNeeds } from "./plugins-needs.js";
 import { ownCatalogOf } from "../tools/plugins/use-in-all.js";
 import type { Handlers } from "./commands.js";
 import { UserError } from "./errors.js";
@@ -20,7 +21,7 @@ const named = (v: unknown, what: string): string => {
 export const pluginHandlers: Pick<Handlers, `plugins.${string}` & keyof Handlers> = {
   // Each with what agents and your projects' repos already have beside it (installed twice, the repo's own).
   "plugins.list": async (_a, ctx) =>
-    withLabels(await ctx.plugins.list(), async () => {
+    withLabels(await withNeeds(ctx, await ctx.plugins.list()), async () => {
       const { config } = loadUserConfig(ctx.configFile);
       const projects = projectDirs(config);
       return {
@@ -29,38 +30,43 @@ export const pluginHandlers: Pick<Handlers, `plugins.${string}` & keyof Handlers
       };
     }),
   // `<git-url>@<sha>` pins it there; a commit given on its own wins.
-  "plugins.add": (a, ctx) => {
+  "plugins.add": async (a, ctx) => {
     const { url, commit } = parseSource(named(a.source, "source"));
     const path = text(a.path);
-    return ctx.plugins.add(url, text(a.commit) ?? commit, {
+    const k = await ctx.plugins.add(url, text(a.commit) ?? commit, {
       ...(path ? { path } : {}),
       local: a.local === true,
     });
+    return oneWithNeeds(ctx, k);
   },
   "plugins.catalog": (a, ctx) => {
     const { url, commit } = parseSource(named(a.source, "source"));
     return ctx.plugins.catalog(url, text(a.commit) ?? commit, { local: a.local === true });
   },
-  "plugins.setPart": (a, ctx) => {
+  "plugins.setPart": async (a, ctx) => {
     if (typeof a.on !== "boolean") throw new UserError("Pick on or off");
     const hash = text(a.hash);
-    return ctx.plugins.setPart(named(a.name, "plugin"), named(a.part, "part"), a.on, {
+    const k = await ctx.plugins.setPart(named(a.name, "plugin"), named(a.part, "part"), a.on, {
       confirm: a.confirm === true,
       ...(hash ? { hash } : {}),
     });
+    return oneWithNeeds(ctx, k);
   },
   "plugins.remove": async (a, ctx) => {
     await ctx.plugins.remove(named(a.name, "plugin"));
     return { ok: true as const };
   },
   // Only stricter, never what you approved; still yours alone (Task 6: no agent writes ion's config).
-  "plugins.setFailClosed": (a, ctx) => {
+  "plugins.setFailClosed": async (a, ctx) => {
     if (typeof a.on !== "boolean") throw new UserError("Pick on or off");
-    return ctx.plugins.setFailClosed(named(a.name, "plugin"), named(a.part, "part"), a.on);
+    return oneWithNeeds(
+      ctx,
+      await ctx.plugins.setFailClosed(named(a.name, "plugin"), named(a.part, "part"), a.on),
+    );
   },
   "plugins.review": (a, ctx) => ctx.plugins.review(named(a.name, "plugin"), named(a.part, "part")),
-  "plugins.checkUpdates": (_a, ctx) => ctx.plugins.checkUpdates(),
-  "plugins.update": (a, ctx) => ctx.plugins.update(named(a.name, "plugin")),
+  "plugins.checkUpdates": async (_a, ctx) => withNeeds(ctx, await ctx.plugins.checkUpdates()),
+  "plugins.update": async (a, ctx) => oneWithNeeds(ctx, await ctx.plugins.update(named(a.name, "plugin"))),
   "plugins.catalogs": (_a, ctx) => {
     const added = ctx.plugins.catalogs.list();
     const suggested = SUGGESTED.filter((x) => !added.some((c) => c.name === x.name));
@@ -82,6 +88,9 @@ export const pluginHandlers: Pick<Handlers, `plugins.${string}` & keyof Handlers
     if (!market) throw new UserError(`ion can't tell where ${name} comes from: add it by URL`);
     const entry = (await ctx.plugins.catalog(market)).plugins.find((p) => p.name === name);
     if (!entry) throw new UserError(`${name} isn't in its catalog any more`);
-    return ctx.plugins.add(entry.source, entry.commit, entry.path ? { path: entry.path } : {});
+    return oneWithNeeds(
+      ctx,
+      await ctx.plugins.add(entry.source, entry.commit, entry.path ? { path: entry.path } : {}),
+    );
   },
 };

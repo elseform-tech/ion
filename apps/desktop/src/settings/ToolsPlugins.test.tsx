@@ -10,7 +10,11 @@ import { Tools } from "./Tools.js";
 // part by part (where each runs, what it uses, its size), Discover with search and a category filter, install asking
 // part by part, Review of a changed part, updates, the refuse-if-it-fails switch, and "Use in all agents".
 
-vi.mock("../opener.js", () => ({ CANT_OPEN: "Couldn't open it", openFile: vi.fn(), openLink: vi.fn() }));
+vi.mock("../opener.js", () => ({
+  CANT_OPEN: "Couldn't open it",
+  openFile: vi.fn(),
+  openLink: vi.fn(async () => {}),
+}));
 afterEach(cleanup);
 
 const agent = (id: string, label: string): HarnessInfo => ({
@@ -63,7 +67,15 @@ const hookify = (o: Partial<InstalledPlugin> = {}): InstalledPlugin => ({
     part("skill:writing-rules", { on: true, tokens: { "claude-code": 1800, codex: 1800 }, stale: true }),
     part("command:hookify", { runsIn: ["claude-code", "grok-build"], tokens: { "claude-code": 60 } }),
     part("command:hookify:list", { runsIn: ["claude-code", "grok-build"] }),
-    part("mcp:docs", { runsIn: "ion", uses: ["network"], line: "mcp.example.com", keys: ["DOCS_KEY"] }),
+    part("mcp:docs", {
+      runsIn: "ion",
+      uses: ["network"],
+      line: "mcp.example.com",
+      keys: ["DOCS_KEY"],
+      connection: "plugin:hookify:docs",
+      needs: "key",
+      missing: ["DOCS_KEY"],
+    }),
   ],
   ...o,
 });
@@ -156,6 +168,53 @@ describe("Settings → Tools → Plugins: installed", () => {
     // The plugin's row: its source, pinned commit, and how many parts are on.
     expect(within(row("hookify")).getByText("0fbfda5")).toBeTruthy();
     expect(within(row("hookify")).getByText("2 of 5 on")).toBeTruthy();
+  });
+
+  // Plan 24 Task 6 builder found plugin MCP parts never reached runs, 2026-11-29: a plugin's server gets the same key
+  // and sign-in your own connections have, on its row (the lab's Add key / Sign in, "Needs sign-in").
+  it("a plugin's server: Add key keeps it under the server's id; Sign in signs in to it", async () => {
+    const d = daemon({
+      list: [
+        hookify({
+          parts: [
+            part("mcp:docs", {
+              runsIn: "ion",
+              connection: "plugin:hookify:docs",
+              needs: "key",
+              missing: ["DOCS_KEY"],
+            }),
+            part("mcp:hosted", {
+              runsIn: "ion",
+              connection: "plugin:hookify:hosted",
+              needs: "sign in",
+              on: true,
+            }),
+          ],
+        }),
+      ],
+      answer: (cmd) => (cmd === "tools.signIn" ? { url: "https://auth.example.com/x" } : undefined),
+    });
+    await show(d);
+    expect(within(await findRow("hookify")).getByText("Needs a key")).toBeTruthy();
+    fireEvent.click(row("hookify"));
+    fireEvent.click(within(row("docs")).getByRole("button", { name: "Add key" }));
+    const box = screen.getByLabelText("DOCS_KEY");
+    fireEvent.change(box, { target: { value: "k-123" } });
+    const lists = d.call.mock.calls.filter(([c]) => c === "plugins.list").length;
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() =>
+      expect(d.call).toHaveBeenCalledWith("tools.setKey", {
+        id: "plugin:hookify:docs",
+        name: "DOCS_KEY",
+        key: "k-123",
+      }),
+    );
+    await waitFor(() =>
+      expect(d.call.mock.calls.filter(([c]) => c === "plugins.list")).toHaveLength(lists + 1),
+    );
+    expect(within(row("hosted")).getByText("Needs sign-in")).toBeTruthy();
+    fireEvent.click(within(row("hosted")).getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(d.call).toHaveBeenCalledWith("tools.signIn", { id: "plugin:hookify:hosted" }));
   });
 
   it("a plugin's commands are one row with one switch", async () => {

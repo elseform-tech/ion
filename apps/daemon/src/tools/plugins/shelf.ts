@@ -42,7 +42,7 @@ export type KeptPlugin = {
 /** A part as a run gets it: its place in ion's home. */
 export type Placed = PluginPart & { plugin: string; folder: string };
 type HookPart = Placed & { kind: "hook"; failClosed?: true } & HookSpec;
-type McpPart = Placed & { kind: "mcp"; server: Obj };
+export type McpPart = Placed & { kind: "mcp"; server: Obj };
 /** A skill part as a run gets it: its plugin, its folder in ion's copy and its hash, as checked now. */
 export type SkillPart = Placed & { kind: "skill" };
 /**

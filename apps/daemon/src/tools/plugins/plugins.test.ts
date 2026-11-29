@@ -234,7 +234,8 @@ describe("plugins in ion's home", () => {
     expect(ions.hooks).toEqual([]);
     expect(ions.native).toEqual([]);
     expect(ions.skillRoots).toEqual([]);
-    expect(ions.mcp.map((m) => m.id)).toEqual(["mcp:docs"]);
+    // Nor plugin servers: an ion's turn has only your own (Plan 24 Task 6 builder, 2026-11-29).
+    expect(ions.mcp).toEqual([]);
 
     const chat = await plugins.forRun("claude-code", false);
     expect(chat.hooks).toMatchObject([

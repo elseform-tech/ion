@@ -32,9 +32,9 @@ import {
 import { hashTree, statTree } from "./tree.js";
 import { applyUpdate, checkOne, type Updates, updatesOf } from "./updates.js";
 
-export type { Latest, SkillPart } from "./shelf.js";
+export type { Latest, McpPart, SkillPart } from "./shelf.js";
 export type { SandboxFor } from "./install.js";
-import type { RunPlugins } from "./shelf.js";
+import type { McpPart, RunPlugins } from "./shelf.js";
 
 /**
  * Plugins in ion's home (Plan 24 Task 1): installed from a pinned git source, split into parts, each off until you turn
@@ -77,6 +77,8 @@ export type Plugins = {
   hooksOn(): boolean;
   /** What a run gets: on ion's own turns, no hooks, no skills and nothing native (Global Constraints). */
   forRun(agent: string, ionTurn: boolean): Promise<RunPlugins>;
+  /** Every plugin's MCP servers, on or off: for their keys and sign-in, and a chat's run (only those on). */
+  servers(): Promise<McpPart[]>;
 };
 
 /**
@@ -231,14 +233,23 @@ async function setFailClosed(s: Here, name: string, partId: string, on: boolean)
   return view(s, next);
 }
 
+const place = (p: Now): Placed => ({
+  ...shown(p),
+  plugin: p.plugin,
+  folder: p.folder,
+});
+
+/** Every plugin's MCP servers, on or off (`on`: its record verifies over its files now). */
+async function serversOf(s: Shelf): Promise<McpPart[]> {
+  const all = (await Promise.all(s.read().map((k) => partsNow(s, k)))).flat();
+  return all
+    .filter((p) => p.kind === "mcp" && p.server)
+    .map((p) => ({ ...place(p), kind: "mcp", server: p.server! }));
+}
+
 async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlugins> {
   const all = (await Promise.all(s.read().map((k) => partsNow(s, k)))).flat().filter((p) => p.on);
   const here = (p: Now) => p.runsIn === "ion" || p.runsIn.includes(agent);
-  const place = (p: Now): Placed => ({
-    ...shown(p),
-    plugin: p.plugin,
-    folder: p.folder,
-  });
   const skills = ionTurn
     ? []
     : all.filter((p) => p.kind === "skill" && here(p)).map((p) => ({ ...place(p), kind: "skill" as const }));
@@ -248,9 +259,12 @@ async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlu
     // No plugin skills on an ion's turn either (Task 2 ruling): ion's own turns stay plain.
     skillRoots: skills.map((p) => p.folder),
     skills,
-    mcp: all
-      .filter((p) => p.kind === "mcp" && p.server)
-      .map((p) => ({ ...place(p), kind: "mcp", server: p.server! })),
+    // Nor its servers: an ion's turn has only your own, read-only (Plan 24 Task 6 builder, 2026-11-29).
+    mcp: ionTurn
+      ? []
+      : all
+          .filter((p) => p.kind === "mcp" && p.server)
+          .map((p) => ({ ...place(p), kind: "mcp", server: p.server! })),
     hooks: ionTurn ? [] : hooks.map((p) => ({ ...place(p), kind: "hook", ...p.hook!, ...closedOf(s, p) })),
     native: ionTurn ? [] : native.map(place),
   };
@@ -327,6 +341,7 @@ export function createPlugins(o: Opts): Plugins {
       s.updates.set(name, null);
     },
     forRun: (agent, ionTurn) => forRun(s, agent, ionTurn),
+    servers: () => serversOf(s),
     setFailClosed: (name, partId, on) => setFailClosed(s, name, partId, on),
     review: (name, partId) => reviewPart(s, o, find(s, name), partId),
     checkUpdates: () => checkAll(s, o),

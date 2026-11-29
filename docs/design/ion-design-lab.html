@@ -3186,16 +3186,18 @@ const PLUGINS=[
     {id:'s1',k:'skill',n:'brainstorming',sz:2.4,w:'all',on:true},
     {id:'s2',k:'skill',n:'test-driven-development',sz:3.0,w:'all',on:true},
     {id:'s3',k:'skill',n:'systematic-debugging',sz:2.7,w:'all',on:false,stale:true}],hidden:11},
+  /* a plugin's server has no size, as your own connections have none: ion can't tell it without starting the server
+     (Plan 24 Task 6 builder, 2026-11-29); its Add key / Sign in work as your own connections' */
   {id:'context7',n:'context7',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
-    {id:'m1',k:'mcp',n:'context7',line:'mcp.context7.com',sz:.7,w:'all',u:['net'],on:false,need:'Sign in'}]},
+    {id:'m1',k:'mcp',n:'context7',line:'mcp.context7.com',w:'all',u:['net'],on:false,need:'Sign in'}]},
   {id:'github',n:'github',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
-    {id:'m1',k:'mcp',n:'github',line:'api.githubcopilot.com',sz:4.6,w:'all',u:['net'],on:false,need:'Add key',key:'GITHUB_PERSONAL_ACCESS_TOKEN'}]},
+    {id:'m1',k:'mcp',n:'github',line:'api.githubcopilot.com',w:'all',u:['net'],on:false,need:'Add key',key:'GITHUB_PERSONAL_ACCESS_TOKEN'}]},
   {id:'playwright',n:'playwright',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
-    {id:'m1',k:'mcp',n:'playwright',line:'<code title="Pinned from @latest">npx @playwright/mcp@0.0.41</code>',sz:2.2,w:'all',u:['node','browser'],on:true},
+    {id:'m1',k:'mcp',n:'playwright',line:'<code title="Pinned from @latest">npx @playwright/mcp@0.0.41</code>',w:'all',u:['node','browser'],on:true},
     {id:'c1',k:'command',n:'/screenshot',sz:.2,w:['claude','grok'],on:false,stale:true}],
    /* ion checks in the background; an update says what changes per part; changed and new parts start off */
    upd:{sha:'4e2a9c1',parts:[
-    {k:'mcp',n:'playwright',ch:'Changed',line:'<code>npx @playwright/mcp@0.0.45</code>',add:['net'],w:'all',sz:2.4},
+    {k:'mcp',n:'playwright',ch:'Changed',line:'<code>npx @playwright/mcp@0.0.45</code>',add:['net'],w:'all'},
     {k:'skill',n:'browser-testing',ch:'New',w:'all',sz:1.2},
     {k:'command',n:'/screenshot',ch:'Removed',w:['claude','grok']}]}},
   {id:'security-guidance',n:'security-guidance',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[

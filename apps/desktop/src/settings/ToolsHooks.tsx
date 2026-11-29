@@ -132,7 +132,7 @@ function AddHook({ g, part, onDone }: { g: HookGroup; part: Part; onDone: () => 
  */
 function PluginHook(p: { k: InstalledPlugin; x: PluginPart; part: Part; plugins: PluginsData }) {
   const [error, run] = useCallError();
-  const acts = partActs(p.part.client, p.k.name, p.plugins.put, run);
+  const acts = partActs(p.part.client, p.k.name, p.plugins, run);
   const { x } = p;
   return (
     <>

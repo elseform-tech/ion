@@ -10,7 +10,7 @@ import { changeConfig } from "./settings.js";
 import { mcpInfo } from "./tools-mcp.js";
 import { picksFor } from "./tools-picks.js";
 import { serverTools, turnIonUse } from "./tools-ion-use.js";
-import { remoteToSignIn } from "./tools-oauth.js";
+import { connectionOf, remoteToSignIn } from "./tools-oauth.js";
 import { hookChange, hookGroups } from "./tools-hooks.js";
 import type { Skills } from "../skills/index.js";
 import type { YourTools } from "../mcp/ion-your-tools.js";
@@ -141,13 +141,17 @@ function keyOf(v: unknown): string {
   return k;
 }
 
-async function setKey(tools: Tools, a: Commands["tools.setKey"]["args"]): Promise<void> {
+async function setKey(
+  ctx: Pick<Ctx, "tools" | "plugins" | "dataDir">,
+  a: Commands["tools.setKey"]["args"],
+): Promise<void> {
+  const { tools } = ctx;
   const id = String(a.id ?? "");
   const name = String(a.name ?? "");
   if (/^ion_/i.test(name)) throw new UserError("ION_ names are ion's own");
   if (!KEY_NAME.test(name)) throw new UserError("That key name can't be used");
   const key = keyOf(a.key);
-  const s = tools.read().servers.find((x) => x.name === id);
+  const s = await connectionOf(ctx, id);
   if (!s) throw new UserError(`Unknown connection: ${id}`);
   if (!refsOf(s).includes(name)) throw new UserError(`${id} doesn't use \${${name}}`);
   await tools.secrets.set(keyAccount(id, name), key).catch((e: Error) => {
@@ -187,7 +191,7 @@ export const toolsHandlers: Pick<
     return toolsInfo(ctx);
   },
   "tools.setKey": async (a, ctx) => {
-    await setKey(ctx.tools, a);
+    await setKey(ctx, a);
     return toolsInfo(ctx);
   },
   "tools.addHook": async (a, ctx) => {
@@ -203,13 +207,13 @@ export const toolsHandlers: Pick<
     return toolsInfo(ctx);
   },
   "tools.signIn": async (a, ctx) => {
-    const id = await remoteToSignIn(ctx.tools, a.id);
+    const id = await remoteToSignIn(ctx, a.id);
     const given =
       a.clientId === undefined ? undefined : { clientId: a.clientId, clientSecret: a.clientSecret };
     return ctx.oauth.signIn(id, given);
   },
   "tools.signOut": async (a, ctx) => {
-    await ctx.oauth.signOut(await remoteToSignIn(ctx.tools, a.id));
+    await ctx.oauth.signOut(await remoteToSignIn(ctx, a.id));
     return toolsInfo(ctx);
   },
 };

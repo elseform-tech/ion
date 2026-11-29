@@ -1,9 +1,9 @@
-import { ApiCallError, type IonClient } from "@ion/client/browser";
-import { Copy, PlugZap, Wrench } from "@ion/design-system";
+import type { IonClient } from "@ion/client/browser";
+import { PlugZap, Wrench } from "@ion/design-system";
 import type { HarnessInfo, McpToolInfo, OwnServerInfo, ToolsInfo } from "@ion/schema";
 import { type ReactNode, useState } from "react";
 import { useCallError } from "../callError.js";
-import { CANT_OPEN, openLink } from "../opener.js";
+import { AccessFields, Needs, useAccess } from "./server-access.js";
 import { Switch } from "./Switch.js";
 import { ServerToolsList } from "./ToolsServerTools.js";
 import { short, stateOf, ToolRow } from "./tools-parts.js";
@@ -49,135 +49,6 @@ function whereOf(s: McpToolInfo) {
   }
 }
 
-/** A daemon refusal that means the server can't register ion: it needs a client ID from you. */
-const NEEDS_CLIENT = /needs a client ID/;
-
-/**
- * Boxes saved together on Enter, masked where they hold a secret. What you typed stays until it's saved (then it's
- * gone from here for good: the daemon keeps it in the keychain); `onSave` says whether it was.
- */
-function Fields(p: {
-  names: { name: string; masked: boolean }[];
-  onSave: (v: Record<string, string>) => Promise<boolean>;
-}) {
-  const [v, setV] = useState<Record<string, string>>({});
-  return (
-    <div className="srow">
-      {p.names.map(({ name, masked }) => (
-        <input
-          key={name}
-          className="fin mono"
-          type={masked ? "password" : "text"}
-          autoComplete="off"
-          spellCheck={false}
-          aria-label={name}
-          placeholder={name}
-          value={v[name] ?? ""}
-          onChange={(e) => setV({ ...v, [name]: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            void p.onSave(v).then((saved) => saved && setV({}));
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
-type Given = { clientId: string; clientSecret?: string };
-
-/** A server that can't register ion: your client ID for it (and its secret, if it has one, masked). */
-function ClientFields({ onSave }: { onSave: (g: Given) => Promise<boolean> }) {
-  const names = [
-    { name: "Client ID", masked: false },
-    { name: "Client secret", masked: true },
-  ];
-  return (
-    <Fields
-      names={names}
-      onSave={async (v) => {
-        const clientId = v["Client ID"]?.trim();
-        if (!clientId) return false;
-        return onSave({ clientId, ...(v["Client secret"] ? { clientSecret: v["Client secret"] } : {}) });
-      }}
-    />
-  );
-}
-
-/** A sign-in page on this computer (plain http): never opened by the app; its address, to copy into your browser. */
-function LocalPage({ url }: { url: string }) {
-  return (
-    <div className="srow">
-      <code className="g">{url}</code>
-      <button
-        className="ib"
-        type="button"
-        title="Copy"
-        aria-label="Copy"
-        onClick={() => void navigator.clipboard?.writeText(url).catch(() => {})}
-      >
-        <Copy />
-      </button>
-    </div>
-  );
-}
-
-/** Sign in, Sign in again, or Add key: what a server needs before it can be used. */
-function Needs(p: { s: McpToolInfo; onSignIn: () => void; onKey: () => void }) {
-  const { needs } = p.s;
-  if (needs === "sign in" || needs === "sign in again")
-    return (
-      <button className="btn" type="button" onClick={p.onSignIn}>
-        {needs === "sign in" ? "Sign in" : "Sign in again"}
-      </button>
-    );
-  if (needs === "key")
-    return (
-      <button className="btn" type="button" onClick={p.onKey}>
-        Add key
-      </button>
-    );
-  return null;
-}
-
-type Open = null | "key" | "client" | { local: string };
-
-/** Signing in and keys for one server: what's open under its row, why the last try failed, and the calls. */
-function useServer(s: McpToolInfo, part: Part) {
-  const [error, run, clear] = useCallError();
-  const [open, setOpen] = useState<Open>(null);
-  const failed = (message: string) => run(Promise.reject(new ApiCallError("invalid", message)));
-  const signIn = (given?: Given): Promise<boolean> =>
-    part.client.call("tools.signIn", { id: s.id, ...given }).then(
-      ({ url }) => {
-        clear();
-        if (url.startsWith("https://")) {
-          setOpen(null);
-          openLink(url).catch(() => failed(CANT_OPEN));
-        } else setOpen({ local: url });
-        return true;
-      },
-      (e: unknown) => {
-        run(Promise.reject(e));
-        if (e instanceof Error && NEEDS_CLIENT.test(e.message)) setOpen("client");
-        return false;
-      },
-    );
-  const saveKeys = async (v: Record<string, string>): Promise<boolean> => {
-    const given = Object.entries(v).filter(([, key]) => key);
-    try {
-      for (const [name, key] of given)
-        part.set(await part.client.call("tools.setKey", { id: s.id, name, key }));
-      clear();
-      return given.length > 0;
-    } catch (e) {
-      run(Promise.reject(e));
-      return false;
-    }
-  };
-  return { error, run, open, setOpen, signIn, saveKeys };
-}
-
 /** Opens a server's tools under its row (only one that's on). */
 function ToolsButton(p: { s: McpToolInfo; open: boolean; onClick: () => void }) {
   if (!p.s.on) return null;
@@ -196,7 +67,7 @@ function ToolsButton(p: { s: McpToolInfo; open: boolean; onClick: () => void }) 
 }
 
 function ServerRow({ s, part, r }: { s: McpToolInfo; part: Part; r: Merged<McpToolInfo> }) {
-  const { error, run, open, setOpen, signIn, saveKeys } = useServer(s, part);
+  const { error, run, open, setOpen, signIn, saveKeys } = useAccess(part.client, s.id, part.set);
   const [tools, setTools] = useState(false);
   const state = s.needs === "can't reach" ? "Can't reach" : stateOf(s, part.locked);
   const chip = state ?? (r.differs ? "Differs" : null);
@@ -215,7 +86,7 @@ function ServerRow({ s, part, r }: { s: McpToolInfo; part: Part; r: Merged<McpTo
         end={
           <>
             <Needs
-              s={s}
+              needs={s.needs}
               onSignIn={() => void signIn()}
               onKey={() => setOpen(open === "key" ? null : "key")}
             />
@@ -228,12 +99,8 @@ function ServerRow({ s, part, r }: { s: McpToolInfo; part: Part; r: Merged<McpTo
           </>
         }
       />
-      {open === "key" && missing.length > 0 && (
-        <Fields names={missing.map((name) => ({ name, masked: true }))} onSave={saveKeys} />
-      )}
-      {open === "client" && <ClientFields onSave={signIn} />}
       {tools && <ServerToolsList client={part.client} id={s.id} />}
-      {typeof open === "object" && open && <LocalPage url={open.local} />}
+      <AccessFields open={open} missing={missing} saveKeys={saveKeys} signIn={signIn} />
       {error && <div className="perr">{error}</div>}
     </>
   );

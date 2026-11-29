@@ -1,0 +1,145 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { isStandardEnv, type McpSpec } from "@ion/adapter-kit";
+import { oauthAccount } from "../secrets/index.js";
+import { refsOf } from "./fill.js";
+import { filledUrl } from "./index.js";
+import { type McpServer, serverOf } from "./mcp-file.js";
+import { fillStrings } from "./own.js";
+import type { McpPart, Plugins } from "./plugins/index.js";
+import { type Fill, type RunAgent, type RunServers, secretsOf, specOf, without } from "./run-servers.js";
+
+/**
+ * A plugin's MCP servers (Plan 24: "MCP servers run in ion's gateway, as today"): each part you turned on reaches a
+ * chat's run the way your own connections do, as ion's URL for it, its keys and sign-in kept in ion. Never an ion's
+ * turn (those get only your own, read-only). Plan 24 Task 6 builder found they never reached runs, 2026-11-29.
+ */
+
+/** The id a plugin's server's keys and sign-in are kept under; never a name in mcp.json (those have no colon). */
+export const pluginServerId = (plugin: string, server: string) => `plugin:${plugin}:${server}`;
+
+/** Its name in a chat (as the plugin names it). */
+export const shownName = (p: Pick<McpPart, "id">) => p.id.slice(p.id.indexOf(":") + 1);
+
+const SAFE = /[^A-Za-z0-9._-]/g;
+
+/** `${CLAUDE_PLUGIN_DATA}`: a folder of its own in ion's data (beside Claude Code's own plugins', never theirs). */
+const dataOf = (dataDir: string, plugin: string) =>
+  join(dataDir, "plugin-data", "ion", plugin.replace(SAFE, "-"));
+
+/**
+ * A plugin's server as ion runs it, named by its id (its keys and sign-in): `${CLAUDE_PLUGIN_ROOT}` its folder in
+ * ion's copy, `${CLAUDE_PLUGIN_DATA}` its own data folder. A server ion can't use: why, in plain words.
+ */
+export function pluginServerOf(p: McpPart, dataDir: string): McpServer | string {
+  const fills = { CLAUDE_PLUGIN_ROOT: p.folder, CLAUDE_PLUGIN_DATA: dataOf(dataDir, p.plugin) };
+  const s = serverOf(shownName(p), fillStrings(p.server, fills));
+  return typeof s === "string" ? s : { ...s, name: pluginServerId(p.plugin, shownName(p)) };
+}
+
+/** A plugin's server by its id (`plugin:<plugin>:<server>`), on or off; null: none, or ion can't use it. */
+export async function pluginServer(
+  plugins: Pick<Plugins, "servers">,
+  dataDir: string,
+  id: string,
+): Promise<McpServer | null> {
+  const p = (await plugins.servers()).find((x) => pluginServerId(x.plugin, shownName(x)) === id);
+  const s = p ? pluginServerOf(p, dataDir) : null;
+  return typeof s === "string" ? null : s;
+}
+
+/** For signing in: a plugin's remote server by id, its URL as filled in and where its tokens are kept. */
+export const pluginRemote =
+  (d: { plugins: Pick<Plugins, "servers">; dataDir: string; fill: Pick<Fill, "lookup"> }) =>
+  async (id: string): Promise<{ url: string; account: string } | null> => {
+    const s = await pluginServer(d.plugins, d.dataDir, id);
+    if (s?.transport !== "http") return null;
+    const url = await filledUrl(s, d.fill.lookup);
+    return { url, account: oauthAccount(s.name, url) };
+  };
+
+export type PluginServersDeps = { plugins: Pick<Plugins, "servers">; fill: Fill; dataDir: string };
+
+const empty = (): RunServers => ({ specs: [], skipped: [], secrets: [], fresh: {}, refs: [] });
+const lower = (n: string) => n.toLowerCase();
+
+/** A local one may read its plugin's folder (in ion's, which the sandbox denies), never write it. */
+const placed = (spec: McpSpec, name: string, p: McpPart, dataDir: string): McpSpec => {
+  if (spec.transport !== "stdio") return { ...spec, name };
+  mkdirSync(dataOf(dataDir, p.plugin), { recursive: true, mode: 0o700 });
+  return { ...spec, name, read: [p.folder] };
+};
+
+/** One server's place in the run: given (with its keys to redact and a fresh token), or a line why not. */
+async function addOne(
+  d: PluginServersDeps,
+  out: RunServers,
+  p: McpPart,
+  a: { agent: RunAgent; taken: Set<string> },
+) {
+  const name = shownName(p);
+  const s = pluginServerOf(p, d.dataDir);
+  if (typeof s === "string")
+    return void out.skipped.push(without(name, `${name} (${p.plugin}) can't run: ${s}`));
+  if (a.taken.has(lower(name)))
+    return void out.skipped.push(without(name, `${p.plugin}'s ${name} has the name of another server`));
+  const r = await specOf(d.fill, s, a.agent, name);
+  if ("text" in r) return void out.skipped.push(r);
+  a.taken.add(lower(name));
+  const { oauth, ...spec } = r;
+  out.specs.push(placed(spec as McpSpec, name, p, d.dataDir));
+  if (oauth) out.fresh[name] = () => d.fill.oauth.freshToken(s.name);
+  out.secrets.push(...(await secretsOf(d.fill, s, spec as McpSpec)));
+}
+
+/**
+ * The plugin servers you turned on for a chat's run, as `serversFor` gives yours: filled, with a fresh token for one
+ * you signed in to, and the ones it goes without. `taken`: names already given (yours and ion's win).
+ */
+export function pluginServersFor(d: PluginServersDeps) {
+  return async (agent: RunAgent, taken: string[]): Promise<RunServers> => {
+    const all = await d.plugins.servers();
+    const out = empty();
+    const names = new Set(["ion", ...taken].map(lower));
+    for (const p of all) {
+      const s = pluginServerOf(p, d.dataDir);
+      if (typeof s !== "string")
+        out.refs.push(...refsOf(s).filter((n) => !/^ion_/i.test(n) && !isStandardEnv(n)));
+      if (p.on) await addOne(d, out, p, { agent, taken: names });
+    }
+    return { ...out, refs: [...new Set(out.refs)], secrets: [...new Set(out.secrets)] };
+  };
+}
+
+type Servers = (agent: RunAgent) => Promise<RunServers>;
+
+/**
+ * A chat's servers: yours, then the plugin servers you turned on (your names win). Plugins that can't be read cost
+ * only their servers, never yours. Only for chats: ions' turns are given `yours` alone.
+ */
+export function withPluginServers(
+  yours: Servers,
+  plugins: (agent: RunAgent, taken: string[]) => Promise<RunServers>,
+): Servers {
+  return async (agent) => {
+    const y = await yours(agent);
+    const p = await plugins(
+      agent,
+      y.specs.map((s) => s.name),
+    ).catch((e: Error) => {
+      console.warn(`plugins: a run's plugin servers couldn't be read: ${e.name}`);
+      return empty();
+    });
+    return {
+      specs: [...y.specs, ...p.specs],
+      skipped: [...y.skipped, ...p.skipped],
+      secrets: [...new Set([...y.secrets, ...p.secrets])],
+      fresh: { ...p.fresh, ...y.fresh },
+      refs: [...new Set([...y.refs, ...p.refs])],
+    };
+  };
+}
+
+/** A chat's servers: yours, then the plugin servers you turned on. */
+export const chatServersOf = (yours: Servers, d: PluginServersDeps): Servers =>
+  withPluginServers(yours, pluginServersFor(d));

@@ -19,6 +19,7 @@ import type { HarnessInfo, PartReview, PluginPart, PluginPartKind, PluginUse } f
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { useCallError } from "../callError.js";
 import { ION_WHERE, partName, type PartRowData, tokensText, USE_NAMES } from "./plugins-data.js";
+import { AccessFields, Needs, useAccess } from "./server-access.js";
 import { Switch } from "./Switch.js";
 
 /**
@@ -127,32 +128,69 @@ function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
           Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
         </span>
       ) : null}
-      {p.keys?.length ? (
+      {p.needs === "key" && p.missing?.length ? (
         <span className="part warn">
-          Needs a key: <span className="mono">{p.keys.join(", ")}</span>
+          Needs a key: <span className="mono">{p.missing.join(", ")}</span>
         </span>
+      ) : null}
+      {p.needs === "sign in" || p.needs === "sign in again" ? (
+        <span className="part warn">Needs sign-in</span>
       ) : null}
       {cantRun(p) && <span className="part warn">{cantRun(p)}</span>}
     </>
   );
 }
 
-/** What a part's controls do: turn its parts on or off, set refuse-if-it-fails, open its review. */
+/**
+ * What a part's controls do: turn its parts on or off, set refuse-if-it-fails, open its review; `access`: a server's
+ * keys and sign-in, as your own connections have them (`saved`: once a key is kept).
+ */
 export type PartActs = {
   turn: (parts: PluginPart[], on: boolean) => void;
   refuse?: (p: PluginPart, on: boolean) => void;
   review?: (p: PluginPart) => void;
+  access?: { client: IonClient; saved: () => void };
 };
 
-/** A part's row (`.trow.sub`), indented under its plugin. */
-export function PartRow(p: {
+type RowProps = {
   row: PartRowData;
   agents: HarnessInfo[];
   acts: PartActs;
   plugin?: string;
   /** On another tab: a plain row, not indented under its plugin. */
   flat?: boolean;
-}) {
+};
+
+/** A part's row (`.trow.sub`), indented under its plugin; a server's with its Add key or Sign in. */
+export function PartRow(p: RowProps) {
+  const first = p.row.parts[0]!;
+  const access = p.acts.access;
+  if (first.kind === "mcp" && first.connection && access)
+    return <ServerPartRow {...p} access={access} id={first.connection} />;
+  return <RowLine {...p} />;
+}
+
+/** A plugin's server: what it needs (a key, a sign-in) and its boxes under the row, as your own connections. */
+function ServerPartRow(p: RowProps & { access: NonNullable<PartActs["access"]>; id: string }) {
+  const first = p.row.parts[0]!;
+  const a = useAccess(p.access.client, p.id, p.access.saved);
+  const need = (
+    <Needs
+      needs={first.needs}
+      onSignIn={() => void a.signIn()}
+      onKey={() => a.setOpen(a.open === "key" ? null : "key")}
+    />
+  );
+  return (
+    <>
+      <RowLine {...p} need={need} />
+      <AccessFields open={a.open} missing={first.missing ?? []} saveKeys={a.saveKeys} signIn={a.signIn} />
+      {a.error && <div className="perr">{a.error}</div>}
+    </>
+  );
+}
+
+function RowLine(p: RowProps & { need?: ReactNode }) {
   const first = p.row.parts[0]!;
   const [Icon, kind] = KIND[first.kind];
   const name = partName(first);
@@ -178,13 +216,16 @@ export function PartRow(p: {
         </div>
       </div>
       <span className="hsup">{!cantRun(first) && <Where p={first} agents={p.agents} />}</span>
-      <PartEnd row={p.row} acts={p.acts} name={name} />
+      <PartEnd row={p.row} acts={p.acts} name={name} need={p.need} />
     </div>
   );
 }
 
-/** A part's controls: Review when changed, Refuse if it fails for a hook ion runs, its switch (none if it can't run). */
-function PartEnd(p: { row: PartRowData; acts: PartActs; name: string }) {
+/**
+ * A part's controls: what a server needs, Review when changed, Refuse if it fails for a hook ion runs, its switch (none
+ * if it can't run).
+ */
+function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: ReactNode }) {
   const first = p.row.parts[0]!;
   // Only where a failure can refuse: a call (before a tool) or a message (before it's sent); the daemon's rule.
   const ionHook =
@@ -193,6 +234,7 @@ function PartEnd(p: { row: PartRowData; acts: PartActs; name: string }) {
     ["PreToolUse", "UserPromptSubmit"].includes(first.event ?? "");
   return (
     <div className="acts2">
+      {p.need}
       {first.changed && p.acts.review && (
         <button className="btn" type="button" onClick={() => p.acts.review?.(first)}>
           Review

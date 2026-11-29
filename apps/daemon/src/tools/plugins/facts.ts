@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { isStandardEnv } from "@ion/adapter-kit";
 import { type PluginPart, promptTokens } from "@ion/schema";
 import type { Obj } from "./parts.js";
 
@@ -83,6 +84,9 @@ function lineOf(server: Obj): string | undefined {
   return [server.command, ...strings(server.args)].join(" ").slice(0, 200);
 }
 
+/** What ion fills in a plugin's server itself (tools/plugin-servers.ts). */
+const PLUGIN_VARS = new Set(["CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA"]);
+
 /** The `${NAME}`s a server is written with (its env, headers, args, URL). */
 function keysOf(server: Obj): string[] {
   const all = JSON.stringify([
@@ -91,7 +95,9 @@ function keysOf(server: Obj): string[] {
     server.args ?? null,
     server.url ?? null,
   ]);
-  return [...new Set([...all.matchAll(/\$\{([A-Z][A-Z0-9_]{1,63})\}/g)].map((m) => m[1]!))];
+  const names = [...all.matchAll(/\$\{([A-Z][A-Z0-9_]{1,63})(?::-[^}]*)?\}/g)].map((m) => m[1]!);
+  // Its folder and data folder are ion's to fill, and a standard variable (`${HOME}`) isn't a key.
+  return [...new Set(names)].filter((n) => !PLUGIN_VARS.has(n) && !isStandardEnv(n));
 }
 
 /** The agents a hook ion runs can't fully run on: all but Claude Code when it reads the transcript; afterless ones. */

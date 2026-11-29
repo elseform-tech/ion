@@ -25,12 +25,14 @@ async function turnAll(client: IonClient, name: string, parts: PluginPart[], on:
 export function partActs(
   client: IonClient,
   name: string,
-  put: (k: InstalledPlugin) => void,
+  data: Pick<PluginsData, "put" | "reload">,
   run: Run,
 ): PartActs {
   return {
-    turn: (parts, on) => run(turnAll(client, name, parts, on), put),
-    refuse: (p, on) => run(client.call("plugins.setFailClosed", { name, part: p.id, on }), put),
+    turn: (parts, on) => run(turnAll(client, name, parts, on), data.put),
+    refuse: (p, on) => run(client.call("plugins.setFailClosed", { name, part: p.id, on }), data.put),
+    // A key kept or a sign-in done: the plugin is read again (a sign-in finishes in your browser; focus reads it too).
+    access: { client, saved: data.reload },
   };
 }
 
@@ -128,7 +130,7 @@ function ElseRow(p: {
       <PartRow
         row={{ key: p.x.id, parts: [p.x] }}
         agents={p.agents}
-        acts={partActs(p.client, p.k.name, p.data.put, run)}
+        acts={partActs(p.client, p.k.name, p.data, run)}
         plugin={p.k.name}
         flat
       />
