@@ -1,5 +1,5 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
-import { ArrowUp, Folder, type LucideIcon, Shield, ShieldCheck, ShieldOff, Square } from "@ion/design-system";
+import { ArrowUp, Folder, type LucideIcon, ShieldCheck, ShieldOff, Square } from "@ion/design-system";
 import type { HarnessInfo } from "@ion/schema";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { AgentSteps } from "../start/AgentSteps.js";
@@ -9,22 +9,26 @@ import { useEstimate } from "./estimate.js";
 import { PickedBox, usePicker } from "./Picks.js";
 import { onEnter, type Queue, QueueLines, useDoubleEsc, useEditInto, useQueue } from "./Queue.js";
 
+/** "": not picked (a new chat goes on Auto, a reply on its chat's own). */
 type Access = "" | "auto" | "full";
-const ACCESS: Access[] = ["", "auto", "full"];
-const ACCESS_LABEL: Record<Access, string> = { "": "Project's access", auto: "Auto", full: "Full access" };
+type Shown = Exclude<Access, "">;
+const ACCESS: Shown[] = ["auto", "full"];
+const ACCESS_LABEL: Record<Shown, string> = { auto: "Auto", full: "Full access" };
 
-const ACCESS_ICON: Record<Access, LucideIcon> = { "": Shield, auto: ShieldCheck, full: ShieldOff };
+const ACCESS_ICON: Record<Shown, LucideIcon> = { auto: ShieldCheck, full: ShieldOff };
 
 /**
- * The access pill: a shield (the project's own, Auto checked, Full access open), named on hover, picked on purpose
- * from a list that lies over it.
+ * The access pill: a shield (Auto checked, Full access open), named on hover, picked on purpose from a list that lies
+ * over it. Not picked, it shows Auto (a new chat's) or the chat's own (Plan 24 live check, 2026-11-29: it said
+ * "Project's access", which projects no longer have).
  */
 function AccessPill({ access, onChange }: { access: Access; onChange: (a: Access) => void }) {
-  const Icon = ACCESS_ICON[access];
+  const shown: Shown = access || "auto";
+  const Icon = ACCESS_ICON[shown];
   return (
-    <label className={["pill", "apill", access].filter(Boolean).join(" ")} title={ACCESS_LABEL[access]}>
+    <label className={["pill", "apill", shown].join(" ")} title={ACCESS_LABEL[shown]}>
       <Icon />
-      <select aria-label="Access" value={access} onChange={(e) => onChange(e.target.value as Access)}>
+      <select aria-label="Access" value={shown} onChange={(e) => onChange(e.target.value as Access)}>
         {ACCESS.map((a) => (
           <option key={a} value={a}>
             {ACCESS_LABEL[a]}

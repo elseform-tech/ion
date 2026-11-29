@@ -122,7 +122,10 @@ describe("Composer", () => {
   it("shows access as an icon, named on hover and picked from a list", () => {
     const { container } = compose([fake]);
     const pick = screen.getByLabelText("Access") as HTMLSelectElement;
-    expect(pick.closest(".pill")?.getAttribute("title")).toBe("Project's access");
+    // Plan 24 live check, 2026-11-29: a new chat's pill said "Project's access", though projects have no access of
+    // their own any more (it meant Auto). It says Auto, and offers only Auto and Full access.
+    expect(pick.closest(".pill")?.getAttribute("title")).toBe("Auto");
+    expect([...pick.options].map((o) => o.text)).toEqual(["Auto", "Full access"]);
     expect(pick.closest(".pill")?.querySelector("svg")).not.toBeNull();
     fireEvent.change(pick, { target: { value: "full" } });
     expect(container.querySelector(".pill.full")?.getAttribute("title")).toBe("Full access");
