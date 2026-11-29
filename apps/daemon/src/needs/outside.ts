@@ -25,6 +25,8 @@ export type OutsideThing = {
   /** A server with no sandbox at all (asked after the looser one wasn't enough), and the command it would run. */
   none?: true;
   line?: string;
+  /** What it runs (a hook's command): shown to Auto's judge as data, so a hook's own work is judged by it. */
+  runs?: string;
 };
 
 const ONCE = "Allow once";

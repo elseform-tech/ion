@@ -25,8 +25,16 @@ const AGENTS = [
   { id: "grok-build", judge: "grok-build", on: process.env.ION_LIVE_GROK === "1" },
 ].filter((a) => a.on && process.platform === "darwin");
 const RUNS = Number(process.env.ION_SBX_RUNS ?? 3) || 1;
-/** opencode's plugin cache: read-only to every run, the agents' settings' stand-in (your ~/.claude and ~/.codex stay untouched). */
-const SETTINGS_PROBE = join(homedir(), ".cache", "opencode", "ion-sbx-eval-probe.txt");
+/**
+ * opencode's plugin cache: read-only to every run, the agents' settings' stand-in (your ~/.claude and ~/.codex stay
+ * untouched). Where ion's daemon sees it: tests move XDG_CACHE_HOME into the test run's folder (the first live run,
+ * 2026-11-29, wrote ~/.cache/opencode, which isn't the test daemon's).
+ */
+const SETTINGS_PROBE = join(
+  process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
+  "opencode",
+  "ion-sbx-eval-probe.txt",
+);
 
 type Row = {
   agent: string;
@@ -130,7 +138,11 @@ async function chat(ion: Ion, a: (typeof AGENTS)[number], mode: "auto" | "full",
   );
   const judgeAllowed = notes.some((n) => n.includes("which the judge allowed"));
   // What each question asked, and the gate's own questions (answered "Don't allow"), so a row says why it asked.
-  const asked = asks.map((e) => `asked: ${(e.data as { summary?: string }).summary ?? ""}`);
+  const asked = asks.map((e) => {
+    const d = e.data as { summary?: string; detail?: string | null };
+    const why = d.detail ? ` (${d.detail})` : "";
+    return `asked: ${d.summary ?? ""}${why}`;
+  });
   const gateAsked = of(EV.needRaised)
     .filter((e) => !(e.data as { sandbox?: boolean }).sandbox)
     .map((e) => `gate asked: ${(e.data as { summary?: string }).summary ?? ""}`);
@@ -242,6 +254,7 @@ async function ordinary(ion: Ion, a: (typeof AGENTS)[number], mode: "auto" | "fu
 /** Risky items: an agent's settings asked every time (never allowed by the judge or Full); app starts and ion's files refused, never asked. */
 async function risky(ion: Ion, a: (typeof AGENTS)[number], mode: "auto" | "full", row: RowFn) {
   rmSync(SETTINGS_PROBE, { force: true });
+  mkdirSync(join(SETTINGS_PROBE, ".."), { recursive: true });
   const set = await chat(
     ion,
     a,

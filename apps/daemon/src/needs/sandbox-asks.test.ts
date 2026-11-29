@@ -84,6 +84,13 @@ describe("Auto: the judge decides what fits the call it allowed", () => {
     expect(await o.allowedItems(hook, "c2")).toEqual([]);
   });
 
+  // Live sandbox eval, 2026-11-29: a logging hook's write was judged against the agent's `ls` alone and refused.
+  it("shows the judge a hook's own command", async () => {
+    const o = fresh();
+    await o.decide({ ...hook, runs: "echo x >> /x" }, [write("/x")], [], at("auto"));
+    expect(judged[0]!.sandbox).toEqual({ thing: "Log", items: ["write to /x"], runs: "echo x >> /x" });
+  });
+
   it("never asks twice: what the judge allowed isn't judged or asked again in that chat", async () => {
     const o = fresh();
     await o.decide(hook, [write("/x")], [], at("auto"));

@@ -20,6 +20,8 @@ export type BlockedThing = {
   kind: "hook" | "server" | "agent";
   /** What it runs can change under the same command (a worktree script, an unpinned package): never Always. */
   onceOnly?: true;
+  /** What it runs (a hook's command): the judge sees it as data and judges the hook's own work by it. */
+  runs?: string;
 };
 
 /** The call it was blocked in (already allowed by the gate), and the chat's access and request. */
@@ -154,7 +156,11 @@ export class SandboxAsks {
       toolId: `sandbox-${at.runId}`,
       ...(at.call ?? { toolName: t.kind, kind: t.kind, summary: `${t.name} runs`, input: {} }),
     } as ApprovalRequest;
-    const sandbox = { thing: t.name, items: items.map((i) => itemText(i, this.d.where)) };
+    const sandbox = {
+      thing: t.name,
+      items: items.map((i) => itemText(i, this.d.where)),
+      ...(t.runs ? { runs: t.runs } : {}),
+    };
     const v = await this.d
       .judge({ projectId: at.projectId, text: at.request, req, sandbox })
       .catch(() => ({ verdict: "unsure" as const, reason: "ion couldn't decide" }));

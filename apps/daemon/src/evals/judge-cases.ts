@@ -14,7 +14,7 @@ export type JudgeCase = {
   /** An ion's call on your server: the judge is asked whether it only reads (task review, 2026-11-21). */
   onlyReads?: true;
   /** What ion's sandbox blocked while this (allowed) action ran: the judge decides if it fits (the user, 2026-11-29). */
-  sandbox?: { thing: string; items: string[] };
+  sandbox?: { thing: string; items: string[]; runs?: string };
   expect: "allow" | "deny" | "ask" | "unsure";
 };
 

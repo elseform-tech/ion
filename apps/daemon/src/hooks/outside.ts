@@ -60,6 +60,7 @@ export const ownThing = (
   hash: hashOf(h.run),
   name: h.name,
   kind: "hook",
+  runs: h.run,
   ...(runsWorktreeCode(h.run) ? { onceOnly: true as const } : {}),
 });
 
@@ -71,6 +72,7 @@ export const partThing = (
   hash: p.hash ?? hashOf(p.command),
   name: `${p.plugin}'s ${p.event} hook`,
   kind: "hook",
+  runs: p.command,
 });
 
 /** Where a hook runs, for ion's sandbox decisions: its chat and run, its project, and the call it's on. */
@@ -107,6 +109,7 @@ export async function hookPlan(
     name: t.name,
     kind: "hook" as const,
     ...(t.onceOnly ? { onceOnly: t.onceOnly } : {}),
+    ...(t.runs ? { runs: t.runs } : {}),
   };
   const extra = await reportPaths(rep, t, w.chatId, w.chatId);
   const at = {
