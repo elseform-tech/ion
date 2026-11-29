@@ -493,10 +493,9 @@ describe("acp adapter", () => {
   it("starts the agent with the run's plugin folder, its harness's way", async () => {
     const h: AcpHarness = {
       ...fake,
-      skills: (dir, _own, args) => ({
-        args: [...args, "--plugin-dir", dir],
-        env: { FAKE_ACP_ENV: `skills ${dir}` },
-      }),
+      // Called on every chat's start now (the user, 2026-11-29: ion's wins on a shared name); no folder, nothing.
+      skills: (dir, _own, args) =>
+        dir ? { args: [...args, "--plugin-dir", dir], env: { FAKE_ACP_ENV: `skills ${dir}` } } : {},
       noWeb: () => ({ args: [AGENT, "--no-web"], env: { ION_CHAT: "no-web" } }),
     };
     const said = async (extra: Partial<StartOpts>) =>

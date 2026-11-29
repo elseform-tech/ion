@@ -38,9 +38,10 @@ function sayOnce(
 export async function yourServers(
   store: EventStore,
   servers: ((agent: RunAgent) => Promise<RunServers>) | undefined,
-  l: { h: HarnessEntry; chatId: string; runId: string },
+  l: { h: HarnessEntry; chatId: string; runId: string; noIonTools?: true },
 ): Promise<Omit<RunServers, "skipped">> {
-  if (!servers) return { specs: [], secrets: [], fresh: {}, refs: [] };
+  // "Use ion's tools" off (the user, 2026-11-29): none of yours, nor plugins' servers.
+  if (!servers || l.noIonTools) return { specs: [], secrets: [], fresh: {}, refs: [] };
   const r = await servers({ label: l.h.label, takes: l.h.adapter.mcpTransports }).catch((e: Error) => {
     console.warn(`mcp: a run's servers couldn't be read: ${e.name}`);
     return { specs: [], skipped: [], secrets: [], fresh: {}, refs: [] };

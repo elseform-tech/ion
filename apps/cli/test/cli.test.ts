@@ -701,7 +701,7 @@ describe("ion cli", { timeout: 20_000 }, () => {
       // Review of Task 4 (2026-11-28): notifications, an agent's Avoid and own tools, a project's own agent and
       // "Prefer in this order" were in the app only.
       const settings = (await ion("settings", "--help")).out;
-      for (const c of ["briefing", "quiet", "notify", "avoid", "own-tools"])
+      for (const c of ["briefing", "quiet", "notify", "avoid", "own-tools", "ion-tools"])
         expect(settings).toContain(`${c} `);
       const agents = (await ion("agents", "--help")).out;
       for (const c of ["prefer [options] [ids...]", "check-judge <id>"]) expect(agents).toContain(c);
@@ -718,6 +718,10 @@ describe("ion cli", { timeout: 20_000 }, () => {
       expect(await said("settings", "notify", "app", "needs")).toBe("app: Needs me");
       expect(await said("settings", "avoid", "fake", "on")).toBe("fake · Avoid unless I ask: on");
       expect(await said("settings", "own-tools", "fake", "off")).toBe("fake · Use its own tools: off");
+      // The user, 2026-11-29: one "Use ion's tools" switch for every agent's chats, on by default.
+      expect(await said("settings", "ion-tools")).toBe("Use ion's tools: on");
+      expect(await said("settings", "ion-tools", "off")).toBe("Use ion's tools: off");
+      expect(await said("settings", "ion-tools", "on")).toBe("Use ion's tools: on");
       expect(await said("projects", "agent", "app", "fake", "--effort", "low")).toBe(
         "app's chats run on fake · low",
       );

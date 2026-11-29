@@ -25,10 +25,19 @@ export type CodexState = {
   /** Its plan's rate-limit windows, as Codex last said (account/rateLimits); null when it hasn't. */
   windows: UsageWindow[] | null;
   error: TurnError | null;
+  /** ion's servers under another key in Codex (ion's wins on a shared name): that key → ion's name. */
+  renamed: Record<string, string>;
 };
 
-export const createCodexState = (roots: string[]): CodexState => ({
+/** A server as ion names it: its own name for one of ion's Codex has under another key. */
+export const serverOf = (s: Pick<CodexState, "renamed">, key: unknown): string => {
+  const k = typeof key === "string" ? key : "";
+  return Object.hasOwn(s.renamed, k) ? s.renamed[k]! : k;
+};
+
+export const createCodexState = (roots: string[], renamed: Record<string, string> = {}): CodexState => ({
   roots,
+  renamed,
   tools: new Set(),
   edits: new Map(),
   mcp: new Map(),
@@ -119,7 +128,7 @@ function itemStarted(item: Json, s: CodexState): AdapterEvent[] {
     case "fileChange":
       return editStarted(item, s, id);
     case "mcpToolCall": {
-      const call = { server: str(item.server), tool: str(item.tool), arguments: item.arguments };
+      const call = { server: serverOf(s, item.server), tool: str(item.tool), arguments: item.arguments };
       s.mcp.set(id, call);
       const name = `mcp__${call.server}__${call.tool}`;
       return toolStarted(s, id, {

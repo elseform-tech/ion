@@ -6,8 +6,8 @@ import { pickStyle, takesResources } from "../adapters/registry.js";
 import type { OwnCommand } from "./commands.js";
 
 /**
- * What "/" and "@" list and what a pick hands the agent (the user, 2026-11-21, after Task 13: the agent's own setup
- * first, then ion's). `skills`: every skill found (Settings' list); `bodyOf`: a skill's text by name; `commands`: the
+ * What "/" and "@" list and what a pick hands the agent (the user, 2026-11-29: one rule on every agent, ion's wins:
+ * ion's first, then the agent's own; of a name both have, ion's). `skills`: every skill found (Settings' list); `bodyOf`: a skill's text by name; `commands`: the
  * agent's own; `servers`: your mcp.json servers and whether each is on; `own`: the agent's own servers.
  */
 export type PickSource = {
@@ -20,6 +20,17 @@ export type PickSource = {
   /** The resources of servers ion runs, by server (task review, 2026-11-21: "@" lists them). */
   resources?: Record<string, { name: string; uri: string }[]>;
 };
+
+/**
+ * What "/" and "@" are made from with "Use ion's tools" off (the user, 2026-11-29): only the agent's own; none of
+ * ion's skills or servers.
+ */
+export const withoutIon = <T extends Omit<PickSource, "bodyOf">>(at: T): T => ({
+  ...at,
+  skills: at.skills.map((s) => (s.own ? s : { ...s, on: false })),
+  servers: [],
+  resources: {},
+});
 
 /** Whether "@" lists servers' resources for this agent: only one that reads them (live, 2026-11-21: Grok can't). */
 export const readsResources = (agent: string): boolean => takesResources(agent);
@@ -51,22 +62,46 @@ function ambiguous(skills: SkillInfo[], name: string): boolean {
   return new Set(skills.filter((s) => s.name === name).map((s) => s.hash)).size > 1;
 }
 
-/** A chat's "/" and "@": its agent's own commands and skills, then ion's skills that are on; its servers. */
-export function chatPicks(agent: string, at: Omit<PickSource, "bodyOf">): Picks {
-  const seen = new Set<string>();
-  const skills = at.skills.flatMap((s) => {
-    if (ambiguous(at.skills, s.name) || seen.has(s.name)) return [];
-    const r = reach(s, agent);
-    if (r) seen.add(s.name);
-    return r ? [{ s, from: r === "own" ? ("own" as const) : ("ion" as const) }] : [];
+/**
+ * The skill a name means in a chat on this agent (the user, 2026-11-29: ion's wins): ion's that reaches it, else its
+ * own. None when two different skills on that side share it, or a repo's skill named like it differs (security
+ * review, 2026-11-21: picked by name, it could hand over the wrong one).
+ */
+function winner(
+  skills: SkillInfo[],
+  name: string,
+  agent: string,
+): { s: SkillInfo; from: "own" | "ion" } | null {
+  const all = skills.flatMap((s) => {
+    const r = s.name === name ? reach(s, agent) : null;
+    return r ? [{ s, ion: r !== "own" }] : [];
   });
-  const ordered = [...skills.filter((x) => x.from === "own"), ...skills.filter((x) => x.from === "ion")];
+  const ion = all.filter((x) => x.ion);
+  const side = ion.length ? ion : all;
+  const hash = side[0]?.s.hash;
+  if (!side.length || side.some((x) => x.s.hash !== hash)) return null;
+  if (all.some((x) => x.s.project && x.s.hash !== hash)) return null;
+  return { s: side[0]!.s, from: ion.length ? "ion" : "own" };
+}
+
+/** A chat's "/" and "@": ion's skills that are on, then its agent's own commands and skills; its servers. */
+export function chatPicks(agent: string, at: Omit<PickSource, "bodyOf">): Picks {
+  const names = [...new Set(at.skills.map((s) => s.name))];
+  const won = names.flatMap((n) => winner(at.skills, n, agent) ?? []);
+  const rows = (from: "own" | "ion") =>
+    won.filter((x) => x.from === from).map(({ s }) => row(s.name, s.description, "skill", from));
+  const served = servedRows(at);
+  const ionNames = new Set(served.filter((r) => r.kind === "server").map((r) => r.name));
   return {
     skills: [
+      ...rows("ion"),
       ...at.commands.map((c) => row(c.name, c.description, "command", "own")),
-      ...ordered.map(({ s, from }) => row(s.name, s.description, "skill", from)),
+      ...rows("own"),
     ],
-    servers: [...at.own.map((s) => row(s.name, "", "server", "own")), ...servedRows(at)],
+    servers: [
+      ...served,
+      ...at.own.filter((s) => !ionNames.has(s.name)).map((s) => row(s.name, "", "server", "own")),
+    ],
   };
 }
 
@@ -112,7 +147,7 @@ export function resolvePicks(
     const c = at.commands.find((x) => x.name === n);
     if (c)
       return [slash && c.runs ? { name: n, kind: "command" } : { name: n, kind: "command", body: c.body }];
-    const s = ambiguous(at.skills, n) ? undefined : at.skills.find((x) => x.name === n && reach(x, agent));
+    const s = winner(at.skills, n, agent)?.s;
     if (!s) return [];
     const body = reach(s, agent) === "text" ? at.bodyOf(s) : null;
     return [body ? { name: n, kind: "skill", body } : { name: n, kind: "skill" }];

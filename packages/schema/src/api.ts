@@ -108,6 +108,8 @@ export type SettingsInfo = IonSettings & {
   };
   /** By agent id: "Use its own tools" (its own servers, skills and plugins in ion's chats). */
   ownTools: Record<string, boolean>;
+  /** "Use ion's tools": every agent's chats get Settings → Tools (on by default; the user, 2026-11-29). */
+  ionTools: boolean;
   /** ion tidies your memory overnight: how often, and on which agent (null: ion's own model's). */
   dream: { mode: DreamMode; agent: string | null };
   /** Memory everywhere (yours follows it), and in each project, by id (as it is: its own, else everywhere's). */
@@ -128,7 +130,9 @@ export type SettingsInfo = IonSettings & {
 };
 
 /** What Settings changes: only the given fields; notifications by part; `ownTools` by agent. */
-export type SettingsPatch = Partial<Pick<SettingsInfo, "maxRuns" | "effort" | "ownTools" | "agentOrder">> & {
+export type SettingsPatch = Partial<
+  Pick<SettingsInfo, "maxRuns" | "effort" | "ownTools" | "ionTools" | "agentOrder">
+> & {
   /** "Ions think with", the judge, "Chats ions start run on": "<agent>[:<model>]", or null (or "") for the default. */
   quick?: string | null;
   judge?: string | null;

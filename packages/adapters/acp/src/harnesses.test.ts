@@ -717,3 +717,52 @@ describe("each agent's start options carry ion's skill roots", () => {
     );
   });
 });
+
+// The user, 2026-11-29: one rule on every agent, ion's wins. opencode merges a server ion gives it over ACP into its
+// own by name and loads two skills of one name in no set order, so a server of its own named like one of ion's is
+// turned off for the chat, and a skill of its own named like one of ion's that's on is left out of the folders it reads.
+describe("opencode: ion's wins on a shared name", () => {
+  it("turns its own same-name server off and leaves its own same-name skill out; the rest of its own come", () => {
+    const h = opencodeHome();
+    const mine = join(h.xdg, "opencode", "skills");
+    for (const n of ["probe", "other"]) {
+      mkdirSync(join(mine, n), { recursive: true });
+      writeFileSync(join(mine, n, "SKILL.md"), `---\nname: ${n}\n---\n`);
+    }
+    const vars = {
+      HOME: h.home,
+      XDG_CONFIG_HOME: h.xdg,
+      XDG_CACHE_HOME: h.cache,
+      OPENCODE_CONFIG_CONTENT: undefined,
+    };
+    const inline = (dir: string | undefined, own: boolean) => {
+      const o = { servers: ["ion", "everything"], leaveOut: [join(mine, "probe")] };
+      const env = withEnv(vars, () => OPENCODE.skills?.(dir, own, OPENCODE.args, o).env ?? {});
+      return JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}") as {
+        skills?: { paths?: string[] };
+        mcp?: Record<string, unknown>;
+      };
+    };
+    const on = inline("/d/skills/r1", true);
+    expect(on.mcp).toEqual({ everything: { enabled: false } });
+    expect(on.skills?.paths).toEqual([
+      "/d/skills/r1/skills",
+      join(mine, "other"),
+      join(h.home, ".agents", "skills"),
+    ]);
+    // Without a plugin folder of ion's, the same.
+    expect(inline(undefined, true).skills?.paths).toEqual([
+      join(mine, "other"),
+      join(h.home, ".agents", "skills"),
+    ]);
+    // Its own tools off: nothing of its own to leave out.
+    expect(inline(undefined, false)).toEqual({});
+    // Commit security review, 2026-11-29: ~/.opencode's servers load too; one named like ion's is turned off as well.
+    const legacy = withEnv(vars, () =>
+      OPENCODE.skills?.(undefined, true, OPENCODE.args, { servers: ["legacy"], leaveOut: [] }),
+    );
+    expect(JSON.parse(legacy?.env?.OPENCODE_CONFIG_CONTENT ?? "{}").mcp).toEqual({
+      legacy: { enabled: false },
+    });
+  });
+});

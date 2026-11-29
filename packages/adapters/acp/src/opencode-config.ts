@@ -79,6 +79,57 @@ export function ownSkillPaths(base: Record<string, unknown>): string[] {
   return [...new Set([...home, ...yours.filter((p): p is string => typeof p === "string")])];
 }
 
+/** A skills folder as opencode reads it (`~/…` from your home, else as written). */
+const expanded = (p: string) => (p.startsWith("~/") ? join(homedir(), p.slice(2)) : p);
+
+/**
+ * Its own skill folders less the skills left out (the user, 2026-11-29: ion's wins on a shared name): a folder holding
+ * one becomes each of its other skills' folders (opencode reads a folder's skills wherever SKILL.md is, so a skill's
+ * own folder is a path too).
+ */
+function ownSkillPathsLess(paths: string[], leaveOut: string[]): string[] {
+  if (!leaveOut.length) return paths;
+  const out = new Set(leaveOut.map((p) => resolve(p)));
+  return paths.flatMap((p) => {
+    const dir = resolve(expanded(p));
+    if (![...out].some((l) => dirname(l) === dir)) return [p];
+    let names: string[] = [];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      return [];
+    }
+    return names.map((n) => join(dir, n)).filter((x) => !out.has(x) && !n0(x));
+  });
+}
+
+/** A dotfile: opencode doesn't read a skill there. */
+const n0 = (p: string) => p.slice(p.lastIndexOf("/") + 1).startsWith(".");
+
+/**
+ * What a chat's opencode is told inline for ion's wins (the user, 2026-11-29): its own servers named like one ion
+ * gives over ACP turned off (opencode merges by name), and its own skill folders less the skills left out, after the
+ * run's plugin folder (`dir`). Nothing when there's nothing to say.
+ */
+export function precedenceInline(
+  dir: string | undefined,
+  own: boolean,
+  o: { servers: string[]; leaveOut: string[] },
+): Record<string, unknown> {
+  const base = own ? carriedConfig(true) : {};
+  const mine = own ? ownSkillPaths(base) : [];
+  const kept = ownSkillPathsLess(mine, o.leaveOut);
+  const ion = dir ? [join(dir, "skills")] : [];
+  const changed = kept.length !== mine.length || kept.some((p, i) => p !== mine[i]);
+  const skills = dir || changed ? { skills: { paths: [...ion, ...kept] } } : {};
+  // Every server opencode loads of its own: the config ion builds from your config folder's and ~/.opencode's
+  // (commit security review, 2026-11-29; #74 carries both into ion's file).
+  const theirs = isObject(base.mcp) ? Object.keys(base.mcp) : [];
+  const off = o.servers.filter((n) => theirs.includes(n));
+  const mcp = off.length ? { mcp: Object.fromEntries(off.map((n) => [n, { enabled: false }])) } : {};
+  return { ...skills, ...mcp };
+}
+
 /** Shallow merge, one level into objects (what opencode merges deeply, enough for its top-level sections). */
 function merge(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
   const out = { ...a };

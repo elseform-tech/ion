@@ -105,10 +105,22 @@ function agentSwitches(s: Command, out: () => Out) {
     });
 }
 
+/** `ion settings ion-tools [on|off]`: "Use ion's tools" (Settings → Tools), every agent's chats at once. */
+function ionToolsCommand(s: Command, out: () => Out) {
+  s.command("ion-tools [on|off]")
+    .description("Give every agent's chats ion's tools (on by default)")
+    .action((word?: string) => {
+      const on = onOff(word, "Say on or off");
+      const patch = on === undefined ? null : { ionTools: on };
+      return save(out, patch, (x) => `Use ion's tools: ${x.ionTools === false ? "off" : "on"}`);
+    });
+}
+
 export function settingsCommands(program: Command, out: () => Out) {
   const s = program.command("settings").description("Notifications and each agent's switches");
   briefingCommand(s, out);
   quietCommand(s, out);
   notifyCommand(s, out);
   agentSwitches(s, out);
+  ionToolsCommand(s, out);
 }
