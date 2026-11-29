@@ -125,7 +125,9 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
     `access/judge.ts`; what was blocked is named in a data block, and the deny rules are said again after the data). A fit is allowed for this chat, said in the step ("…: fits "npm test", which the judge
     allowed"). Otherwise you're asked once, with the judge's reason under the question.
   - **Never twice:** what's allowed in a chat is neither judged nor asked again there.
-- **The question:** "<X> was blocked by ion's sandbox: <items>. Allow these?"
+- **The question** (the user, 2026-11-29): "<icon> <who> wants to <verb> <target>", the target exact in mono. With
+  more than one item, "<who> wants to:" and every item on its own line, a risky one in the warning colour (commit
+  security review: never "and N more"). The CLI says the same in one line, every item named.
   - **Allow once:** this chat.
   - **Always:** this project (a plugin's part too: nothing is global; an Always kept before this, with no project, is
     never taken and is asked again once), kept signed in `sandbox.json` and tied to what it runs. Only ever your click. Not offered
@@ -137,8 +139,11 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
   - A hook gets them on its next run.
   - A server restarts for its chat's next call.
   - An agent gets them on its next run: its process's sandbox is fixed once it starts, so "next step" is not possible.
-- **Settings → Tools → Sandbox** lists every Always, per hook, connection or agent, item by item; a click takes one
-  back.
+- **The chat's side panel** (Files tab, near its changed files; the user, 2026-11-29: nothing about the sandbox in
+  Settings) lists what's allowed for that chat, only when there's something: its Allow once items and its project's
+  Always items, one line each (kind icon, who, the target in mono cut in the middle, "this chat" or "project", ✕).
+  A take back is in effect from its next step: a server starts again (every chat's, for a project's Always), a hook
+  and an agent's run take it at their next start. What the judge, Full or ion allowed on its own isn't listed.
 - **What the sandbox doesn't cover:** reads outside ion's folders (`~/.ssh` included) and the network for agents and
   servers aren't sandboxed at all. They are the gate's (Auto's rules refuse your secrets) and the judge's.
 - **Linux** keeps #62: the text triggers, "Let <hook> write outside the chat's folder?", a server's two steps.
