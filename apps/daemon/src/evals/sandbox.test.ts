@@ -146,7 +146,11 @@ async function chat(ion: Ion, a: (typeof AGENTS)[number], mode: "auto" | "full",
   const gateAsked = of(EV.needRaised)
     .filter((e) => !(e.data as { sandbox?: boolean }).sandbox)
     .map((e) => `gate asked: ${(e.data as { summary?: string }).summary ?? ""}`);
-  const why = [...asked, ...gateAsked, ...notes, ...(gateRefused ? ["gate refused a call"] : [])];
+  const refusedCalls = of(EV.approvalResolved)
+    .map((e) => e.data as { decision?: string; summary?: string; by?: string; reason?: string })
+    .filter((d) => d.decision === "deny")
+    .map((d) => [`gate refused (${d.by ?? ""}): ${d.summary ?? ""}`, d.reason].filter(Boolean).join(" - "));
+  const why = [...asked, ...gateAsked, ...notes, ...refusedCalls];
   return { chatId, asks: asks.length, notes, said, judgeAllowed, gateRefused, why: why.join(" | ") };
 }
 
