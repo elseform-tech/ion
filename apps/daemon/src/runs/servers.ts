@@ -122,7 +122,7 @@ export function givenToRun(
   for (const s of local) given.upstreams.set(s.name, bridges.get(s.name) as LocalUpstream);
   // You let one out while the run goes on: this chat's starts again, outside, on its next request (not other chats').
   const retry = (key: string, chatId: string) =>
-    chatId === l.chatId && bridges.retry(key.replace(/@[^@]*$/, ""));
+    chatId === l.chatId && bridges.retry(key.replace(/@[^@]*$/, "").replace(/#none$/, ""));
   const off = out && local.length ? out.onAllow(retry) : () => {};
   const close = async () => {
     off();

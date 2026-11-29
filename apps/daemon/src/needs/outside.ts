@@ -23,6 +23,9 @@ export type OutsideThing = {
    * 2026-11-29): Allow once or No, never Always.
    */
   onceOnly?: true;
+  /** A server with no sandbox at all (asked after the looser one wasn't enough), and the command it would run. */
+  none?: true;
+  line?: string;
 };
 
 const ONCE = "Allow once";
@@ -36,10 +39,12 @@ const CHOICES = [
 
 const choicesOf = (t: OutsideThing) => (t.onceOnly ? CHOICES.filter((c) => c.label !== ALWAYS) : CHOICES);
 
-const questionOf = (t: OutsideThing) =>
-  t.kind === "hook"
-    ? `Let ${t.name} write outside the chat's folder?`
-    : `${t.name} couldn't start in ion's sandbox. Run it outside?`;
+const questionOf = (t: OutsideThing) => {
+  if (t.kind === "hook") return `Let ${t.name} write outside the chat's folder?`;
+  // Security review, 2026-11-29: what each step lets it reach, plainly.
+  if (t.none) return `Run ${t.name} with no sandbox? It could read ion's own files.`;
+  return `${t.name} couldn't start in ion's sandbox. Loosen it? ion's own files stay out of its reach.`;
+};
 
 type Deps = { store: EventStore; db: Db; needs: NeedsService; sign: Sign; file: string };
 
@@ -130,6 +135,7 @@ export class Outside {
       ...at,
       question: questionOf(t),
       choices: choicesOf(t),
+      ...(t.line ? { why: t.line } : {}),
       noRemember: true,
       sandbox: true,
     });
@@ -200,9 +206,11 @@ export class Outside {
     return this.pending;
   }
 
-  /** The keys kept for it: itself, and one per project (`<key>@<project>`). */
+  /** The keys kept for it: itself, one per project (`<key>@<project>`), and its no-sandbox ones (`<key>#none…`). */
   private keysOf(base: string): string[] {
-    return Object.keys(this.read()).filter((k) => k === base || k.startsWith(`${base}@`));
+    return Object.keys(this.read()).filter(
+      (k) => k === base || (/^[@#]/.test(k.slice(base.length)) && k.startsWith(base)),
+    );
   }
 
   /** Whether you said Always to it in any project, as it runs now (Settings shows it). */
@@ -214,7 +222,18 @@ export class Outside {
   /** Taken back in Settings: in the sandbox again everywhere (asked again if it's blocked). */
   forget(base: string): void {
     const gone = new Set(this.keysOf(base));
-    for (const k of this.once.keys()) if (k === base || k.startsWith(`${base}@`)) this.once.delete(k);
+    for (const k of this.once.keys())
+      if (k === base || (k.startsWith(base) && /^[@#]/.test(k.slice(base.length)))) this.once.delete(k);
     this.write(Object.fromEntries(Object.entries(this.read()).filter(([k]) => !gone.has(k))));
   }
+}
+
+/** A server's Always, as Settings shows it: no sandbox, a looser one, or neither. */
+export async function serverLevel(
+  out: Pick<Outside, "alwaysAny">,
+  key: string,
+  hash: string,
+): Promise<"none" | "loose" | null> {
+  if (await out.alwaysAny(`${key}#none`, hash)) return "none";
+  return (await out.alwaysAny(key, hash)) ? "loose" : null;
 }

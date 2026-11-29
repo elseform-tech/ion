@@ -179,8 +179,11 @@ describe("Settings → Tools: let out of the sandbox", () => {
     let now = info();
     now = {
       ...now,
-      mcp: now.mcp.map((m) => (m.id === "files" ? { ...m, outside: true as const } : m)),
-      hooks: now.hooks.map((g) => ({ ...g, hooks: g.hooks.map((h) => ({ ...h, outside: true as const })) })),
+      mcp: now.mcp.map((m) => (m.id === "files" ? { ...m, outside: "none" as const } : m)),
+      hooks: now.hooks.map((g) => ({
+        ...g,
+        hooks: g.hooks.map((h) => ({ ...h, outside: "write" as const })),
+      })),
     };
     const c = toolsClient(
       () => now,
@@ -190,11 +193,16 @@ describe("Settings → Tools: let out of the sandbox", () => {
     const files = await findRow("files");
     expect(within(row("linear")).queryByRole("button", { name: /in the sandbox/ })).toBeNull();
     const keep = within(files).getByRole("button", { name: "Keep files in the sandbox" });
-    expect(keep.getAttribute("title")).toBe("Outside the sandbox: click to keep it in");
+    // Security review, 2026-11-29: the hover says plainly what it reaches.
+    expect(keep.getAttribute("title")).toBe(
+      "No sandbox: it could read ion's own files. Click to put it back",
+    );
     fireEvent.click(keep);
     await waitFor(() => expect(c.call).toHaveBeenCalledWith("tools.keepInSandbox", { key: "server:files" }));
     fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
-    fireEvent.click(within(await findRow("Log")).getByRole("button", { name: "Keep Log in the sandbox" }));
+    const log = within(await findRow("Log")).getByRole("button", { name: "Keep Log in the sandbox" });
+    expect(log.getAttribute("title")).toBe("Writes outside the chat's folder: click to keep it in");
+    fireEvent.click(log);
     await waitFor(() => expect(c.call).toHaveBeenCalledWith("tools.keepInSandbox", { key: "hook:h1" }));
   });
 });

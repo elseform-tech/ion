@@ -492,16 +492,17 @@ describe.skipIf(sandboxKind() !== "seatbelt")("a local server in the sandbox", (
     expect(await read(join(probe.data, "daemon.json"))).toBe("failed: EPERM");
   });
 
-  // The user, 2026-11-29: playwright's server starts, but Chrome aborts (SIGABRT) inside ion's sandbox. ion doesn't
-  // loosen the sandbox by default: a server that can't start in it, or says its browser aborted, is asked about
-  // (Run it outside?); once you allow it, it starts again outside the sandbox, still in its own folder.
-  it("one that can't start in the sandbox is asked about; allowed, it starts again outside, in its own folder", async () => {
-    const asked: string[] = [];
+  // The user, 2026-11-29: playwright's server starts, but Chrome aborts (SIGABRT) inside ion's sandbox. Security
+  // review, 2026-11-29: "outside" dropped every limit, on a trigger the agent could steer. ion asks in two steps, on
+  // what the server's own process did: it couldn't start, or stopped at once. First a looser sandbox (ion's folders
+  // still out of reach); only if it still can't start, no sandbox, saying so and what it runs.
+  it("can't start: asked to loosen it (ion's folders still denied), then for no sandbox, with what it runs", async () => {
+    const asked: { key: string; none?: true; line?: string }[] = [];
     const allowed = new Set<string>();
     const outside = {
       allowed: async (t: { key: string }) => allowed.has(t.key),
       used: () => {},
-      blocked: (t: { key: string; name: string; kind: string }) => asked.push(`${t.kind} ${t.key} ${t.name}`),
+      blocked: (t: { key: string; none?: true; line?: string }) => void asked.push(t),
     };
     const start = (f: string) =>
       `require("fs").readFileSync(${JSON.stringify(f)}); import(require("url").pathToFileURL(${JSON.stringify(TINY)}).href)`;
@@ -513,22 +514,33 @@ describe.skipIf(sandboxKind() !== "seatbelt")("a local server in the sandbox", (
       { sandbox: () => sandbox(probe), outside, over: { args: ["-e", start(marker)] } },
     );
     expect((await send(b, "initialize")).error).toBeDefined();
-    expect(asked).toEqual(["server server:tiny tiny"]);
+    expect(asked.map((t) => t.key)).toEqual(["server:tiny"]);
     allowed.add("server:tiny");
     b.retry("server:tiny");
+    // Looser, ion's folders are still out of reach: it still can't start, and ion asks for no sandbox.
+    expect((await send(b, "initialize", {}, 2)).error).toBeDefined();
+    expect(asked.map((t) => t.key)).toEqual(["server:tiny", "server:tiny#none"]);
+    expect(asked[1]).toMatchObject({ none: true, line: expect.stringContaining(process.execPath) });
+    allowed.add("server:tiny#none");
+    b.retry("server:tiny");
     expect(said(await tool(b, "whoami")).cwd).toBe(folder);
-    expect(asked).toHaveLength(1);
+    expect(asked).toHaveLength(2);
   });
 
-  it("a tool that says its browser aborted is asked about too", async () => {
+  // Security review, 2026-11-29: any tool error mentioning "Operation not permitted" or "sandbox" raised the question,
+  // and a tool's error text can carry what the agent sent. Only a browser's own abort line offers the looser sandbox
+  // (never no sandbox); text the agent could send ("Operation not permitted", "sandbox") offers nothing.
+  it("a tool's error offers at most the looser sandbox, and only on a browser's abort", async () => {
     const asked: string[] = [];
     const outside = {
       allowed: async () => false,
       used: () => {},
-      blocked: (t: { key: string }) => asked.push(t.key),
+      blocked: (t: { key: string }) => void asked.push(t.key),
     };
     const { b } = bridge({}, { sandbox, outside });
-    await tool(b, "fail", { text: "Browser closed: the process exited with signal SIGABRT" });
+    await tool(b, "fail", { text: "open /x/vault: Operation not permitted (sandbox)" });
+    expect(asked).toEqual([]);
+    await tool(b, "fail", { text: "<process did exit: exitCode=null, signal=SIGABRT>" });
     expect(asked).toEqual(["server:tiny"]);
   });
 });

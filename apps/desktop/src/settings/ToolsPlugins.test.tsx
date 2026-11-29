@@ -272,7 +272,10 @@ describe("Settings → Tools → Plugins: installed", () => {
   // The user, 2026-11-29: a plugin's part you let out of ion's sandbox (Always) says so; a click keeps it in again.
   it("a part let out of the sandbox shows it, and a click keeps it in", async () => {
     const out = hookify();
-    out.parts = out.parts.map((x) => (x.id === "hook:PreToolUse" ? { ...x, outside: true as const } : x));
+    out.parts = out.parts.map((x) => {
+      if (x.id === "hook:PreToolUse") return { ...x, outside: "write" as const };
+      return x.id === "mcp:docs" ? { ...x, outside: "loose" as const } : x;
+    });
     const d = daemon({
       list: [out],
       answer: (cmd) => (cmd === "tools.keepInSandbox" ? { ok: true } : undefined),
@@ -280,6 +283,9 @@ describe("Settings → Tools → Plugins: installed", () => {
     await show(d);
     fireEvent.click(await findRow("hookify"));
     expect(within(row("writing-rules")).queryByRole("button", { name: /in the sandbox/ })).toBeNull();
+    expect(
+      within(row("docs")).getByRole("button", { name: "Keep docs in the sandbox" }).getAttribute("title"),
+    ).toBe("Looser sandbox: click to put it back");
     fireEvent.click(
       within(row("Before a tool runs")).getByRole("button", {
         name: "Keep Before a tool runs in the sandbox",

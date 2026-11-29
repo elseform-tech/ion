@@ -1652,7 +1652,7 @@ export function sumLines(lines: Line[]) {
               <div class="foot"><div class="fcol">
                 <div class="qbox" role="group" aria-label="Question">
                   <div class="qhead">
-                    <span class="qq" title="playwright couldn't start in ion's sandbox. Run it outside?">playwright couldn't start in ion's sandbox. Run it outside?</span>
+                    <span class="qq" title="playwright couldn't start in ion's sandbox. Loosen it? ion's own files stay out of its reach.">playwright couldn't start in ion's sandbox. Loosen it? ion's own files stay out of its reach.</span>
                     <button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button>
                   </div>
                   <div class="qd">
@@ -1662,7 +1662,12 @@ export function sumLines(lines: Line[]) {
                     <div class="qd-f"><input class="own" aria-label="Your own answer" placeholder="Something else…"></div>
                   </div>
                 </div>
-                <!-- the same question for a hook: "Let Log write outside the chat's folder?" -->
+                <!-- the same question for a hook: "Let Log write outside the chat's folder?". Security review, 2026-11-29:
+                     a server asks in two steps, on what its own process did. First a looser sandbox (above: ion's files,
+                     the agents' config, starting apps and Apple Events stay out of reach); only if it still can't start,
+                     "Run playwright with no sandbox? It could read ion's own files." with what it runs under the question
+                     (its why line, as a stopped call's input shows). No free text on these cards; no Always for what can
+                     change under the same command (a worktree script, an unpinned npx package): Allow once or No. -->
                 <div class="cbox">
                   <textarea aria-label="Message" placeholder="Reply…" rows="1" disabled></textarea>
                   <div class="bar">
@@ -3170,7 +3175,7 @@ let NEEDS=[
   {id:'store',k:'mobile-app',t:'App Store rejected 2 screenshots',p:'mobile-app',sub:'Needs new 6.7-inch captures',acts:[['Open chat','open'],['Retake them','done']]},
   {id:'tw4',k:null,chat:'ask',t:'Keep the old breakpoints?',p:'storefront',sub:'Tailwind 4 migration',acts:[['Open chat','open'],['Keep them','done']]},
   /* ion's own, when its sandbox blocked a server (the user, 2026-11-29) */
-  {id:'pw',k:null,chat:'sandbox',t:'playwright couldn’t start in ion’s sandbox. Run it outside?',p:'storefront',sub:'Release notes',acts:[['Open chat','open'],['Allow once','done']]}];
+  {id:'pw',k:null,chat:'sandbox',t:'playwright couldn’t start in ion’s sandbox. Loosen it?',p:'storefront',sub:'Release notes',acts:[['Open chat','open'],['Allow once','done']]}];
 /* evidence that travels with a pin, so you can decide from the pin */
 const EVID={mig:{code:'ALTER TABLE payments\n  ADD COLUMN idempotency_key text UNIQUE;\nCREATE INDEX CONCURRENTLY payments_idem_idx …',note:'Dry run on staging: 0.4 s · no table locks · 0 rows changed',files:[['0042_idempotency.sql','sql'],['dry-run.log',null]]}};
 const needsOf=k=>NEEDS.filter(n=>n.k===k), needsIn=p=>NEEDS.filter(n=>n.p===p);
@@ -3185,7 +3190,7 @@ const HARNESSES=['claude','codex','grok','gemini','pi','cursor'];
 const TOOLS={
   /* out: you let it out of ion's sandbox (the user, 2026-11-29: asked in Needs you when the sandbox blocked it, Always):
      a shield-off icon on its row, "Outside the sandbox" on hover; a click keeps it in again */
-  mcp:[{id:'playwright',n:'playwright',w:'<code>npx @playwright/mcp</code>',on:true,out:true},
+  mcp:[{id:'playwright',n:'playwright',w:'<code>npx @playwright/mcp</code>',on:true,out:'loose'},
        {id:'github',n:'github',w:'api.githubcopilot.com',on:true},
        {id:'linear',n:'linear',w:'mcp.linear.app',on:false,st:'New',need:'Sign in'},
        {id:'search',n:'search',w:'api.search.example',on:false,need:'Add key',keys:['SEARCH_KEY']},
@@ -3197,7 +3202,7 @@ const TOOLS={
        {id:'vault',n:'vault',w:'<code title="vault-mcp">vault-mcp</code>',on:false,st:'Can’t check'}],
   leftOut:[['old-api','http to a remote host: use https']],
   hooks:[['tool.before','Before a tool runs'],['tool.after','After a tool runs'],['message.before','Before a message is sent'],['session.started','A session starts'],['turn.ended','A turn ends'],['run.started','A chat starts'],['run.finished','A chat finishes'],['run.failed','A chat fails'],['need.raised','Something needs you'],['need.resolved','You answered'],['routine.ran','A routine ran'],['chat.archived','A chat is archived'],['briefing.posted','The briefing is posted']],
-  mine:{'run.finished':[{id:'log',n:'Log',run:'echo done >> ~/ion-hooks.log',on:true,last:'Ran 2m ago',out:true},{id:'say',n:'Say done',run:'say done',on:false,st:'New',by:'Release checklist'}],
+  mine:{'run.finished':[{id:'log',n:'Log',run:'echo done >> ~/ion-hooks.log',on:true,last:'Ran 2m ago',out:'write'},{id:'say',n:'Say done',run:'say done',on:false,st:'New',by:'Release checklist'}],
         'need.raised':[{id:'slack',n:'Slack',run:'~/bin/slack-ping',on:true,last:'Failed: exit 1'}],
         /* your own hook on a chat's event (Plan 24 Task 6): proposed by ion chief, added on your click */
         'turn.ended':[{id:'turnlog',n:'Log each turn',run:'~/bin/log-turn.sh',on:true}]},
@@ -3254,7 +3259,7 @@ const PLUGINS=[
   {id:'github',n:'github',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
     {id:'m1',k:'mcp',n:'github',line:'api.githubcopilot.com',w:'all',u:['net'],on:false,need:'Add key',key:'GITHUB_PERSONAL_ACCESS_TOKEN'}]},
   {id:'playwright',n:'playwright',src:'anthropics/claude-plugins-official',sha:'0fbfda5',parts:[
-    {id:'m1',k:'mcp',n:'playwright',line:'<code title="Pinned from @latest">npx @playwright/mcp@0.0.41</code>',w:'all',u:['node','browser'],on:true,out:true},
+    {id:'m1',k:'mcp',n:'playwright',line:'<code title="Pinned from @latest">npx @playwright/mcp@0.0.41</code>',w:'all',u:['node','browser'],on:true,out:'loose'},
     {id:'c1',k:'command',n:'/screenshot',sz:.2,w:['claude','grok'],on:false,stale:true}],
    /* ion checks in the background; an update says what changes per part; changed and new parts start off */
    upd:{sha:'4e2a9c1',parts:[
@@ -3303,8 +3308,11 @@ const SHOWN=[['github','From Claude Code','gh-mcp serve',['GITHUB_TOKEN']],['rep
 /* where a row came from: a chat's agent added it with ion's commands (its source, else Unknown source; the chat) */
 const torg=x=>x&&x.plug?`<span class="org"><span title="From a plugin"><i data-lucide="puzzle"></i>${esc(x.plug)}</span></span>`:x&&(x.by||x.src)?`<span class="org">${x.src?`<button class="ib" type="button" title="${esc(x.src)}" aria-label="Source"><i data-lucide="link"></i></button>`:'<span>Unknown source</span>'}${x.by?`<span title="Added by a chat"><i data-lucide="message-square"></i>${esc(x.by)}</span>`:''}</span>`:'';
 const trow=(ic,n,chip,line,mid,end,x)=>`<div class="trow${x&&x.id===toolAt?' at':''}"><span class="ti"><i data-lucide="${ic}"></i></span><div><span class="tname">${esc(n)}</span>${chip?`<span class="chip">${chip}</span>`:''}${torg(x)}${line?`<div class="s">${line}</div>`:''}</div><span class="hsup">${mid||''}</span><div class="acts2">${end||''}</div></div>`;
-/* let out of the sandbox (Always): the icon says so on hover; clicking it keeps it in again (asked again if blocked) */
-const tout=(key,x)=>x.out?`<button class="ib" type="button" title="Outside the sandbox: click to keep it in" aria-label="Keep ${esc(x.n||pname(x))} in the sandbox" data-tout="${key}"><i data-lucide="shield-off"></i></button>`:'';
+/* let out of the sandbox (Always): the icon, and on hover what it reaches, plainly (security review, 2026-11-29): a hook
+   writes outside the chat's folder; a server runs in a looser sandbox (ion's files still out of reach) or none; a
+   click puts it back (asked again if blocked) */
+const OUTT={write:'Writes outside the chat’s folder: click to keep it in',loose:'Looser sandbox: click to put it back',none:'No sandbox: it could read ion’s own files. Click to put it back'};
+const tout=(key,x)=>x.out?`<button class="ib" type="button" title="${OUTT[x.out]}" aria-label="Keep ${esc(x.n||pname(x))} in the sandbox" data-tout="${key}"><i data-lucide="shield-off"></i></button>`:'';
 const tsw=(k,x)=>`<button type="button" class="sw${x.on?' on':''}" role="switch" data-tool="${k}:${x.id}" aria-label="${esc(x.n)}" aria-checked="${!!x.on}"></button>`;
 /* Plan 24 Task 6: a plugin part's row, its plugin's row, the Installed and Discover views */
 /* ion's real agents (the user, 2026-11-28: no made-up ones); opencode has no face in the lab, so it isn't drawn */

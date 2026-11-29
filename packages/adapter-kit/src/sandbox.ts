@@ -38,6 +38,11 @@ export type SandboxPaths = {
    * the agent planted there (automated scan, 2026-11-28).
    */
   writeOnly?: boolean;
+  /**
+   * LaunchServices' lookup allowed, which a browser needs to start (Chrome aborts without it): a local server you let
+   * have a looser sandbox (security review, 2026-11-29). Starting apps (lsd) and Apple Events stay refused.
+   */
+  launchServices?: boolean;
 };
 
 /** How this computer sandboxes: macOS's Seatbelt (`sandbox-exec`), Linux's bubblewrap, or not at all. */
@@ -141,8 +146,8 @@ const literals = (ps: string[]) => ps.map((p) => `(literal ${sbString(p)})`).joi
  * LaunchServices, which copied daemon.json): LaunchServices' services, and Apple Events to other apps. node, git,
  * curl, python and the agents themselves don't need them.
  */
-const OUTSIDE = [
-  '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name-prefix "com.apple.lsd.") (global-name "com.apple.coreservices.quarantine-resolver"))',
+const outsideRules = (p: SandboxPaths) => [
+  `(deny mach-lookup ${p.launchServices ? "" : '(global-name "com.apple.coreservices.launchservicesd") '}(global-name-prefix "com.apple.lsd.") (global-name "com.apple.coreservices.quarantine-resolver"))`,
   "(deny appleevent-send)",
 ];
 
@@ -164,7 +169,7 @@ export function seatbeltProfile(p: SandboxPaths): string {
   const between = [...new Set([...read, ...write].flatMap(ancestors))].filter((a) =>
     deny.some((d) => inside(a, d)),
   );
-  const lines = ["(version 1)", "(allow default)", ...OUTSIDE];
+  const lines = ["(version 1)", "(allow default)", ...outsideRules(p)];
   if (deny.length) lines.push(`(deny file-read* file-write* ${subpaths(deny)})`);
   if (above.length) lines.push(`(deny file-write* ${literals(above)})`);
   if (between.length) lines.push(`(allow file-read-metadata ${literals(between)})`);
@@ -278,6 +283,7 @@ export function withPaths(sb: RunSandbox | undefined, more: Partial<SandboxPaths
       ...(sb.paths.readOnly ? { readOnly: true } : {}),
       ...(sb.paths.noNetwork ? { noNetwork: true } : {}),
       ...(sb.paths.writeOnly ? { writeOnly: true } : {}),
+      ...(sb.paths.launchServices ? { launchServices: true } : {}),
     },
     dataDir: sb.dataDir,
   };

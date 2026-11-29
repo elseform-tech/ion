@@ -1,6 +1,6 @@
 import { Link, type LucideIcon, MessageSquare, ShieldOff } from "@ion/design-system";
 import type { IonClient } from "@ion/client/browser";
-import type { ToolOrigin, ToolsInfo } from "@ion/schema";
+import type { OutsideLevel, ToolOrigin, ToolsInfo } from "@ion/schema";
 import { type ReactNode, useEffect, useRef } from "react";
 import { openLink } from "../opener.js";
 
@@ -123,16 +123,29 @@ export function ToolRow(p: {
   );
 }
 
+/** What each level reaches, plainly, on hover (security review, 2026-11-29). */
+export const OUTSIDE_TITLE: Record<OutsideLevel, string> = {
+  write: "Writes outside the chat's folder: click to keep it in",
+  loose: "Looser sandbox: click to put it back",
+  none: "No sandbox: it could read ion's own files. Click to put it back",
+};
+
 /**
  * Let out of ion's sandbox (Always, asked when the sandbox blocked it; the user, 2026-11-29): an icon, "Outside the
  * sandbox" on hover; a click keeps it in again (`tools.keepInSandbox` with its key), then `done`.
  */
-export function OutsideMark(p: { name: string; k: string; client: IonClient; done: () => void }) {
+export function OutsideMark(p: {
+  name: string;
+  k: string;
+  level: OutsideLevel;
+  client: IonClient;
+  done: () => void;
+}) {
   return (
     <button
       className="ib"
       type="button"
-      title="Outside the sandbox: click to keep it in"
+      title={OUTSIDE_TITLE[p.level]}
       aria-label={`Keep ${p.name} in the sandbox`}
       onClick={() => void p.client.call("tools.keepInSandbox", { key: p.k }).then(p.done, p.done)}
     >

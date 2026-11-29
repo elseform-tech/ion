@@ -21,6 +21,7 @@ import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { useCallError } from "../callError.js";
 import { ION_WHERE, partName, type PartRowData, tokensText, USE_NAMES } from "./plugins-data.js";
 import { AccessFields, Needs, useAccess } from "./server-access.js";
+import { OUTSIDE_TITLE } from "./tools-parts.js";
 import { Switch } from "./Switch.js";
 
 /**
@@ -272,7 +273,7 @@ function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: Rea
         <button
           className="ib"
           type="button"
-          title="Outside the sandbox: click to keep it in"
+          title={OUTSIDE_TITLE[first.outside]}
           aria-label={`Keep ${p.name} in the sandbox`}
           onClick={() => p.acts.keepIn?.(first)}
         >

@@ -1,4 +1,4 @@
-import type { SkillWhose } from "./tools.js";
+import type { OutsideLevel, SkillWhose } from "./tools.js";
 
 /**
  * Plugins installed into ion (Plan 24): a Claude-format plugin folder, copied into ion's home at a pinned commit with a
@@ -67,7 +67,7 @@ export type PluginPart = {
    * You let it out of ion's sandbox (Always, when ion asked after the sandbox blocked it; the user, 2026-11-29), as its
    * files are now: taken back with `tools.keepInSandbox` and its key, `plugin:<plugin>:<part>`.
    */
-  outside?: true;
+  outside?: OutsideLevel;
 };
 
 /** What an update changes in one part: changed, new or removed, and anything it newly uses. */

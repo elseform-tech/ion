@@ -92,7 +92,13 @@ function ServerRow({ s, part, r }: { s: McpToolInfo; part: Part; r: Merged<McpTo
             />
             <ToolsButton s={s} open={tools} onClick={() => setTools(!tools)} />
             {s.outside && (
-              <OutsideMark name={s.name} k={`server:${s.id}`} client={part.client} done={reread(part)} />
+              <OutsideMark
+                name={s.name}
+                k={`server:${s.id}`}
+                level={s.outside}
+                client={part.client}
+                done={reread(part)}
+              />
             )}
             <Switch
               label={s.name}

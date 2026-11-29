@@ -5,6 +5,7 @@ import { CANT_READ_KEYCHAIN, keyAccount } from "../secrets/index.js";
 import { EXPOSED, type McpServer, refsOf, type Tools } from "../tools/index.js";
 import { ownLetOut } from "../tools/run-servers.js";
 import { ownThing } from "../hooks/outside.js";
+import { serverLevel } from "../needs/outside.js";
 import type { Ctx, Handlers } from "./commands.js";
 import { projectDirs, withOrigins } from "./tools-entries.js";
 import { UserError } from "./errors.js";
@@ -39,7 +40,7 @@ async function withOutside(
       hooks: await Promise.all(
         g.hooks.map(async (h) => {
           const hash = ownThing(h, null).hash;
-          return (await out.alwaysAny(`hook:${h.id}`, hash)) ? { ...h, outside: true as const } : h;
+          return (await out.alwaysAny(`hook:${h.id}`, hash)) ? { ...h, outside: "write" as const } : h;
         }),
       ),
     })),
@@ -48,7 +49,8 @@ async function withOutside(
     info.mcp.map(async (m) => {
       const s = servers.find((x) => x.name === m.id);
       const l = s?.transport === "stdio" ? ownLetOut(s) : null;
-      return l && (await out.alwaysAny(l.key, l.hash)) ? { ...m, outside: true as const } : m;
+      const level = l ? await serverLevel(out, l.key, l.hash) : null;
+      return level ? { ...m, outside: level } : m;
     }),
   );
   return { ...info, hooks, mcp };

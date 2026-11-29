@@ -54,10 +54,22 @@ describe("ion's question when its sandbox blocked something", () => {
     expect(needs.open()).toEqual([]);
   });
 
-  it("a server's question says it couldn't start", async () => {
+  // Security review, 2026-11-29: "Run it outside?" hid that it would run with no sandbox at all. First ion offers a
+  // looser sandbox (its own files still out of reach); for no sandbox it says so plainly and shows what would run.
+  it("a server's question: a looser sandbox first; no sandbox said plainly, with what it runs", async () => {
     const o = fresh();
     await o.blocked({ key: "server:pw", hash: "s", name: "playwright", kind: "server" }, at);
-    expect(needs.open()[0]!.summary).toBe("playwright couldn't start in ion's sandbox. Run it outside?");
+    expect(needs.open()[0]!.summary).toBe(
+      "playwright couldn't start in ion's sandbox. Loosen it? ion's own files stay out of its reach.",
+    );
+    const line = "npx -y @playwright/mcp@0.0.86";
+    await o.blocked(
+      { key: "server:pw#none", hash: "s", name: "playwright", kind: "server", none: true, line },
+      at,
+    );
+    const n = needs.open()[1]!;
+    expect(n.summary).toBe("Run playwright with no sandbox? It could read ion's own files.");
+    expect(n.detail).toBe(line);
   });
 
   it("Allow once lets the next run out, only that one", async () => {

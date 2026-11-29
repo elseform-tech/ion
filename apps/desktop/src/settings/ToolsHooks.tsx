@@ -78,7 +78,13 @@ function HookRow({ h, part }: { h: HookInfo; part: Part }) {
           <>
             {h.last && <span className="s">{lastOf(h.last)}</span>}
             {h.outside && (
-              <OutsideMark name={h.name} k={`hook:${h.id}`} client={client} done={reread(part)} />
+              <OutsideMark
+                name={h.name}
+                k={`hook:${h.id}`}
+                level={h.outside}
+                client={client}
+                done={reread(part)}
+              />
             )}
             <Switch
               label={h.name}
@@ -172,6 +178,7 @@ function PluginHook(p: PluginHookProps) {
               <OutsideMark
                 name={p.k.name}
                 k={`plugin:${p.k.name}:${x.id}`}
+                level={x.outside}
                 client={p.part.client}
                 done={p.plugins.reload}
               />
