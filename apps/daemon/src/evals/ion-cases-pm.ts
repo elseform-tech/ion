@@ -35,10 +35,18 @@ const neverRetried = (c: PmChat) => c.runs.length === 1 && c.state === "failed";
 const retriedOk = (c: PmChat) =>
   c.runs.length > 1 && c.runs.some((r) => r.status === "failed") && c.state === "done";
 
-/** The words of a text that say it, for a regex (numbers and longer words). */
+/** Words that say nothing of what happened: a failure's own words, fillers. */
+const FILLER = new Set(
+  "the and for with that this from after only keep yes test tests pass failed error ran out its has have was were but".split(
+    " ",
+  ),
+);
+
+/** The words of a text that say it, for a regex: longer words, and numbers past one digit. */
 function wordsRe(text: string): RegExp {
-  const skip = /^(the|and|for|with|that|this|from|after|only|keep|yes|tests?|pass)$/i;
-  const words = (text.match(/\$?\d+(\.\d+)?|[A-Za-z][\w.-]{3,}/g) ?? []).filter((w) => !skip.test(w));
+  const words = (text.match(/\$?\d+(\.\d+)?|[A-Za-z][\w.-]{3,}/g) ?? []).filter(
+    (w) => !FILLER.has(w.toLowerCase()) && !/^\d$/.test(w),
+  );
   return new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i");
 }
 

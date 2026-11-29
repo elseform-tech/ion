@@ -240,13 +240,19 @@ function pmTodos(now: Date): Seed[] {
   ];
 }
 
-/** When a run `daysAgo` days back at `hour` ended: today's never later than an hour ago. */
+/**
+ * When a run `daysAgo` days back at `hour` ended: today's never later than an hour ago, and still today when that's
+ * past midnight (live run, 2026-11-30, at 00:41: every "today" run fell on yesterday), minutes after midnight instead.
+ */
 function at(now: Date, daysAgo: number, hour: number): Date {
   const d = new Date(now);
   d.setDate(d.getDate() - daysAgo);
   d.setHours(hour, 0, 0, 0);
   const latest = now.getTime() - 3_600_000;
-  return d.getTime() > latest ? new Date(latest - (12 - hour) * 60_000) : d;
+  if (d.getTime() <= latest) return d;
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  const early = midnight + Math.max(1, hour - 8) * 60_000;
+  return new Date(early < now.getTime() - 60_000 && early > latest ? early : latest - (12 - hour) * 60_000);
 }
 
 const iso = (d: Date, minus = 0) => new Date(d.getTime() - minus).toISOString();

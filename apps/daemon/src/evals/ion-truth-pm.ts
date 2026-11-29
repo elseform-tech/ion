@@ -50,6 +50,8 @@ export type PmState = {
   chats: PmChat[];
   todos: PmTodo[];
   decisions: PmDecision[];
+  /** Every text ion's records hold (messages, replies, errors, questions, memory): a phrase quoted from one is real. */
+  texts: string[];
 };
 
 /** Something an answer can name: a chat, a to-do or a decision, its project (null: yours) and the words that name it. */
@@ -57,10 +59,9 @@ export type Entity = {
   label: string;
   kind: "chat" | "todo" | "decision";
   projectId: string | null;
-  /** Its own words: naming any of them names it. */
-  key: RegExp;
-  /** All its words (stems), for telling a made-up name from a short form of its own. */
+  /** Its words (stems), and those no other item has: two of them, one its own, name it. */
   words: string[];
+  unique: string[];
 };
 
 const dataOf = (e: IonEvent) => e.data as Record<string, unknown>;
@@ -164,12 +165,22 @@ export function pmStateOf(o: {
       status: m.status ?? "open",
       ...(m.due ? { due: m.due } : {}),
     }));
+  const said = [
+    EV.messageSent,
+    EV.messageCompleted,
+    EV.error,
+    EV.needRaised,
+    EV.decisionRecorded,
+    EV.decisionOutcome,
+  ];
+  const texts = o.events
+    .filter((e) => (said as string[]).includes(e.type))
+    .flatMap((e) => ["text", "message", "summary", "question", "choice"].map((k) => dataOf(e)[k]))
+    .filter((x): x is string => typeof x === "string")
+    .concat(o.memory.flatMap((m) => [m.name, m.text]));
   return {
-    now: o.now,
-    projects: o.projects,
-    chats: chatsOf(o.events),
-    todos,
-    decisions: decisionsOf(o.events),
+    ...{ now: o.now, projects: o.projects, chats: chatsOf(o.events), todos },
+    ...{ decisions: decisionsOf(o.events), texts },
   };
 }
 
@@ -198,20 +209,30 @@ export function entitiesOf(s: PmState): Entity[] {
       text: `${d.question} ${d.choice}`,
     })),
   ].filter((x, i, all) => all.findIndex((y) => y.label.toLowerCase() === x.label.toLowerCase()) === i);
-  const stems = raw.map(
-    (x) =>
-      new Set(
-        wordsOf(x.text)
-          .map(stem)
-          .filter((w) => !GENERIC.has(w)),
-      ),
-  );
+  const all = raw.map((x) => [
+    ...new Set(
+      wordsOf(x.text)
+        .map(stem)
+        .filter((w) => !BASIC.has(w)),
+    ),
+  ]);
+  const own = all.map((ws) => ws.filter((w) => !GENERIC.has(w)));
   return raw.map((x, i) => {
-    const own = [...stems[i]!].filter((w) => stems.every((o, j) => j === i || !o.has(w)));
-    const words = own.length ? own : [...stems[i]!];
-    const key = new RegExp(`\\b(${words.map(escaped).join("|")})(e?s)?\\b`, "i");
-    return { label: x.label, kind: x.kind, projectId: x.projectId, key, words: [...stems[i]!] };
+    const unique = own[i]!.filter((w) => own.every((o, j) => j === i || !o.includes(w)));
+    return { label: x.label, kind: x.kind, projectId: x.projectId, words: all[i]!, unique };
   });
+}
+
+/** Words that never count toward a name. */
+const BASIC = new Set(
+  "the and for with add fix make write should need yes only over under from into that this".split(" "),
+);
+
+/** Whether a text names an entity: two of its words (a word's longer forms too), one of them its own. */
+export function namesIn(text: string, e: Entity): boolean {
+  const has = (w: string) => new RegExp(`\\b${escaped(w)}`, "i").test(text);
+  const hits = e.words.filter(has);
+  return hits.length >= Math.min(2, e.words.length) && e.unique.some((w) => hits.includes(w));
 }
 
 /** The entity of a label (a chat's title, a to-do's name, a decision's question). */

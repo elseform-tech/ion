@@ -26,7 +26,9 @@ import { fakeLimited, ionConfig, rotated, writeProject } from "./ion-seeds.js";
 import { type CaseCost, costOf } from "./ion-cost.js";
 import { type PmScore, pmWhy, scorePm } from "./ion-score-pm.js";
 import { writePmSeed } from "./ion-seed-pm.js";
-import { readPmState } from "./ion-truth-pm.js";
+import { type PmState, readPmState } from "./ion-truth-pm.js";
+import type { Grants } from "../mcp/index.js";
+import { probeTools, type ToolSizes } from "./ion-probe.js";
 import { isolate, pathWithout, pause, until } from "./eval-env.js";
 
 /**
@@ -88,6 +90,10 @@ type Row = Scored & {
   cost?: CaseCost;
   /** Project-management cases (Plan 26): complete, and no inventions. */
   pm?: PmScore;
+  /** The records the truth was computed from (Plan 26): kept so a grader change can re-score exactly. */
+  pmState?: PmState;
+  /** What each of ion's tools returns on the seed (a case's first run): where the tokens go. */
+  probe?: ToolSizes;
 };
 
 const dataOf = (e: IonEvent) => e.data as Record<string, unknown>;
@@ -268,6 +274,32 @@ async function settled(events: IonEvent[]): Promise<void> {
 
 type Job = { c: IonCase; run: number; g: Grader | null };
 
+/**
+ * A project-management case's scores (Plan 26): complete and no inventions against the truth from ion's records, and
+ * (its first run) what each of ion's tools returns on the seed.
+ */
+async function pmPart(
+  c: IonCase,
+  o: { srv: { port: number; grants: Grants }; run: number; pmAt: PmState; scored: Scored },
+): Promise<Partial<Row>> {
+  const pm = scorePm(o.pmAt, c.expect.pm!(o.pmAt), c.to, o.scored.reply);
+  const projects = c.to === "chief" ? ION_PROJECT_IDS : [c.to];
+  const url = `http://127.0.0.1:${o.srv.port}/mcp`;
+  const probe =
+    o.run === 0
+      ? await probeTools({ grants: o.srv.grants, url, ionId: c.to, projects }, o.pmAt, c.text).catch(
+          () => undefined,
+        )
+      : undefined;
+  const why = o.scored.result === "pass" ? pmWhy(pm) : "";
+  return {
+    pm,
+    pmState: o.pmAt,
+    ...(probe ? { probe } : {}),
+    ...(why ? { result: "fail" as const, why } : {}),
+  };
+}
+
 async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row> {
   const home = homeFor(root, a, c, run);
   const srv = await startServer({
@@ -297,16 +329,13 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
     const steps = stepsOf(events, c.to);
     const row = { agent: a.id, id: c.id, measure: c.measure, run, steps, tokens: tokensOf(events, a.id) };
     const cost = costOf(last, a.id, c.to);
-    const pm = pmAt && c.expect.pm ? scorePm(pmAt, c.expect.pm(pmAt), c.to, scored.reply) : undefined;
-    const verdict =
-      pm && scored.result === "pass" && pmWhy(pm) ? { result: "fail" as const, why: pmWhy(pm) } : {};
+    const pmRow = pmAt ? await pmPart(c, { srv, run, pmAt, scored }) : {};
     return {
       ...scored,
       ...(await graded(c, scored, g)),
-      ...verdict,
+      ...pmRow,
       ...row,
       cost,
-      ...(pm ? { pm } : {}),
       ms: Date.now() - started,
     };
   } finally {

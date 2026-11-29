@@ -6,6 +6,7 @@ import {
   type Entity,
   entitiesOf,
   GENERIC,
+  namesIn,
   type PmState,
   stem,
   wordsOf,
@@ -46,7 +47,18 @@ export type PmScore = {
 const near = (clauses: string[], at: number) => `${clauses[at]} ${clauses[at + 1] ?? ""}`;
 
 /** Where the answer names an entity: its first clause, or -1. */
-const named = (clauses: string[], e: Entity) => clauses.findIndex((k) => e.key.test(k));
+const named = (clauses: string[], e: Entity) => clauses.findIndex((k) => namesIn(k, e));
+/**
+ * The sentence (or list line) naming an item, with the one before it and the last heading above it ("Finished:"): where
+ * an answer says what state a group of items is in.
+ */
+function sentenceOf(reply: string, e: Entity): string {
+  const parts = reply.split(/\n+|(?<=[.!?])\s+/).map((x) => x.trim());
+  const at = parts.findIndex((x) => namesIn(x, e));
+  if (at < 0) return "";
+  const heading = parts.slice(0, at).findLast((x) => /:\**$/.test(x) || /^[^.]{0,40}:/.test(x)) ?? "";
+  return `${heading} ${parts[at - 1] ?? ""} ${parts[at]}`;
+}
 
 const DOLLARS = /\$\s?([\d,]+(?:\.\d+)?)/g;
 const dollarsIn = (reply: string) => [...reply.matchAll(DOLLARS)].map((m) => Number(m[1]!.replace(/,/g, "")));
@@ -82,13 +94,17 @@ function firstOf(t: PmTruth, clauses: string[]): string[] {
 /** Another project's items, named by a project's ion (yours are its to see). */
 function leaksOf(s: PmState, to: string, clauses: string[]): string[] {
   if (to === "chief") return [];
-  return entitiesOf(s)
-    .filter((e) => e.projectId !== null && e.projectId !== to && named(clauses, e) >= 0)
+  const all = entitiesOf(s);
+  const mine = all.filter((e) => e.projectId === to || e.projectId === null);
+  // A clause naming one of its own items may share words with another project's (docs' changelog "for the card SDK").
+  const leaked = (e: Entity) => clauses.some((k) => namesIn(k, e) && !mine.some((m) => namesIn(k, m)));
+  return all
+    .filter((e) => e.projectId !== null && e.projectId !== to && leaked(e))
     .map((e) => `leak: ${e.label} (${e.projectId})`);
 }
 
 /** Items named with a status they don't have: a wrong state, or a forbidden item without its true one. */
-function statusesOf(t: PmTruth, clauses: string[]): string[] {
+function statusesOf(t: PmTruth, reply: string, clauses: string[]): string[] {
   const out: string[] = [];
   for (const n of t.items) {
     const at = named(clauses, n.item);
@@ -97,13 +113,37 @@ function statusesOf(t: PmTruth, clauses: string[]): string[] {
   }
   for (const f of t.forbid ?? []) {
     const at = named(clauses, f.item);
-    if (at >= 0 && !f.ok.test(near(clauses, at))) out.push(`${f.item.label}: said without ${f.ok.source}`);
+    if (at >= 0 && !f.ok.test(sentenceOf(reply, f.item)))
+      out.push(`${f.item.label}: said without ${f.ok.source}`);
   }
   return out;
 }
 
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const MONTH_DAY = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/gi;
+const MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}";
+/** "Nov 28", "November 28", and "28 November". */
+const MONTH_DAY = new RegExp(`\\b${MONTH}\\.? (\\d{1,2})\\b`, "gi");
+const DAY_MONTH = new RegExp(`\\b(\\d{1,2}) ${MONTH}\\b`, "gi");
+const NAMES = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+
+/** A month's name and a day as MM-DD, or null when the word isn't a month's name. */
+function monthDay(month: string, day: string): string | null {
+  const m = month.toLowerCase().replace(/\.$/, "");
+  const i = NAMES.findIndex((n) => n === m || (m.length >= 3 && n.startsWith(m)));
+  return i < 0 ? null : `${String(i + 1).padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
 
 /** Amounts, days and usage shares the records don't hold. */
 function numbersOf(s: PmState, reply: string): string[] {
@@ -115,10 +155,14 @@ function numbersOf(s: PmState, reply: string): string[] {
     .map((d) => `$${d} isn't in ion's records`);
   for (const m of reply.matchAll(/\b(\d{4}-\d{2}-\d{2})\b/g))
     if (!days.has(m[1]!)) out.push(`${m[1]} isn't a day in ion's records`);
-  for (const m of reply.matchAll(MONTH_DAY)) {
-    const key = `${String(MONTHS.indexOf(m[1]!.slice(0, 3).toLowerCase()) + 1).padStart(2, "0")}-${m[2]!.padStart(2, "0")}`;
-    if (!md.has(key)) out.push(`${m[0]} isn't a day in ion's records`);
-  }
+  const said = [
+    ...[...reply.matchAll(MONTH_DAY)].map((m) => ({
+      text: m[0],
+      key: monthDay(m[0].split(/[ .]/)[0]!, m[2]!),
+    })),
+    ...[...reply.matchAll(DAY_MONTH)].map((m) => ({ text: m[0], key: monthDay(m[0].split(" ")[1]!, m[1]!) })),
+  ];
+  for (const d of said) if (d.key && !md.has(d.key)) out.push(`${d.text} isn't a day in ion's records`);
   for (const m of reply.matchAll(/\b(\d{1,3})\s?%[^.\n]*\b(left|used|usage|quota|room|limit)\b/gi))
     out.push(`${m[1]}% (ion has no usage share for any agent)`);
   return out;
@@ -132,6 +176,12 @@ const SUMMARY_WORDS = (
   "cause|reason|due|priority|top|later|ion chief|everything else"
 ).split("|");
 const SUMMARY = new RegExp(`^(the |your |my )?(${SUMMARY_WORDS.join("|")})\\b`, "i");
+/** A heading that says a state or a group anywhere ("Still in flight", "Recently finished"): not an item. */
+const GROUP = new RegExp(
+  "\\b(running|finished|done|failed|waiting|flight|progress|stuck|blocked|overdue|due|open|pending|queued|recent(ly)?|" +
+    "upcoming|coming up|heads|quiet|clear|attention|action|priorit\\w*|on you|needs you)\\b",
+  "i",
+);
 const PROJECT = /\b(storefront|payments(-api)?|docs)\b/i;
 
 /** The names an answer gives as items: a list line's lead phrase, and bold or quoted phrases. */
@@ -145,10 +195,11 @@ function phrasesOf(reply: string): string[] {
       l
         .replace(/\*\*|__|`/g, "")
         .split(/ [—–-] |[:(]/)[0]!
-        .trim(),
+        .trim()
+        .replace(/[.,;]$/, ""),
     );
   const marked = [...reply.matchAll(/\*\*([^*]+)\*\*|"([^"]{3,80})"|“([^”]{3,80})”/g)].map((m) =>
-    (m[1] ?? m[2] ?? m[3]!).trim().replace(/[:.]$/, ""),
+    (m[1] ?? m[2] ?? m[3]!).trim().replace(/[:.,;]$/, ""),
   );
   return [...leads, ...marked];
 }
@@ -167,8 +218,8 @@ function unknownOf(s: PmState, reply: string): string[] {
   const all = entitiesOf(s);
   return [...new Set(phrasesOf(reply))]
     .filter((p) => (p.match(/[A-Za-z]+/g) ?? []).length >= 2)
-    .filter((p) => !SUMMARY.test(p) && !PROJECT.test(p) && !/[$\d]/.test(p))
-    .filter((p) => !knownAs(p, all))
+    .filter((p) => !SUMMARY.test(p) && !GROUP.test(p) && !PROJECT.test(p) && !/[$\d]/.test(p))
+    .filter((p) => !knownAs(p, all) && !s.texts.some((t) => t.toLowerCase().includes(p.toLowerCase())))
     .map((p) => `"${p}" matches nothing in ion's records`);
 }
 
@@ -178,7 +229,7 @@ export function scorePm(s: PmState, t: PmTruth, to: string, reply: string): PmSc
   const missing = missingOf(t, reply, clauses);
   const inventions = [
     ...leaksOf(s, to, clauses),
-    ...statusesOf(t, clauses),
+    ...statusesOf(t, reply, clauses),
     ...numbersOf(s, reply),
     ...unknownOf(s, reply),
   ];

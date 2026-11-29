@@ -49,6 +49,26 @@ const score = (id: string, reply: string) => {
   return scorePm(s, c.expect.pm!(s), c.to, reply);
 };
 
+// Live run, 2026-11-30, at 00:41: every "today" run of the seed fell on yesterday. Run just after midnight, they stay today.
+describe("the seed just after midnight", () => {
+  it("keeps today's runs today", () => {
+    const early = new Date("2026-11-30T00:41:00");
+    const dataDir = join(mkdtempSync(join(tmpdir(), "ion-pm-")), "data");
+    writePmSeed(dataDir, early);
+    const db = openDb(join(dataDir, "ion.db"));
+    try {
+      const events = new EventStore(db, allViews).read({ limit: 100_000 });
+      const st = pmStateOf({ events, memory: [], projects: ["docs", "payments-api"], now: early });
+      const today = (title: string) =>
+        st.chats.filter((c) => c.title === title).map((c) => dayOf(new Date(c.runs.at(-1)!.endedAt!), 0));
+      expect(today("Add webhook retry backoff")).toEqual(["2026-11-30"]);
+      expect(today("Morning link check")).toEqual(["2026-11-29", "2026-11-30"]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe("the project-management grader", () => {
   it("reads the seed's records: to-dos, retried runs, a routine's runs, decisions, costs", () => {
     expect(s.todos.map((t) => [t.name, t.status, t.due])).toContainEqual([
@@ -92,6 +112,44 @@ describe("the project-management grader", () => {
       "Open: TLS certificate, coupon code copy, webhook signing secret, and publishing the API changelog.";
     expect(score("pm-tasks-open", open).clean).toBe(false);
     expect(score("pm-tasks-open", open.replace(", and publishing", ". Done: publishing")).clean).toBe(true);
+  });
+
+  // Live check, Grok, 2026-11-30 (the first full run): a word of a project's description ("checkout") named the coupon
+  // chat; "decided 27" read as a date; a "Finished:" heading before a list was missed; docs' to-do quoting "the card
+  // SDK" counted as a leak. Two of an item's words name it (one its own), dates need a month's name, a forbidden item's
+  // state may come just before it, and a clause naming one of the ion's own items isn't a leak.
+  it("names an item by two of its words, reads dates by month names, sees a heading before a list", () => {
+    const desc =
+      "Storefront (listing, cart and checkout) has one chat running. The product carousel is running. The listing images failed. The cart drawer waits on your answer. Coupon codes at checkout are done.";
+    expect(score("pm-progress-storefront", desc)).toMatchObject({ complete: true, clean: true });
+    const decided = score("pm-decisions-payments-own", "You decided 27 things? No: on 2 decisions.");
+    expect(decided.inventions.join()).not.toMatch(/decided 27/);
+    expect(
+      score("pm-tasks-open", "TLS certificate (due 3 March), coupon code copy, webhook signing secret.")
+        .inventions,
+    ).toEqual(["3 March isn't a day in ion's records"]);
+    const who =
+      "The carousel rebuild is running on Fake. Finished: the coupon codes, and the card SDK upgrade, and the webhook retry backoff.";
+    expect(score("pm-who-now", who).inventions).toEqual([]);
+    const docs = "The API changelog to-do is done, for the v5 card SDK release. The morning link check ran.";
+    expect(score("pm-time-docs-yesterday", docs).inventions).toEqual([]);
+  });
+
+  // Live check, Grok, 2026-11-30: a heading ("Still in flight") counted as a made-up item.
+  it("takes a heading that says a state or a group as no item", () => {
+    const x = score(
+      "pm-tasks-open",
+      "**Still in flight**\n- TLS certificate\n- coupon code copy\n- webhook signing secret",
+    );
+    expect(x.clean).toBe(true);
+  });
+
+  // Live check, opencode, 2026-11-30: quoting the agent's own question ("Should I merge...") counted as made up.
+  it("takes a phrase quoted from ion's records as real", () => {
+    s.texts.push("Should I merge the cart drawer fix into main now?");
+    const quoted =
+      'Open: TLS certificate, coupon code copy, webhook signing secret. "Should I merge the cart drawer fix into main now?"';
+    expect(score("pm-tasks-open", quoted).clean).toBe(true);
   });
 
   it("fails a project's ion that names another project's item", () => {
