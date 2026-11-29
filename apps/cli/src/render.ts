@@ -111,9 +111,12 @@ const HANDLERS: Partial<Record<string, (s: State, d: D, e: IonEvent) => Rendered
       (c, i) =>
         `  ${i + 1}. ${clean(c.label)}${c.recommended === true ? " (recommended)" : ""} — ${clean(c.consequence)}\n`,
     );
-    const ask = line(s, `· Asked you: ${clean(d.summary)}`);
+    // ion's sandbox question: what would run under it, and only its options answer it (security review, 2026-11-29).
+    const own = d.sandbox === true;
+    const ask = line(s, `· Asked you: ${clean(d.summary)}`) + (own ? detailLines(d.detail) : "");
+    const how = own ? "<number>" : "<number, or your own words>";
     return {
-      text: `${ask}${choices.join("")}  Answer: ion answer ${clean(d.needId)} <number, or your own words>\n`,
+      text: `${ask}${choices.join("")}  Answer: ion answer ${clean(d.needId)} ${how}\n`,
       ...(s.limited ? { end: s.limited } : {}),
     };
   },

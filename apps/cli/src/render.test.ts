@@ -170,6 +170,32 @@ describe("render", () => {
     expect(r(ev("approval.resolved", { requestId: "q3", decision: "allow", by: "gate" })).text).toBe("");
   });
 
+  // Security review, 2026-11-29 (live re-check): ion's sandbox question said "<number, or your own words>", but only
+  // its options answer it; its no-sandbox step shows what would run.
+  it("shows ion's sandbox question with what would run, answered by number only", () => {
+    const r = createRenderer();
+    const choices = [
+      { label: "Allow once", consequence: "Its next run only" },
+      { label: "No", consequence: "Not asked again in this chat" },
+    ];
+    expect(
+      r(
+        ev("need.raised", {
+          needId: "n2",
+          requestId: "a",
+          kind: "ask",
+          summary: "Run pw with no sandbox? It could read ion's own files.",
+          detail: "npx -y pw@1.0.0",
+          dedupeKey: "sandbox:n2",
+          choices,
+          sandbox: true,
+        }),
+      ).text,
+    ).toBe(
+      "· Asked you: Run pw with no sandbox? It could read ion's own files.\n  npx -y pw@1.0.0\n  1. Allow once — Its next run only\n  2. No — Not asked again in this chat\n  Answer: ion answer n2 <number>\n",
+    );
+  });
+
   // Plan 06: agents ask you; your answer, or ion's from your decision, shows in the chat.
   it("shows a question with its numbered choices, your answer, and ion's answer from a decision", () => {
     const r = createRenderer();
