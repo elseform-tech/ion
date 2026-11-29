@@ -683,6 +683,31 @@ describe("Settings → Tools: each agent's own", () => {
     expect(within(row("files")).getByRole("switch", { name: "files" })).toBeTruthy();
   });
 
+  // The user, 2026-11-29: one rule on every agent, ion's wins. An agent's own server or skill named like one of ion's
+  // that's on carries a quiet mark; one of ion's that's off shadows nothing.
+  it("marks an agent's own server named like one of ion's that's on: ion's is used", async () => {
+    const c = withOwn({
+      servers: [
+        stdio("codex", "files", "other-files-mcp"),
+        stdio("grok-build", "files", "npx -y @modelcontextprotocol/server-filesystem /tmp"),
+        stdio("codex", "linear", "linear-mcp"),
+      ],
+    });
+    await open(c);
+    await screen.findAllByText("files", { selector: ".tname" });
+    const [ion, codex] = rows("files");
+    expect(
+      within(codex!).getByRole("img", { name: "Also in Codex's own setup; ion's is used" }),
+    ).toBeTruthy();
+    // The same setup in ion's row: Grok Build's copy is the one left out.
+    expect(
+      within(ion!).getByRole("img", { name: "Also in Grok Build's own setup; ion's is used" }),
+    ).toBeTruthy();
+    // linear is off in ion: Codex's own is what its chats use.
+    const linear = rows("linear").find((r) => !within(r).queryByRole("switch"))!;
+    expect(within(linear).queryByRole("img", { name: /ion's is used/ })).toBeNull();
+  });
+
   it("the same name with a different launch shows Differs", async () => {
     const c = withOwn({
       servers: [
@@ -860,6 +885,50 @@ describe("Settings → Tools: each agent's own", () => {
     // Hooks stay ion's: no chips there.
     fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
     expect(screen.queryByRole("group", { name: "Whose" })).toBeNull();
+  });
+
+  // The user, 2026-11-29: ion's wins. Codex's own skill named like one of ion's that's on is marked; ion's row isn't.
+  it("marks an agent's own skill named like one of ion's that's on", async () => {
+    const c = withOwn(
+      {},
+      {
+        skills: [
+          {
+            ...{
+              id: "~/.ion/skills/probe",
+              name: "probe",
+              description: "ion's",
+              whose: "ion" as const,
+              where: "~",
+            },
+            ...{ on: true, support: { "claude-code": "ion" as const }, hash: "aaaaaaaaaaaa" },
+          },
+          {
+            ...{
+              id: "~/.codex/skills/probe",
+              name: "probe",
+              description: "Codex's",
+              whose: "codex" as const,
+            },
+            ...{
+              where: "~",
+              on: true,
+              support: { codex: "own" as const },
+              hash: "bbbbbbbbbbbb",
+              own: "codex",
+            },
+            readers: ["codex"],
+          },
+        ],
+      },
+    );
+    await open(c, "Skills");
+    await screen.findAllByText("probe", { selector: ".tname" });
+    const [ion, codex] = rows("probe");
+    expect(
+      within(codex!).getByRole("img", { name: "Also in Codex's own setup; ion's is used" }),
+    ).toBeTruthy();
+    expect(within(ion!).queryByRole("img", { name: /ion's is used/ })).toBeNull();
   });
 
   it("a skill two agents have with the same files is one row; Claude Code's own has no switch", async () => {

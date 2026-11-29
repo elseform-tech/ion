@@ -1,6 +1,7 @@
 import { Avatar, Layers } from "@ion/design-system";
 import type { HarnessInfo, PluginBundles, ToolsInfo } from "@ion/schema";
 import { ToolRow } from "./tools-parts.js";
+import { Mark } from "./marks.js";
 
 /**
  * Each agent's own tools beside ion's (the user, 2026-11-21: agents bring their own servers, skills and plugins). One row
@@ -98,6 +99,22 @@ export function WhoseChips(p: { whose: Whose; agents: HarnessInfo[]; onPick: (w:
   );
 }
 
+/**
+ * An agent's own item that ion's of the same name wins over (the user, 2026-11-29: one rule on every agent): a quiet
+ * mark, "Also in Codex's own setup; ion's is used", on its row (or on ion's row, for the same setup), while ion's is on.
+ */
+export function ShadowMark<T extends { on: boolean }>(p: {
+  all: Merged<T>[];
+  r: Merged<T>;
+  agents: HarnessInfo[];
+}) {
+  const on = p.all.some((x) => x.name === p.r.name && x.ion?.on);
+  const who = p.r.agents.filter((a) => a !== "ion");
+  if (!on || !who.length) return null;
+  const whose = who.map((a) => `${labelOf(p.agents, a)}'s`).join(" and ");
+  return <Mark kind="info" text={`Also in ${whose} own setup; ion's is used`} />;
+}
+
 export const STATE = { off: "Off in ion", also: "Also loads its own" } as const;
 
 /**
@@ -110,6 +127,7 @@ export function OwnRow(p: {
   line?: React.ReactNode;
   agents: HarnessInfo[];
   off: "off" | "also" | null;
+  marks?: React.ReactNode;
 }) {
   return (
     <ToolRow
@@ -118,6 +136,7 @@ export function OwnRow(p: {
       chip={p.r.differs ? "Differs" : null}
       {...(p.r.differs ? { chipTitle: p.r.differs } : {})}
       fresh={!!p.r.fresh}
+      marks={p.marks}
       line={p.line}
       dim={p.off === "off"}
       mid={<Faces who={p.r.agents} agents={p.agents} />}

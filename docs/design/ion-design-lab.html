@@ -3222,14 +3222,18 @@ const TOOLS={
   skills:[{id:'release',n:'release',d:'Release notes from merged pull requests',who:['ion'],on:true},
           {id:'a11y-codex',n:'a11y-check',d:'Checks changed screens',who:['codex'],also:true},
           {id:'a11y',n:'a11y',d:'Checks changed screens',who:['ion'],on:false,st:'New'},
-          {id:'review',n:'review',d:'Reviews a diff before you merge',who:['claude','codex']}],
+          {id:'review',n:'review',d:'Reviews a diff before you merge',who:['claude','codex']},
+          /* the user, 2026-11-29: one rule on every agent, ion's wins: an agent's own named like one of ion's that's on
+             is left out of its chats, a quiet mark on its row */
+          {id:'release-grok',n:'release',d:'Release notes, Grok’s way',who:['grok'],shadow:true,differs:'Different files'}],
   /* each agent's own (the user, 2026-11-21: agents bring their own; read-only, they're the agent's). One row per thing
      several have, every face on it; the same name set up differently: a row each, "Differs" (what, on hover); an agent
      whose own tools are off in ion: dimmed, "Off in ion". */
   ownMcp:[{n:'github',w:'<code>gh-mcp serve</code>',who:['claude','codex']},
           {n:'sentry',w:'mcp.sentry.dev',who:['codex'],differs:'Runs something else'},
           {n:'sentry',w:'<code>sentry-mcp</code>',who:['grok'],differs:'Runs something else'},
-          {n:'fs',w:'<code>fs-mcp /tmp</code>',who:['gemini'],off:true}],
+          {n:'fs',w:'<code>fs-mcp /tmp</code>',who:['gemini'],off:true},
+          {n:'playwright',w:'<code>npx playwright-mcp</code>',who:['codex'],shadow:true,differs:'Runs something else'}],
   repo:[{id:'repotool',n:'repotool',on:false}],
   /* each agent's own plugins: read-only; "Use in all agents" (Claude Code's: ion finds where it came from in its catalog list;
    another agent's says nothing, tour 2026-11-29) installs ion's copy (all parts off) and leaves the agent's
@@ -3320,7 +3324,9 @@ const tfaces=w=>w.map(a=>a==='ion'?'<span title="ion"><canvas class="av" data-io
 const twho=x=>toolWho==='all'||x.who.includes(toolWho);
 /* a skill's size in each prompt: its name and description (Plan 22 Task 5, in Plan 24 Task 6); shown, never turned off */
 const stok=x=>x.d?`<span class="part">${Math.ceil((x.n.length+x.d.length+2)/4)} tokens</span>`:'';
-const town=(ic,x)=>trow(ic,x.n,x.differs?`<span title="${x.differs}">Differs</span>`:null,x.what?x.what.map(w=>`<span class="part">${w}</span>`).join(''):x.w||(x.d?`<span class="clamp" title="${esc(x.d)}">${esc(x.d)}</span>${ic==='book-open'?stok(x):''}`:''),tfaces(x.who),x.off?'<span class="s">Off in ion</span>':x.also?'<span class="s">Also loads its own</span>':'',x).replace('<div class="trow',x.off?'<div class="trow dim':'<div class="trow');
+/* an agent's own that ion's of the same name wins over: "Also in Codex's own setup; ion's is used" (quiet) */
+const tshadow=x=>x.shadow?mk('info',`Also in ${x.who.filter(a=>a!=='ion').map(a=>LIB[a].name+'’s').join(' and ')} own setup; ion’s is used`,true):'';
+const town=(ic,x)=>trow(ic,x.n,x.differs?`<span title="${x.differs}">Differs</span>${tshadow(x)}`:tshadow(x)||null,x.what?x.what.map(w=>`<span class="part">${w}</span>`).join(''):x.w||(x.d?`<span class="clamp" title="${esc(x.d)}">${esc(x.d)}</span>${ic==='book-open'?stok(x):''}`:''),tfaces(x.who),x.off?'<span class="s">Off in ion</span>':x.also?'<span class="s">Also loads its own</span>':'',x).replace('<div class="trow',x.off?'<div class="trow dim':'<div class="trow');
 /* Import: servers in your agents' own configs that mcp.json doesn't have; nothing is run or contacted. */
 const IMPORTS=[]; /* quiet (the user, 2026-11-21): agents bring their own; Import is optional, "Use on every agent" */
 /* Import shows what would come in first: each one's command (or host) and keys; one from a project's own file (the
@@ -3331,7 +3337,7 @@ const torg=x=>x&&x.plug?`<span class="org"><span title="From a plugin"><i data-l
 /* Quiet settings (the user, 2026-11-29): a state that needs you is an icon with its words on hover, never a line */
 const mk=(ic,t,q,w)=>`<span class="mark${w?' w':q?' q':''}" role="img" aria-label="${esc(t)}" title="${esc(t)}" data-tip="${esc(t)}" tabindex="0"><i data-lucide="${ic}"></i>${w?`<span aria-hidden="true">${esc(w)}</span>`:''}</span>`;
 const MKCHIP={Changed:['file-diff','Changed since you turned it on'],'Can’t check':['lock','Can’t check: the keychain is locked'],'Can’t reach':['unplug','Can’t reach']};
-const tchip=c=>!c?'':c.startsWith('<span class="')?c:MKCHIP[c]?mk(...MKCHIP[c]):/^<span title="/.test(c)?mk('git-compare','Differs: '+c.match(/title="([^"]*)"/)[1]):`<span class="chip">${c}</span>`;
+const tchip=c=>!c?'':c.startsWith('<span class="')?c:MKCHIP[c]?mk(...MKCHIP[c]):/^<span title="/.test(c)?mk('git-compare','Differs: '+c.match(/title="([^"]*)"/)[1])+c.slice(c.indexOf('</span>')+7):`<span class="chip">${c}</span>`;
 const trow=(ic,n,chip,line,mid,end,x)=>`<div class="trow${x&&x.id===toolAt?' at':''}"><span class="ti"><i data-lucide="${ic}"></i></span><div><span class="tname">${esc(n)}</span>${tchip(chip)}${torg(x)}${line?`<div class="s">${line}</div>`:''}</div><span class="hsup">${mid||''}</span><div class="acts2">${end||''}</div></div>`;
 /* let out of the sandbox (Always): the icon, and on hover what it reaches, plainly (security review, 2026-11-29): a hook
    writes outside the chat's folder; a server runs in a looser sandbox (ion's files still out of reach) or none; a

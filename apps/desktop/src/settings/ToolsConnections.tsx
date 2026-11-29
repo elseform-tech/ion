@@ -7,7 +7,17 @@ import { AccessFields, NeedMark, Needs, useAccess } from "./server-access.js";
 import { Switch } from "./Switch.js";
 import { ServerToolsList } from "./ToolsServerTools.js";
 import { OutsideMark, reread, short, stateOf, ToolRow } from "./tools-parts.js";
-import { Faces, fromOf, type Merged, merge, OwnRow, offIn, type Whose, whoseRows } from "./tools-own.js";
+import {
+  Faces,
+  fromOf,
+  type Merged,
+  merge,
+  OwnRow,
+  offIn,
+  ShadowMark,
+  type Whose,
+  whoseRows,
+} from "./tools-own.js";
 import { projectsFile } from "../projectName.js";
 import { ErrorLine } from "./marks.js";
 
@@ -67,7 +77,8 @@ function ToolsButton(p: { s: McpToolInfo; open: boolean; onClick: () => void }) 
   );
 }
 
-function ServerRow({ s, part, r }: { s: McpToolInfo; part: Part; r: Merged<McpToolInfo> }) {
+function ServerRow(p: { s: McpToolInfo; part: Part; r: Merged<McpToolInfo>; all: Merged<McpToolInfo>[] }) {
+  const { s, part, r } = p;
   const { error, clear, run, open, setOpen, signIn, saveKeys } = useAccess(part.client, s.id, part.set);
   const [tools, setTools] = useState(false);
   const state = s.needs === "can't reach" ? "Can't reach" : stateOf(s, part.locked);
@@ -80,7 +91,12 @@ function ServerRow({ s, part, r }: { s: McpToolInfo; part: Part; r: Merged<McpTo
         name={s.name}
         chip={chip}
         {...(chip === "Differs" && r.differs ? { chipTitle: r.differs } : {})}
-        marks={<NeedMark needs={s.needs} missing={missing} />}
+        marks={
+          <>
+            <NeedMark needs={s.needs} missing={missing} />
+            <ShadowMark all={p.all} r={r} agents={part.agents} />
+          </>
+        }
         line={whereOf(s)}
         {...(s.origin ? { origin: s.origin } : {})}
         at={part.at === s.name}
@@ -186,7 +202,8 @@ export function Connections(p: {
   const { info } = p;
   const extra = p.whose === "all" || p.whose === "ion" ? (p.extra ?? []) : [];
   const part: Part = { ...p, locked: !!info.keychainProblem, at: p.at ?? null };
-  const rows = whoseRows(rowsOf(info), p.whose);
+  const all = rowsOf(info);
+  const rows = whoseRows(all, p.whose);
   const launch = new Map(info.own.servers.map((s) => [`${s.agent}:${s.name}`, s.launch]));
   const leftOut = p.whose === "all" || p.whose === "ion" ? info.leftOut : [];
   const repos = info.own.servers.filter((s) => s.repo && (p.whose === "all" || p.whose === s.agent));
@@ -196,7 +213,7 @@ export function Connections(p: {
         <div className="group">
           {rows.map((r, i) =>
             r.ion ? (
-              <ServerRow key={`ion:${r.ion.id}`} s={r.ion} part={part} r={r} />
+              <ServerRow key={`ion:${r.ion.id}`} s={r.ion} part={part} r={r} all={all} />
             ) : (
               <OwnRow
                 key={`${r.name}:${i}`}
@@ -204,6 +221,7 @@ export function Connections(p: {
                 r={r}
                 agents={p.agents}
                 off={offIn(r, info.own, "servers", p.agents)}
+                marks={<ShadowMark all={all} r={r} agents={p.agents} />}
                 line={ownLine(launch.get(`${r.agents[0]}:${r.name}`) ?? "")}
               />
             ),
