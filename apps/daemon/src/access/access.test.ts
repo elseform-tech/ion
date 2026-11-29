@@ -747,6 +747,19 @@ describe("ruleFor, reads in Grok's own folder", () => {
       expect(ruleFor(cmd(`cat ~/.grok/${f}`), ctx), f).toMatchObject({ reason: "Touches your secrets" });
     }
   });
+
+  // The user, 2026-11-29 (found in #72): Grok's ~/.grok/config.toml can hold its MCP servers' header keys
+  // (`[mcp_servers.x.headers]`), so reading it is reading a secret, by a read tool or a command. Grok reads it itself,
+  // outside the gate, and a chat's own config.toml (in ion's data folder) isn't this file.
+  it("refuses reading Grok's config.toml, which can hold its servers' keys", () => {
+    expect(ruleFor(read(`${home}/.grok/config.toml`), ctx)).toMatchObject({
+      decision: "deny",
+      reason: "Touches your secrets",
+    });
+    for (const c of ["cat ~/.grok/config.toml", `grep -i authorization ${home}/.grok/config.toml`])
+      expect(ruleFor(cmd(c), ctx), c).toMatchObject({ decision: "deny", reason: "Touches your secrets" });
+    expect(ruleFor(read(`${home}/.grok/sessions/x.json`), ctx)?.reason).not.toBe("Touches your secrets");
+  });
 });
 
 // Plan 18, Review Focus 5 (the user, 2026-11-20: servers are added "through a config file", signing in only from the
