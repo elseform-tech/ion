@@ -1,5 +1,5 @@
 import type { IonClient } from "@ion/client/browser";
-import { CircleCheck, Copy, RotateCw } from "@ion/design-system";
+import { Copy, RotateCw } from "@ion/design-system";
 import type { AgentStep, HarnessInfo } from "@ion/schema";
 import { useCallback, useEffect, useState } from "react";
 import { useAgentSignIn, useSignInsWaiting } from "../settings/AgentSignIn.js";
@@ -37,24 +37,15 @@ const SAYS: Record<AgentStep["state"], string> = {
   checking: "Checking",
 };
 
-/** One agent: Ready, or "Install:" / "Sign in:" with the command to copy (and ion's own Sign in where it can). */
+/** One agent that isn't ready: "Install:" / "Sign in:" with the command to copy (and ion's own Sign in where it can). */
 function AgentRow(p: { client: IonClient; step: AgentStep; h: HarnessInfo | undefined; reload: () => void }) {
   const { step, h } = p;
   return (
     <div className="farow">
       <span className="nm">{step.label}</span>
-      {step.state === "ready" ? (
-        <span className="ok">
-          <CircleCheck />
-          Ready
-        </span>
-      ) : (
-        <>
-          <span className="g">{SAYS[step.state]}</span>
-          {step.command && <Command text={step.command} />}
-          {step.inApp && h && <SignIn client={p.client} h={h} reload={p.reload} />}
-        </>
-      )}
+      <span className="g">{SAYS[step.state]}</span>
+      {step.command && <Command text={step.command} />}
+      {step.inApp && h && <SignIn client={p.client} h={h} reload={p.reload} />}
     </div>
   );
 }
@@ -81,8 +72,35 @@ function useSteps(client: IonClient, harnesses: HarnessInfo[]) {
   return { steps, read };
 }
 
+/** The agents that aren't ready, one row each. */
+function AgentRows(p: {
+  client: IonClient;
+  steps: AgentStep[];
+  harnesses: HarnessInfo[];
+  reload: () => void;
+}) {
+  return (
+    <div className="fagents">
+      {p.steps
+        .filter((step) => step.state !== "ready")
+        .map((step) => (
+          <AgentRow
+            key={step.id}
+            client={p.client}
+            step={step}
+            h={p.harnesses.find((h) => h.id === step.id)}
+            reload={p.reload}
+          />
+        ))}
+    </div>
+  );
+}
+
+/** Every agent read (none still "Checking"), and at least one. */
+const settled = (steps: AgentStep[]) => steps.length > 0 && steps.every((s) => s.state !== "checking");
+
 /**
- * Your agents, one row each, and Check again (Plan 21): the first run's step 1, and what a message box with no agent
+ * Your agents that aren't ready, one row each, and Check again (Plan 21): the first run's step 1, and what a message box with no agent
  * ready shows instead of a Send that silently stays grey. Check again reads every agent again now; `onReload` reads
  * the app's list of agents (after Check again, and while a sign-in ion started is going).
  */
@@ -114,20 +132,11 @@ export function AgentSteps(p: {
           {checking ? <i className="spin" /> : <RotateCw />}
         </button>
       </div>
-      {steps.length ? (
-        <div className="fagents">
-          {steps.map((step) => (
-            <AgentRow
-              key={step.id}
-              client={p.client}
-              step={step}
-              h={p.harnesses.find((h) => h.id === step.id)}
-              reload={reload}
-            />
-          ))}
-        </div>
+      {settled(steps) ? (
+        <AgentRows client={p.client} steps={steps} harnesses={p.harnesses} reload={reload} />
       ) : (
-        // The tour, 2026-11-23: a fresh ion reads opencode for 30 s, and the box stood empty meanwhile.
+        // The tour, 2026-11-23: a fresh ion reads opencode for 30 s, and the box stood empty meanwhile. #65's
+        // screenshots (2026-11-29): rows said "Checking" and then went: only this until every check settles.
         <div className="fwait">
           <i className="spin" />
           Checking your agents

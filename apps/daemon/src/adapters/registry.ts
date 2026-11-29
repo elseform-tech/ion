@@ -1,5 +1,5 @@
 // The only place the daemon loads harness adapters (lint: ion/walls).
-import { createAcpAdapter, GROK_BUILD, OPENCODE, type ProbePlace } from "@ion/adapter-acp";
+import { closeWarm, createAcpAdapter, GROK_BUILD, OPENCODE, type ProbePlace } from "@ion/adapter-acp";
 import { createClaudeCodeAdapter } from "@ion/adapter-claude-code";
 import { createCodexAdapter } from "@ion/adapter-codex";
 import { createFakeAdapter } from "@ion/adapter-fake";
@@ -87,6 +87,14 @@ const entryOf = (id: string): HarnessEntry | undefined => {
   }
   return e;
 };
+
+/**
+ * Stops the warm judge agents a daemon with this data folder started, and starts none for it after, on every agent
+ * (ACP agents keep them: its close); `open`: it starts (again).
+ */
+export function stopWarmAgents(dataDir: string, open = false): Promise<void> {
+  return closeWarm(dataDir, open);
+}
 
 /** Every harness ion knows (the fake one only for tests). */
 export function harnessIds(): string[] {

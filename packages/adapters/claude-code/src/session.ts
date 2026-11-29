@@ -153,18 +153,14 @@ function sdkOptions(opts: StartOpts, binaryPath: string, abort: AbortController,
 }
 
 /**
- * Your skills, as a plugin (how T3 Code does it; docs/research/skills.md), then Claude Code's own enabled plugins when
- * it brings its own (their servers come in mcpServers, read by ion: MCP stays strict). A skill's inline shell lines
- * (!`command`) are never run, so everything it leads to is a tool call ion's gate sees.
+ * The run's plugin folder: your skills and the plugin skills you turned on in ion (how T3 Code does it;
+ * docs/research/skills.md). Never Claude Code's own plugins (the user, 2026-11-29: only what ion's Plugins page has
+ * on). A skill's inline shell lines (!`command`) are never run, so everything it leads to is a tool call ion's gate sees.
  */
 function pluginsOf(opts: StartOpts) {
-  const paths = [
-    ...(opts.pluginDir ? [opts.pluginDir] : []),
-    ...(opts.ownTools ? (opts.ownPlugins ?? []) : []),
-  ];
-  if (!paths.length) return {};
+  if (!opts.pluginDir) return {};
   return {
-    plugins: paths.map((path) => ({ type: "local", path, skipMcpDiscovery: true })),
+    plugins: [{ type: "local", path: opts.pluginDir, skipMcpDiscovery: true }],
     settings: { disableSkillShellExecution: true },
   };
 }

@@ -432,11 +432,14 @@ describe("Settings → Tools → Plugins: installed", () => {
     });
     await show(d);
     await screen.findByText("In your agents");
-    // One also in ion says so, with no button.
+    // One also in ion says so, with no button, not dimmed: ion's copy is what runs (the user, 2026-11-29: an agent's
+    // own plugins never load in ion's chats, so the rest are dimmed).
     const both = screen
       .getAllByText("hookify", { selector: ".tname" })
       .map((e) => e.closest(".trow") as HTMLElement);
     expect(within(both.at(-1)!).getByText("Also in ion")).toBeTruthy();
+    expect(both.at(-1)!.className).not.toContain("dim");
+    expect(row("superpowers").className).toContain("dim");
     expect(within(row("sales")).queryByRole("button")).toBeNull();
     fireEvent.click(within(row("superpowers")).getByRole("button", { name: "Use in all agents" }));
     await waitFor(() =>

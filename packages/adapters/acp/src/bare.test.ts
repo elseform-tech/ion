@@ -67,8 +67,8 @@ const until = async (ok: () => boolean) => {
   for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 20));
 };
 
-afterEach(() => {
-  closeWarm();
+afterEach(async () => {
+  await closeWarm();
   delete process.env.FAKE_ACP_RECORD;
 });
 
@@ -138,6 +138,56 @@ describe("a bare start (ion's judge) on an ACP agent", () => {
     expect(opened.map((r) => r.cwd)).toEqual([one, two]);
     expect(opened[0]!.pid).toBe(opened[1]!.pid);
     expect(opened[0]!.args).toEqual(["--bare-profile", home]);
+  });
+
+  // The user, 2026-11-29: ion's Grok judge (`grok … --agent-profile …/ion-judge.md`) outlived the daemon that started
+  // it, so the evals said "left 1 process". A daemon's close stops its own warm agents (by its data folder), never
+  // another daemon's.
+  it("stops the warm agents of one data folder only", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
+    const log = join(base, "log");
+    process.env.FAKE_ACP_RECORD = log;
+    const box = (dataDir: string) => ({
+      kind: "none" as const,
+      paths: { deny: [], read: [], write: [base], noWrite: [] },
+      dataDir,
+    });
+    await verdict(judge, mkdtempSync(join(base, "s-")), { sandbox: box(join(base, "one")) });
+    await verdict(judge, mkdtempSync(join(base, "s-")), { sandbox: box(join(base, "two")) });
+    const [one, two] = rows(log)
+      .filter((r) => r.cwd)
+      .map((r) => r.pid!);
+    const alive = (pid: number) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(alive(one!) && alive(two!)).toBe(true);
+    // Waited for: the test run's own check found Grok's judge still there a moment after the daemon's close.
+    await closeWarm(join(base, "one"));
+    expect(alive(one!)).toBe(false);
+    expect(alive(two!)).toBe(true);
+  });
+
+  // Sandbox eval on Grok, 2026-11-29: after the fix above, a judge asked for while the daemon was closing still
+  // started, and outlived it ("left 1 process"). A closed data folder starts none, until a daemon opens it again.
+  it("starts no warm agent for a data folder whose daemon closed, until it opens again", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
+    process.env.FAKE_ACP_RECORD = join(base, "log");
+    const sandbox = {
+      kind: "none" as const,
+      paths: { deny: [], read: [], write: [base], noWrite: [] },
+      dataDir: join(base, "data"),
+    };
+    await closeWarm(join(base, "data"));
+    await expect(verdict(judge, mkdtempSync(join(base, "s-")), { sandbox })).rejects.toThrow(
+      "ion is stopping",
+    );
+    await closeWarm(join(base, "data"), true);
+    await expect(verdict(judge, mkdtempSync(join(base, "s-")), { sandbox })).resolves.toBeTruthy();
   });
 
   it("starts with the harness's bare arguments, every tool refused, on its fast model", async () => {

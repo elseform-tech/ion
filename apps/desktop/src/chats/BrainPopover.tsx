@@ -83,7 +83,12 @@ export function BrainPill(p: {
     >
       {h && <Avatar harness={h.id} />}
       {p.byUsage && <Gauge />}
-      {p.harnesses.length ? <span>{label ?? "No agent"}</span> : <span className="now">Agents</span>}
+      {/* Automatic says so before the agents are read too (#65's screenshots, 2026-11-29: it read "Agents"). */}
+      {p.harnesses.length || p.byUsage ? (
+        <span>{label ?? "No agent"}</span>
+      ) : (
+        <span className="now">Agents</span>
+      )}
       {model && (
         <>
           <span className="bsep">·</span>

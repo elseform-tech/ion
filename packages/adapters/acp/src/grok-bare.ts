@@ -61,8 +61,8 @@ function grokOwnHome(home: string, config: string): Record<string, string> {
  * docs and bundled files it unpacks, and its caches and locks. Nothing else there is writable by the turn: not its
  * config, hooks, skills, agents or plugins, AGENTS.md or a dotfile (security scan, 2026-11-28: an allowlist).
  */
-const GROK_DIRS = ["sessions", "logs", "memory-v2", "bundled", "docs", "installed-plugins"];
-const GROK_FILES = [
+export const GROK_DIRS = ["sessions", "logs", "memory-v2", "bundled", "docs", "installed-plugins"];
+export const GROK_FILES = [
   ...[".config-init.lock", ".metadata_version", "agent_id", "experiments_remote.json", "managed_config.lock"],
   ...["models_cache.json", "models_cache.json.lock", "settings_cache.json", "README.md"],
   ...["worktrees.db", "worktrees.db-journal", "worktrees.db-wal", "worktrees.db-shm"],

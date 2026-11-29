@@ -1,12 +1,10 @@
 import { createHash } from "node:crypto";
-import { mkdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { McpSpec } from "@ion/adapter-kit";
 import type { OwnServerInfo } from "@ion/schema";
 import { harnessIds } from "../adapters/registry.js";
+import { readPlugins } from "./plugins.js";
 import { type Launch, readAgentServers, readFile, standardLaunch } from "./import.js";
-import { copyWithoutHooks } from "./plugin-copy.js";
-import { type FoundPlugin, readPlugins } from "./plugins.js";
 import { argKey, urlHoldsKey } from "./secretish.js";
 
 /**
@@ -257,35 +255,6 @@ export function fillStrings(v: unknown, fills: Record<string, string>): unknown 
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fillStrings(x, fills)]));
 }
 
-const SAFE = /[^A-Za-z0-9._-]/g;
-
-/** A plugin's servers: `${CLAUDE_PLUGIN_ROOT}` its folder, `${CLAUDE_PLUGIN_DATA}` a folder of its own in ion's data. */
-const pluginServers = (p: FoundPlugin, dataRoot: string): Entry[] => {
-  const fills = {
-    CLAUDE_PLUGIN_ROOT: p.path ?? "",
-    CLAUDE_PLUGIN_DATA: join(dataRoot, p.name.replace(SAFE, "-")),
-  };
-  return Object.entries(p.servers ?? {}).map(([n, v]) => [n, fillStrings(v, fills)]);
-};
-
-/**
- * A plugin as the run takes it: always ion's copy in the run's folder, built from a whitelist without hooks
- * (plugin-copy.ts). Hooks stay ion's (the user, 2026-11-21).
- */
-async function withoutHooks(p: FoundPlugin, dir: string, n: number, lines: string[]): Promise<string | null> {
-  const from = p.path ?? "";
-  const to = join(dir, `${n}-${p.name.replace(SAFE, "-")}`);
-  // One plugin that can't be copied is left out with a line; the run still starts (task review, 2026-11-21).
-  try {
-    await copyWithoutHooks(from, to, p.name, lines);
-    return to;
-  } catch {
-    lines.push(`${p.name}: left out (ion couldn't copy it)`);
-    await rm(to, { recursive: true, force: true }).catch(() => {});
-    return null;
-  }
-}
-
 /**
  * The values of a server to mask in a run's events (task review, 2026-11-21): env and header values always, anything
  * filled from `${VAR}` always, and its command, args or URL only when they look like a key (a path or a package name
@@ -329,34 +298,23 @@ async function taken(
 }
 
 /**
- * What a Claude Code chat brings of its own: its servers (filled, each name once, the first found wins) and its
- * enabled plugins (in `dir`, ion's folder for this run, those with hooks copied without them). `secrets`: the values to
- * keep out of the run's events.
+ * What a Claude Code chat brings of its own: its servers (filled, each name once, the first found wins). Never its
+ * plugins, nor their servers (the user, 2026-11-29: a worker chat gets what ion's Plugins page has on, nothing more).
+ * `secrets`: the values to keep out of the run's events.
  */
 export async function claudeOwnForRun(o: {
   home: string;
   /** What `${VAR}` is filled from: only what an agent may have (never ion's whole environment). */
   env: Env;
   project: string;
-  dir: string;
   /** A repo's own server comes only once you turned it on in ion. */
   repoOn: RepoOn;
-  /** Where each plugin's own data folder goes (`${CLAUDE_PLUGIN_DATA}`): in ion's data folder. */
-  pluginData?: string;
 }) {
-  const plugins = readPlugins({ home: o.home, env: o.env, projects: [o.project] }).filter(
-    (p) => p.agent === "claude-code",
-  );
   const seen = new Set<string>();
   const servers: McpSpec[] = [];
   const secrets: string[] = [];
-  const dataRoot = o.pluginData ?? join(o.dir, "plugin-data");
-  const entries = [
-    ...claudeServers(o.home, o.project),
-    ...plugins.flatMap((p) => pluginServers(p, dataRoot)),
-  ];
   const lines: string[] = [];
-  for (const [name, v, repo] of entries) {
+  for (const [name, v, repo] of claudeServers(o.home, o.project)) {
     if (seen.has(name)) continue;
     seen.add(name);
     // ion's own server is ion's (re-review, 2026-11-21): no server of an agent's takes its name, in any case.
@@ -369,10 +327,5 @@ export async function claudeOwnForRun(o: {
     servers.push(got.spec);
     secrets.push(...got.secrets);
   }
-  await rm(o.dir, { recursive: true, force: true });
-  await mkdir(o.dir, { recursive: true, mode: 0o700 });
-  for (const p of plugins.filter((x) => Object.keys(x.servers ?? {}).length))
-    await mkdir(join(dataRoot, p.name.replace(SAFE, "-")), { recursive: true, mode: 0o700 });
-  const paths = await Promise.all(plugins.map((p, i) => withoutHooks(p, o.dir, i, lines)));
-  return { servers, plugins: paths.filter((x): x is string => x !== null), secrets, lines };
+  return { servers, secrets, lines };
 }

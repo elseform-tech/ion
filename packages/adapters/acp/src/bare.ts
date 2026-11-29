@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events";
+import { realpathSync } from "node:fs";
+import { sep } from "node:path";
 import type { Rpc } from "@ion/adapter-kit";
 import {
   type AgentCaps,
@@ -35,16 +37,43 @@ type Warm = {
   ready: Promise<Spawned & { caps: AgentCaps }>;
   routes: Map<string, Routes>;
   idle?: NodeJS.Timeout;
+  /** A folder of the daemon that started it (the judge's own, or its sandbox's data folder), so its close stops it. */
+  owner?: string;
 };
 
 /** ion's warm judges: one agent process per harness, folder, sandbox and env. */
 const warm = new Map<string, Warm>();
 
-/** Stops every warm agent (tests; the daemon's end stops them with it). */
-export function closeWarm(): void {
-  for (const [key, w] of warm) {
-    warm.delete(key);
-    void w.ready.then((a) => a.child.kill()).catch(() => {});
+/** The data folders of daemons that closed: no warm agent starts for them (one asked for during the close outlived it). */
+const closed = new Set<string>();
+
+/**
+ * Stops the warm agents a daemon with this data folder started, and starts none for it after (its close; the user,
+ * 2026-11-29: ion's Grok judge outlived the daemon), or every one (tests). `open`: a daemon with that folder starts
+ * again, and may have them again.
+ */
+export async function closeWarm(dataDir?: string, open = false): Promise<void> {
+  const dirs = dataDir === undefined ? null : [...new Set([dataDir, real(dataDir)])];
+  for (const d of dirs ?? []) {
+    if (open) closed.delete(d);
+    else closed.add(d);
+  }
+  if (open) return;
+  // Waited for (Grok's judge outlived a test daemon's close by a moment: the test run said "left 1 process").
+  const going = [...warm].filter(([, w]) => !dirs || under(w.owner, dirs)).map(([key, w]) => stop(key, w));
+  await Promise.all(going);
+}
+
+/** A path in one of these folders. */
+const under = (p: string | undefined, dirs: string[]) =>
+  !!p && dirs.some((d) => p === d || p.startsWith(d + sep));
+
+/** A folder's real path (macOS's /var is /private/var), or itself when it's gone. */
+function real(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
   }
 }
 
@@ -73,14 +102,15 @@ class SessionChild extends EventEmitter {
  * for every verdict made Grok's judge time out): the agent for this harness, sandbox and env, started once,
  * and a fresh session in it per verdict. Its end closes the session and has the agent forget it.
  */
-export async function bareConnect(h: AcpHarness, bin: string, o: ConnectOpts): Promise<Connection> {
+export async function bareConnect(
+  h: AcpHarness,
+  bin: string,
+  o: ConnectOpts,
+  owner?: string,
+): Promise<Connection> {
   // Not its folder: each verdict's session opens in a folder of its own (PR #25 review, 2026-11-22).
   const key = JSON.stringify([h.id, bin, o.args ?? null, o.sandbox ?? null, o.envDrop ?? null]);
-  let w = warm.get(key);
-  if (!w) {
-    w = warmUp(h, bin, o, key);
-    warm.set(key, w);
-  }
+  const w = warmFor(h, bin, o, { key, by: owner ?? o.sandbox?.dataDir });
   clearTimeout(w.idle);
   try {
     const a = await w.ready;
@@ -95,9 +125,26 @@ export async function bareConnect(h: AcpHarness, bin: string, o: ConnectOpts): P
     const giveUp = log ? { giveUp: log.giveUp } : {};
     return { child, rpc, ...s, ...(a.failure ? { failure: a.failure } : {}), ...giveUp };
   } catch (e) {
-    if (warm.get(key) === w && !w.routes.size) stop(key, w);
+    if (warm.get(key) === w && !w.routes.size) void stop(key, w);
     throw startError(h, o, e);
   }
+}
+
+/** The warm agent for this key, started now if there's none; none for a daemon that closed. */
+function warmFor(
+  h: AcpHarness,
+  bin: string,
+  o: ConnectOpts,
+  k: { key: string; by: string | undefined },
+): Warm {
+  if (under(k.by, [...closed])) throw new Error("ion is stopping");
+  let w = warm.get(k.key);
+  if (!w) {
+    w = warmUp(h, bin, o, k.key);
+    if (k.by) w.owner = k.by;
+    warm.set(k.key, w);
+  }
+  return w;
 }
 
 /**
@@ -165,13 +212,26 @@ function endSession(
   void closing.then(() => forget(h, bin, o, sessionId));
   if (!w.routes.size) {
     w.idle = setTimeout(() => {
-      for (const [key, x] of warm) if (x === w) stop(key, w);
+      for (const [key, x] of warm) if (x === w) void stop(key, w);
     }, IDLE_MS);
     w.idle.unref();
   }
 }
 
-function stop(key: string, w: Warm): void {
+/** Stops a warm agent; resolves once its process is gone (killed outright when it takes over 3 s). */
+function stop(key: string, w: Warm): Promise<void> {
   warm.delete(key);
-  void w.ready.then((a) => a.child.kill()).catch(() => {});
+  return w.ready.then(
+    (a) =>
+      new Promise<void>((done) => {
+        if (a.child.exitCode !== null || a.child.signalCode !== null) return done();
+        const hard = setTimeout(() => a.child.kill("SIGKILL"), 3000);
+        a.child.once("exit", () => {
+          clearTimeout(hard);
+          done();
+        });
+        a.child.kill();
+      }),
+    () => {},
+  );
 }

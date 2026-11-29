@@ -309,6 +309,14 @@ describe("acp adapter", () => {
     for await (const e of s.events()) events.push(e);
     return events;
   };
+  /** What the fake agent says it was started with (`whoami`): its env, args and the rest. */
+  const whoSaid = async (h: AcpHarness, extra: Partial<StartOpts>) =>
+    JSON.parse(
+      (await turn(h, "whoami", extra))
+        .filter((e) => e.type === "message.delta")
+        .map((e) => (e.data as { text: string }).text)
+        .join(""),
+    );
 
   const resumed = async (resume: string, caps?: string) => {
     if (caps) process.env.FAKE_ACP_CAPS = caps;
@@ -535,6 +543,26 @@ describe("acp adapter", () => {
     });
   });
 
+  // The user, 2026-11-29: Grok loaded the plugins you installed for Claude Code in every chat (a hook of one started
+  // `claude` on every tool call). A chat's run starts in the harness's home of ion's making when ion gives it a folder
+  // (`agentHome`), told whether it brings its own tools and given ion's gate; never ion's judge.
+  it("a chat's run starts in the harness's own home when ion gives it one", async () => {
+    const got: { dir: string; own: boolean; gate?: string }[] = [];
+    const h: AcpHarness = {
+      ...fake,
+      chat: (dir, o) => (
+        got.push({ dir, own: o.own, ...(o.gate ? { gate: o.gate.url } : {}) }),
+        { env: { FAKE_ACP_ENV: "chat" }, paths: {} }
+      ),
+    };
+    const said = (extra: Partial<StartOpts>) => whoSaid(h, extra);
+    const gate = { url: "http://127.0.0.1:1/gate/k" };
+    expect((await said({ agentHome: "/ion/homes/r1", ownTools: true, gate })).env).toBe("chat");
+    expect(got).toEqual([{ dir: "/ion/homes/r1", own: true, gate: gate.url }]);
+    expect((await said({})).env).toBeNull();
+    expect(got).toHaveLength(1);
+  });
+
   // Plan 22 Task 4 (the user, 2026-11-28, "Start lean"): ion's own turns started with your personal setup (Grok's
   // ~/.grok skills, plugins, servers and hooks), ~12k tokens of every ion turn on Grok. A lean start uses the harness's
   // lean environment, in ion's folder for it; a chat's run (no lean) never does.
@@ -544,13 +572,7 @@ describe("acp adapter", () => {
       ...fake,
       lean: (dir) => (dirs.push(dir), { env: { FAKE_ACP_ENV: "lean" }, paths: {} }),
     };
-    const said = async (extra: Partial<StartOpts>) =>
-      JSON.parse(
-        (await turn(h, "whoami", extra))
-          .filter((e) => e.type === "message.delta")
-          .map((e) => (e.data as { text: string }).text)
-          .join(""),
-      );
+    const said = (extra: Partial<StartOpts>) => whoSaid(h, extra);
     expect((await said({ lean: "/ion/own" })).env).toBe("lean");
     expect(dirs).toEqual(["/ion/own"]);
     expect((await said({})).env).toBeNull();

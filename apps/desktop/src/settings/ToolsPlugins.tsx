@@ -14,17 +14,7 @@ import { useDismiss } from "../chats/dismiss.js";
 import { type PluginsData, partName, rowsOf } from "./plugins-data.js";
 import { InstallAsk, partActs } from "./plugins-install.js";
 import { KIND, PartRow, ReviewPanel, Tokens, Uses, Where } from "./plugins-part.js";
-import {
-  bundled,
-  Faces,
-  hooksLine,
-  type Merged,
-  merge,
-  offIn,
-  OwnRow,
-  type Whose,
-  whoseRows,
-} from "./tools-own.js";
+import { bundled, Faces, type Merged, merge, STATE, type Whose, whoseRows } from "./tools-own.js";
 import { ToolRow } from "./tools-parts.js";
 import { ErrorLine, Mark } from "./marks.js";
 import { toast } from "../toast.js";
@@ -305,37 +295,42 @@ type OwnProps = {
   put: (k: InstalledPlugin) => void;
 };
 
-/** One of your agents' plugins: what it bundles, its hooks; "Also in ion", or Use in all agents. */
+/** A row's chip: "Also in ion" when ion has it too, else "Differs" when its agents have it set up differently. */
+const chipOf = (twice: boolean, differs?: string) => {
+  if (twice) return "Also in ion";
+  return differs ? "Differs" : null;
+};
+
+/**
+ * One of your agents' plugins: what it bundles. None of them loads in ion's chats (the user, 2026-11-29: a worker chat
+ * gets what ion's Plugins page has on, nothing more): "Also in ion" when ion has it too (ion's copy is what runs), else
+ * dimmed, with Use in all agents where ion can tell where it came from, or "Off in ion".
+ */
 function OwnPluginRow(p: OwnProps & { r: Merged<OwnPluginInfo> }) {
   const { r } = p;
-  const all = p.info.own.plugins.filter((y) => y.name === r.name && r.agents.includes(y.agent));
-  const what = all[0] ? [bundled(all[0].bundles), hooksLine(all, p.agents)].filter(Boolean) : [];
-  const line = what.map((w) => (
-    <span key={w} className="part">
-      {w}
-    </span>
-  ));
-  const off = offIn(r, p.info.own, "plugins", p.agents);
-  if (off) return <OwnRow icon={Puzzle} r={r} agents={p.agents} off={off} line={line} />;
+  const first = p.info.own.plugins.find((y) => y.name === r.name && r.agents.includes(y.agent));
+  const what = first ? bundled(first.bundles) : "";
+  const line = what ? <span className="part">{what}</span> : null;
   const twice = p.mine.includes(r.name);
   // ion can find where a plugin came from only for Claude Code (its catalog list): the others offer nothing.
   const from = r.agents.includes("claude-code") ? "claude-code" : null;
-  const differs = r.differs ? "Differs" : null;
   const use = () => p.use(p.client.call("plugins.useInAll", { agent: from!, name: r.name }), p.put);
+  const end = from ? (
+    <button className="btn" type="button" onClick={use}>
+      Use in all agents
+    </button>
+  ) : (
+    <span className="s">{STATE.off}</span>
+  );
   return (
     <ToolRow
       icon={Puzzle}
       name={r.name}
-      chip={twice ? "Also in ion" : differs}
+      chip={chipOf(twice, r.differs)}
       line={line}
+      dim={!twice}
       mid={<Faces who={r.agents} agents={p.agents} />}
-      end={
-        twice || !from ? null : (
-          <button className="btn" type="button" onClick={use}>
-            Use in all agents
-          </button>
-        )
-      }
+      end={twice ? null : end}
     />
   );
 }

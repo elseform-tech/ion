@@ -2,7 +2,7 @@
 import type { HarnessInfo } from "@ion/schema";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { BrainPopover } from "./BrainPopover.js";
+import { BrainPill, BrainPopover } from "./BrainPopover.js";
 
 afterEach(cleanup);
 
@@ -40,4 +40,14 @@ it("a new chat not picked says the agent; an open chat's pick says this chat", (
   cleanup();
   render(<BrainPopover harnesses={[opencode]} brain={brain} picked onChange={() => {}} />);
   expect(footer()).toBe("Default · from this chat");
+});
+
+// #65's screenshots (the user, 2026-11-29): a new chat on Automatic read "Agents" on its pill while the agents were
+// still read. It says Automatic, with its gauge, as the lab's pill does, whatever is still being read.
+it("the pill reads Automatic for Automatic, even before the agents are read", () => {
+  const off = () => {};
+  render(<BrainPill harnesses={[]} brain={{ ...brain, harness: "" }} open={false} onClick={off} byUsage />);
+  const pill = screen.getByRole("button");
+  expect(pill.textContent).toContain("Automatic");
+  expect(pill.textContent).not.toContain("Agents");
 });

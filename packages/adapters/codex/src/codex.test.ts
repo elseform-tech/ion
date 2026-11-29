@@ -379,15 +379,16 @@ describe("codex adapter", () => {
   });
 
   // The user, 2026-11-21: "frontier harnesses are already mature rather than reinventing the wheel. Hooks probably
-  // should stay": with "Use its own tools" on, Codex keeps its own servers and plugins; its own hooks stay off.
-  it("Codex keeps its own servers; its hooks are off", async () => {
+  // should stay": with "Use its own tools" on, Codex keeps its own servers; its own hooks stay off. The user,
+  // 2026-11-29: never its own plugins (a worker chat gets what ion's Plugins page has on, nothing more).
+  it("Codex keeps its own servers; its hooks and plugins are off", async () => {
     process.env.FAKE_CODEX_OWN_MCP = JSON.stringify({ mine: { command: "echo" } });
     process.env.FAKE_CODEX_OWN_HOOK = "1";
     const ion: HttpMcpSpec = { name: "ion", transport: "http", url: "http://127.0.0.1:9/mcp/k", headers: {} };
     const gate = { url: "http://127.0.0.1:9/gate/k" };
     const { thread, overrides } = await whoami({ mcpServers: [ion], gate, ownTools: true });
     expect(thread.config.mcp_servers).toEqual({ ion: { url: "http://127.0.0.1:9/mcp/k", http_headers: {} } });
-    expect(overrides).not.toContain("features.plugins=false");
+    expect(overrides).toContain("features.plugins=false");
     const state = overrides.filter((o: string) => o.startsWith("hooks.state="));
     expect(state[0]).toContain('"/home/.codex/config.toml:post_tool_use:0:0"={enabled=false}');
     // It needn't know Codex's own servers to start: nothing of Codex's is turned off.
