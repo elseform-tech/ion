@@ -67,6 +67,21 @@ const QUIET: Record<string, (env: NodeJS.ProcessEnv, home: string) => Omit<Quiet
       name: /^(log\.txt(\.\d+)?|security_warnings_state_[0-9a-f-]+\.(lock|json))$/,
       text: "a Claude Code plugin's hook tried to keep its log in ~/.claude: not allowed",
     },
+    // ...and that hook starts Claude Code itself (`claude.exe`, the Agent SDK), which keeps its state in ~/.claude.json
+    // and backs it up (Grok live sandbox eval, third run, 2026-11-29). Only Claude Code's own program, exact files:
+    // the same write from Grok or anything else is still asked.
+    {
+      dir: env.CLAUDE_CONFIG_DIR || home,
+      name: /^\.claude\.json$/,
+      text: "Claude Code, started by a plugin's hook, tried to save its state: not allowed",
+      process: /^claude(\.exe)?$/,
+    },
+    {
+      dir: join(env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "backups"),
+      name: /^\.claude\.json\.backup\.\d+$/,
+      text: "Claude Code, started by a plugin's hook, tried to save its state: not allowed",
+      process: /^claude(\.exe)?$/,
+    },
   ],
 };
 

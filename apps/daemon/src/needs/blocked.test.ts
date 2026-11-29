@@ -127,6 +127,24 @@ describe("what the sandbox blocked, as items", () => {
       expect(g.offer).toEqual([]);
       expect(g.refused.map((x) => x.text)).toEqual(["tried to lock Grok's plugin list: not allowed"]);
     });
+    // Grok live sandbox eval (third run), 2026-11-29: a Claude Code plugin's hook that Grok runs starts claude.exe,
+    // which saves ~/.claude.json; quiet only for Claude Code's own program, still asked for anything else.
+    it("can be tied to the program that writes it", () => {
+      const cj = {
+        agent: "grok-build",
+        dir: "/Users/me",
+        name: /^\.claude\.json$/,
+        text: "Claude Code, started by a plugin's hook, tried to save its state: not allowed",
+        process: /^claude(\.exe)?$/,
+      };
+      const v = { ...where, noWrite: [...where.noWrite, "/Users/me/.claude.json"], quiet: [cj] };
+      const by = (process: string) => [
+        { tag: "t", process, op: "file-write-data", target: "/Users/me/.claude.json" },
+      ];
+      expect(itemsOf(by("claude.exe"), v, "grok-build").offer).toEqual([]);
+      expect(itemsOf(by("grok"), v, "grok-build").offer[0]?.risky).toBeTruthy();
+    });
+
     it("is still asked from another agent, a hook or a server", () => {
       const lock = [d("file-write-create", `${grok}/installed-plugins/registry.lock`)];
       expect(itemsOf(lock, w, "opencode").offer[0]?.risky).toBeTruthy();

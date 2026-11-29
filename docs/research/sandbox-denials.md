@@ -91,6 +91,9 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
       chat asked about it, and the chats carried on fine.
     - The Claude Code plugin hooks Grok runs keeping their log and state in `~/.claude/security` (the security
       guidance hook's `log.txt` and `security_warnings_state_<id>.lock|json`). Live, every Grok chat asked about it.
+    - That hook starting Claude Code (`claude.exe`, the Agent SDK) inside the Grok run, which saves `~/.claude.json`
+      and its backups. Quiet only when the OS names Claude Code's own program as the writer; the same write from Grok
+      or anything else is still asked.
   - Every other macOS service.
   - The network.
 

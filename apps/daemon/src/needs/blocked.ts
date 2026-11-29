@@ -24,14 +24,21 @@ const ION_FILES = "tried to reach ion's files: not allowed";
 const APPS = "tried to start an app outside the sandbox: not allowed";
 const NETWORK = "tried to use the network: not allowed here";
 const service = (name: string) => `tried to use macOS service ${name}: not allowed`;
-/** One agent's own housekeeping write it runs fine without (`runs/sandbox.ts` QUIET): its folder, exact name, line. */
-export type Quiet = { agent: string; dir: string; name: RegExp; text: string };
+/**
+ * One agent's own housekeeping write it runs fine without (`runs/sandbox.ts` QUIET): its folder, exact name, line;
+ * `process`: only when that program (as the OS names it) writes it. Refused either way; this only keeps it from asking.
+ */
+export type Quiet = { agent: string; dir: string; name: RegExp; text: string; process?: RegExp };
 
 /** That agent's own housekeeping (exact name, directly in its folder): refused quietly, never asked. */
-const quietOf = (i: Item, w: ItemsWhere, agent?: string) =>
+const quietOf = (i: Item, w: ItemsWhere, agent: string | undefined, process: string) =>
   i.op === "write" && agent
     ? w.quiet?.find(
-        (q) => q.agent === agent && dirname(i.target) === q.dir && q.name.test(basename(i.target)),
+        (q) =>
+          q.agent === agent &&
+          dirname(i.target) === q.dir &&
+          q.name.test(basename(i.target)) &&
+          (!q.process || q.process.test(process)),
       )
     : undefined;
 
@@ -63,7 +70,7 @@ export function itemsOf(
     if (item === null) continue;
     if (typeof item === "string") refused.add(item);
     else if (isIons(item, w)) refused.add(ION_FILES);
-    else if (quietOf(item, w, agent)) refused.add(quietOf(item, w, agent)!.text);
+    else if (quietOf(item, w, agent, d.process)) refused.add(quietOf(item, w, agent, d.process)!.text);
     else if (offer.size < MAX) offer.set(`${item.op} ${item.target}`, withRisk(item, w));
   }
   return { offer: [...offer.values()], refused: [...refused].map((text) => ({ text })) };
