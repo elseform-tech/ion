@@ -50,7 +50,8 @@ export const howOf = (o: AskOpts, inIonThread: boolean): How => ({
 /** After your message: why Pick by usage picked the agent (one line), then the run queued (and why it waits). */
 export function queuedLines(
   store: EventStore,
-  r: { chatId: string; runId: string; access: string; harness: string },
+  /** `model`, `effort`: what the run was asked with (only those named are stored). */
+  r: { chatId: string; runId: string; access: string; harness: string; model?: string; effort?: string },
   how: { routed?: string; waiting?: string },
 ): void {
   const { chatId, runId } = r;
@@ -59,7 +60,13 @@ export function queuedLines(
     store.append({ chatId, runId: null, origin: "daemon", type: EV.chatHandoff, data: line });
   }
   // Its agent too: the chat shows the agent the queued run will use, before it starts.
-  const queued = { access: r.access, harness: r.harness, ...(how.waiting ? { waiting: how.waiting } : {}) };
+  const asked = { ...(r.model ? { model: r.model } : {}), ...(r.effort ? { effort: r.effort } : {}) };
+  const queued = {
+    access: r.access,
+    harness: r.harness,
+    ...asked,
+    ...(how.waiting ? { waiting: how.waiting } : {}),
+  };
   store.append({ chatId, runId, origin: "daemon", type: EV.runQueued, data: queued });
 }
 

@@ -459,8 +459,11 @@ export class Ions {
       const outcome = `${e.chatId}:${e.runId ?? ""}`;
       if (this.reported.has(outcome) || queueView.waiting(this.d.db, { chatId: e.chatId }).length) return;
       this.reported.add(outcome);
-      // The report takes a turn; one that ends after ion stopped is dropped, never an error.
-      this.report(chat.projectId, chat, status).catch(() => {});
+      // The report takes a turn; one that ends after ion stopped is dropped, never an error. It starts once every
+      // listener has heard the thread's end: a plain one said here came first to those after ion (Plan 24 live check,
+      // 2026-11-29: the app and the evals saw the report before the thread ended).
+      const projectId = chat.projectId;
+      queueMicrotask(() => void this.report(projectId, chat, status).catch(() => {}));
     });
   }
 

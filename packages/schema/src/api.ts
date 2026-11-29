@@ -251,7 +251,10 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
       harness?: string;
       model?: string;
       effort?: EffortLevel;
-      /** This message's access mode; else the project's, else the default. */
+      /**
+       * This message's access mode; else the chat's last (a follow-up keeps its chat's access, and its model and
+       * effort on the same agent), else Auto.
+       */
       access?: "auto" | "full";
       /** Skills and commands picked with "/" (by name): the agent is told to use them, the way it expects. */
       skills?: string[];

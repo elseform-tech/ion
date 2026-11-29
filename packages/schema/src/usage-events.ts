@@ -24,6 +24,13 @@ export const usageEventSchemas = {
     totalTokens: tokens.optional(),
     costUsd: z.number().min(0).nullable().optional(),
     /**
+     * The session's running cost, from an agent that reports that rather than the run's (opencode): the next run
+     * on the session reports its own as the difference (Plan 24 live check, 2026-11-29).
+     */
+    sessionCostUsd: z.number().min(0).optional(),
+    /** The session that total is of, for usage outside a chat's run (an ion's turn): ion stamps it. */
+    sessionId: z.string().min(1).optional(),
+    /**
      * The agent's own rate-limit windows, as it reported them with this run (Codex's, Claude's): absent when it
      * reports none, so a gauge it stopped reporting goes away (docs/research/usage-signals.md).
      */

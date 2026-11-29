@@ -590,6 +590,25 @@ describe("an ion's turn", () => {
     expect(ionInstructions("storefront")).toContain("read its project");
   });
 
+  // Plan 24 live check, 2026-11-29: opencode reports a session's running cost, so each resumed turn counted the turns
+  // before it again. A resumed session is told what it had cost so far, to report the turn's own.
+  it("a resumed turn is started with what its session had cost so far", async () => {
+    const t = turns();
+    await t.turn("storefront", "hello");
+    const sessionId = ionsView.session(db, "storefront")!.nativeId;
+    const usage = {
+      model: "fake",
+      inputTokens: 1,
+      outputTokens: 1,
+      costUsd: 0.004,
+      sessionCostUsd: 0.004,
+      sessionId,
+    };
+    store.append({ chatId: null, runId: "t1", origin: "adapter", type: EV.usageReported, data: usage });
+    await t.turn("storefront", "hello again");
+    expect(starts.at(-1)).toMatchObject({ resume: expect.any(String), costBefore: 0.004 });
+  });
+
   it("a turn resumes the ion's session", async () => {
     const t = turns();
     await t.turn("storefront", "hello");

@@ -121,7 +121,8 @@ function OpenChat({
   const changes = useDiff(client, chat.chatId, t.changes);
   const showPanel = hasWorktree && panel.open;
   const seen = only && !t.running && chat.lastRunStatus === "done" ? only : null;
-  const ask = { harness: t.harness, current: { model: t.model, effort: t.effort }, why: t.routed };
+  // The chat's latest model, effort and access: the timeline's own.
+  const ask = { harness: t.harness, current: t, why: t.routed };
   return (
     <>
       <ChatHead chat={chat} panel={hasWorktree ? panel.open : null} onPanel={panel.toggle} why={t.routed} />

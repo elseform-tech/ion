@@ -83,6 +83,8 @@ export type Timeline = {
   harness: string | null;
   model: string | null;
   effort: string | null;
+  /** The access the chat's last run was queued with (the reply's access pill shows it). */
+  access: string | null;
   /** Grows with every file change and finished run: the changes panel reads again when it moves. */
   changes: number;
   /** Each run's changed files so far, by path (the last counts win), for its end. */
@@ -111,6 +113,7 @@ export const empty = (): Timeline => ({
   harness: null,
   model: null,
   effort: null,
+  access: null,
   changes: 0,
   files: {},
   asks: {},
@@ -129,9 +132,10 @@ type D = Record<string, unknown>;
 export type FileChange = { path: string; added: number; removed: number };
 const str = (x: unknown) => (typeof x === "string" ? x : "");
 /** A queued run: why it waits for a slot, if it does, and the agent it will use. */
-const queuedAs = (d: D, was: string | null) => ({
+const queuedAs = (d: D, t: Timeline) => ({
   waiting: str(d.waiting) || null,
-  harness: str(d.harness) || was,
+  harness: str(d.harness) || t.harness,
+  access: str(d.access) || t.access,
 });
 const push = (t: Timeline, item: Item): Timeline => ({ ...t, items: [...t.items, item], streaming: null });
 const replace = (t: Timeline, i: number, item: Item): Timeline => {
@@ -363,7 +367,7 @@ const HANDLERS: Record<string, Handler> = {
   [EV.messageDelta]: delta,
   [EV.messageCompleted]: completed,
   // With the agent the queued run will use (the composer shows it before the run starts).
-  [EV.runQueued]: (t, d, e) => ({ ...t, running: e.runId, ...queuedAs(d, t.harness) }),
+  [EV.runQueued]: (t, d, e) => ({ ...t, running: e.runId, ...queuedAs(d, t) }),
   [EV.runStarted]: (t, d, e) => ({
     ...retried(t),
     running: e.runId,

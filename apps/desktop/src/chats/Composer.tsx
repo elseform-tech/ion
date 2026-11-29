@@ -1,5 +1,5 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
-import { ArrowUp, Folder, type LucideIcon, Shield, ShieldCheck, ShieldOff, Square } from "@ion/design-system";
+import { ArrowUp, Folder, type LucideIcon, ShieldCheck, ShieldOff, Square } from "@ion/design-system";
 import type { HarnessInfo } from "@ion/schema";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { AgentSteps } from "../start/AgentSteps.js";
@@ -9,22 +9,26 @@ import { useEstimate } from "./estimate.js";
 import { PickedBox, usePicker } from "./Picks.js";
 import { onEnter, type Queue, QueueLines, useDoubleEsc, useEditInto, useQueue } from "./Queue.js";
 
+/** "": not picked (a new chat goes on Auto, a reply on its chat's own). */
 type Access = "" | "auto" | "full";
-const ACCESS: Access[] = ["", "auto", "full"];
-const ACCESS_LABEL: Record<Access, string> = { "": "Project's access", auto: "Auto", full: "Full access" };
+type Shown = Exclude<Access, "">;
+const ACCESS: Shown[] = ["auto", "full"];
+const ACCESS_LABEL: Record<Shown, string> = { auto: "Auto", full: "Full access" };
 
-const ACCESS_ICON: Record<Access, LucideIcon> = { "": Shield, auto: ShieldCheck, full: ShieldOff };
+const ACCESS_ICON: Record<Shown, LucideIcon> = { auto: ShieldCheck, full: ShieldOff };
 
 /**
- * The access pill: a shield (the project's own, Auto checked, Full access open), named on hover, picked on purpose
- * from a list that lies over it.
+ * The access pill: a shield (Auto checked, Full access open), named on hover, picked on purpose from a list that lies
+ * over it. Not picked, it shows Auto (a new chat's) or the chat's own (Plan 24 live check, 2026-11-29: it said
+ * "Project's access", which projects no longer have).
  */
 function AccessPill({ access, onChange }: { access: Access; onChange: (a: Access) => void }) {
-  const Icon = ACCESS_ICON[access];
+  const shown: Shown = access || "auto";
+  const Icon = ACCESS_ICON[shown];
   return (
-    <label className={["pill", "apill", access].filter(Boolean).join(" ")} title={ACCESS_LABEL[access]}>
+    <label className={["pill", "apill", shown].join(" ")} title={ACCESS_LABEL[shown]}>
       <Icon />
-      <select aria-label="Access" value={access} onChange={(e) => onChange(e.target.value as Access)}>
+      <select aria-label="Access" value={shown} onChange={(e) => onChange(e.target.value as Access)}>
         {ACCESS.map((a) => (
           <option key={a} value={a}>
             {ACCESS_LABEL[a]}
@@ -164,8 +168,8 @@ type Props = {
   running: string | null;
   /** The agent the chat last ran on (the default for the next message). */
   harness?: string | null;
-  /** The chat's latest model and effort (what its pill shows until you pick). */
-  current?: { model: string | null; effort: string | null };
+  /** The chat's latest model, effort and access (what its pills show until you pick). */
+  current?: { model: string | null; effort: string | null; access?: string | null };
   /** A new chat: its project pill, and the lab's big box. */
   project?: ProjectPick;
   /** Your message is on its way (its text), or came back refused (null). */
@@ -236,23 +240,20 @@ function useSend(client: IonClient, onSent: (chatId: string) => void) {
 /** Your brain picks per chat, for the window's life: a chat's composer drawn again keeps them. */
 const picks = new Map<string, Brain>();
 
+const NONE: Brain = { harness: "", model: "", effort: "" };
+
 /**
- * An open chat's brain: what you picked for it (kept while the window is open), else its latest model and effort. A
- * new chat starts on your last pick, which ion keeps (the user, 2026-11-24: your chats are set here only, and it
- * remembers); with none, Automatic.
+ * An open chat's brain: what you picked for it (kept while the window is open), else its latest model and effort,
+ * read as they arrive (Plan 24 live check, 2026-11-29: they came after the box was drawn, and a reply went on the
+ * agent's default). A new chat starts on your last pick, which ion keeps (the user, 2026-11-24: your chats are set
+ * here only, and it remembers); with none, Automatic. Returns the brain shown, the setter, and what you picked (a
+ * reply that picks nothing names nothing: ion keeps the chat's own).
  */
-function useBrain(p: Pick<Props, "client" | "to" | "current" | "auto">): [Brain, (b: Brain) => void] {
+function useBrain(p: Pick<Props, "client" | "to" | "current" | "auto">): [Brain, (b: Brain) => void, Brain] {
   const { client, to, current } = p;
   const key = "chatId" in to ? to.chatId : null;
   const remembers = !key && !!p.auto;
-  const [brain, setPicked] = useState<Brain>(
-    () =>
-      (key && picks.get(key)) || {
-        harness: "",
-        model: current?.model ?? "",
-        effort: (current?.effort ?? "") as Brain["effort"],
-      },
-  );
+  const [own, setPicked] = useState<Brain | null>(null);
   const touched = useRef(false);
   useEffect(() => {
     if (!remembers) return;
@@ -273,7 +274,13 @@ function useBrain(p: Pick<Props, "client" | "to" | "current" | "auto">): [Brain,
       );
     setPicked(b);
   };
-  return [brain, set];
+  const picked = (key ? picks.get(key) : own) ?? null;
+  const chats = {
+    harness: "",
+    model: current?.model ?? "",
+    effort: (current?.effort ?? "") as Brain["effort"],
+  };
+  return [picked ?? (key ? chats : NONE), set, picked ?? NONE];
 }
 
 /**
@@ -320,20 +327,24 @@ function useBoxText(q: Queue, onSending: Props["onSending"]) {
  */
 function useSendBrain(p: Props) {
   const { ready, own, first, unlisted } = defaults(p.harnesses, p.harness);
-  const [brain, setBrain] = useBrain(p);
+  const [shown, setBrain, brain] = useBrain(p);
   const [access, setAccess] = useState<Access>("");
-  const b = withAgent(brain, own, first);
+  const b = withAgent(shown, own, first);
+  const mine = withAgent(brain, own, first);
   const keep = unlisted && !brain.harness;
   // Automatic fills in a new chat's agent only when you picked none (the user, 2026-11-22 and 2026-11-24).
   const byUsage = Boolean(p.auto && "projectId" in p.to && !brain.harness);
   const sent = byUsage
-    ? { ...b, access, harness: "", model: "" }
-    : { ...b, access, harness: keep ? "" : b.harness };
+    ? { ...mine, access, harness: "", model: "" }
+    : { ...mine, access, harness: keep ? "" : mine.harness };
   const queued = brain.harness ? sent : { ...brain, access };
+  // A reply's access pill shows the chat's own until you pick (what you picked is all that's sent).
+  const ca = p.current?.access;
+  const chatAccess: Access = ca === "auto" || ca === "full" ? ca : "";
   return {
     brain,
     setBrain,
-    access,
+    access: access || ("chatId" in p.to ? chatAccess : ""),
     setAccess,
     b,
     sent,

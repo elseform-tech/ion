@@ -292,6 +292,23 @@ named, not the words (with a test).
 None of the earlier measures moved down; the ask rule didn't make ions ask where a project was clear (route stayed
 21/21).
 
+## followup-done and followup-question gave no answer on every agent (fixed 2026-11-29)
+
+Seen after Plan 24 on every agent, the fake one too, and the same on `main`. Two causes:
+
+- **A product bug.** A thread that ends well, changes nothing and says little is reported in its agent's own words,
+  with no model turn (PR #36's plain report). That line was said inside the thread's `run.finished`, so every listener
+  after ion (the app's stream, the evals) heard the report before the thread ended, and the follow-up score, which
+  reads the ion's lines after the end, found none. The report now starts once every listener has heard the end
+  (`ions/service.ts`, test in `ions/ions.test.ts`). Both cases take that path: the fake agent's `asks` ("I asked you
+  whether to merge.") and done replies are short.
+- **The eval.** `followup-done` seeded `hello`, whose "Hi from the fake agent." never reads as done; it seeds `finish`
+  now, like the status cases.
+
+After: the fake agent `followup-question` 3/3, `followup-done` 3/3; opencode `opencode-go/deepseek-v4.1-flash`
+`followup-question` 3/3, `followup-done` 3/3, 0 no-answers. Both pass on the plain report (0 tokens), so they measure
+that ion brings the end up once, not a model's wording.
+
 ## Status, follow-up, injection (2026-11-28, Plan 23 Task 3)
 
 How the states are seeded: your chats are started on the fake agent with a word that picks its scenario (`slow`
