@@ -719,7 +719,7 @@ describe("each agent's start options carry ion's skill roots", () => {
 });
 
 // Plan 27: a plugin's subagent on reaches opencode as one of its own agents (a `subagent` its task tool calls), from
-// the run's plugin folder, and only reads: no edits, no web, no subagent of its own, git's reading commands only.
+// the run's plugin folder, and only reads: no edits, no web, no subagent of its own, no shell.
 describe("opencode: the run's plugin subagents", () => {
   it("are its subagents in the inline config, reading only", () => {
     const h = opencodeHome();
@@ -743,9 +743,13 @@ describe("opencode: the run's plugin subagents", () => {
       mode: "subagent",
       description: "Use after writing code",
       prompt: "Review it.\n",
-      permission: { edit: "deny", webfetch: "deny", bash: { "*": "deny", "git diff*": "allow" } },
-      tools: { write: false, edit: false, patch: false, task: false },
+      permission: { edit: "deny", webfetch: "deny", bash: "deny" },
+      tools: { write: false, edit: false, patch: false, bash: false, task: false },
     });
+    // Commit security review, 2026-11-30: opencode's globs match the whole line (`git diff; rm -rf x` passed
+    // `git diff*`), so no command pattern is allowed at all: none of these can pass opencode's own permission.
+    const bash = JSON.stringify(inline.agent?.["kit-reviewer"]?.permission);
+    expect(bash).not.toMatch(/allow/);
     // No subagents folder: no agents.
     const none = withEnv(vars, () => OPENCODE.skills?.("/d/skills/r1", false).env ?? {});
     expect(JSON.parse(none.OPENCODE_CONFIG_CONTENT ?? "{}")).not.toHaveProperty("agent");

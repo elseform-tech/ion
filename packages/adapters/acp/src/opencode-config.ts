@@ -106,16 +106,6 @@ function ownSkillPathsLess(paths: string[], leaveOut: string[]): string[] {
 /** A dotfile: opencode doesn't read a skill there. */
 const n0 = (p: string) => p.slice(p.lastIndexOf("/") + 1).startsWith(".");
 
-/** The commands a plugin's subagent may run on opencode: git's reading ones and listing; any other is refused. */
-const SUBAGENT_BASH: Record<string, string> = {
-  "*": "deny",
-  "git diff*": "allow",
-  "git status*": "allow",
-  "git log*": "allow",
-  "git show*": "allow",
-  "ls*": "allow",
-};
-
 /** A subagent file of ion's run plugin (`agents/<name>.md`, written by ion): its name, description and text. */
 function subagentOf(md: string): { name: string; description: string; prompt: string } | null {
   const m = /^---\nname: ([a-z0-9-]+)\ndescription: (".*")\n(?:[a-z]+: .*\n)*---\n([\s\S]*)$/.exec(md);
@@ -129,7 +119,7 @@ function subagentOf(md: string): { name: string; description: string; prompt: st
 
 /**
  * The run plugin's subagents as opencode agents (Plan 27): each a `subagent` its `task` tool calls, that only reads
- * (no edits, no web, git's reading commands only, no subagent of its own: Review Focus 1 and 2), on the chat's model.
+ * (no edits, no web, no shell, no subagent of its own: Review Focus 1 and 2), on the chat's model.
  */
 export function opencodeAgents(dir: string | undefined): Record<string, unknown> {
   const folder = dir ? join(dir, "agents") : null;
@@ -139,8 +129,18 @@ export function opencodeAgents(dir: string | undefined): Record<string, unknown>
     .map((f) => subagentOf(readFileSync(join(folder, f), "utf8")))
     .filter((a): a is NonNullable<typeof a> => a !== null);
   if (!agents.length) return {};
-  const permission = { edit: "deny", webfetch: "deny", bash: SUBAGENT_BASH };
-  const tools = { write: false, edit: false, patch: false, task: false, todowrite: false, webfetch: false };
+  // No shell at all (commit security review, 2026-11-30): opencode's own globs match the whole command line, so
+  // `git diff; rm -rf x` passed `git diff*`. A subagent reads with read, grep, glob and list; the worker names the files.
+  const permission = { edit: "deny", webfetch: "deny", bash: "deny" };
+  const tools = {
+    write: false,
+    edit: false,
+    patch: false,
+    bash: false,
+    task: false,
+    todowrite: false,
+    webfetch: false,
+  };
   return {
     agent: Object.fromEntries(
       agents.map((a) => [
