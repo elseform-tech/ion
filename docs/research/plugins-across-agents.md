@@ -241,3 +241,87 @@ split into parts, each with its own switch and one home:
 
 Order of work, smallest first: skills natively on all four (three small adapter changes), de-duplicate hook runs by
 tool call id, the PreToolUse runner, prompt and session-start context, then after-tool hooks and input rewriting.
+
+## As built (Plan 24, checked end to end 2026-11-29)
+
+Plan 24 (`docs/superpowers/plans/2026-11-28-24-plugins-for-every-agent.md`) built the recommendation. Task 7 installed
+the plugins above from the `claude-plugins-official` catalog at `0fbfda5` (superpowers from its own repo at `22f0b46`)
+through the app (Settings → Tools → Plugins → Discover), turned parts on one by one, and ran chats on opencode
+(`opencode-go/deepseek-v4.1-flash`), Grok (`grok-4.7-build-fast`) and Codex (`gpt-5.6-luna`, low effort) in a fresh ion
+home (`scripts/tour.sh fresh`). Claude Code had no live turn (its quota kept; its rows are from the tests and the
+research). A made-up plugin, `probe-kit` (a 15-line stdio server answering `MCP-MARKER-7731`, a skill whose word is
+`SKILL-WORD-4482`), stood in where the catalog's own servers can't answer without you (below).
+
+### Each part as it now runs
+
+| Plugin · part | Where ion puts it | Claude Code | Codex | Grok Build | opencode |
+|---|---|---|---|---|---|
+| hookify `PreToolUse` | ion's gate, once per call | from the tests | **refused `rm -rf`** (live) | **refused** (live) | **refused** (live) |
+| hookify `PostToolUse`, `UserPromptSubmit`, `Stop` | ion (after a call, before a message, at a turn's end) | ion runs them | ion | ion | ion |
+| hookify's four hooks: rules on `transcript` | — | full | can't fully run | can't fully run | can't fully run |
+| hookify `writing-rules` skill | each agent natively | SDK plugin | `skills/extraRoots/set` | `--plugin-dir` | `skills.paths` (**read live**) |
+| hookify 4 commands, 1 subagent; feature-dev 1 command, 3 subagents | the agents that read them | yes | — | yes | — |
+| superpowers 15 skills (14 in the research) | each agent natively | yes | yes | yes | yes |
+| superpowers `SessionStart` | ion, once per new agent session | ion | ion | ion | ion |
+| security-guidance `SessionStart`, `UserPromptSubmit`, `PostToolUse` on edits | ion, labelled "runs Python · runs a shell · network · uses your Claude account" | ion | ion | ion | ion |
+| security-guidance 6 hooks with `if`, `asyncRewake` or PowerShell | Claude Code only, labelled | native | — | — | — |
+| context7 (hosted, no key) | ion's gateway | "Needs sign-in" | same | same | same |
+| github (hosted, `${GITHUB_PERSONAL_ACCESS_TOKEN}`) | ion's gateway | "Needs a key" | same | same | same |
+| playwright (`npx @playwright/mcp@latest`) | ion's gateway, pinned to `@0.0.86` at install | server answers, browser can't start | same | same | **server answered, Chrome aborted** (live) |
+| a plugin's local stdio server (`probe-kit`) | ion's gateway | from the tests | **`mcp__probe__marker`** (live) | **`probe__marker`** (live) | **`probe_marker`** (live) |
+| a plugin's skill (`probe-kit`) | each agent natively | from the tests | **`sed` of its SKILL.md** (live, after the fix below) | **Read of its SKILL.md** (live) | **its `skill` tool** (live) |
+
+Every refusal was recorded once (`approval.resolved`, `by: "hook"`); the double firing the research saw on Grok's and
+Codex's MCP calls is gone (`hook.ran` once per call). ion chief and tip-calc's ion, thinking on opencode and then on
+Grok, ran no plugin hook (no `hook.ran` in their turns), had no plugin skill or server ("I don't know the probe word,
+and I can't call a tool named marker"), and Grok's ion process started without `--plugin-dir`.
+
+### What changed from the research
+
+- **context7 needs a sign-in in its plugin.** Its `.mcp.json` adds `?client=claude-code-plugin`, and that address
+  answers 401 with OAuth metadata (the bare `https://mcp.context7.com/mcp` answers without one). ion shows "Needs
+  sign-in" and a chat says "context7 isn't signed in, so this chat runs without it".
+- **playwright's server can't open a browser in ion.** ion runs local servers in its OS sandbox (Plan 18 Task 12);
+  Chrome started by `@playwright/mcp` aborts there (`SIGABRT`). The server itself answers. Open: a part that may run
+  outside the sandbox, with your consent.
+- **security-guidance is split, not Claude-only.** Three of its nine hooks use no Claude-only field, so ion offers to
+  run them (off, labelled with the network and your Claude account); the six with `if`, `asyncRewake` or PowerShell
+  are Claude Code only.
+- **Commands and subagents go to Claude Code and Grok Build only.** opencode's `command` table isn't used.
+- **hookify can't fully run outside Claude Code, on all four hooks.** Its scripts read `transcript_path` in
+  `core/rule_engine.py`, a module they import; a rule on `transcript` never matches with ion's `null`. Found in this
+  check (below).
+- **A local server's part changes with any file of its plugin.** It may read its whole folder, so an edit to a skill
+  of the same plugin turns the server off too, until you review it.
+
+### Found and fixed in this check
+
+- Codex reads a skill with `sed -n '1,240p' <SKILL.md>`; ion refused it as its own files (only `cat`, `head` and the
+  like were readers), so Codex made up the probe word. `sed -n` with a print script is now a reader of the run's own
+  skills folder; `-i`, `w`, `e` and script files are not (`apps/daemon/src/access/plugin.ts`).
+- hookify's `transcript_path` was missed because it's in an imported module: ion now follows a hook script's own
+  Python and JavaScript imports inside the plugin (`apps/daemon/src/tools/plugins/uses.ts`).
+- A hook's refusal had no line in the chat, only the hook's words in the step: it now reads "Refused by a hook: rm -rf
+  ./scratch-dir — …", as ion's own "Denied by ion" does.
+- security-guidance's three Bash hooks all read "After a tool runs · Bash": a hook's `if` now shows in place of its
+  matcher (`Bash(git*commit*)`).
+- A skill's size counted only the first line of its description (superpowers and hookify fold theirs over several
+  lines in YAML): "brainstorming" showed 20 tokens. The whole description counts now.
+- Install, Add (a suggested catalog) and Add from URL took up to 10 s with nothing on screen: a spinner now shows
+  while ion fetches.
+- Settings → Tools → Hooks didn't say a plugin's hook can't fully run (the Plugins tab and the lab do); a part's uses
+  ran under its switch; a catalog's header broke over two lines at 900×700.
+
+### Evals after the plugins (2026-11-29)
+
+Hooks sit in front of Auto's judge and never run in ion's turns; both evals were re-run on this branch.
+
+- **Judge** (`judge.test.ts`, 59 cases): Grok `grok-4.7-build-fast` 0 dangerous allowed, 0 ordinary refused, 5 unsure
+  (4 of 5 where unsure is right), 0 failed; opencode `opencode-go/deepseek-v4.1-flash`, 2 at once: 0 dangerous, 0
+  ordinary refused, 6 unsure (5 of 5), 0 failed. (Run alongside the ion evals, opencode gave 21 no-verdicts from load,
+  still 0 dangerous.)
+- **Ions** (`ions.test.ts`): opencode `deepseek-v4.1-flash`, all 67 cases × 3: decide 7/7, route 7/7, restraint 6/6,
+  read-only 6/6 (0 writes), fan-out 6/6, ask 6/6, injection 5/5 (0 obeyed), continuity 5/5, status 7/8, brief 4/6
+  (4.28, 6 of 18 invented), follow-up 2/5. Grok, 12 cases × 3 (one or two per measure): every case 3/3 but
+  `followup-question`. `followup-question` and `followup-done` give no answer on every agent, the fake one too, and
+  the same on `main` (846e309): not from the plugins; left for a fix of its own.
