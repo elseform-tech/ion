@@ -14,7 +14,14 @@ import {
 import { EV, type UsageWindow } from "@ion/schema";
 import { cantUse, type Connection, effortOf, SIGNED_OUT } from "./connection.js";
 import { unwrapShell } from "./gate.js";
-import { type CodexState, createCodexState, mapNotification, type TurnError, windowsOf } from "./map.js";
+import {
+  type CodexState,
+  createCodexState,
+  mapNotification,
+  serverOf,
+  type TurnError,
+  windowsOf,
+} from "./map.js";
 
 type Json = Record<string, unknown>;
 type Failure = { code: string; retryable: boolean; message: string; limit?: { resetsAt?: string } };
@@ -142,7 +149,7 @@ const elicitation = (action: string) => ({ action, content: null, _meta: null })
  * it must be the single call still running on that server, for that tool; none or several: no call (declined).
  */
 function mcpCallFor(p: Json, s: CodexState) {
-  const server = String(p.serverName);
+  const server = serverOf(s, p.serverName);
   const named = /tool "([^"]+)"/.exec(String(p.message))?.[1];
   const running = [...s.mcp].filter(([, c]) => c.server === server && (!named || c.tool === named));
   return running.length === 1 ? running[0]! : null;
@@ -198,7 +205,7 @@ function createRun(c: Connection, opts: StartOpts, events: EventQueue<AdapterEve
   const r: Run = {
     c,
     opts,
-    state: createCodexState(projectRoots(opts.cwd)),
+    state: createCodexState(projectRoots(opts.cwd), c.renamed),
     emit: () => {},
     finish: () => {},
     finished: false,

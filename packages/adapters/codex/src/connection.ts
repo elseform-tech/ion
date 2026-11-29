@@ -35,6 +35,8 @@ export type Connection = {
   model: string;
   /** How you signed in to Codex ("ChatGPT", "API key"), never who. */
   authMethod: string;
+  /** ion's servers under another key in Codex (ion's wins on a shared name): that key → ion's name. */
+  renamed: Record<string, string>;
 };
 
 type Io = Pick<Connection, "child" | "rpc">;
@@ -196,11 +198,11 @@ export const afterHookOn = (): boolean => afterOn;
  * trusted, so the first start asks Codex for the hook's hash (and which of your hooks are on) and starts again
  * trusting it, with yours off; later starts reuse both. Never runs without ion's hook.
  */
-async function withGate(l: Launch, cwd: string, env: Record<string, string>): Promise<Io> {
+async function withGate(l: Launch, cwd: string, env: Record<string, string>, extra: string[]): Promise<Io> {
   const cacheKey = `${l.bin} ${l.prefix.join(" ")} ${hookCommand()}`;
   let off = turnedOff.get(cacheKey) ?? [];
   for (let attempt = 0; attempt < 3; attempt++) {
-    const args = [...hookArgs(trusted.get(cacheKey) ?? [], off), ...HIDE_GATE];
+    const args = [...hookArgs(trusted.get(cacheKey) ?? [], off), ...HIDE_GATE, ...extra];
     const io = spawnAppServer(l, args, env);
     const { ion, yours } = await within(l, io, async () => {
       await initialize(io.rpc);
@@ -232,14 +234,34 @@ export const effortOf = (e: StartOpts["effort"]) => (e ? EFFORT[e] : undefined);
 
 /**
  * The run's MCP servers with their keys: sent over stdin in the thread's config, never in argv. Codex's own servers
- * (`own`) are each turned off: the thread's config merges into Codex's, so leaving them out wouldn't.
+ * (`off`) are each turned off: the thread's config merges into Codex's, so leaving them out wouldn't. One of ion's
+ * named like one of Codex's own goes as `ion-<name>` beside it (the user, 2026-11-29: ion's wins; a same-name entry
+ * merges into Codex's own, and ion's url over its stdio server refused the thread, live on codex-cli 0.153.2).
  */
-function mcpConfig(servers: StartOpts["mcpServers"] = [], own: string[] = []): Record<string, unknown> {
+function mcpConfig(servers: StartOpts["mcpServers"] = [], own: string[], off: string[]): ServersPlan {
   const of = (s: HttpMcpSpec) => ({ url: s.url, http_headers: s.headers });
-  const ion = new Set(servers.map((s) => s.name));
-  const off = own.filter((n) => !ion.has(n)).map((n) => [n, { enabled: false }]);
-  if (!servers.length && !off.length) return {};
-  return { mcp_servers: Object.fromEntries([...servers.map((s) => [s.name, of(s)]), ...off]) };
+  const keyOf = (n: string) => (own.includes(n) ? `ion-${n}` : n);
+  const renamed = Object.fromEntries(
+    servers.filter((s) => keyOf(s.name) !== s.name).map((s) => [keyOf(s.name), s.name]),
+  );
+  const offs = off.map((n) => [n, { enabled: false }]);
+  if (!servers.length && !offs.length) return { config: {}, renamed };
+  return {
+    config: { mcp_servers: Object.fromEntries([...servers.map((s) => [keyOf(s.name), of(s)]), ...offs]) },
+    renamed,
+  };
+}
+
+/** The thread's servers, and ion's that go under another key there (that key → ion's name). */
+type ServersPlan = { config: Record<string, unknown>; renamed: Record<string, string> };
+
+/**
+ * Codex's own servers and the ones turned off: all of them without its own tools; with them, only those named like
+ * one of ion's (ion's wins, the user, 2026-11-29).
+ */
+function serversPlan(opts: StartOpts, own: string[]): ServersPlan {
+  const ion = new Set((opts.mcpServers ?? []).map((s) => s.name));
+  return mcpConfig(opts.mcpServers, own, opts.ownTools ? own.filter((n) => ion.has(n)) : own);
 }
 
 type CodexConfig = { mcp_servers?: unknown; model?: unknown };
@@ -258,9 +280,8 @@ async function readConfig(rpc: Rpc, cwd: string | undefined): Promise<CodexConfi
  * ran with your own servers); ion's judge (bare, read-only) goes on with none named.
  */
 function ownServers(config: CodexConfig | null, opts: StartOpts): string[] {
-  // Codex brings its own: none turned off, nothing to read.
-  if (opts.ownTools) return [];
-  if (!config && !opts.bare) throw new Error("ion couldn't turn off Codex's own servers");
+  // Codex brings its own: only a same-name one is turned off, so it may start without knowing them.
+  if (!config && !opts.bare && !opts.ownTools) throw new Error("ion couldn't turn off Codex's own servers");
   const servers = config?.mcp_servers;
   return servers && typeof servers === "object" ? Object.keys(servers) : [];
 }
@@ -314,7 +335,7 @@ function developer(opts: StartOpts): { developerInstructions?: string } {
   return text ? { developerInstructions: text } : {};
 }
 
-function threadParams(opts: StartOpts, own: string[]): Record<string, unknown> {
+function threadParams(opts: StartOpts, servers: ServersPlan): Record<string, unknown> {
   return {
     cwd: opts.cwd,
     ...(opts.model ? { model: opts.model } : {}),
@@ -327,7 +348,7 @@ function threadParams(opts: StartOpts, own: string[]): Record<string, unknown> {
     // Network on, as for ion's other agents: every command still goes through ion's gate and judge first, and
     // the gate's key is hidden from commands (HIDE_GATE); ion's MCP key is in the thread's config, not the env.
     config: {
-      ...mcpConfig(opts.mcpServers, own),
+      ...servers.config,
       ...(sandboxedRun(opts) ? {} : { sandbox_workspace_write: { network_access: true } }),
       // No web (ion's dream): its own web search off, by the newer key and the older one.
       ...(opts.noWeb ? { web_search: "disabled", tools: { web_search: false } } : {}),
@@ -339,10 +360,14 @@ function threadParams(opts: StartOpts, own: string[]): Record<string, unknown> {
 
 const sandboxedRun = (opts: StartOpts) => !opts.bare && !!opts.sandbox && opts.sandbox.kind !== "none";
 
-async function openThread(rpc: Rpc, opts: StartOpts): Promise<{ threadId: string; model: string }> {
+async function openThread(
+  rpc: Rpc,
+  opts: StartOpts,
+): Promise<{ threadId: string; model: string; renamed: Record<string, string> }> {
   const config = await readConfig(rpc, opts.cwd);
   const model = await modelFor(rpc, opts, config);
-  const params = threadParams({ ...opts, model: model ?? null }, ownServers(config, opts));
+  const servers = serversPlan(opts, ownServers(config, opts));
+  const params = threadParams({ ...opts, model: model ?? null }, servers);
   let r: { thread?: { id?: unknown }; model?: unknown };
   try {
     r = (await (opts.resume
@@ -356,6 +381,7 @@ async function openThread(rpc: Rpc, opts: StartOpts): Promise<{ threadId: string
   return {
     threadId: String(r.thread?.id),
     model: typeof r.model === "string" ? r.model : (model ?? "default"),
+    renamed: servers.renamed,
   };
 }
 
@@ -368,6 +394,17 @@ async function skillRoots(rpc: Rpc, opts: StartOpts): Promise<void> {
   await rpc.request("skills/extraRoots/set", { extraRoots: [join(opts.pluginDir, "skills")] });
 }
 
+/**
+ * Codex's own skills left out of this app-server (the user, 2026-11-29: ion's wins on a shared name), by path in its
+ * skills.config, which adds to yours (checked on codex-cli 0.153.2). Paths only: nothing secret on the command line.
+ */
+function leaveOutArgs(opts: StartOpts): string[] {
+  const skills = opts.bare ? [] : (opts.leaveOut?.skills ?? []);
+  if (!skills.length) return [];
+  const entries = skills.map((d) => `{path=${JSON.stringify(join(d, "SKILL.md"))},enabled=false}`);
+  return ["-c", `skills.config=[${entries.join(",")}]`];
+}
+
 /** Starts Codex's app-server in the chat's folder (with ion's gate when the run has one) and opens a thread. */
 export async function connect(l0: Launch, opts: StartOpts): Promise<Connection> {
   const l: Launch = {
@@ -377,7 +414,8 @@ export async function connect(l0: Launch, opts: StartOpts): Promise<Connection> 
     ...(opts.sandbox && !opts.bare ? { sandbox: opts.sandbox } : {}),
   };
   const env: Record<string, string> = { ...opts.env, ...(opts.gate ? { ION_GATE_URL: opts.gate.url } : {}) };
-  const io = opts.gate ? await withGate(l, opts.cwd, env) : spawnAppServer(l, [], env);
+  const extra = leaveOutArgs(opts);
+  const io = opts.gate ? await withGate(l, opts.cwd, env, extra) : spawnAppServer(l, extra, env);
   return within(l, io, async () => {
     if (!opts.gate) await initialize(io.rpc);
     await skillRoots(io.rpc, opts);

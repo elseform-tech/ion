@@ -118,6 +118,21 @@ describe("an agent's own servers beside ion's", () => {
   });
 });
 
+// The user, 2026-11-29: one rule on every agent, ion's wins. Claude Code's own servers reach its runs through ion,
+// after yours (Connections and plugins' servers); one named like one of yours is left out of the chat.
+describe("Claude Code's own server named like one of ion's", () => {
+  it("is left out; ion's is the one the run gets", () => {
+    const mine = { name: "probe", transport: "http" as const, url: "https://ion.example/mcp", headers: {} };
+    const theirs = { name: "Probe", transport: "stdio" as const, command: "own-probe", args: [], env: {} };
+    const other = { name: "docs", transport: "stdio" as const, command: "docs", args: [], env: {} };
+    const got = withOwnServers(
+      { specs: [mine], secrets: [] },
+      { ownTools: true, ownServers: [theirs, other], secrets: [] },
+    );
+    expect(got.specs).toEqual([mine, other]);
+  });
+});
+
 // Task review, 2026-11-21: a run whose project ion can't find (removed meanwhile) never runs a repo's server from the
 // chat's folder: repo servers are left out (fail closed).
 describe("a repo server when the project isn't found", () => {

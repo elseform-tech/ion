@@ -360,8 +360,10 @@ describe("codex adapter", () => {
     process.env.FAKE_CODEX_OWN_MCP = JSON.stringify({ mine: { command: "echo" }, ion: { command: "old" } });
     const ion: HttpMcpSpec = { name: "ion", transport: "http", url: "http://127.0.0.1:9/mcp/k", headers: {} };
     const { thread, overrides } = await whoami({ mcpServers: [ion] });
+    // A same-name one of Codex's own is turned off and ion's goes beside it (see "ion's wins" below).
     expect(thread.config.mcp_servers).toEqual({
-      ion: { url: "http://127.0.0.1:9/mcp/k", http_headers: {} },
+      "ion-ion": { url: "http://127.0.0.1:9/mcp/k", http_headers: {} },
+      ion: { enabled: false },
       mine: { enabled: false },
     });
     expect(overrides).toContain("features.plugins=false");
@@ -369,6 +371,54 @@ describe("codex adapter", () => {
       mine: { enabled: false },
       ion: { enabled: false },
     });
+  });
+
+  // The user, 2026-11-29: one rule on every agent, ion's wins. Codex merges a thread's config into its own by name
+  // (live, codex-cli 0.153.2: ion's url over your stdio server of the same name refused the thread, "url is not
+  // supported for stdio"), and no key takes a server out. So its own of that name is turned off and ion's goes beside
+  // it as ion-<name>; the chat's events and ion's gate still name it as ion's.
+  it("ion's server wins over Codex's own of the same name, with its own tools on", async () => {
+    process.env.FAKE_CODEX_OWN_MCP = JSON.stringify({
+      probe: { command: "echo" },
+      mine: { command: "echo" },
+    });
+    const probe: HttpMcpSpec = {
+      name: "probe",
+      transport: "http",
+      url: "http://127.0.0.1:9/mcp/s/probe",
+      headers: {},
+    };
+    const { thread } = await whoami({ mcpServers: [probe], ownTools: true });
+    expect(thread.config.mcp_servers).toEqual({
+      "ion-probe": { url: "http://127.0.0.1:9/mcp/s/probe", http_headers: {} },
+      probe: { enabled: false },
+    });
+    process.env.FAKE_CODEX_MCP_SERVER = "ion-probe";
+    const seen: ApprovalRequest[] = [];
+    await turn("mcp", {
+      mcpServers: [probe],
+      ownTools: true,
+      decide: async (r) => {
+        seen.push(r);
+        return "allow";
+      },
+    });
+    expect(seen[0]).toMatchObject({ mcpServer: "probe" });
+    expect(seen[0]!.toolName.startsWith("mcp__probe__")).toBe(true);
+  });
+
+  // The user, 2026-11-29: a skill of Codex's own named like one of ion's that's on is left out of the chat (Codex's
+  // skills.config by path, checked live: an extra root's skill of that name stays on).
+  it("leaves out Codex's own skills named like ion's", async () => {
+    process.env.FAKE_CODEX_LOG = join(mkdtempSync(join(tmpdir(), "ion-codex-log-")), "argv");
+    const { overrides } = await whoami({
+      ownTools: true,
+      leaveOut: { skills: ["/home/.codex/skills/probe"] },
+    });
+    expect(overrides).toContain('skills.config=[{path="/home/.codex/skills/probe/SKILL.md",enabled=false}]');
+    expect(
+      (await whoami({ ownTools: true })).overrides.some((o: string) => o.startsWith("skills.config")),
+    ).toBe(false);
   });
 
   // Task review, 2026-11-21: when Codex can't say which servers it would load (config/read fails), ion can't turn them

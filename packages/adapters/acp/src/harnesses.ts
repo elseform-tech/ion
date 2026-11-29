@@ -28,10 +28,14 @@ import {
   carriedConfig,
   ownSkillPaths,
   ionConfigHome,
+  precedenceInline,
   settingUp,
   userConfigHome,
   writeIonConfig,
 } from "./opencode-config.js";
+
+/** ion's wins on a shared name (the user, 2026-11-29): ion's servers' names, the agent's own skill folders left out. */
+export type Precedence = { servers: string[]; leaveOut: string[] };
 
 /** How to launch and sign in to an ACP agent. */
 export type AcpHarness = {
@@ -107,7 +111,12 @@ export type AcpHarness = {
    * command line it would start with otherwise (its own, or a start with no web's): its command line, and environment
    * set after its own. Absent: it gets none.
    */
-  skills?: (dir: string, own: boolean, args: string[]) => { args?: string[]; env?: Record<string, string> };
+  skills?: (
+    dir: string | undefined,
+    own: boolean,
+    args: string[],
+    o?: Precedence,
+  ) => { args?: string[]; env?: Record<string, string> };
   /** Its own paths in a run's sandbox: what of ion's it reads, and its config, which a run can't write. */
   sandboxPaths?: (own?: boolean) => Partial<SandboxPaths>;
   /**
@@ -134,7 +143,7 @@ export type AcpHarness = {
    */
   chat?: (
     dir: string,
-    o: { own: boolean; gate?: GateEnv },
+    o: { own: boolean; gate?: GateEnv; servers?: string[]; leaveOut?: string[] },
   ) => {
     env: Record<string, string>;
     paths: Partial<SandboxPaths>;
@@ -180,7 +189,7 @@ export const GROK_BUILD: AcpHarness = {
   args: ["--permission-mode", "default", "agent", "stdio"],
   // The run's plugin folder for this process only (`grok agent --help`, Grok 1.0.92): only its manifest and skills, so
   // Grok never sees a hook, command or subagent ion didn't give it.
-  skills: (dir, _own, args) => ({ args: withPluginDir(args, dir) }),
+  skills: (dir, _own, args) => (dir ? { args: withPluginDir(args, dir) } : {}),
   versionArgs: ["--version"],
   // Asked for by name: a device page and code, whatever Grok picks by default (review of #35, 2026-11-23).
   loginArgs: ["login", "--device-auth"],
@@ -503,11 +512,17 @@ function opencodeAskEnv(gate?: GateEnv, own = false): Record<string, string> {
 
 /**
  * The run's skills folder in opencode's inline config (Plan 24), for this process only: an inline `skills.paths`
- * replaces the file's (opencode 1.18.8, checked), so its own folders come along when it brings its own. Only paths.
+ * replaces the file's (opencode 1.18.8, checked), so its own folders come along when it brings its own. Only paths,
+ * and its own servers named like ion's turned off (the user, 2026-11-29: ion's wins).
  */
-function opencodeSkills(dir: string, own: boolean): { env: Record<string, string> } {
-  const paths = [join(dir, "skills"), ...(own ? ownSkillPaths(carriedConfig(true)) : [])];
-  return { env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ skills: { paths } }) } };
+function opencodeSkills(
+  dir: string | undefined,
+  own: boolean,
+  _args?: string[],
+  o: Precedence = { servers: [], leaveOut: [] },
+): { env?: Record<string, string> } {
+  const inline = precedenceInline(dir, own, o);
+  return Object.keys(inline).length ? { env: { OPENCODE_CONFIG_CONTENT: JSON.stringify(inline) } } : {};
 }
 
 /**
