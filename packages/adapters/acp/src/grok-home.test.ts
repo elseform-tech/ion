@@ -75,10 +75,19 @@ describe("a Grok chat's home of ion's making", () => {
     for (const f of ["hooks", "skills", "installed-plugins", "trusted_folders.toml", "auth.json"])
       expect(existsSync(join(home, f))).toBe(false);
     expect(lstatSync(join(home, "config.toml")).isSymbolicLink()).toBe(false);
+    // Live, 2026-11-29: Grok writes temp files of its own in its home's top folder; never what loads code.
     expect(paths.read).toEqual([home]);
-    expect(paths.write).toContain(join(home, "sessions"));
-    expect(paths.write).not.toContain(join(home, "config.toml"));
-    expect(paths.write?.some((p) => p.startsWith(join(home, "hooks")))).toBe(false);
+    expect(paths.write).toEqual([home]);
+    for (const f of [
+      "config.toml",
+      "hooks",
+      "skills",
+      "plugins",
+      "agents",
+      "AGENTS.md",
+      "trusted_folders.toml",
+    ])
+      expect(paths.noWrite).toContain(join(home, f));
   });
 
   it("turns every Claude Code plugin off by name and ignores other agents' skills; your plugins and catalogs never come", () => {

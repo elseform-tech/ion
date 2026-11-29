@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readSmallFile, type SandboxPaths } from "@ion/adapter-kit";
 import { parse, stringify } from "smol-toml";
 import { type GateEnv, grokGateEnv } from "./gate.js";
-import { GROK_DIRS, GROK_FILES, grokHome, writeFresh } from "./grok-bare.js";
+import { grokHome, writeFresh } from "./grok-bare.js";
 
 /**
  * A Grok chat's own home (the user, 2026-11-29: a worker chat gets exactly what ion's Plugins page has on, nothing
@@ -34,6 +34,12 @@ const leftOut = (name: string, own: boolean) =>
   (LEFT_OUT.has(name) && !(own && name === "skills")) ||
   name.startsWith("config.toml") ||
   name.startsWith("auth");
+
+/** What a run may never write in its home: what loads code, or says what loads (security scan, 2026-11-28). */
+const FIXED = [
+  ...["config.toml", "hooks", "skills", "plugins", "agents", "AGENTS.md", "trusted_folders.toml"],
+  ...["managed_config.toml", "requirements.toml", "marketplace-cache"],
+];
 
 /** The sections of your config.toml a chat never gets: they load plugins, catalogs of them, and hooks. */
 const NEVER = ["plugins", "marketplace", "hooks"];
@@ -119,8 +125,9 @@ export function grokChatHome(
       // Its official catalog isn't added, nor its plugins installed, in a home of ion's.
       GROK_OFFICIAL_MARKETPLACE_AUTO_REGISTER: "false",
     },
-    // In ion's folder, which a run's sandbox keeps from it: all of it may be read; only what Grok must write, written
-    // (its config, ion's hook and anything that loads code stay as ion made them).
-    paths: { read: [home], write: [...GROK_DIRS, ...GROK_FILES].map((f) => join(home, f)) },
+    // In ion's folder, which a run's sandbox keeps from it: all of it may be read and written (Grok writes temp files
+    // of its own there, `.<pid>.<n>.tmp`: live, 2026-11-29), but never what loads code or says what loads (its config,
+    // ion's hook, skills, plugins, subagents, AGENTS.md, trust); the home is made fresh at each start.
+    paths: { read: [home], write: [home], noWrite: FIXED.map((f) => join(home, f)) },
   };
 }
