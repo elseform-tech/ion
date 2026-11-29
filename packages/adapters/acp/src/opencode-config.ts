@@ -83,7 +83,7 @@ const expanded = (p: string) => (p.startsWith("~/") ? join(homedir(), p.slice(2)
  * one becomes each of its other skills' folders (opencode reads a folder's skills wherever SKILL.md is, so a skill's
  * own folder is a path too).
  */
-export function ownSkillPathsLess(paths: string[], leaveOut: string[]): string[] {
+function ownSkillPathsLess(paths: string[], leaveOut: string[]): string[] {
   if (!leaveOut.length) return paths;
   const out = new Set(leaveOut.map((p) => resolve(p)));
   return paths.flatMap((p) => {

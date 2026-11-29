@@ -179,9 +179,14 @@ const ownFor = (own: RunOwn | undefined, l: Parameters<RunOwn["forRun"]>[0]): Pr
  * What the agent is told of its own: whether to bring it (Claude Code's servers come as ion's URLs), and its home of
  * ion's making where it has one (Grok; the user, 2026-11-29: only what ion gives it loads).
  */
-export const ownOpts = (own: OwnForRun | undefined, dataDir: string, runId: string) => ({
-  ...(own?.ownTools ? { ownTools: true } : {}),
-  agentHome: agentHomeOf(dataDir, runId),
+export const ownOpts = (
+  l: { own?: OwnForRun; runId: string; leaveOut?: { skills: string[] } },
+  dataDir: string,
+) => ({
+  ...(l.own?.ownTools ? { ownTools: true } : {}),
+  // Its own skills named like ion's are left out (the user, 2026-11-29: ion's wins).
+  ...(l.leaveOut ? { leaveOut: l.leaveOut } : {}),
+  agentHome: agentHomeOf(dataDir, l.runId),
 });
 
 /** A run's folders in ion's data folder, at its end: its skills plugin and its agent's home (never holding it up). */

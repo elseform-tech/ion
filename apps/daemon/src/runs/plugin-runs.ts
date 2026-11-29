@@ -14,11 +14,11 @@ import type { Between } from "./retry.js";
 export type PluginRunState = { prompt?: string; tried?: true };
 
 /** A run as they see it: its chat, run and project, agent, access, folder, and what you asked. */
-type Run = EventRun & { request: string };
+type Run = EventRun & { request: string; noIonTools?: true };
 
 /** UserPromptSubmit, once per run: a block's reason (the run ends there), else null and its context kept. */
 export async function promptHooks(ev: PluginEvents | undefined, l: Run, b: Between): Promise<string | null> {
-  if (!ev) return null;
+  if (!ev || l.noIonTools) return null;
   const said = await ev.prompt(l, l.request).catch(() => ({}));
   if ("block" in said) return said.block;
   if ("context" in said && said.context) b.plugins = { ...b.plugins, prompt: said.context };
@@ -41,7 +41,7 @@ export async function tryContext(
   b.plugins = { ...b.plugins, tried: true };
   if (!fresh && !first) return undefined;
   const source = fresh ? "startup" : "resume";
-  const session = ev ? await ev.session(l, source).catch(() => undefined) : undefined;
+  const session = ev && !l.noIonTools ? await ev.session(l, source).catch(() => undefined) : undefined;
   return [session, b.plugins.prompt].filter(Boolean).join("\n\n") || undefined;
 }
 
@@ -61,7 +61,7 @@ export class FollowUps {
   /** The run's turn ended done: Stop's follow-up message, with its place in the row; none past 3 in a row. */
   async after(ev: PluginEvents | undefined, l: Run) {
     const n = this.n.get(l.chatId) ?? 0;
-    if (!ev || n >= FOLLOW_MAX) return undefined;
+    if (!ev || l.noIonTools || n >= FOLLOW_MAX) return undefined;
     const f = await ev.stop(l, n > 0).catch(() => undefined);
     return f ? { ...f, n: n + 1 } : undefined;
   }
@@ -79,7 +79,7 @@ async function afterTool(
   l: Run & { harness?: string; viaIon?: string[] },
   call: AfterCall,
 ): Promise<object> {
-  if (!ev) return {};
+  if (!ev || l.noIonTools) return {};
   const servers = [...(l.viaIon ?? []), "ion"];
   // Each of its Claude calls (a patch, one per file, as before it ran; Task 5 review, Minor 8), in one ask: one budget
   // and one charge per tool call, at most 50 files (scan, 2026-11-28).

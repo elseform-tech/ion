@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { availableParallelism, homedir } from "node:os";
+import { homedir } from "node:os";
 import {
   type ApprovalRequest,
   type GateCall,
@@ -7,7 +7,6 @@ import {
   ResumeFailed,
   type Session,
 } from "@ion/adapter-kit";
-import { ionToolsOn, loadUserConfig } from "@ion/config";
 import { type Commands, EV } from "@ion/schema";
 import { getHarness, type HarnessEntry } from "../adapters/registry.js";
 import { agentAsks, byIon, chatCreated, chatFor, memoryOfRun, notRemembered, Readiness } from "./ready.js";
@@ -16,7 +15,7 @@ import { UserError } from "../api/errors.js";
 import { ionDirsOf } from "../access/index.js";
 import type { NeedsService } from "../needs/index.js";
 import type { Db, EventStore } from "../store/index.js";
-import { createRunQueue, maxRuns, type Queued } from "../scheduler/index.js";
+import { createRunQueue, type Queued } from "../scheduler/index.js";
 import { type AskOpts, type How, howOf, launchOpts, queuedLines, sentData, waitLine } from "./queued.js";
 import { resumeOpts, withKept } from "./kept.js";
 import { chatsView } from "../views/chats.js";
@@ -28,6 +27,7 @@ import { summarize } from "./brief.js";
 import type { GateAnswer } from "../gate/index.js";
 import { Approvals } from "./approvals.js";
 import { afterOf, type FollowUp, FollowUps, followUpAsk, promptHooks, tryContext } from "./plugin-runs.js";
+import { ionToolsOff, limitIn, type RunTools } from "./config-reads.js";
 import type { RunCtx } from "./run-ctx.js";
 import type { Between } from "./retry.js";
 import { keep, pause, planRetry, type RetryState, type RunError, type TryEnd } from "./retry.js";
@@ -73,22 +73,15 @@ type Launch = {
   request: string;
   /** This run's skills plugin (ion's data folder), when its agent takes skills from ion and some are on. */
   pluginDir?: string;
-  /** Its agent's own skill folders left out: ion's of the same name win (the user, 2026-11-29). */
-  leaveOut?: { skills: string[] };
-  /** "Use ion's tools" is off: none of Settings → Tools for this run (the user, 2026-11-29). */
-  noIonTools?: true;
   /** The skills you picked with "/" (the judge is told, in ion's words). */
   picked?: string[];
   // & your MCP servers for this run, read at its start (its retries keep them, whatever changes meanwhile): what
   // its agent is given, what ion's gateway serves (local ones ion runs, stopped when it ends), and what the agent's
   // process may not inherit from ion's environment (your keys' names and values); its agent's own tools ("Use its own
   // tools"), read at its start. & its keys (from launch to its end).
-} & Partial<Given & { own: OwnForRun }> &
+} & Partial<Given & { own: OwnForRun } & RunTools> &
   RunKeys &
   LaunchSandbox;
-
-const limitIn = (file: string) =>
-  maxRuns(loadUserConfig(file).config.resources.max_runs, availableParallelism());
 
 /** Starts runs on harnesses in each chat's own worktree, and stores everything they emit. One run per chat. */
 export class RunManager {
@@ -221,7 +214,7 @@ export class RunManager {
     const memory = memoryOfRun(this.ctx.configFile, this.db, l);
     if (memory) l.memory = memory;
     // "Use ion's tools" off (the user, 2026-11-29): none of Settings → Tools for this run, read once at its start.
-    if (!ionToolsOn(loadUserConfig(this.ctx.configFile).config)) l.noIonTools = true;
+    Object.assign(l, ionToolsOff(this.ctx.configFile));
     Object.assign(l, runKeys(this.ctx.mcp?.grants, l, !!(this.ctx.gate && l.h.adapter.gateCall)));
     this.launches.set(l.runId, l);
     const b: Between = { chatId: l.chatId, interrupt: false };
@@ -229,14 +222,14 @@ export class RunManager {
     let follow: Awaited<ReturnType<FollowUps["after"]>>;
     try {
       // A Stop hook's follow-up isn't a message of yours: no UserPromptSubmit (Task 4 review, Minor 2).
-      const blocked = l.followUp ? null : await promptHooks(this.events(l), l, b);
+      const blocked = l.followUp ? null : await promptHooks(this.ctx.pluginEvents, l, b);
       if (blocked !== null) return this.endFailed(l.chatId, l.runId, "hook_blocked", blocked);
       await this.setUp(l);
       const status = await this.tries(l, b);
       if (status === null) return;
       // Its end is written first: the chat isn't busy while a Stop hook runs (Task 4 review, Minor 6).
       this.finish(l, status);
-      if (status === "done") follow = await this.follow.after(this.events(l), l);
+      if (status === "done") follow = await this.follow.after(this.ctx.pluginEvents, l);
     } finally {
       // A run's local servers never outlive it.
       await l.bridges?.close();
@@ -258,8 +251,7 @@ export class RunManager {
     Object.assign(l, await skillsAndOwn(this.ctx, l));
     Object.assign(l, launchSandbox(l.h.adapter.sandbox, this.ctx, { ...l, harness: l.h.adapter.id }));
     Object.assign(l, await agentReport(this.ctx.report, { ...l, harness: l.h.adapter.id, label: l.h.label }));
-    const servers = l.noIonTools ? undefined : this.ctx.servers;
-    const yours = withOwnServers(await yourServers(this.store, servers, l), l.own);
+    const yours = withOwnServers(await yourServers(this.store, this.ctx.servers, l), l.own);
     // Every key of the run (its agent's own too): redacted from every event of the run, wherever it's stored from.
     const redact = redactor([...yours.secrets, l.mcpKey, l.gateKey, l.cliKey]);
     this.store.redactRun(l.runId, redact);
@@ -337,11 +329,11 @@ export class RunManager {
     const brief = () => summarize({ store: this.store, configFile: this.ctx.configFile }, l, b);
     const fresh = async () => {
       const first = freshText(await brief(), this.ctx.mcp?.memory);
-      const pluginContext = await tryContext(this.events(l), l, b, true);
+      const pluginContext = await tryContext(this.ctx.pluginEvents, l, b, true);
       return { ...l, resume: null, index: first.index, args: { ...l.args, text: first.text }, pluginContext };
     };
     if (!resume) return this.tryOnce(await fresh(), b);
-    const pluginContext = await tryContext(this.events(l), l, b, false);
+    const pluginContext = await tryContext(this.ctx.pluginEvents, l, b, false);
     const end = await this.tryOnce({ ...l, resume, pluginContext }, b);
     if (end.error?.code !== "resume_failed") {
       // A resumed session that fails for real (e.g. its context is too long) isn't resumed again.
@@ -462,9 +454,8 @@ export class RunManager {
       ...runMcp(this.ionServer(l), l.servers, l.envDrop),
       ...(l.pluginContext ? { context: l.pluginContext } : {}),
       ...(l.pluginDir ? { pluginDir: l.pluginDir } : {}),
-      ...(l.leaveOut ? { leaveOut: l.leaveOut } : {}),
       // With a home of ion's for an agent that loads what it finds by itself (Grok): only what ion gives it loads.
-      ...ownOpts(l.own, this.ctx.dataDir, l.runId),
+      ...ownOpts(l, this.ctx.dataDir),
       signal: new AbortController().signal,
       decide: (req: ApprovalRequest) => this.approvals.decide(l, req, roots),
       holding: this.approvals.holding(l.runId),
@@ -487,15 +478,7 @@ export class RunManager {
 
   /** A call that ran, from a run's after-tool hook: what plugins' hooks add for its agent; null if it isn't one. */
   after = (runId: string, payload: unknown, o: { tooLarge?: true } = {}) =>
-    afterOf(this.events(this.launches.get(runId)), this.launches.get(runId), payload, {
-      gate: this.approvals,
-      ...o,
-    });
-
-  /** Plugins' hooks for a run: none while "Use ion's tools" is off (the user, 2026-11-29). */
-  private events(l: { noIonTools?: true } | undefined) {
-    return l?.noIonTools ? undefined : this.ctx.pluginEvents;
-  }
+    afterOf(this.ctx.pluginEvents, this.launches.get(runId), payload, { gate: this.approvals, ...o });
 
   /** One of your servers given to a running run, for ion's gateway; null once the run ended. */
   upstream(runId: string, name: string): Served | null {

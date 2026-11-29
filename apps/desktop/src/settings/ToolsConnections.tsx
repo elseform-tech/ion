@@ -77,6 +77,21 @@ function ToolsButton(p: { s: McpToolInfo; open: boolean; onClick: () => void }) 
   );
 }
 
+/** What a server of yours needs, and whether ion's wins over an agent's own of its name. */
+function ServerMarks(p: {
+  s: McpToolInfo;
+  r: Merged<McpToolInfo>;
+  all: Merged<McpToolInfo>[];
+  agents: HarnessInfo[];
+}) {
+  return (
+    <>
+      <NeedMark needs={p.s.needs} missing={p.s.missing ?? []} />
+      <ShadowMark all={p.all} r={p.r} agents={p.agents} />
+    </>
+  );
+}
+
 function ServerRow(p: { s: McpToolInfo; part: Part; r: Merged<McpToolInfo>; all: Merged<McpToolInfo>[] }) {
   const { s, part, r } = p;
   const { error, clear, run, open, setOpen, signIn, saveKeys } = useAccess(part.client, s.id, part.set);
@@ -91,12 +106,7 @@ function ServerRow(p: { s: McpToolInfo; part: Part; r: Merged<McpToolInfo>; all:
         name={s.name}
         chip={chip}
         {...(chip === "Differs" && r.differs ? { chipTitle: r.differs } : {})}
-        marks={
-          <>
-            <NeedMark needs={s.needs} missing={missing} />
-            <ShadowMark all={p.all} r={r} agents={part.agents} />
-          </>
-        }
+        marks={<ServerMarks s={s} r={r} all={p.all} agents={part.agents} />}
         line={whereOf(s)}
         {...(s.origin ? { origin: s.origin } : {})}
         at={part.at === s.name}

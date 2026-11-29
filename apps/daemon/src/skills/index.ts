@@ -121,6 +121,44 @@ function infoOf(s: FoundSkill, state: State, readers: SkillReaders, own: OwnSwit
 
 export type Skills = ReturnType<typeof createSkills>;
 
+/**
+ * A Claude Code run's skills besides plugins': its own as they are while it brings its own (its settings files never
+ * load), and yours that are on; of a name both have, yours (the user, 2026-11-29: ion's wins).
+ */
+async function claudeRunSkills(
+  found: FoundSkill[],
+  r: Pick<SkillsForRun, "own" | "on">,
+  turnedOn: (found: FoundSkill[], on: string[]) => Promise<FoundSkill[]>,
+): Promise<FoundSkill[]> {
+  const mine = r.own ? found.filter((s) => ownerOf(s, { "claude-code": true }) === "claude-code") : [];
+  const yours = await turnedOn(
+    found.filter((s) => !mine.includes(s) && FOR_CLAUDE.includes(s.whose)),
+    r.on,
+  );
+  return [...mine.filter((s) => !yours.some((y) => y.name === s.name)), ...yours];
+}
+
+/** Which agent's own skills a chat on it leaves out, given what's on in ion and its project. */
+type LeftOutAsk = { on: string[]; projectDir: string | null; agent: string };
+
+/** The agent's own skills named like one that's on in ion, as folders (ion's wins; the user, 2026-11-29). */
+async function leftOutOf(
+  o: {
+    find: (projects: string[]) => FoundSkill[];
+    turnedOn: (found: FoundSkill[], on: string[]) => Promise<FoundSkill[]>;
+    home: string;
+  },
+  r: LeftOutAsk,
+): Promise<string[]> {
+  const whose = OWN_FOLDER[r.agent];
+  if (!whose) return [];
+  const found = o.find(r.projectDir ? [r.projectDir] : []);
+  const names = new Set((await o.turnedOn(found.filter(byConsent), r.on)).map((s) => s.name));
+  return found
+    .filter((s) => s.whose === whose && !s.project && names.has(s.name))
+    .map((s) => (s.where.startsWith("~/") ? join(o.home, s.where.slice(2)) : s.where));
+}
+
 /** Finds skills in your home's agents' folders (`CODEX_HOME`, `GROK_HOME`: yours for your own home only) and these projects'. */
 function finder(o: { home: string; ionDir?: string; env?: AgentsEnv }) {
   const env = o.env ?? (o.home === homedir() ? process.env : {});
@@ -216,16 +254,7 @@ export function createSkills(o: {
       const dir = pluginDirOf(o.dataDir, r.runId);
       const projects = r.projectDir ? [r.projectDir] : [];
       const found = r.fromIon === false ? [] : find(projects);
-      // Claude Code's own skills come as they are while it brings its own (its settings files never load).
-      const mine = r.own ? found.filter((s) => ownerOf(s, { "claude-code": true }) === "claude-code") : [];
-      const yours = await turnedOn(
-        found.filter((s) => !mine.includes(s) && FOR_CLAUDE.includes(s.whose)),
-        r.on,
-      );
-      // Ion's wins on a shared name (the user, 2026-11-29): Claude Code's own of that name is left out.
-      const names = new Set(yours.map((s) => s.name));
-      const own = mine.filter((s) => !names.has(s.name));
-      const given = [...own, ...yours, ...(r.plugins ?? [])];
+      const given = [...(await claudeRunSkills(found, r, turnedOn)), ...(r.plugins ?? [])];
       if (!given.length) {
         await rm(dir, { recursive: true, force: true });
         return null;
@@ -242,15 +271,7 @@ export function createSkills(o: {
      * The agent's own skill folders a chat leaves out (the user, 2026-11-29: ion's wins): each named like a skill
      * that's on in ion. Claude Code's are left out of its run plugin (`forRun`).
      */
-    async leftOut(r: { on: string[]; projectDir: string | null; agent: string }): Promise<string[]> {
-      const whose = OWN_FOLDER[r.agent];
-      if (!whose) return [];
-      const found = find(r.projectDir ? [r.projectDir] : []);
-      const names = new Set((await turnedOn(found.filter(byConsent), r.on)).map((s) => s.name));
-      return found
-        .filter((s) => s.whose === whose && !s.project && names.has(s.name))
-        .map((s) => (s.where.startsWith("~/") ? join(o.home, s.where.slice(2)) : s.where));
-    },
+    leftOut: (r: LeftOutAsk) => leftOutOf({ find, turnedOn, home: o.home }, r),
     /** A run's plugin, gone when the run ends. */
     remove: (runId: string) => rm(pluginDirOf(o.dataDir, runId), { recursive: true, force: true }),
     /** Plugins left by runs that never ended (ion stopped hard): gone when ion starts. */

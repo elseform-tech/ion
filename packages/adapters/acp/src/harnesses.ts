@@ -35,7 +35,7 @@ import {
 } from "./opencode-config.js";
 
 /** ion's wins on a shared name (the user, 2026-11-29): ion's servers' names, the agent's own skill folders left out. */
-export type Precedence = { servers: string[]; leaveOut: string[] };
+type Precedence = { servers: string[]; leaveOut: string[] };
 
 /** How to launch and sign in to an ACP agent. */
 export type AcpHarness = {
