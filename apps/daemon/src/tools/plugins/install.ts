@@ -116,7 +116,7 @@ export async function fetched(
  * The plugin's folder inside the fetched repo (Task 1 review: `--path` through a link copied a folder from outside
  * it): no part of the path may be a link, and its real place must be inside the repo's.
  */
-function folderIn(dir: string, path: string | undefined): string {
+export function folderIn(dir: string, path: string | undefined): string {
   const repo = realpathSync(dir);
   const p = resolve(repo, path ?? ".");
   if (p !== repo && !p.startsWith(`${repo}${sep}`)) throw new UserError(`No folder ${path} there`);

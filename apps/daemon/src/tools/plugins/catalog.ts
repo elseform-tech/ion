@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { type CatalogEntry, type PluginCatalog, type PluginPartKind, stripControl } from "@ion/schema";
 import { UserError } from "../../api/errors.js";
+import { folderIn } from "./install.js";
 import { readParts } from "./parts.js";
+import { smallEnough } from "./tree.js";
 
 /**
  * A Claude marketplace (`.claude-plugin/marketplace.json`) read as a catalog only (research, 2026-11-28: "a list of
@@ -63,11 +65,19 @@ function tagsOf(p: Obj): Pick<CatalogEntry, "category" | "keywords"> {
   return { ...(category ? { category } : {}), ...(words.length ? { keywords: words } : {}) };
 }
 
-/** Its parts by kind, read from its folder when that's in this repo (nothing is run). */
+/** The most a catalog entry's folder may hold for ion to count its parts. */
+const COUNT_MAX = { files: 2000, bytes: 50 * 1024 * 1024 };
+
+/**
+ * Its parts by kind, read from its folder when that's in this repo (nothing is run). The folder must be a real one
+ * inside the fetched repo (no `..`, nothing absolute, no link on the way: install's rules) and small enough; else no
+ * counts (Plan 24 Task 6 review, 2026-11-29: a hostile catalog could make ion walk folders outside it, uncapped).
+ */
 function countsOf(dir: string, s: Source, url: string): Pick<CatalogEntry, "counts"> {
   if (s.source !== url) return {};
   try {
-    const at = join(dir, s.path ?? ".");
+    const at = folderIn(dir, s.path);
+    if (!smallEnough(at, COUNT_MAX)) return {};
     const counts: Partial<Record<PluginPartKind, number>> = {};
     for (const p of readParts(at, at)) counts[p.kind] = (counts[p.kind] ?? 0) + 1;
     return Object.keys(counts).length ? { counts } : {};

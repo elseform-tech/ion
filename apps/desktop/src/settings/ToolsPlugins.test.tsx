@@ -309,6 +309,41 @@ describe("Settings → Tools → Plugins: installed", () => {
     );
   });
 
+  // Plan 24 Task 6 review, 2026-11-29: when ion can't fetch the commit again there's nothing to compare; the review
+  // says so as a problem, and turning it on is an explicit "Turn on anyway", never the usual button.
+  it("a review with nothing to compare says so, and only Turn on anyway turns it on", async () => {
+    const d = daemon({
+      list: [hookify({ parts: [part("skill:writing-rules", { changed: true })] })],
+      answer: (cmd) =>
+        cmd === "plugins.review"
+          ? {
+              hash: "h-now",
+              files: [],
+              newUses: [],
+              note: "ion couldn't fetch 0fbfda5 again to compare",
+              unseen: true,
+            }
+          : undefined,
+    });
+    await show(d);
+    fireEvent.click(await findRow("hookify"));
+    fireEvent.click(within(row("writing-rules")).getByRole("button", { name: "Review" }));
+    const note = await screen.findByText("ion couldn't fetch 0fbfda5 again to compare");
+    expect(note.className).toBe("perr");
+    expect(screen.queryByRole("button", { name: "Turn on as it is now" })).toBeNull();
+    const anyway = screen.getByRole("button", { name: "Turn on anyway" });
+    expect(anyway.className).toBe("btn");
+    fireEvent.click(anyway);
+    await waitFor(() =>
+      expect(d.call).toHaveBeenCalledWith("plugins.setPart", {
+        name: "hookify",
+        part: "skill:writing-rules",
+        on: true,
+        hash: "h-now",
+      }),
+    );
+  });
+
   it("Update available shows what changes per part; Update moves it", async () => {
     const d = daemon({
       list: [

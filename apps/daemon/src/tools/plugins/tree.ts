@@ -32,6 +32,23 @@ export function filesUnder(dir: string, skipped: string[] = []): string[] {
 }
 
 /**
+ * Whether a folder holds at most `max` files and bytes (links and `.git` not followed, no deeper than ion walks),
+ * stopping as soon as it's over: a catalog's folder is looked at before it's read (Plan 24 Task 6 review, 2026-11-29).
+ */
+export function smallEnough(dir: string, max: { files: number; bytes: number }): boolean {
+  const seen = { files: 0, bytes: 0 };
+  const over = (size: number) => ++seen.files > max.files || (seen.bytes += size) > max.bytes;
+  const walk = (at: string, depth: number): boolean =>
+    readdirSync(at).every((n) => {
+      const st = lstatSync(join(at, n));
+      if (st.isFile()) return !over(st.size);
+      const deeper = st.isDirectory() && n !== ".git" && depth < MAX_DEPTH;
+      return !deeper || walk(join(at, n), depth + 1);
+    });
+  return walk(dir, 0);
+}
+
+/**
  * A cheap stamp of a folder: each file's path, size and times (its change time can't be set back), and what was
  * left out. Not a hash of the contents: it says when to hash again (re-review, 2026-11-28).
  */

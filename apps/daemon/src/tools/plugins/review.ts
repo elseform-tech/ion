@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { PartReview } from "@ion/schema";
@@ -29,25 +30,46 @@ function scopeOf(id: string): (rel: string) => boolean {
   return () => true;
 }
 
-const textOf = (file: string): string | null => {
-  if (!existsSync(file)) return null;
-  const b = readFileSync(file);
-  return b.length > BYTES_MAX || b.includes(0) ? `(${b.length} bytes, not text)` : b.toString("utf8");
-};
+/** A file's bytes, or null when it isn't there. */
+const bytesOf = (file: string): Buffer | null => (existsSync(file) ? readFileSync(file) : null);
+const isText = (b: Buffer | null) => b === null || (b.length <= BYTES_MAX && !b.includes(0));
 
-/** Each file in scope that differs between the two folders, as a short diff. */
+const sizeOf = (b: Buffer) => (b.length < 1024 ? `${b.length} bytes` : `${Math.round(b.length / 1024)} KB`);
+const shaOf = (b: Buffer) => createHash("sha256").update(b).digest("hex").slice(0, 7);
+
+/**
+ * A file that isn't text (over 256 KB, or a NUL byte) and changed: its size and a short sha on each side, so a change
+ * of the same length is still seen (Plan 24 Task 6 review, 2026-11-29: they compared equal and dropped out).
+ */
+function binaryLine(a: Buffer | null, b: Buffer | null): string {
+  if (!a) return `not text, added: ${sizeOf(b!)} · sha ${shaOf(b!)}`;
+  if (!b) return `not text, removed: ${sizeOf(a)} · sha ${shaOf(a)}`;
+  const size = sizeOf(a) === sizeOf(b) ? sizeOf(a) : `${sizeOf(a)} → ${sizeOf(b)}`;
+  return `not text, changed: ${size} · sha ${shaOf(a)} → ${shaOf(b)}`;
+}
+
+/** Two versions of a file, byte for byte (null: not there). */
+const same = (a: Buffer | null, b: Buffer | null) => (a && b ? a.equals(b) : a === b);
+
+/** A changed file's diff: its lines, or (not text) its size and sha on each side. */
+const diffOf = (a: Buffer | null, b: Buffer | null): string =>
+  isText(a) && isText(b)
+    ? lineDiff(a?.toString("utf8") ?? null, b?.toString("utf8") ?? null)
+    : binaryLine(a, b);
+
+/** Each file in scope that differs between the two folders (byte for byte), as a short diff. */
 function diffs(was: string, now: string, inScope: (rel: string) => boolean): PartReview["files"] {
   const rels = [...new Set([...filesUnder(was), ...filesUnder(now)])].filter(inScope).sort();
   const out: PartReview["files"] = [];
   for (const rel of rels) {
-    const a = textOf(join(was, rel));
-    const b = textOf(join(now, rel));
-    if (a === b) continue;
+    const a = bytesOf(join(was, rel));
+    const b = bytesOf(join(now, rel));
+    if (same(a, b)) continue;
     if (out.length >= FILES_MAX) {
       out.push({ path: "…", diff: "more files changed" });
       break;
     }
-    out.push({ path: rel, diff: lineDiff(a, b) });
+    out.push({ path: rel, diff: diffOf(a, b) });
   }
   return out;
 }
@@ -67,8 +89,9 @@ export async function reviewPart(s: Shelf, o: AddOpts, k: KeptPlugin, partId: st
     const files = diffs(join(tmp, got.name, "source"), join(at, "source"), scopeOf(partId));
     return { hash: cur.hash, files, newUses };
   } catch {
+    // Nothing to show: said plainly, and turning it on is an explicit choice to do it unseen.
     const note = `ion couldn't fetch ${k.commit.slice(0, 7)} again to compare`;
-    return { hash: cur.hash, files: [], newUses, note };
+    return { hash: cur.hash, files: [], newUses, note, unseen: true };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

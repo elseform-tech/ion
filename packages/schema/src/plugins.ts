@@ -81,6 +81,8 @@ export type PartReview = {
   newUses: PluginUse[];
   /** Why there's no diff to show (the commit can't be fetched again). */
   note?: string;
+  /** Nothing could be compared: turning it on is turning it on unseen (Plan 24 Task 6 review, 2026-11-29). */
+  unseen?: true;
 };
 
 /**

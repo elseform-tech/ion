@@ -278,6 +278,29 @@ const DiffText = ({ text }: { text: string }) => (
   </pre>
 );
 
+/** Cancel, and Turn on as it is now; with nothing to compare, a plain Turn on anyway (Plan 24 Task 6 review, 2026-11-29). */
+function ReviewActs(p: {
+  review: PartReview | null;
+  unseen: boolean;
+  done: (turned: boolean, r?: PartReview) => void;
+}) {
+  return (
+    <div className="acts">
+      <button className="btn" type="button" onClick={() => p.done(false)}>
+        Cancel
+      </button>
+      <button
+        className={p.unseen ? "btn" : "btn pri"}
+        type="button"
+        disabled={!p.review}
+        onClick={() => p.done(true, p.review!)}
+      >
+        {p.unseen ? "Turn on anyway" : "Turn on as it is now"}
+      </button>
+    </div>
+  );
+}
+
 /**
  * Review of a changed part (the user, 2026-11-28): its changed files against the commit installed and what it newly
  * uses, then Turn on as it is now (the hash shown here: files changed again since are refused).
@@ -297,15 +320,17 @@ export function ReviewPanel(p: {
     () => run(client.call("plugins.review", { name: plugin, part: id }), setReview),
     [client, plugin, id, run],
   );
+  const unseen = !!review?.unseen;
   return (
     <div className="pdiff">
       {error && <div className="warn">{error}</div>}
+      {review && unseen && <div className="perr">{review.note}</div>}
       {review && (
         <>
           <div>
             <Uses uses={review.newUses} fresh /> {review.newUses.length > 0 && "· "}against{" "}
             <span className="mono">{p.commit.slice(0, 7)}</span>
-            {review.note && <span className="warn"> · {review.note}</span>}
+            {review.note && !unseen && <span className="warn"> · {review.note}</span>}
           </div>
           {review.files.map((f) => (
             <Fragment key={f.path}>
@@ -315,14 +340,7 @@ export function ReviewPanel(p: {
           ))}
         </>
       )}
-      <div className="acts">
-        <button className="btn" type="button" onClick={() => p.done(false)}>
-          Cancel
-        </button>
-        <button className="btn pri" type="button" disabled={!review} onClick={() => p.done(true, review!)}>
-          Turn on as it is now
-        </button>
-      </div>
+      <ReviewActs review={review} unseen={unseen} done={p.done} />
     </div>
   );
 }
