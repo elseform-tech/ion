@@ -65,9 +65,46 @@ describe("ion's question when its sandbox blocked something", () => {
     await o.blocked(hook, at);
     o.answer(needs.open()[0]!.needId, 1);
     expect(needs.open()).toEqual([]);
-    expect(await o.allowed(hook)).toBe(true);
-    o.used(hook.key);
-    expect(await o.allowed(hook)).toBe(false);
+    expect(await o.allowed(hook, "c1")).toBe(true);
+    o.used(hook.key, "c1");
+    expect(await o.allowed(hook, "c1")).toBe(false);
+  });
+
+  // Security review, 2026-11-29: Allow once was global: any chat's next run of it, whatever it ran then, used it. It is
+  // for the chat that asked and what it ran then; only that chat's server is started again.
+  it("Allow once is for the chat that asked and what it ran then", async () => {
+    const o = fresh();
+    const heard: string[] = [];
+    o.onAllow((k, chatId) => heard.push(`${k} ${chatId}`));
+    await o.blocked(hook, at);
+    o.answer(needs.open()[0]!.needId, "Allow once");
+    expect(heard).toEqual(["hook:h1 c1"]);
+    expect(await o.allowed(hook, "c2")).toBe(false);
+    expect(await o.allowed({ ...hook, hash: "b" }, "c1")).toBe(false);
+    o.used(hook.key, "c2");
+    expect(await o.allowed(hook, "c1")).toBe(true);
+  });
+
+  // Security review, 2026-11-29: an Always whose signing failed (the keychain didn't answer) rejected a promise
+  // nothing caught, which could stop the daemon. It's caught: your yes holds once in that chat, the question is
+  // asked again (Always wasn't kept), and the next Always is kept.
+  it("an Always that can't be kept holds once, asks again, and the next one is kept", async () => {
+    let fail = true;
+    const flaky = async (t: string) => {
+      if (fail) throw new Error("keychain locked");
+      return `m:${t}`;
+    };
+    const o = new Outside({ store, db, needs, sign: flaky, file });
+    await o.blocked(hook, at);
+    o.answer(needs.open()[0]!.needId, "Always");
+    await o.settled();
+    expect(await o.allowed(hook, "c1")).toBe(true);
+    expect(needs.open().map((n) => n.summary)).toEqual(["Let Log write outside the chat's folder?"]);
+    fail = false;
+    o.answer(needs.open()[0]!.needId, "Always");
+    await o.settled();
+    o.used(hook.key, "c1");
+    expect(await o.allowed(hook, "c2")).toBe(true);
   });
 
   it("Always is remembered (across a restart) until what it runs changes, then asks again", async () => {
@@ -78,18 +115,18 @@ describe("ion's question when its sandbox blocked something", () => {
     o.answer(needs.open()[0]!.needId, "Always");
     await o.settled();
     expect(heard).toEqual(["hook:h1"]);
-    o.used(hook.key);
-    expect(await fresh().allowed(hook)).toBe(true);
+    o.used(hook.key, "c1");
+    expect(await fresh().allowed(hook, "c2")).toBe(true);
     expect(await fresh().always(hook.key, hook.hash)).toBe(true);
     const changed = { ...hook, hash: "b" };
-    expect(await fresh().allowed(changed)).toBe(false);
+    expect(await fresh().allowed(changed, "c1")).toBe(false);
     await fresh().blocked(changed, at);
     expect(needs.open()).toHaveLength(1);
   });
 
   it("an Always written by hand isn't taken", async () => {
     writeFileSync(file, JSON.stringify({ always: { "hook:h1": "made-up" } }));
-    expect(await fresh().allowed(hook)).toBe(false);
+    expect(await fresh().allowed(hook, "c1")).toBe(false);
   });
 
   it("No isn't asked again in that chat; another chat is asked", async () => {
@@ -98,7 +135,7 @@ describe("ion's question when its sandbox blocked something", () => {
     o.answer(needs.open()[0]!.needId, "No");
     await o.blocked(hook, at);
     expect(needs.open()).toEqual([]);
-    expect(await o.allowed(hook)).toBe(false);
+    expect(await o.allowed(hook, "c1")).toBe(false);
     await o.blocked(hook, { chatId: "c2", runId: "r2" });
     expect(needs.open()).toHaveLength(1);
   });
@@ -108,9 +145,9 @@ describe("ion's question when its sandbox blocked something", () => {
     await o.blocked(hook, at);
     o.answer(needs.open()[0]!.needId, 2);
     await o.settled();
-    expect(await o.allowed(hook)).toBe(true);
+    expect(await o.allowed(hook, "c1")).toBe(true);
     o.forget(hook.key);
-    expect(await o.allowed(hook)).toBe(false);
+    expect(await o.allowed(hook, "c1")).toBe(false);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ always: {} });
   });
 });

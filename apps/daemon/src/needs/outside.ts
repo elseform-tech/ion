@@ -38,9 +38,10 @@ type Deps = { store: EventStore; db: Db; needs: NeedsService; sign: Sign; file: 
  */
 export class Outside {
   private readonly open = new Map<string, { needId: string; thing: OutsideThing }>();
-  private readonly once = new Set<string>();
+  /** Allow once, by key: for the chat that asked and what it ran then (security review, 2026-11-29). */
+  private readonly once = new Map<string, { chatId: string; hash: string }>();
   private readonly no = new Set<string>();
-  private readonly listeners: ((key: string) => void)[] = [];
+  private readonly listeners: ((key: string, chatId: string) => void)[] = [];
   private pending: Promise<void> = Promise.resolve();
 
   constructor(private readonly d: Deps) {}
@@ -80,18 +81,23 @@ export class Outside {
     return !!mark && sameMark(mark, await this.markOf(key, hash).catch(() => ""));
   }
 
-  /** Whether it may run outside ion's sandbox now: Always, or an Allow once not used yet. */
-  async allowed(t: Pick<OutsideThing, "key" | "hash">): Promise<boolean> {
-    return this.once.has(t.key) || (await this.always(t.key, t.hash));
+  /** Whether it may run outside ion's sandbox now, in this chat: Always, or this chat's Allow once, not used yet. */
+  async allowed(t: Pick<OutsideThing, "key" | "hash">, chatId: string): Promise<boolean> {
+    const o = this.once.get(t.key);
+    if (o && o.chatId === chatId && o.hash === t.hash) return true;
+    return this.always(t.key, t.hash);
   }
 
-  /** It ran outside: an Allow once is used up. */
-  used(key: string): void {
-    this.once.delete(key);
+  /** It ran outside in this chat: that chat's Allow once is used up. */
+  used(key: string, chatId: string): void {
+    if (this.once.get(key)?.chatId === chatId) this.once.delete(key);
   }
 
-  /** Called with its key when you allow something (a server is started again, outside); returns how to stop. */
-  onAllow(f: (key: string) => void): () => void {
+  /**
+   * Called with its key and the chat that asked when you allow something (that chat's server starts again, outside);
+   * returns how to stop.
+   */
+  onAllow(f: (key: string, chatId: string) => void): () => void {
     this.listeners.push(f);
     return () => {
       const i = this.listeners.indexOf(f);
@@ -102,8 +108,12 @@ export class Outside {
   /** Blocked by the sandbox: asked in the chat, unless asked already, allowed, or you said No in this chat. */
   async blocked(t: OutsideThing, at: { chatId: string; runId: string }): Promise<void> {
     if (this.open.has(t.key) || this.no.has(`${at.chatId}\0${t.key}`)) return;
-    if (await this.allowed(t)) return;
+    if (await this.allowed(t, at.chatId)) return;
     if (this.open.has(t.key)) return;
+    this.ask(t, at);
+  }
+
+  private ask(t: OutsideThing, at: { chatId: string; runId: string }): void {
     const needId = this.d.needs.raiseAsk({
       ...at,
       question: questionOf(t),
@@ -144,23 +154,26 @@ export class Outside {
     const need = needsView.find(this.d.db, needId);
     this.d.needs.answered(needId, label, "chat");
     this.open.delete(key);
-    if (label === NO) {
-      if (need) this.no.add(`${need.chatId}\0${key}`);
-      return;
-    }
-    if (label === ONCE) {
-      this.once.add(key);
-      return this.allow(key);
-    }
+    if (!need) return;
+    if (label === NO) return void this.no.add(`${need.chatId}\0${key}`);
+    this.once.set(key, { chatId: need.chatId, hash: thing.hash });
+    if (label === ONCE) return this.allow(key, need.chatId);
+    // Kept signed; one that can't be kept (the keychain didn't answer) holds once here and is asked again, and the
+    // chain goes on (security review, 2026-11-29: a rejection here was caught by nothing).
     this.pending = this.pending.then(async () => {
-      const mark = await this.markOf(key, thing.hash);
-      this.write({ ...this.read(), [key]: mark });
-      this.allow(key);
+      try {
+        const mark = await this.markOf(key, thing.hash);
+        this.write({ ...this.read(), [key]: mark });
+      } catch (e) {
+        console.warn(`ion couldn't keep your Always for ${thing.name}: ${(e as Error).message}`);
+        this.ask(thing, need);
+      }
+      this.allow(key, need.chatId);
     });
   }
 
-  private allow(key: string): void {
-    for (const f of this.listeners) f(key);
+  private allow(key: string, chatId: string): void {
+    for (const f of this.listeners) f(key, chatId);
   }
 
   /** Resolves once your last Always is kept. */

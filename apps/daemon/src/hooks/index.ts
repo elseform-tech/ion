@@ -209,7 +209,7 @@ export class Hooks {
 
   private async plugins(run: PluginRun, call: CheckedCall, o: PluginHooks): Promise<BeforeAnswer> {
     if (this.stopped) return { failed: true };
-    const p = this.pluginPlace(run, await this.letOut(o.parts));
+    const p = this.pluginPlace(run, await this.letOut(o.parts, run.chatId));
     const at = { run: { ...p.run, ...(o.split ? { split: true } : {}) }, box: p.box };
     return runPluginHooks(o.parts, o.translate(call), at, p.keeper);
   }
@@ -221,7 +221,7 @@ export class Hooks {
   pluginsOn(run: PluginRun, input: EventInput, parts: HookPart[]): Promise<EventSay> {
     if (run.chatId.startsWith("ion:") || !parts.length || this.stopped) return Promise.resolve({});
     return this.track(
-      this.letOut(parts).then((out) => {
+      this.letOut(parts, run.chatId).then((out) => {
         const p = this.pluginPlace(run, out);
         return runEventHooks(parts, input, { run: p.run, box: p.box }, p.keeper);
       }),
@@ -275,13 +275,18 @@ export class Hooks {
   }
 
   /** The parts you let out of the sandbox now (by key). */
-  private async letOut(parts: HookPart[]): Promise<Set<string>> {
+  private async letOut(parts: HookPart[], chatId: string): Promise<Set<string>> {
     const gate = this.o.outside;
     if (!gate) return new Set();
     const keys = await Promise.all(
-      parts.map(async (p) => ((await gate.allowed(partThing(p))) ? partThing(p).key : null)),
+      parts.map(async (p) => ((await gate.allowed(partThing(p), chatId)) ? partThing(p).key : null)),
     );
     return new Set(keys.filter((k): k is string => k !== null));
+  }
+
+  /** Whether you let this hook out of the sandbox for this chat. */
+  private async isOut(t: ReturnType<typeof ownThing>, chatId: string | null): Promise<boolean> {
+    return !!chatId && !!this.o.outside && (await this.o.outside.allowed(t, chatId));
   }
 
   /** A hook ran: one let out uses up an Allow once; one the sandbox blocked is asked about in its chat. */
@@ -292,9 +297,9 @@ export class Hooks {
     at: { chatId?: string | null; runId?: unknown },
   ): void {
     const gate = this.o.outside;
-    if (!gate) return;
-    if (wasOut) return gate.used(t.key);
-    if (!wasBlocked(r) || !at.chatId || typeof at.runId !== "string") return;
+    if (!gate || !at.chatId) return;
+    if (wasOut) return gate.used(t.key, at.chatId);
+    if (!wasBlocked(r) || typeof at.runId !== "string") return;
     void gate.blocked(t, { chatId: at.chatId, runId: at.runId }).catch(() => {});
   }
 
@@ -359,7 +364,7 @@ export class Hooks {
     const folder = this.folderOf(w);
     const sb = this.o.sandbox;
     const thing = ownThing(h);
-    const out = !!folder.worktree && !!this.o.outside && (await this.o.outside.allowed(thing));
+    const out = !!folder.worktree && (await this.isOut(thing, w.chatId));
     const box =
       sb && (folder.worktree || folder.unchecked) ? worktreeSandbox(sb, folder.worktree ?? null, out) : null;
     const run = {

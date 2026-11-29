@@ -106,8 +106,8 @@ export function givenToRun(
     ...(out
       ? {
           outside: {
-            allowed: (t) => out.allowed(t),
-            used: (k) => out.used(k),
+            allowed: (t) => out.allowed(t, l.chatId),
+            used: (k) => out.used(k, l.chatId),
             blocked: (t) => void out.blocked(t, l).catch(() => {}),
           },
         }
@@ -120,8 +120,9 @@ export function givenToRun(
     ...sandboxOf(o),
   });
   for (const s of local) given.upstreams.set(s.name, bridges.get(s.name) as LocalUpstream);
-  // You let one out while the run goes on: it starts again, outside, on its next request.
-  const off = out && local.length ? out.onAllow((key) => bridges.retry(key)) : () => {};
+  // You let one out while the run goes on: this chat's starts again, outside, on its next request (not other chats').
+  const retry = (key: string, chatId: string) => chatId === l.chatId && bridges.retry(key);
+  const off = out && local.length ? out.onAllow(retry) : () => {};
   const close = async () => {
     off();
     await bridges.close();
