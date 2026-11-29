@@ -102,8 +102,14 @@ export async function applyUpdate(s: Shelf, o: AddOpts, k: KeptPlugin, u: Plugin
   const folder = s.folderOf(k.name);
   const old = `${folder}.old-${Date.now()}`;
   try {
-    const src = { source: k.source, commit: u.commit, ...(k.path ? { path: k.path } : {}) };
-    const got = await staged(o, tmp.dir, { ...src, ...(k.local ? { local: true } : {}) });
+    // Still a folder you added (tour, 2026-11-29: an update dropped "local", so it read as pinned).
+    const src = {
+      source: k.source,
+      commit: u.commit,
+      ...(k.path ? { path: k.path } : {}),
+      ...(k.local ? { local: true } : {}),
+    };
+    const got = await staged(o, tmp.dir, src);
     if (got.name !== k.name)
       throw new UserError(`Its name is ${got.name} at that commit: install it on its own`);
     renameSync(folder, old);

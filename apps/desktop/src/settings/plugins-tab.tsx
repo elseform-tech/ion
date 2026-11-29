@@ -4,7 +4,7 @@ import type { HarnessInfo, InstalledPlugin, ToolsInfo } from "@ion/schema";
 import { useState } from "react";
 import { useCallError } from "../callError.js";
 import { IconTabs } from "./IconTabs.js";
-import { Discover } from "./plugins-discover.js";
+import { Discover, isLocal } from "./plugins-discover.js";
 import { type PluginsData, useCatalogs } from "./plugins-data.js";
 import type { Whose } from "./tools-own.js";
 import { Installed } from "./ToolsPlugins.js";
@@ -98,12 +98,12 @@ export function PluginsTab(p: {
   const [asking, setAsking] = useState<InstalledPlugin | null>(null);
   const [error, run] = useCallError();
   const addPlugin = (source: string) =>
-    run(p.client.call("plugins.add", { source }), (k) => {
+    run(p.client.call("plugins.add", { source, ...(isLocal(source) ? { local: true } : {}) }), (k) => {
       setAsking(k);
       p.setAdding(false);
     });
   const addCatalog = (source: string) =>
-    run(p.client.call("plugins.addCatalog", { source }), () => {
+    run(p.client.call("plugins.addCatalog", { source, ...(isLocal(source) ? { local: true } : {}) }), () => {
       cats.reload();
       p.setAdding(false);
     });

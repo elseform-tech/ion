@@ -3157,7 +3157,8 @@ const TOOLS={
           {n:'sentry',w:'<code>sentry-mcp</code>',who:['grok'],differs:'Runs something else'},
           {n:'fs',w:'<code>fs-mcp /tmp</code>',who:['gemini'],off:true}],
   repo:[{id:'repotool',n:'repotool',on:false}],
-  /* each agent's own plugins: read-only; "Use in all agents" installs ion's copy (all parts off) and leaves the agent's
+  /* each agent's own plugins: read-only; "Use in all agents" (Claude Code's: ion finds where it came from in its catalog list;
+   another agent's says nothing, tour 2026-11-29) installs ion's copy (all parts off) and leaves the agent's
      own as it is; one also in ion says so (Plan 24 Review Focus 3: installed twice, only ion's copy's hooks run in ion) */
   plugins:[{n:'superpowers',who:['claude','grok'],what:['14 skills, 1 hook','Its hooks don’t run in ion (Claude Code), run too (Grok Build)'],twice:true},
            {n:'frontend-design',who:['grok'],what:['1 skill','Its hooks run too']},
@@ -3221,7 +3222,8 @@ const CATALOGS=[
     {n:'team-rules',d:'Shared review rules',left:'folder outside the repo'}]},
   ];
 /* suggested: a few well-known public catalogs, each with where it comes from; ion doesn't vet them (no badge) */
-const CAT_SUGG=[{n:'superpowers-marketplace',url:'github.com/obra/superpowers-marketplace',k:2},{n:'agent-plugins',url:'github.com/example-org/agent-plugins',k:9}];
+/* real, checked to exist (2026-11-29): the app suggests claude-plugins-official too, added here already; what each is, not a count (ion hasn't read it yet) */
+const CAT_SUGG=[{n:'superpowers-marketplace',url:'github.com/obra/superpowers-marketplace',d:'Skills and workflows for planning, testing and debugging'}];
 let plugView='installed', plugOpen=new Set(['hookify']), plugAsk='commit-guard', catAdd=false, plugUpd=null, plugQ='', plugCat='', plugReview=null;
 let toolTab='mcp', keyOpen=null, toolAt=null, toolWho='all';
 /* whose faces: ion's, then each agent's ("From Claude Code") */
@@ -3273,13 +3275,13 @@ function plugRow(p){
 function plugInstalled(){
   const mine=toolWho==='all'||toolWho==='ion'?`<div class="group">${PLUGINS.map(plugRow).join('')}</div>`:'';
   const own=TOOLS.plugins.filter(twho);
-  return mine+(own.length?`<div class="group"><div class="srow ev"><div class="g">In your agents</div></div>${own.map(x=>trow('puzzle',x.n,x.twice?'Also in ion':null,x.what.map(w=>`<span class="part">${w}</span>`).join(''),tfaces(x.who),x.twice?'':`<button class="btn" type="button" data-puse="${esc(x.n)}">Use in all agents</button>`)).join('')}</div>`:'');
+  return mine+(own.length?`<div class="group"><div class="srow ev"><div class="g">In your agents</div></div>${own.map(x=>trow('puzzle',x.n,x.twice?'Also in ion':null,x.what.map(w=>`<span class="part">${w}</span>`).join(''),tfaces(x.who),x.twice||!x.who.includes('claude')?'':`<button class="btn" type="button" data-puse="${esc(x.n)}">Use in all agents</button>`)).join('')}</div>`:'');
 }
 /* the search box and category filter: by name, description and keywords; categories from the catalogs' own */
 const plugCats=()=>[...new Set(CATALOGS.flatMap(c=>c.plugins.map(p=>p.c).filter(Boolean)))].sort();
 const plugHit=p=>(!plugCat||p.c===plugCat)&&(!plugQ||`${p.n} ${p.d}`.toLowerCase().includes(plugQ.toLowerCase()));
 function plugDiscover(){
-  return `<div class="group"><div class="srow find"><input class="fin" type="search" placeholder="Search" aria-label="Search plugins" value="${esc(plugQ)}" data-pq><select class="fin" aria-label="Category" data-pcat><option value="">All</option>${plugCats().map(c=>`<option${c===plugCat?' selected':''}>${c}</option>`).join('')}</select></div></div>`+(CAT_SUGG.length?`<div class="group"><div class="srow ev"><div class="g">Suggested</div></div>${CAT_SUGG.map(c=>trow('library',c.n,null,`<span class="part">${esc(c.url)}</span><span class="part">${c.k} plugins</span>`,'',`<button class="btn" type="button" data-catsugg="${esc(c.n)}">Add</button>`)).join('')}</div>`:'')+CATALOGS.map(c=>`<div class="group"><div class="srow ev cat"><div class="g"><i data-lucide="library"></i>${esc(c.n)}<span class="s">${esc(c.url)}</span><span class="s mono" title="Read at this commit">${c.sha}</span></div><button class="ib" type="button" title="Check for a newer commit" aria-label="Check for a newer commit"><i data-lucide="refresh-cw"></i></button><button class="ib" type="button" title="Remove catalog" aria-label="Remove catalog"><i data-lucide="x"></i></button></div>`
+  return `<div class="group"><div class="srow find"><input class="fin" type="search" placeholder="Search" aria-label="Search plugins" value="${esc(plugQ)}" data-pq><select class="fin" aria-label="Category" data-pcat><option value="">All</option>${plugCats().map(c=>`<option${c===plugCat?' selected':''}>${c}</option>`).join('')}</select></div></div>`+(CAT_SUGG.length?`<div class="group"><div class="srow ev"><div class="g">Suggested</div></div>${CAT_SUGG.map(c=>trow('library',c.n,null,`<span class="part">${esc(c.url)}</span><span class="part">${esc(c.d)}</span>`,'',`<button class="btn" type="button" data-catsugg="${esc(c.n)}">Add</button>`)).join('')}</div>`:'')+CATALOGS.map(c=>`<div class="group"><div class="srow ev cat"><div class="g"><i data-lucide="library"></i>${esc(c.n)}<span class="s">${esc(c.url)}</span><span class="s mono" title="Read at this commit">${c.sha}</span></div><button class="ib" type="button" title="Check for a newer commit" aria-label="Check for a newer commit"><i data-lucide="refresh-cw"></i></button><button class="ib" type="button" title="Remove catalog" aria-label="Remove catalog"><i data-lucide="x"></i></button></div>`
     +c.plugins.filter(plugHit).map(p=>{
       const ask=plugAsk===p.n&&p.ask;
       const row=trow('puzzle',p.n,null,`<span class="part">${esc(p.d)}</span>${p.left?`<span class="part warn">Left out: ${p.left}</span>`:''}`,p.k?pcounts(p.k):'',

@@ -109,7 +109,9 @@ function UpdateRows(p: {
   const CHANGE = { changed: "Changed", new: "New", removed: "Removed" } as const;
   return (
     <>
-      {u.parts.map((x) => {
+      {u.parts.map((c) => {
+        // A hook's event is in its id ("hook:Stop-2"): where it runs says when (tour, 2026-11-29: it said only "ion").
+        const x = c.kind === "hook" ? { ...c, event: c.id.slice(5).replace(/-\d+$/, "") } : c;
         const [Icon, kind] = KIND[x.kind];
         return (
           <div key={x.id} className="trow sub">
@@ -157,7 +159,9 @@ type RowProps = {
 };
 
 /** The plugin's own row: name and chips, source and commit, kinds, Update, "n of m on", its menu, the chevron. */
-function PluginHead(p: RowProps & { open: boolean; toggle: () => void; showUpdate: () => void }) {
+function PluginHead(
+  p: RowProps & { open: boolean; toggle: () => void; showUpdate: () => void; updating: boolean },
+) {
   const k = p.plugin;
   const rows = rowsOf(k.parts);
   const on = rows.filter((r) => r.parts.some((x) => x.on)).length;
@@ -191,11 +195,11 @@ function PluginHead(p: RowProps & { open: boolean; toggle: () => void; showUpdat
 }
 
 /** A plugin row's end: Update when one was found, "n of m on", its menu, the chevron. */
-function HeadActs(p: RowProps & { showUpdate: () => void; on: number; all: number }) {
+function HeadActs(p: RowProps & { showUpdate: () => void; on: number; all: number; updating: boolean }) {
   const k = p.plugin;
   return (
     <div className="acts2">
-      {k.update && (
+      {k.update && !p.updating && (
         <button
           className="btn"
           type="button"
@@ -255,7 +259,13 @@ function PluginRow(p: RowProps) {
   const k = p.plugin;
   return (
     <>
-      <PluginHead {...p} open={open && !upd} toggle={() => setOpen(!open)} showUpdate={() => setUpd(true)} />
+      <PluginHead
+        {...p}
+        updating={upd}
+        open={open && !upd}
+        toggle={() => setOpen(!open)}
+        showUpdate={() => setUpd(true)}
+      />
       {upd && k.update && (
         <UpdateRows
           plugin={k}
@@ -297,8 +307,10 @@ function OwnPluginRow(p: OwnProps & { r: Merged<OwnPluginInfo> }) {
   const off = offIn(r, p.info.own, "plugins", p.agents);
   if (off) return <OwnRow icon={Puzzle} r={r} agents={p.agents} off={off} line={line} />;
   const twice = p.mine.includes(r.name);
+  // ion can find where a plugin came from only for Claude Code (its catalog list): the others offer nothing.
+  const from = r.agents.includes("claude-code") ? "claude-code" : null;
   const differs = r.differs ? "Differs" : null;
-  const use = () => p.use(p.client.call("plugins.useInAll", { agent: r.agents[0]!, name: r.name }), p.put);
+  const use = () => p.use(p.client.call("plugins.useInAll", { agent: from!, name: r.name }), p.put);
   return (
     <ToolRow
       icon={Puzzle}
@@ -307,7 +319,7 @@ function OwnPluginRow(p: OwnProps & { r: Merged<OwnPluginInfo> }) {
       line={line}
       mid={<Faces who={r.agents} agents={p.agents} />}
       end={
-        twice ? null : (
+        twice || !from ? null : (
           <button className="btn" type="button" onClick={use}>
             Use in all agents
           </button>

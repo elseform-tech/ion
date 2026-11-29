@@ -206,6 +206,8 @@ describe("Settings → Tools → Plugins: installed", () => {
       on: true,
     });
     expect(within(row("writing-rules")).queryByRole("switch", { name: "Refuse if it fails" })).toBeNull();
+    // Tour, 2026-11-29: a turn's end can't refuse anything, so it has no such switch.
+    expect(within(row("A turn ends")).queryByRole("switch", { name: "Refuse if it fails" })).toBeNull();
   });
 
   it("Changed: Review shows the diff and new uses, then turns it on as it is now", async () => {
@@ -272,6 +274,8 @@ describe("Settings → Tools → Plugins: installed", () => {
     expect(within(row("docs")).getByText("New: network")).toBeTruthy();
     expect(within(row("/hookify")).getByText("Removed")).toBeTruthy();
     expect(screen.getByText("0fbfda5 → 4e2a9c1")).toBeTruthy();
+    // Tour, 2026-11-29: the row's own Update goes while its changes show (the bar has one).
+    expect(within(row("hookify")).queryByRole("button", { name: "Update" })).toBeNull();
     expect(d.call.mock.calls.some(([c]) => c === "plugins.update")).toBe(false);
     const bar = screen.getByText("0fbfda5 → 4e2a9c1").closest(".srow") as HTMLElement;
     fireEvent.click(within(bar).getByRole("button", { name: "Update" }));
@@ -292,6 +296,13 @@ describe("Settings → Tools → Plugins: installed", () => {
         version: "1",
         bundles: { skills: 1, servers: 0, commands: 4, agents: 1 },
       },
+      // Tour, 2026-11-29: ion can tell where only Claude Code's came from; another agent's offers nothing.
+      {
+        agent: "codex",
+        name: "sales",
+        version: "1",
+        bundles: { skills: 1, servers: 0, commands: 0, agents: 0 },
+      },
     ];
     const d = daemon({
       own,
@@ -304,6 +315,7 @@ describe("Settings → Tools → Plugins: installed", () => {
       .getAllByText("hookify", { selector: ".tname" })
       .map((e) => e.closest(".trow") as HTMLElement);
     expect(within(both.at(-1)!).getByText("Also in ion")).toBeTruthy();
+    expect(within(row("sales")).queryByRole("button")).toBeNull();
     fireEvent.click(within(row("superpowers")).getByRole("button", { name: "Use in all agents" }));
     await waitFor(() =>
       expect(d.call).toHaveBeenCalledWith("plugins.useInAll", { agent: "claude-code", name: "superpowers" }),
@@ -435,6 +447,31 @@ describe("a plugin's parts on the other tabs", () => {
         name: "hookify",
         part: "skill:writing-rules",
         on: false,
+      }),
+    );
+  });
+});
+
+describe("a catalog on this computer", () => {
+  // Tour, 2026-11-29: installing from a catalog you added from a folder said "needs --local".
+  it("installs its plugins as local, as you added it", async () => {
+    const local: SavedCatalog = {
+      ...shelf,
+      source: "/home/you/cat",
+      plugins: [{ name: "kit", source: "/home/you/cat", path: "plugins/kit" }],
+      notes: [],
+    };
+    const d = daemon({
+      answer: (cmd) => (cmd === "plugins.catalogs" ? { added: [local], suggested: [] } : undefined),
+    });
+    await show(d);
+    fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
+    fireEvent.click(within(await findRow("kit")).getByRole("button", { name: "Install" }));
+    await waitFor(() =>
+      expect(d.call).toHaveBeenCalledWith("plugins.add", {
+        source: "/home/you/cat",
+        path: "plugins/kit",
+        local: true,
       }),
     );
   });

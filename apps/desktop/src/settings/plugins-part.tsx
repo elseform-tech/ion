@@ -186,7 +186,11 @@ export function PartRow(p: {
 /** A part's controls: Review when changed, Refuse if it fails for a hook ion runs, its switch (none if it can't run). */
 function PartEnd(p: { row: PartRowData; acts: PartActs; name: string }) {
   const first = p.row.parts[0]!;
-  const ionHook = first.kind === "hook" && first.runsIn === "ion";
+  // Only where a failure can refuse: a call (before a tool) or a message (before it's sent); the daemon's rule.
+  const ionHook =
+    first.kind === "hook" &&
+    first.runsIn === "ion" &&
+    ["PreToolUse", "UserPromptSubmit"].includes(first.event ?? "");
   return (
     <div className="acts2">
       {first.changed && p.acts.review && (

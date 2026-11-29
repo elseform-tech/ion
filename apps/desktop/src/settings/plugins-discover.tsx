@@ -16,6 +16,9 @@ import { Counts, shortSource } from "./ToolsPlugins.js";
 
 type Find = { q: string; cat: string };
 
+/** A folder or a file:// URL: what you typed or added from this computer (`--local`). */
+export const isLocal = (s: string) => s.startsWith("/") || s.startsWith("file://");
+
 const matches = (e: CatalogEntry, f: Find) => {
   if (f.cat && e.category !== f.cat) return false;
   const q = f.q.trim().toLowerCase();
@@ -125,7 +128,15 @@ function CatalogHead(p: CatalogProps) {
         type="button"
         title="Check for a newer commit"
         aria-label="Check for a newer commit"
-        onClick={() => p.run(p.client.call("plugins.addCatalog", { source: p.c.source }), p.cats.reload)}
+        onClick={() =>
+          p.run(
+            p.client.call("plugins.addCatalog", {
+              source: p.c.source,
+              ...(isLocal(p.c.source) ? { local: true } : {}),
+            }),
+            p.cats.reload,
+          )
+        }
       >
         <RefreshCw />
       </button>
@@ -142,6 +153,15 @@ function CatalogHead(p: CatalogProps) {
   );
 }
 
+/** What Install asks for: its source, pin and folder; a folder of a catalog on this computer you added is as local. */
+const addArgs = (e: CatalogEntry, catalog: string) => ({
+  source: e.source,
+  ...(e.commit ? { commit: e.commit } : {}),
+  ...(e.path ? { path: e.path } : {}),
+  // Tour, 2026-11-29: installing from a catalog you added from a folder said "needs --local".
+  ...(e.source === catalog && isLocal(e.source) ? { local: true } : {}),
+});
+
 /** One of a catalog's plugins: what it is, its kinds, Installed or Install; installing asks part by part under it. */
 function Entry(
   p: CatalogProps & {
@@ -152,15 +172,7 @@ function Entry(
 ) {
   const { e } = p;
   const mine = p.asking?.name === e.name;
-  const install = () =>
-    p.run(
-      p.client.call("plugins.add", {
-        source: e.source,
-        ...(e.commit ? { commit: e.commit } : {}),
-        ...(e.path ? { path: e.path } : {}),
-      }),
-      p.setAsking,
-    );
+  const install = () => p.run(p.client.call("plugins.add", addArgs(e, p.c.source)), p.setAsking);
   let end: ReactNode = null;
   if ((p.plugins.list ?? []).some((k) => k.name === e.name)) end = <span className="s">Installed</span>;
   else if (!mine)
@@ -174,7 +186,14 @@ function Entry(
       <ToolRow
         icon={Puzzle}
         name={e.name}
-        line={e.description && <span className="part">{e.description}</span>}
+        line={
+          // Two lines at most, the rest on hover (tour, 2026-11-29: the official catalog's ran to six).
+          e.description && (
+            <span className="clamp" title={e.description}>
+              {e.description}
+            </span>
+          )
+        }
         mid={<Counts parts={asParts(e.counts)} />}
         end={end}
       />

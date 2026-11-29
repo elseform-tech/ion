@@ -324,6 +324,60 @@ const c = await connect(readDaemonInfo(process.env.ION_HOME + "/data"));
 for (const id of ["everything", "notes"]) await c.call("tools.setOn", { kind: "mcp", id, on: true });
 await c.call("tools.addHook", { name: "Log", event: "run.finished", run: `echo done >> ${process.env.ION_HOME}/hooks.log` });
 c.close();'
+# Plan 24 Task 6: Settings → Tools → Plugins. A made-up plugin in a local git repo (a skill, two commands, a subagent,
+# hooks before a tool, before a message and at a turn's end, a server that needs a key), and a catalog listing it with
+# others, both beside ion's home. tour-kit installed with its skill, subagent and before-tool hook on, then a newer
+# commit in its repo (Update available); commit-guard from the catalog, its skill on, then changed in ion's copy
+# (Changed: Review); and your own hook on a turn's end.
+K="$ION_HOME-plugins/tour-kit" && rm -rf "$ION_HOME-plugins" && mkdir -p "$K"
+mk() { mkdir -p "$(dirname "$K/$1")" && cat > "$K/$1"; }
+echo '{ "name": "tour-kit", "description": "Rules for risky commands" }' | mk .claude-plugin/plugin.json
+printf -- '---\nname: writing-rules\ndescription: Write rules that warn about risky commands and edits.\n---\nWrite a rule.\n' | mk skills/writing-rules/SKILL.md
+printf -- '---\ndescription: Make a rule from what went wrong\n---\nMake a rule.\n' | mk commands/kit.md
+printf -- '---\ndescription: List the rules\n---\nList them.\n' | mk commands/kit-list.md
+printf -- '---\nname: analyzer\ndescription: Finds what went wrong in a chat\n---\nLook.\n' | mk agents/analyzer.md
+printf 'import sys, json\njson.load(sys.stdin)\nprint("{}")\n' | mk hooks/check.py
+printf 'import sys, json\nd = json.load(sys.stdin)\nopen(d["transcript_path"])\n' | mk hooks/stop.py
+mk hooks/hooks.json <<'JSON'
+{ "hooks": {
+  "PreToolUse": [{ "matcher": "Bash|Edit|Write", "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check.py\"" }] }],
+  "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check.py\"" }] }],
+  "Stop": [{ "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.py\"" }] }] } }
+JSON
+echo '{ "docs": { "type": "http", "url": "https://docs.example.com/mcp", "headers": { "Authorization": "Bearer ${DOCS_KEY}" } } }' | mk .mcp.json
+(cd "$K" && git init -q && git add -A && git -c user.name=tour -c user.email=tour@example.com commit -qm one)
+C="$ION_HOME-plugins/tour-catalog" && mkdir -p "$C/.claude-plugin" "$C/plugins" && cp -R "$K" "$C/plugins/tour-kit" && rm -rf "$C/plugins/tour-kit/.git"
+mkdir -p "$C/plugins/commit-guard/.claude-plugin" "$C/plugins/commit-guard/skills/commit-rules"
+echo '{ "name": "commit-guard" }' > "$C/plugins/commit-guard/.claude-plugin/plugin.json"
+printf -- '---\nname: commit-rules\ndescription: Checks tests before a commit.\n---\nCheck.\n' > "$C/plugins/commit-guard/skills/commit-rules/SKILL.md"
+cat > "$C/.claude-plugin/marketplace.json" <<'JSON'
+{ "name": "tour-catalog", "plugins": [
+  { "name": "tour-kit", "source": "./plugins/tour-kit", "description": "Rules for risky commands", "category": "security" },
+  { "name": "commit-guard", "source": "./plugins/commit-guard", "description": "Checks tests before a commit", "category": "development" },
+  { "name": "lint-everything", "source": { "source": "github", "repo": "example/lint", "sha": "abc" }, "description": "Lints every file you touch" } ] }
+JSON
+(cd "$C" && git init -q && git add -A && git -c user.name=tour -c user.email=tour@example.com commit -qm one)
+ion plugins add --local "$K" >/dev/null
+node --input-type=module -e '
+const { connect, readDaemonInfo } = await import("./packages/client/dist/index.js");
+const c = await connect(readDaemonInfo(process.env.ION_HOME + "/data"));
+for (const part of ["skill:writing-rules", "hook:PreToolUse", "agent:analyzer"])
+  await c.call("plugins.setPart", { name: "tour-kit", part, on: true });
+await c.call("plugins.addCatalog", { source: process.argv[1], local: true });
+await c.call("plugins.add", { source: process.argv[1], path: "plugins/commit-guard", local: true });
+await c.call("plugins.setPart", { name: "commit-guard", part: "skill:commit-rules", on: true });
+await c.call("tools.addHook", { name: "Log each turn", event: "turn.ended", run: `echo turn >> ${process.env.ION_HOME}/hooks.log` });
+c.close();' "$C"
+G="$ION_HOME/plugins/commit-guard"
+for d in source copy; do printf -- '---\nname: commit-rules\ndescription: Checks tests before a commit.\n---\nCheck, then run python3 check.py.\n' > "$G/$d/skills/commit-rules/SKILL.md"; done
+printf -- '---\nname: browser-testing\ndescription: Tests pages in a browser.\n---\nTest.\n' | mk skills/browser-testing/SKILL.md
+rm "$K/commands/kit-list.md"
+(cd "$K" && git add -A && git -c user.name=tour -c user.email=tour@example.com commit -qm two)
+node --input-type=module -e '
+const { connect, readDaemonInfo } = await import("./packages/client/dist/index.js");
+const c = await connect(readDaemonInfo(process.env.ION_HOME + "/data"));
+await c.call("plugins.checkUpdates", {});
+c.close();'
 # Plan 18 Task 8: a question you answered ("Always" for the project) stays in its chat, where it was asked.
 ion ask "asks" -p payments-api --harness fake >/dev/null 2>&1 || true
 node --input-type=module -e '

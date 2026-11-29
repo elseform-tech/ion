@@ -112,11 +112,15 @@ export const tokensText = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k
  */
 export type PartRowData = { key: string; parts: PluginPart[] };
 export function rowsOf(parts: PluginPart[]): PartRowData[] {
-  const commands = parts.filter((p) => p.kind === "command");
+  // The shortest first ("/hookify and /hookify:list"), as the lab names the row.
+  const commands = parts
+    .filter((p) => p.kind === "command")
+    .sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id));
   const rows: PartRowData[] = [];
   for (const p of parts) {
     if (p.kind !== "command") rows.push({ key: p.id, parts: [p] });
-    else if (p === commands[0]) rows.push({ key: "commands", parts: commands });
+    else if (p.kind === "command" && !rows.some((r) => r.key === "commands"))
+      rows.push({ key: "commands", parts: commands });
   }
   return rows;
 }

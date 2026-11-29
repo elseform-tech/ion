@@ -135,6 +135,8 @@ describe("updates", () => {
     const p = await plugins.update("kit");
     expect(p.commit).toBe(sha);
     expect(p.update).toBeUndefined();
+    // Tour, 2026-11-29: a folder you added stays local (not pinned) after an update.
+    expect(p.local).toBe(true);
     expect(part(p, "skill:rules").on).toBe(true);
     expect(part(p, "agent:analyzer").on).toBe(false);
     expect(part(p, "skill:fresh").on).toBe(false);
@@ -161,5 +163,13 @@ describe("catalogs you add", () => {
     expect(bare.catalogs.list().map((x) => x.name)).toEqual(["shelf"]);
     bare.catalogs.remove(src.dir);
     expect(bare.catalogs.list()).toEqual([]);
+  });
+});
+
+describe("a review's diff", () => {
+  // Tour, 2026-11-29: a changed line showed its new text above the old; a line gone comes first.
+  it("shows the old line before its replacement", async () => {
+    const { lineDiff } = await import("./diff.js");
+    expect(lineDiff("a\nold\nb", "a\nnew\nb")).toBe(" a\n-old\n+new\n b");
   });
 });

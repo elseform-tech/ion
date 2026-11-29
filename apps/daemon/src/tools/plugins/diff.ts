@@ -23,8 +23,9 @@ function table(a: string[], b: string[]): Uint16Array[] {
 function next(a: string[], b: string[], lcs: Uint16Array[], at: [number, number]): Op["t"] {
   const [i, j] = at;
   if (i < a.length && j < b.length && a[i] === b[j]) return " ";
+  // A line gone comes before the line that replaces it.
   if (j >= b.length) return "-";
-  return i >= a.length || lcs[i]![j + 1]! >= lcs[i + 1]![j]! ? "+" : "-";
+  return i < a.length && lcs[i + 1]![j]! >= lcs[i]![j + 1]! ? "-" : "+";
 }
 
 /** The table walked back into ops. */
