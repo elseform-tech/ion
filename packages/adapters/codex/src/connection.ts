@@ -240,7 +240,10 @@ export const effortOf = (e: StartOpts["effort"]) => (e ? EFFORT[e] : undefined);
  */
 function mcpConfig(servers: StartOpts["mcpServers"] = [], own: string[], off: string[]): ServersPlan {
   const of = (s: HttpMcpSpec) => ({ url: s.url, http_headers: s.headers });
-  const keyOf = (n: string) => (own.includes(n) ? `ion-${n}` : n);
+  const keyOf = keysOf(
+    servers.map((s) => s.name),
+    own,
+  );
   const renamed = Object.fromEntries(
     servers.filter((s) => keyOf(s.name) !== s.name).map((s) => [keyOf(s.name), s.name]),
   );
@@ -250,6 +253,22 @@ function mcpConfig(servers: StartOpts["mcpServers"] = [], own: string[], off: st
     config: { mcp_servers: Object.fromEntries([...servers.map((s) => [keyOf(s.name), of(s)]), ...offs]) },
     renamed,
   };
+}
+
+/**
+ * Each of ion's servers' key in Codex: its name, else (one of Codex's own has it) `ion-<name>`, `ion-<name>-2`, …, the
+ * first no server of Codex's own nor of ion's has (commit security review, 2026-11-29).
+ */
+function keysOf(ion: string[], own: string[]): (name: string) => string {
+  const taken = new Set([...ion, ...own]);
+  const keys = new Map<string, string>();
+  for (const n of ion.filter((x) => own.includes(x))) {
+    let k = `ion-${n}`;
+    for (let i = 2; taken.has(k); i++) k = `ion-${n}-${i}`;
+    taken.add(k);
+    keys.set(n, k);
+  }
+  return (n) => keys.get(n) ?? n;
 }
 
 /** The thread's servers, and ion's that go under another key there (that key → ion's name). */
@@ -280,8 +299,11 @@ async function readConfig(rpc: Rpc, cwd: string | undefined): Promise<CodexConfi
  * ran with your own servers); ion's judge (bare, read-only) goes on with none named.
  */
 function ownServers(config: CodexConfig | null, opts: StartOpts): string[] {
-  // Codex brings its own: only a same-name one is turned off, so it may start without knowing them.
-  if (!config && !opts.bare && !opts.ownTools) throw new Error("ion couldn't turn off Codex's own servers");
+  // Codex brings its own: only a same-name one is turned off, so it may start without knowing them when ion gives
+  // none (commit security review, 2026-11-29: else one of its own could shadow ion's).
+  const gives = (opts.mcpServers ?? []).length > 0;
+  if (!config && !opts.bare && (!opts.ownTools || gives))
+    throw new Error("ion couldn't turn off Codex's own servers");
   const servers = config?.mcp_servers;
   return servers && typeof servers === "object" ? Object.keys(servers) : [];
 }

@@ -707,5 +707,12 @@ describe("opencode: ion's wins on a shared name", () => {
     ]);
     // Its own tools off: nothing of its own to leave out.
     expect(inline(undefined, false)).toEqual({});
+    // Commit security review, 2026-11-29: ~/.opencode's servers load too; one named like ion's is turned off as well.
+    const legacy = withEnv(vars, () =>
+      OPENCODE.skills?.(undefined, true, OPENCODE.args, { servers: ["legacy"], leaveOut: [] }),
+    );
+    expect(JSON.parse(legacy?.env?.OPENCODE_CONFIG_CONTENT ?? "{}").mcp).toEqual({
+      legacy: { enabled: false },
+    });
   });
 });

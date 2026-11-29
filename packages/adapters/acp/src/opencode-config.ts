@@ -118,7 +118,8 @@ export function precedenceInline(
   const ion = dir ? [join(dir, "skills")] : [];
   const changed = kept.length !== mine.length || kept.some((p, i) => p !== mine[i]);
   const skills = dir || changed ? { skills: { paths: [...ion, ...kept] } } : {};
-  const theirs = isObject(base.mcp) ? Object.keys(base.mcp) : [];
+  // Every server opencode loads of its own: your config's, and ~/.opencode's (commit security review, 2026-11-29).
+  const theirs = [...(isObject(base.mcp) ? Object.keys(base.mcp) : []), ...(own ? legacyServers() : [])];
   const off = o.servers.filter((n) => theirs.includes(n));
   const mcp = off.length ? { mcp: Object.fromEntries(off.map((n) => [n, { enabled: false }])) } : {};
   return { ...skills, ...mcp };
@@ -175,10 +176,15 @@ export function carriedConfig(own = false): Record<string, unknown> {
   return own ? base : withLegacyOff(base);
 }
 
+/** The names of `~/.opencode`'s servers, which opencode loads whatever ion's config says. */
+function legacyServers(): string[] {
+  const legacy = FILES.map((f) => readConfig(join(homedir(), ".opencode", f)).mcp).filter(isObject);
+  return [...new Set(legacy.flatMap((m) => Object.keys(m)))];
+}
+
 /** `~/.opencode`'s servers (which still load) each turned off. */
 function withLegacyOff(base: Record<string, unknown>): Record<string, unknown> {
-  const legacy = FILES.map((f) => readConfig(join(homedir(), ".opencode", f)).mcp).filter(isObject);
-  const names = [...new Set(legacy.flatMap((m) => Object.keys(m)))];
+  const names = legacyServers();
   return names.length
     ? { ...base, mcp: Object.fromEntries(names.map((n) => [n, { enabled: false }])) }
     : base;

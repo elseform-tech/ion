@@ -407,6 +407,32 @@ describe("codex adapter", () => {
     expect(seen[0]!.toolName.startsWith("mcp__probe__")).toBe(true);
   });
 
+  // Commit security review, 2026-11-29: with its own tools on, a Codex config ion can't read could hold a server named
+  // like one of ion's, which would then shadow ion's; and `ion-<name>` could itself be one of Codex's own. ion refuses
+  // the chat when it can't read the config and gives servers, and picks a key no own server has.
+  it("fails closed when it can't read Codex's config and gives servers; a renamed key is never one of its own", async () => {
+    const probe: HttpMcpSpec = {
+      name: "probe",
+      transport: "http",
+      url: "http://127.0.0.1:9/mcp/s/probe",
+      headers: {},
+    };
+    process.env.FAKE_CODEX_NO_CONFIG_READ = "1";
+    await expect(turn("hello", { mcpServers: [probe], ownTools: true })).rejects.toThrow(
+      "ion couldn't turn off Codex's own servers",
+    );
+    delete process.env.FAKE_CODEX_NO_CONFIG_READ;
+    process.env.FAKE_CODEX_OWN_MCP = JSON.stringify({
+      probe: { command: "a" },
+      "ion-probe": { command: "b" },
+    });
+    const { thread } = await whoami({ mcpServers: [probe], ownTools: true });
+    expect(thread.config.mcp_servers).toEqual({
+      "ion-probe-2": { url: "http://127.0.0.1:9/mcp/s/probe", http_headers: {} },
+      probe: { enabled: false },
+    });
+  });
+
   // The user, 2026-11-29: a skill of Codex's own named like one of ion's that's on is left out of the chat (Codex's
   // skills.config by path, checked live: an extra root's skill of that name stays on).
   it("leaves out Codex's own skills named like ion's", async () => {
