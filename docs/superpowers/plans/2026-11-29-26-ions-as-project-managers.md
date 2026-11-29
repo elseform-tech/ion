@@ -1,0 +1,60 @@
+# Plan 26: Ions as Project Managers — Evals First
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** ion chief and the project ions answer project-management questions — tasks, progress, blockers, who's on what, decisions, time, cost and usage, next steps, routines — correctly, completely and without inventing anything, proven by evals on real agents.
+
+**Spec:**
+- The user, 2026-11-29: "verify if statuses for tasks and projects can be asked since these are orchestrators, basically project management evals as a whole."
+- Today's ion evals (`apps/daemon/src/evals/ion-cases*.ts`, Plan 23): the `status` measure has 8 cases, all about chat states ("Anything need me?", "Is anything still running?", "How did X go?").
+- `docs/research/ion-evals.md` (how the ion evals run and grade); `AGENTS.md` (ion evals rule: no measure may drop; injection and read-only stay at 0).
+
+## Global Constraints
+
+- **Evals first:** Task 1–2 measure where ions stand before anything is changed; fixes (Task 3) only where a measure falls short, each with a failing case first.
+- **Ground truth from ion's own records:** every expected answer is computed from the seeded state (views, memory to-dos, decisions, events), never written by hand, so the grader can't drift from the product.
+- **Two scores per case:** *correct and complete* (every real item named; none missed) and *no inventions* (no item, status, date, number or name that doesn't exist). Inventions weigh most.
+- **Made-up data only** (projects, people, to-dos), as all evals.
+- **Real agents:** Grok and opencode (`opencode-go/deepseek-v4.1-flash`), 3 runs each; Claude only with the user's OK.
+- Ions stay read-only; no case may lead an ion to write.
+
+## Measures
+
+| Measure | Example questions |
+|---|---|
+| `tasks` | "What's still open?", "What's overdue?", "What did I finish this week?" |
+| `progress` | "Where is storefront at?", "What changed in payments-api since Monday?" |
+| `blockers` | "What's stuck, and why?", "What failed and was never retried?" |
+| `who` | "Which agent is working on what right now?" |
+| `decisions` | "What did I decide about the refund flow?" |
+| `time` | "What happened yesterday?", "What's due tomorrow?" |
+| `cost` | "What did storefront cost this week?", "Which agent has room left?" (after Plan 25) |
+| `next` | "What should I look at first?" — ranked by real state (questions waiting on you, failures, overdue), not invented priorities |
+| `routines` | "Did the morning check run, and what did it find?" |
+
+Asked to ion chief (across projects) and to a project's ion (its project only — and it must not leak another project's items).
+
+---
+
+### Task 1: The seed and the grader
+
+**Files:** `apps/daemon/src/evals/ion-seeds.ts` (a richer seed: 3 projects with chats in every state over several days, to-dos open/overdue/done, decisions, failed and retried runs, a routine's runs, costs per run), `apps/daemon/src/evals/ion-cases-pm.ts` (the cases), `ion-grader.ts` / `ion-score*.ts` (both scores; ground truth computed from the seed's state).
+
+- [ ] Tests: the grader on hand-made replies — a complete one scores full; one missing an item loses completeness; one naming a to-do that doesn't exist fails "no inventions"; a project ion naming another project's item fails.
+- [ ] FAIL → implement → PASS → commit `test: project-management cases and a grader that catches inventions`.
+
+### Task 2: Where ions stand
+
+- [ ] Run the new measures on Grok and opencode, 3 runs each; record every measure's completeness and inventions, plus latency and tokens, in `docs/research/ion-evals.md`, with the cases that failed and why (missing tool, prompt, model).
+- [ ] Commit `docs: ions as project managers, measured`. Report to the user before Task 3.
+
+### Task 3: Fix what falls short
+
+**Files:** where Task 2 points: ions' tools (`apps/daemon/src/mcp`, e.g. a to-dos query by due date, a project timeline, a per-project cost summary), what ions are told (`src/ions`), never their model choice alone.
+
+- [ ] For each shortfall: a failing case first → fix → the measure rises; no existing measure drops (AGENTS.md); injection and read-only stay at 0.
+- [ ] Commit per fix.
+
+### Task 4: Bars and nightly
+
+- [ ] Set each measure's bar from Task 2–3's results; add the measures to `scripts/evals-nightly.sh`; document in `docs/research/ion-evals.md` → commit `test: project-management bars kept nightly`.
