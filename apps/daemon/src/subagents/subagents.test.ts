@@ -1,0 +1,277 @@
+import { createServer, type Server } from "node:http";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import {
+  type AdapterEvent,
+  type ApprovalRequest,
+  createEventQueue,
+  type HarnessAdapter,
+  type RunSandbox,
+  type StartOpts,
+} from "@ion/adapter-kit";
+import { EV } from "@ion/schema";
+import { afterEach, describe, expect, it } from "vitest";
+import { createGrants, createMcpHandler } from "../mcp/index.js";
+import { MemoryFiles } from "../memory/index.js";
+import { EventStore, openDb } from "../store/index.js";
+import { home, put, repo } from "../tools/plugins/test/repos.js";
+import { allViews } from "../views/index.js";
+import { readOnlyIn, subagentRules, subagentVerdict } from "./gate.js";
+import { type Caller, Subagents } from "./index.js";
+
+// Plan 27 Task 3: any agent (Codex has no subagents of its own) calls a plugin's subagent through ion's `subagent`
+// tool. It runs as a short run of its own on the chat's agent and model, in the chat's folder, reading only, with no
+// MCP server (no nesting), within a time and cost cap; its answer goes back to the worker. No model calls.
+
+const reviewKit = (root: string) => {
+  put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "rk" }));
+  put(
+    join(root, "agents", "reviewer.md"),
+    "---\nname: reviewer\ndescription: Use after writing code\n---\nReview.",
+  );
+  put(join(root, "agents", "other.md"), "---\nname: other\ndescription: Off\n---\nOther.");
+};
+
+/** A scripted agent: each start is kept, and its session says `script` (events) after the task is sent. */
+function fakeAgent(script: (o: StartOpts) => AdapterEvent[], o: { hang?: true } = {}) {
+  const starts: StartOpts[] = [];
+  const sent: string[] = [];
+  let closed = 0;
+  const adapter = {
+    id: "codex",
+    gateCall: (p: unknown) => p as Omit<ApprovalRequest, "requestId" | "toolId">,
+    start: async (opts: StartOpts) => {
+      starts.push(opts);
+      const q = createEventQueue<AdapterEvent>();
+      return {
+        id: "s",
+        nativeId: null,
+        send: async (m: { text: string }) => {
+          sent.push(m.text);
+          for (const e of script(opts)) q.push(e);
+          if (!o.hang) q.end();
+        },
+        events: () => q,
+        interrupt: async () => {},
+        close: async () => {
+          closed++;
+          q.end();
+        },
+      };
+    },
+  } as unknown as HarnessAdapter;
+  return { adapter, starts, sent, closed: () => closed };
+}
+
+const said = (text: string): AdapterEvent => ({ type: EV.messageCompleted, data: { text } }) as AdapterEvent;
+const usage = (costUsd: number): AdapterEvent =>
+  ({
+    type: EV.usageReported,
+    data: { model: "m", inputTokens: 10, outputTokens: 5, costUsd },
+  }) as AdapterEvent;
+
+const servers: Server[] = [];
+afterEach(async () => {
+  await Promise.all(
+    servers.splice(0).map((s) => {
+      s.closeAllConnections();
+      return new Promise((r) => s.close(r));
+    }),
+  );
+});
+
+async function setup(agent: ReturnType<typeof fakeAgent>, o: { ms?: number; maxUsd?: number } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "ion-subagents-"));
+  const cwd = join(root, "worktree");
+  mkdirSync(cwd);
+  const { plugins } = home();
+  await plugins.add(repo(".", reviewKit).dir);
+  await plugins.setPart("rk", "agent:reviewer", true);
+  const db = openDb(":memory:");
+  const store = new EventStore(db, allViews);
+  const grants = createGrants();
+  const caller: Caller = {
+    harness: "codex",
+    model: "m1",
+    effort: "low",
+    cwd,
+    chatId: "c1",
+    projectId: "app",
+  };
+  const live = new Map([["r1", caller]]);
+  const subagents = new Subagents({
+    ...{ plugins, grants, store, dataDir: join(root, "data"), configFile: join(root, "config.toml") },
+    caller: (id) => live.get(id) ?? null,
+    adapter: () => agent.adapter,
+    gateUrl: () => "http://127.0.0.1:1/gate",
+    home: root,
+    ...o,
+  });
+  const scope = { kind: "run" as const, projectId: "app", chatId: "c1", runId: "r1" };
+  return { root, cwd, store, db, grants, subagents, scope, live };
+}
+
+describe("ion's subagent run", () => {
+  it("lists only the subagents whose parts are on", async () => {
+    const { subagents, scope } = await setup(fakeAgent(() => []));
+    expect((await subagents.list(scope)).map((s) => s.name)).toEqual(["rk-reviewer"]);
+  });
+
+  it("runs on the chat's agent, model and folder, with the plugin's text as its instructions and no MCP server", async () => {
+    const agent = fakeAgent(() => [usage(0.01), said("One real issue: SQL built from input in db.js:12")]);
+    const { subagents, scope, cwd, store } = await setup(agent);
+    const answer = await subagents.run(scope, "rk-reviewer", "Review db.js");
+    expect(answer).toContain("One real issue: SQL built from input in db.js:12");
+    expect(answer).toMatch(/<ion-data id="[0-9a-f]+" source="subagent rk-reviewer">/);
+    const [o] = agent.starts;
+    expect(o).toMatchObject({ cwd, model: "m1", effort: "low", mcpServers: [] });
+    expect(o!.instructions).toMatch(/You only read[\s\S]*Review\.$/);
+    expect(o!.gate?.url).toMatch(/^http:\/\/127\.0\.0\.1:1\/gate\/[0-9a-f]{64}$/);
+    expect(agent.sent).toEqual(["Review db.js"]);
+    // What it spent is the chat run's.
+    const spent = store.read({ types: [EV.usageReported] });
+    expect(spent).toMatchObject([{ chatId: "c1", runId: "r1", data: { costUsd: 0.01, harness: "codex" } }]);
+  });
+
+  it("refuses a subagent that's off, or a run that ended", async () => {
+    const { subagents, scope, live } = await setup(fakeAgent(() => [said("x")]));
+    await expect(subagents.run(scope, "rk-other", "x")).rejects.toThrow("No subagent named rk-other is on");
+    live.delete("r1");
+    await expect(subagents.run(scope, "rk-reviewer", "x")).rejects.toThrow("This run has ended");
+  });
+
+  // Review Focus 1: a subagent can't call a subagent through ion.
+  it("can't start a subagent from a subagent's run", async () => {
+    let inner: Promise<string> | undefined;
+    const holder: { subagents?: Subagents; grants?: ReturnType<typeof createGrants> } = {};
+    const agent = fakeAgent((o) => {
+      const runId = /gate\/([0-9a-f]{64})$/.exec(o.gate!.url)![1]!;
+      const sub = holder.grants!.check(runId, "gate") as { runId: string };
+      inner = holder.subagents!.run(
+        { kind: "run", projectId: "app", chatId: "c1", runId: sub.runId },
+        "rk-reviewer",
+        "x",
+      );
+      return [said("done")];
+    });
+    const s = await setup(agent);
+    Object.assign(holder, { subagents: s.subagents, grants: s.grants });
+    await s.subagents.run(s.scope, "rk-reviewer", "Review");
+    await expect(inner).rejects.toThrow("A subagent can't start a subagent");
+    expect(agent.starts).toHaveLength(1);
+  });
+
+  it("is stopped at its time limit or cost cap, and says so", async () => {
+    const slow = fakeAgent(() => [said("Partial review")], { hang: true });
+    const a = await setup(slow, { ms: 50 });
+    expect(await a.subagents.run(a.scope, "rk-reviewer", "x")).toMatch(/Partial review[\s\S]*its time limit/);
+    const costly = fakeAgent(() => [said("Found one"), usage(0.4), usage(0.4), said("Found two")]);
+    const b = await setup(costly);
+    const answer = await b.subagents.run(b.scope, "rk-reviewer", "x");
+    expect(answer).toMatch(/Found one[\s\S]*its cost cap/);
+    expect(answer).not.toContain("Found two");
+  });
+
+  it("its keys are gone when it ends", async () => {
+    let key = "";
+    const agent = fakeAgent((o) => {
+      key = /gate\/([0-9a-f]{64})$/.exec(o.gate!.url)![1]!;
+      return [said("ok")];
+    });
+    const { subagents, scope, grants } = await setup(agent);
+    await subagents.run(scope, "rk-reviewer", "x");
+    expect(grants.check(key, "gate")).toBeNull();
+    expect(agent.closed()).toBeGreaterThan(0);
+  });
+});
+
+// Review Focus 2: a review subagent never writes, even if its plugin's agent file says it may.
+describe("a subagent only reads", () => {
+  const rules = subagentRules("/w/chat", { home: "/Users/me", ionDirs: ["/Users/me/.ion"] });
+  const req = (kind: ApprovalRequest["kind"], input: Record<string, unknown>, toolName = "t") =>
+    ({ requestId: "1", toolId: "1", kind, toolName, input }) as ApprovalRequest;
+
+  it("reads the chat's folder", () => {
+    expect(subagentVerdict(req("read", { file_path: "/w/chat/db.js" }), rules).decision).toBe("allow");
+    expect(subagentVerdict(req("command", { command: "git diff" }), rules).decision).toBe("allow");
+  });
+
+  it("never writes, runs a writing command, uses MCP or the web, or reads outside", () => {
+    for (const r of [
+      req("edit", { file_path: "/w/chat/db.js", content: "x" }),
+      req("command", { command: "rm -rf src" }),
+      req("command", { command: "git commit -am x" }),
+      req("mcp", {}, "mcp__ion__subagent"),
+      req("web", { url: "https://example.com" }),
+      req("read", { file_path: "/etc/hosts" }),
+    ])
+      expect(subagentVerdict(r, rules).decision, JSON.stringify(r.input)).toBe("deny");
+  });
+
+  it("its sandbox reads the chat's folder and never writes it", () => {
+    const sb: RunSandbox = {
+      kind: "seatbelt",
+      paths: { deny: ["/d"], read: [], write: ["/d/worktrees/c1"], noWrite: ["/u/.codex"] },
+      dataDir: "/d",
+    };
+    expect(readOnlyIn(sb, "/d/worktrees/c1")?.paths).toMatchObject({
+      read: ["/d/worktrees/c1"],
+      write: [],
+      noWrite: ["/u/.codex", "/d/worktrees/c1"],
+    });
+  });
+});
+
+// Review Focus 4: nothing on an ion's turn. The tool is on a chat run's key only, and only with a subagent on.
+describe("ion's subagent tool", () => {
+  async function mcpWith(s: Awaited<ReturnType<typeof setup>>) {
+    const memory = new MemoryFiles({ root: join(s.root, "memory"), store: s.store, db: s.db });
+    const handle = createMcpHandler({
+      store: s.store,
+      db: s.db,
+      grants: s.grants,
+      memory,
+      subagents: s.subagents,
+    });
+    const http = createServer((req, res) => void handle(req, res));
+    servers.push(http);
+    await new Promise<void>((r) => http.listen(0, "127.0.0.1", r));
+    const addr = http.address();
+    const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/mcp`;
+    return async (key: string) => {
+      const c = new Client({ name: "t", version: "0" });
+      await c.connect(
+        new StreamableHTTPClientTransport(new URL(url), {
+          requestInit: { headers: { Authorization: `Bearer ${key}` } },
+        }),
+      );
+      return c;
+    };
+  }
+
+  it("a chat's run sees it with the subagents on, calls it and gets the answer", async () => {
+    const s = await setup(fakeAgent(() => [said("No real issues")]));
+    const connect = await mcpWith(s);
+    const c = await connect(s.grants.create(s.scope));
+    const tool = (await c.listTools()).tools.find((t) => t.name === "subagent");
+    expect(tool?.description).toContain("- rk-reviewer: Use after writing code");
+    expect(tool?.description).not.toContain("rk-other");
+    const r = (await c.callTool({ name: "subagent", arguments: { name: "rk-reviewer", task: "x" } })) as {
+      content: { text: string }[];
+    };
+    expect(r.content[0]!.text).toContain("No real issues");
+  });
+
+  it("isn't there on an ion's turn, nor with no subagent on", async () => {
+    const s = await setup(fakeAgent(() => []));
+    const connect = await mcpWith(s);
+    const ion = await connect(s.grants.create({ kind: "ion", ionId: "chief", projects: [], turnId: "t1" }));
+    expect((await ion.listTools()).tools.map((t) => t.name)).not.toContain("subagent");
+    s.live.delete("r1");
+    const ended = await connect(s.grants.create(s.scope));
+    expect((await ended.listTools()).tools.map((t) => t.name)).not.toContain("subagent");
+  });
+});

@@ -54,6 +54,7 @@ const ION_TOOLS: Record<string, string> = {
   ask: "Ask",
   report_outcome: "Report outcome",
   tools: "Your tools",
+  subagent: "Subagent",
 };
 
 /** What one of ion's tools read, on hover, where its name alone says little (Plan 21 Task 4). */

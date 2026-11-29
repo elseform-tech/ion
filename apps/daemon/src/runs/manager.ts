@@ -38,6 +38,7 @@ import { type LaunchSandbox, launchSandbox } from "./sandbox.js";
 import { agentReport, type RunAt, runAtOf } from "./sandbox-report.js";
 import { agentText, picksOfRun, type RunPicks, shownPicks } from "../skills/picks.js";
 import { dropRunFolders, type OwnForRun, ownOpts, skillsAndOwn, withOwnServers } from "../tools/own-run.js";
+import type { Caller } from "../subagents/index.js";
 
 type AskArgs = Commands["ask"]["args"];
 
@@ -464,6 +465,21 @@ export class RunManager {
 
   /** A run's chat, project, access and your request, while it's going (ion's sandbox decisions); null once it ended. */
   runAt = (runId: string): RunAt | null => runAtOf(runId, this.launches.get(runId));
+
+  /** The chat run calling a subagent (Plan 27), while it's going: its agent, model, effort and folder; else null. */
+  callerOf = (runId: string): Caller | null => {
+    const l = this.launches.get(runId);
+    if (!l) return null;
+    const { chatId, projectId, cwd } = l;
+    return {
+      harness: l.h.adapter.id,
+      model: l.args.model ?? null,
+      effort: l.args.effort ?? null,
+      cwd,
+      chatId,
+      projectId,
+    };
+  };
 
   /** What you asked in a run, while it's queued or going (the judge's "request"); null once it ended. */
   requestOf = (runId: string): string | null => this.launches.get(runId)?.request ?? null;

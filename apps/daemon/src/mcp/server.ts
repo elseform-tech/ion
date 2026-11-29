@@ -4,6 +4,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import type { Grants, Scope } from "./grants.js";
 import { type IonDeps, registerIonTools } from "./ion-tools.js";
 import { registerTools } from "./tools.js";
+import { registerSubagentTool } from "./subagent-tool.js";
 
 const MAX_BODY = 1024 * 1024;
 
@@ -54,8 +55,12 @@ export function createMcpHandler(d: IonDeps) {
       return reply(res, 400, "Bad request");
     }
     const server = new McpServer({ name: "ion", version: "0.0.0" });
-    if (auth.scope.kind === "run") registerTools(server, auth.scope, d);
-    else registerIonTools(server, auth.scope, d);
+    if (auth.scope.kind === "run") {
+      registerTools(server, auth.scope, d);
+      // The plugins' subagents on for its agent (Plan 27): a chat's run only, never an ion's turn.
+      const subs = d.subagents ? await d.subagents.list(auth.scope) : [];
+      if (d.subagents) registerSubagentTool(server, auth.scope, { subagents: d.subagents, subs });
+    } else registerIonTools(server, auth.scope, d);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

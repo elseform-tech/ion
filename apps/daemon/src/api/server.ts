@@ -33,6 +33,7 @@ import { createGateway } from "../gateway/index.js";
 import { Ions } from "../ions/service.js";
 import type { Confirm } from "../ions/confirms.js";
 import { IonTurns } from "../ions/turn.js";
+import { Subagents } from "../subagents/index.js";
 import { IonServers } from "../ions/servers.js";
 import { ownServerNames, pickSource } from "./tools-picks.js";
 import { IonQuestions } from "../ions/questions.js";
@@ -165,7 +166,7 @@ function httpServer(ctx: Ctx, turns: IonTurns) {
   // An ion's turn starts threads with its start_thread tool.
   const mcp = createMcpHandler({
     // ion's key adds a hook ion proposed, once you click Add (Plan 24 Task 6).
-    ...{ store, db, grants, decisions, configFile, memory, sign: ctx.tools.sign },
+    ...{ store, db, grants, decisions, configFile, memory, sign: ctx.tools.sign, subagents: ctx.subagents },
     startThread: turns.startThread,
     agent: (id: string) => harnessInfos.one(id),
     // "From now on …" and a chat on an agent you avoid wait for your click in the ion's thread.
@@ -175,7 +176,10 @@ function httpServer(ctx: Ctx, turns: IonTurns) {
   });
   const gate = createGateHandler({
     grants,
-    ...{ decide: (s, p) => ctx.runs.gate(s.runId, p), after: (s, p, o) => ctx.runs.after(s.runId, p, o) },
+    // A subagent's run (Plan 27) reports its calls here too: it may only read.
+    decide: (s, p) =>
+      ctx.subagents?.owns(s.runId) ? ctx.subagents.gate(s.runId, p) : ctx.runs.gate(s.runId, p),
+    after: (s, p, o) => ctx.runs.after(s.runId, p, o),
     // An ion's turn reports its tool calls here too: it may only read.
     ion: checksGate(ctx.agentChecks, (scope, payload) => turns.gate(scope, payload)),
   });
@@ -436,6 +440,12 @@ function openState(
     db,
   );
   sb.runs.at = (runId) => runs.runAt(runId);
+  // The plugins' subagents through ion's `subagent` tool (Plan 27): on the calling chat run's agent, reading only.
+  const subagents = new Subagents({
+    ...{ plugins: cli.plugins, grants, store, dataDir: opts.dataDir, configFile: opts.configFile, sandbox },
+    gateUrl: () => `${base()}/gate`,
+    caller: (runId) => runs.callerOf(runId),
+  });
   // Your answers to agents' questions, and ion's question when a chat's agent hits its limit.
   // Answering an agent's question from your decisions is judgement work: ion's brain (PR #36 re-review, 2026-11-23).
   const answers = { store, db, needs, runs, configFile: opts.configFile, quick: brain, ion: ionQuestions };
@@ -452,7 +462,20 @@ function openState(
       agentChecking({ store, db, ...opts, grants, base, judges, tidying }),
     ),
   };
-  const shared = { store, db, needs, decisions, grants, runs, ions, routines, suggestions, ...base0, ...cli };
+  const shared = {
+    store,
+    db,
+    needs,
+    decisions,
+    grants,
+    runs,
+    ions,
+    routines,
+    suggestions,
+    subagents,
+    ...base0,
+    ...cli,
+  };
   const ctx = { ...shared, hooks, skills, queue: promptQueue({ ...shared, hooks, skills }) };
   return { ctx, turns };
 }

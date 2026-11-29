@@ -24,6 +24,8 @@ describe("a work step's name", () => {
     expect(stepName("ion__search_chats")).toBe("Search chats");
     expect(stepName("mcp__ion__chat_history")).toBe("Chat history");
     expect(stepName("mcp__ion__open_needs")).toBe("Open questions");
+    // Plan 27: a plugin's subagent run through ion.
+    expect(stepName("mcp__ion__subagent")).toBe("Subagent");
     expect(stepName("mcp__ion__memory_list")).toBe("Memory");
     expect(stepName("mcp__ion__memory_write")).toBe("Remember");
     // Plan 19, 2026-11-22: memory is files, found and read through these (older chats' memory_list stays "Memory").
