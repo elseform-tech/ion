@@ -1,6 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { FoundSkill } from "./find.js";
+import { type Subagent, subagentMd } from "../subagents/file.js";
 
 const RUN_ID = /^[\w-]{1,100}$/;
 
@@ -28,10 +29,11 @@ const skillMd = (name: string, s: FoundSkill) =>
   `---\nname: ${name}\ndescription: ${JSON.stringify(s.description)}\n---\n${s.body}`;
 
 /**
- * Writes a Claude Code plugin of these skills to `dir` (`.claude-plugin/plugin.json` and `skills/<name>/`), made
- * afresh: whatever was there before is removed first. Only you can read it.
+ * Writes a Claude Code plugin of these skills to `dir` (`.claude-plugin/plugin.json` and `skills/<name>/`), and the
+ * plugins' subagents on (`agents/<name>.md`, Plan 27), made afresh: whatever was there before is removed first. Only
+ * you can read it.
  */
-export async function writePlugin(dir: string, skills: FoundSkill[]): Promise<void> {
+export async function writePlugin(dir: string, skills: FoundSkill[], agents: Subagent[] = []): Promise<void> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(join(dir, ".claude-plugin"), { recursive: true, mode: 0o700 });
   const manifest = { name: "ion-skills", version: "0.0.0", description: "The skills you turned on in ion" };
@@ -51,5 +53,13 @@ export async function writePlugin(dir: string, skills: FoundSkill[]): Promise<vo
       // A script stays runnable (0700 when the source was executable), only by you.
       await writeFile(join(root, f.rel), f.bytes, { mode: f.exec ? 0o700 : 0o600 });
     }
+  }
+  if (!agents.length) return;
+  await mkdir(join(dir, "agents"), { recursive: true, mode: 0o700 });
+  const named = new Set<string>();
+  for (const a of agents) {
+    if (named.has(a.name)) continue;
+    named.add(a.name);
+    await writeFile(join(dir, "agents", `${a.name}.md`), subagentMd(a), { mode: 0o600 });
   }
 }

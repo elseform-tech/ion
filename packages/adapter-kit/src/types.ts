@@ -116,8 +116,9 @@ export type StartOpts = {
   /**
    * A Claude-format plugin folder of the skills turned on for this run (a chat's run, never an ion's turn): yours on an
    * agent that takes them from ion, and plugin skills you turned on, on every agent that loads them (Plan 24). Only
-   * `.claude-plugin/plugin.json` and `skills/<name>/`, never hooks, commands or subagents. Made in ion's data folder for
-   * this run, never in the worktree; the run's sandbox may read it, not write it.
+   * `.claude-plugin/plugin.json`, `skills/<name>/` and the plugins' subagents on (`agents/<name>.md`: read-only tools,
+   * the worker's model; Plan 27), never hooks or commands. Made in ion's data folder for this run, never in the
+   * worktree; the run's sandbox may read it, not write it.
    */
   pluginDir?: string;
   /**

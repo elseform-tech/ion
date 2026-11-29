@@ -106,6 +106,51 @@ function ownSkillPathsLess(paths: string[], leaveOut: string[]): string[] {
 /** A dotfile: opencode doesn't read a skill there. */
 const n0 = (p: string) => p.slice(p.lastIndexOf("/") + 1).startsWith(".");
 
+/** The commands a plugin's subagent may run on opencode: git's reading ones and listing; any other is refused. */
+const SUBAGENT_BASH: Record<string, string> = {
+  "*": "deny",
+  "git diff*": "allow",
+  "git status*": "allow",
+  "git log*": "allow",
+  "git show*": "allow",
+  "ls*": "allow",
+};
+
+/** A subagent file of ion's run plugin (`agents/<name>.md`, written by ion): its name, description and text. */
+function subagentOf(md: string): { name: string; description: string; prompt: string } | null {
+  const m = /^---\nname: ([a-z0-9-]+)\ndescription: (".*")\n(?:[a-z]+: .*\n)*---\n([\s\S]*)$/.exec(md);
+  if (!m) return null;
+  try {
+    return { name: m[1]!, description: String(JSON.parse(m[2]!)), prompt: m[3]! };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The run plugin's subagents as opencode agents (Plan 27): each a `subagent` its `task` tool calls, that only reads
+ * (no edits, no web, git's reading commands only, no subagent of its own: Review Focus 1 and 2), on the chat's model.
+ */
+export function opencodeAgents(dir: string | undefined): Record<string, unknown> {
+  const folder = dir ? join(dir, "agents") : null;
+  if (!folder || !existsSync(folder)) return {};
+  const agents = readdirSync(folder)
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => subagentOf(readFileSync(join(folder, f), "utf8")))
+    .filter((a): a is NonNullable<typeof a> => a !== null);
+  if (!agents.length) return {};
+  const permission = { edit: "deny", webfetch: "deny", bash: SUBAGENT_BASH };
+  const tools = { write: false, edit: false, patch: false, task: false, todowrite: false, webfetch: false };
+  return {
+    agent: Object.fromEntries(
+      agents.map((a) => [
+        a.name,
+        { mode: "subagent", description: a.description, prompt: a.prompt, permission, tools },
+      ]),
+    ),
+  };
+}
+
 /**
  * What a chat's opencode is told inline for ion's wins (the user, 2026-11-29): its own servers named like one ion
  * gives over ACP turned off (opencode merges by name), and its own skill folders less the skills left out, after the
@@ -127,7 +172,7 @@ export function precedenceInline(
   const theirs = isObject(base.mcp) ? Object.keys(base.mcp) : [];
   const off = o.servers.filter((n) => theirs.includes(n));
   const mcp = off.length ? { mcp: Object.fromEntries(off.map((n) => [n, { enabled: false }])) } : {};
-  return { ...skills, ...mcp };
+  return { ...skills, ...mcp, ...opencodeAgents(dir) };
 }
 
 /** Shallow merge, one level into objects (what opencode merges deeply, enough for its top-level sections). */

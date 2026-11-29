@@ -9,6 +9,7 @@ import { type Sign, sameMark } from "../secrets/consent-key.js";
 import { CANT_READ_KEYCHAIN } from "../secrets/index.js";
 import { type AgentsEnv, type FoundSkill, findSkills } from "./find.js";
 import { pluginDirOf, writePlugin } from "./plugin.js";
+import type { Subagent } from "../subagents/file.js";
 
 /** By agent id: whether it takes skills from ion (Claude Code), and whose folders it reads itself. */
 export type SkillReaders = Record<string, { fromIon: boolean; own: SkillWhose[] }>;
@@ -190,6 +191,8 @@ type SkillsForRun = {
   own?: boolean;
   fromIon?: boolean;
   plugins?: FoundSkill[];
+  /** The plugins' subagents on, for an agent that loads them from the run's plugin (Plan 27). */
+  agents?: Subagent[];
 };
 
 /** Your records with a skill turned on (consent to it as it is now, signed) or off; an agent's own has no switch. */
@@ -255,11 +258,11 @@ export function createSkills(o: {
       const projects = r.projectDir ? [r.projectDir] : [];
       const found = r.fromIon === false ? [] : find(projects);
       const given = [...(await claudeRunSkills(found, r, turnedOn)), ...(r.plugins ?? [])];
-      if (!given.length) {
+      if (!given.length && !r.agents?.length) {
         await rm(dir, { recursive: true, force: true });
         return null;
       }
-      await writePlugin(dir, given);
+      await writePlugin(dir, given, r.agents);
       return dir;
     },
     /**
