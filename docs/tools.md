@@ -79,8 +79,8 @@ hands. Settings → Tools shows all three (Connections, Hooks, Skills); `ion mcp
     tool call is still running.
   - ion's own turns and the judge get ion's tools only.
   - Each agent says what its switch really turns off, by kind; Settings says "Off in ion" (dimmed) only for those, and
-    "Also loads its own" for what it loads anyway (Codex's skills; Grok's servers, skills and plugins; opencode's
-    `~/.opencode` plugins).
+    "Also loads its own" for what it loads anyway (Codex's skills). opencode never reads `~/.opencode` in ion's chats
+    (`OPENCODE_TEST_HOME`, 2026-11-29), so none of its plugins load.
 - **Settings → Tools** has Connections, Skills, Plugins and Hooks. Under the tabs (Hooks stay ion's) chips filter
   whose: All, ion, each agent. One row per thing several have (servers by name and what they run, skills by name and
   files, plugins by name and version), every face on it; the same name set up differently is a row each, **Differs**

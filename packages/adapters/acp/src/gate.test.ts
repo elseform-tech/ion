@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -159,8 +159,11 @@ describe("opencode's plugin for the commands it runs", () => {
       const out = { env: {} as Record<string, string> };
       await (await mod.IonGate())["shell.env"]!({ cwd: "/" }, out);
       // Task review, 2026-11-21: the blanking itself is checked, not only that the hook exists.
+      // The user, 2026-11-29: and opencode's own home (OPENCODE_TEST_HOME, moved so ~/.opencode doesn't load in ion's
+      // chats) is yours again, so an opencode you run from a chat is the one you know.
       expect(out.env).toEqual({
         XDG_CONFIG_HOME: "/home/me/.config",
+        OPENCODE_TEST_HOME: homedir(),
         ION_GATE_URL: "",
         OPENCODE_CONFIG_CONTENT: "",
       });
