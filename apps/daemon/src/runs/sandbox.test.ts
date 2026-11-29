@@ -176,6 +176,18 @@ describe("each agent's own housekeeping", () => {
     expect(grok?.dir).toBe("/nowhere-grok/installed-plugins");
     expect(grok?.name.test("registry.lock")).toBe(true);
     expect(grok?.name.test("registry.json")).toBe(false);
+    // Grok live sandbox eval (second), 2026-11-29: Grok runs your Claude Code plugins' hooks, and the security
+    // guidance hook's log and state in ~/.claude/security asked in every Grok chat; refused quietly, exact names.
+    const sec = q.find((x) => x.agent === "grok-build" && x.dir.endsWith("/security"));
+    expect(sec?.dir).toBe("/nowhere-home/.claude/security");
+    for (const f of [
+      "log.txt",
+      "log.txt.1",
+      "security_warnings_state_01a227dd-488f-74c0-b976-200401b92a8b.lock",
+    ])
+      expect(sec?.name.test(f), f).toBe(true);
+    expect(sec?.name.test("settings.json")).toBe(false);
+    expect(sec?.name.test("hooks.sh")).toBe(false);
     const oc = q.find((x) => x.agent === "opencode");
     expect(oc?.dir).toBe("/nowhere-cache/opencode");
     expect(oc?.name.test("models.json.1.2.tmp")).toBe(true);

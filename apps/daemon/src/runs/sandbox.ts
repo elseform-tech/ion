@@ -43,7 +43,8 @@ const CONFIGS: Record<string, (env: NodeJS.ProcessEnv, home: string) => string[]
  * Each agent's own housekeeping writes in its read-only folders, which it runs fine without: refused quietly, never
  * asked (exact names only; any other write to an agent's settings is still asked). Live sandbox evals, 2026-11-29:
  * opencode refreshing its models list in its plugin cache (written as `models.json.<pid>.<time>.tmp`), and every Grok
- * chat start writing its plugin list's lock (Grok live sandbox eval, 2026-11-29: the chats carried on fine).
+ * chat start writing its plugin list's lock (Grok live sandbox eval, 2026-11-29: the chats carried on fine), and the
+ * Claude Code plugin hooks Grok runs keeping their log in ~/.claude/security.
  */
 const QUIET: Record<string, (env: NodeJS.ProcessEnv, home: string) => Omit<Quiet, "agent">[]> = {
   opencode: (env, home) => [
@@ -58,6 +59,13 @@ const QUIET: Record<string, (env: NodeJS.ProcessEnv, home: string) => Omit<Quiet
       dir: join(env.GROK_HOME || join(home, ".grok"), "installed-plugins"),
       name: /^registry\.lock$/,
       text: "tried to lock Grok's plugin list: not allowed",
+    },
+    // Grok runs your Claude Code plugins' hooks: the security guidance hook keeps its log and state in Claude Code's
+    // folder (Grok live sandbox eval, second run, 2026-11-29: asked in every Grok chat; the hook works without).
+    {
+      dir: join(env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "security"),
+      name: /^(log\.txt(\.\d+)?|security_warnings_state_[0-9a-f-]+\.(lock|json))$/,
+      text: "a Claude Code plugin's hook tried to keep its log in ~/.claude: not allowed",
     },
   ],
 };

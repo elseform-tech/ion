@@ -89,6 +89,8 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
       every opencode chat asked about it.
     - Grok locking its plugin list at every chat start (`~/.grok/installed-plugins/registry.lock`). Live, every Grok
       chat asked about it, and the chats carried on fine.
+    - The Claude Code plugin hooks Grok runs keeping their log and state in `~/.claude/security` (the security
+      guidance hook's `log.txt` and `security_warnings_state_<id>.lock|json`). Live, every Grok chat asked about it.
   - Every other macOS service.
   - The network.
 
