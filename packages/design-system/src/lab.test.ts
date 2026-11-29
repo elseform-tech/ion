@@ -10,6 +10,8 @@ const page = readFileSync(join(here, "../../../docs/design/ion-design-lab.html")
 describe("lab.css", () => {
   it("holds the lab's rules for every part of the app window", () => {
     const selectors = [
+      // Tour, 2026-11-29: a key's name (Needs a key: X) read in the app's own font; the lab's .mono was missing.
+      ".chip.mono,.mono{",
       ".win{",
       ".rail{",
       ".rb{",

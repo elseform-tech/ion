@@ -733,6 +733,7 @@ button.arow:hover{background:var(--hover)}
 .ichat.peek .bcol{max-width:560px}
 .rin{margin-top:3px;font-size:12px;color:var(--faint);font-style:italic}
 .rh2 canvas{width:18px;height:18px;display:block}
+.chip.mono,.mono{font-family:var(--mono);font-size:12px}
 
 /* lab lines 1095-1100: the frame: the top strip, each screen inside it; the sidebar hidden */
 /* the frame: the rail and a strip along the top, one colour; each screen sits inside it, its edge a quiet line */
@@ -814,6 +815,8 @@ button.arow:hover{background:var(--hover)}
 @media (max-width:1180px){.ions:has(.ichat.peek){grid-template-columns:minmax(0,1fr)}.ions:has(.ichat.peek) .ipanel{display:none}}
 
 /* app: not in the lab */
+/* A short line part that mustn't break at its hyphen ("Needs sign-in" read "sign- / in" at 900 wide; tour 2026-11-29). */
+.trow .s .part.nw{white-space:nowrap}
 /* The lab draws the app as a picture on a page; the app fills its own window. */
 .win{min-width:0;width:100vw;height:100vh;border-radius:0;border:0;box-shadow:none}
 /* The window's own red, yellow and green buttons sit in the rail's top strip (Tauri trafficLightPosition). */

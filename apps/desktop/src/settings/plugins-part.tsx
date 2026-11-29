@@ -116,6 +116,7 @@ function chipOf(p: PluginPart): string | null {
 function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
   const p = row.parts[0]!;
   const more = row.parts.slice(1).map(partName);
+  const given = (p.keys ?? []).filter((k) => !p.missing?.includes(k));
   return (
     <>
       {p.matcher && <span className="part mono">{p.matcher}</span>}
@@ -128,10 +129,11 @@ function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
           Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
         </span>
       ) : null}
-      {p.keys?.length ? (
+      {/* Every ${NAME} it uses is on its row once: the ones given here, the rest in "Needs a key". */}
+      {given.length ? (
         <span className="part" title="Keys it uses">
           <KeyRound />
-          <span className="mono">{p.keys.join(", ")}</span>
+          <span className="mono">{given.join(", ")}</span>
         </span>
       ) : null}
       {p.needs === "key" && p.missing?.length ? (
@@ -140,7 +142,7 @@ function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
         </span>
       ) : null}
       {p.needs === "sign in" || p.needs === "sign in again" ? (
-        <span className="part warn">Needs sign-in</span>
+        <span className="part warn nw">Needs sign-in</span>
       ) : null}
       {cantRun(p) && <span className="part warn">{cantRun(p)}</span>}
     </>
