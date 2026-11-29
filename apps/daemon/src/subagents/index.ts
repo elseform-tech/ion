@@ -56,7 +56,7 @@ export type SubagentsDeps = {
 };
 
 /** A subagent run while it goes: what its gate needs. */
-type Live = { adapter: HarnessAdapter; cwd: string };
+type Live = { adapter: HarnessAdapter; cwd: string; read: number; refused: string[] };
 
 /** How a subagent run ended: what it last said, and why it stopped early, if it did. */
 type Heard = { last: string; failed: string; cost: number; stopped?: string };
@@ -129,7 +129,10 @@ export class Subagents {
 
   private verdict(l: Live, req: ApprovalRequest): GateAnswer {
     const home = this.d.home ?? homedir();
-    return subagentVerdict(req, subagentRules(l.cwd, { home, ionDirs: ionDirsOf(this.d) }));
+    const v = subagentVerdict(req, subagentRules(l.cwd, { home, ionDirs: ionDirsOf(this.d) }));
+    if (v.decision === "allow") l.read++;
+    else l.refused.push(`${req.toolName}: ${v.reason ?? ""}`);
+    return v;
   }
 
   private count(runId: string, by: 1 | -1): void {
@@ -147,7 +150,8 @@ export class Subagents {
   }): Promise<Heard> {
     const { caller, adapter } = o;
     const id = `sub_${randomUUID()}`;
-    const live: Live = { adapter, cwd: caller.cwd };
+    const live: Live = { adapter, cwd: caller.cwd, read: 0, refused: [] };
+    const began = Date.now();
     this.live.set(id, live);
     const own = ownFolder(this.d.dataDir, "subagent", id);
     const abort = new AbortController();
@@ -155,7 +159,9 @@ export class Subagents {
     try {
       const opts = await this.startOpts({ ...o, id, own, signal: abort.signal, live });
       session = await adapter.start(opts);
-      return await this.within(session, abort, { ...o, startedAt: new Date().toISOString() });
+      const heard = await this.within(session, abort, { ...o, startedAt: new Date().toISOString() });
+      said(o, { live, heard, ms: Date.now() - began });
+      return heard;
     } finally {
       this.live.delete(id);
       this.d.grants.revoke(id);
@@ -248,6 +254,16 @@ export class Subagents {
       origin: "adapter",
     });
   }
+}
+
+/** One line in the daemon's log per subagent run: how long, what it read and was refused, what it spent. */
+function said(o: { sub: Subagent; caller: Caller }, r: { live: Live; heard: Heard; ms: number }): void {
+  const refused = r.live.refused.length ? ` (${[...new Set(r.live.refused)].slice(0, 3).join("; ")})` : "";
+  const stopped = r.heard.stopped ? `, stopped at ${r.heard.stopped}` : "";
+  console.log(
+    `subagent ${o.sub.name} on ${o.caller.harness} in ${o.caller.chatId}: ${(r.ms / 1000).toFixed(1)} s, ` +
+      `${r.live.read} reads allowed, ${r.live.refused.length} refused${refused}, $${r.heard.cost.toFixed(4)}${stopped}`,
+  );
 }
 
 /** The subagent's answer as the worker gets it: its words, as data, and a line when it stopped early or failed. */
