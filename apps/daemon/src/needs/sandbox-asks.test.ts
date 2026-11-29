@@ -154,6 +154,8 @@ describe("Auto: the judge decides what fits the call it allowed", () => {
       detail: "ion's judge: reads secrets",
     });
     expect(open[0]!.choices!.map((c) => c.label)).toEqual(["Allow once", "Always", "No"]);
+    // Tour, 2026-11-29: Settings has no list now (taken back in the chat's panel or `ion sandbox`).
+    expect(open[0]!.choices![1]!.consequence).toBe("This project, until what it runs changes");
   });
 
   // The user, 2026-11-29: the question says who wants to do what (exact target), the rest counted; the app draws the

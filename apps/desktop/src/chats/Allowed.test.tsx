@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AllowedPanel, middle, useAllowed } from "./Allowed.js";
 
 /** The group as a chat with no worktree shows it (the hook and the panel together). */
-function Group({ client, chatId }: { client: IonClient; chatId: string }) {
-  return <AllowedPanel allowed={useAllowed(client, chatId, 0)} />;
+function Group({ client, chatId, v = "0:0" }: { client: IonClient; chatId: string; v?: string }) {
+  return <AllowedPanel allowed={useAllowed(client, chatId, v)} />;
 }
 
 // The user, 2026-11-29: nothing about the sandbox in Settings. A chat's side panel shows what's allowed for it, near
@@ -85,6 +85,16 @@ describe("a chat's Allowed group", () => {
       scope: "chat",
     });
   });
+});
+
+// Tour, 2026-11-29: an Always answered in the chat didn't show until the chat did something else; the chat's
+// version now counts its answers too, and a new version reads the lines again.
+it("reads again when the chat's version moves (an answer included)", async () => {
+  const { call, c } = client([]);
+  const { rerender } = render(<Group client={c} chatId="c1" v="3:0" />);
+  await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+  rerender(<Group client={c} chatId="c1" v="3:1" />);
+  await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
 });
 
 describe("middle", () => {

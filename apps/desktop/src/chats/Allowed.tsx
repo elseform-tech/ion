@@ -50,7 +50,11 @@ function Who({ l }: { l: AllowedLine }) {
 /** A chat's allowed lines, read again whenever the chat does something (`version`), and how to take one back. */
 export type AllowedLines = { lines: AllowedLine[]; back: (l: AllowedLine) => void };
 
-export function useAllowed(client: IonClient, chatId: string, version: number | undefined): AllowedLines {
+export function useAllowed(
+  client: IonClient,
+  chatId: string,
+  version: number | string | undefined,
+): AllowedLines {
   const [lines, setLines] = useState<AllowedLine[]>([]);
   useEffect(() => setLines([]), [chatId]);
   const read = useCallback(() => {

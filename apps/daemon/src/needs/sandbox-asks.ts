@@ -45,7 +45,7 @@ function choicesOf(t: BlockedThing) {
   const later = { agent: "from its next run", server: "it starts again", hook: "its next run" }[t.kind];
   const all = [
     { label: ONCE, consequence: t.kind === "agent" ? "This chat, from its next run" : `This chat; ${later}` },
-    { label: ALWAYS, consequence: "This project, until what it runs changes; take it back in Settings" },
+    { label: ALWAYS, consequence: "This project, until what it runs changes" },
     { label: NO, consequence: "Not asked again in this chat" },
   ];
   return t.onceOnly ? all.filter((c) => c.label !== ALWAYS) : all;

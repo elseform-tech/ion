@@ -123,10 +123,14 @@ function SidePanel(p: {
  * What the side panel shows for a chat: its changes (with a worktree) and what's allowed for it. A chat with no
  * worktree still has a panel when something is allowed for it (its project's Always, at least).
  */
-function useSide(client: IonClient, chat: ChatInfo, version: number) {
+function useSide(client: IonClient, chat: ChatInfo, t: { changes: number; items: { kind: string }[] }) {
   const hasWorktree = Boolean(chat.branch) && !chat.archived;
-  const changes = useDiff(client, chat.chatId, version);
-  const allowed = useAllowed(client, chat.chatId, version);
+  const changes = useDiff(client, chat.chatId, t.changes);
+  // Read again after the chat does something, and after each answer (Always or Allow once adds a line; tour, 2026-11-29).
+  const answered = t.items.filter(
+    (i) => i.kind === "question" && (i as { resolved?: boolean }).resolved,
+  ).length;
+  const allowed = useAllowed(client, chat.chatId, `${t.changes}:${answered}`);
   return { hasWorktree, changes, allowed, sidePanel: hasWorktree || allowed.lines.length > 0 };
 }
 
@@ -149,7 +153,7 @@ function OpenChat({
 }) {
   const t = useTimeline(client, chat.chatId);
   const open = t.items.filter((i): i is Question => i.kind === "question" && !i.resolved).at(-1);
-  const side = useSide(client, chat, t.changes);
+  const side = useSide(client, chat, t);
   const head = side.sidePanel ? panel.open : null;
   const showPanel = side.sidePanel && panel.open;
   const seen = only && !t.running && chat.lastRunStatus === "done" ? only : null;
