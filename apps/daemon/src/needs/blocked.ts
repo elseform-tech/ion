@@ -144,8 +144,8 @@ export function wantsOf(
   const op = first?.op ?? "write";
   const target = first ? shownTarget(first, w) : "";
   const more = rest.map((i) => itemText(i, w));
-  const rest = more.length ? ` and ${more.length} more` : "";
-  const line = `${who.name} wants to ${VERBS[op]} ${target}${rest}`;
+  const counted = more.length ? ` and ${more.length} more` : "";
+  const line = `${who.name} wants to ${VERBS[op]} ${target}${counted}`;
   return { line, wants: { who: who.name, kind: who.kind, op, target, more } };
 }
 

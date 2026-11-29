@@ -4,7 +4,6 @@ import type {
   NewHook,
   Picks,
   RegistryHit,
-  SandboxAllowed,
   ServerTools,
   ToolAdd,
   ToolCheck,
@@ -40,8 +39,6 @@ export type ToolsCommands = {
     args: { key: string; item?: { op: string; target: string } };
     result: { ok: true };
   };
-  /** What you let past ion's sandbox with Always, item by item (Settings → Tools → Sandbox; the user, 2026-11-29). */
-  "tools.sandboxAllowed": { args: Record<string, never>; result: SandboxAllowed[] };
   /**
    * Starts signing in to a remote server (OAuth): the page the app opens in your browser. A server that can't
    * register ion needs a client ID (and maybe a secret, kept in the keychain).
@@ -91,7 +88,6 @@ export const TOOLS_COMMANDS = [
   "tools.updateHook",
   "tools.removeHook",
   "tools.keepInSandbox",
-  "tools.sandboxAllowed",
   "tools.signIn",
   "tools.signOut",
   "tools.search",

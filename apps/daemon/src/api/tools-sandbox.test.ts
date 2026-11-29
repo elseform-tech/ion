@@ -10,8 +10,8 @@ import { allViews } from "../views/index.js";
 import type { Ctx } from "./commands.js";
 import { sandboxHandlers } from "./tools-sandbox.js";
 
-// The user, 2026-11-29: Settings lists what you let past ion's sandbox with Always, per thing, item by item, and takes
-// back one item or all of it.
+// The user, 2026-11-29: a chat's side panel lists what's allowed past ion's sandbox for it, one line each, and takes
+// back one line.
 
 async function setup() {
   const db = openDb(":memory:");
@@ -43,26 +43,46 @@ async function setup() {
   await asks.decide(thing, items, [], at);
   asks.answer(needs.open()[0]!.needId, "Always");
   await asks.settled();
-  return { ctx: { asks } as unknown as Ctx, asks, thing };
+  return { ctx: { asks, db } as unknown as Ctx, asks, thing };
 }
 
-describe("Settings → Tools → Sandbox", () => {
-  it("lists each Always, item by item, with its project", async () => {
+describe("a chat's allowed lines (its side panel)", () => {
+  // The user, 2026-11-29: nothing about the sandbox in Settings; the chat's side panel lists what's allowed for it.
+  it("lists the project's Always for a chat in it, one line each", async () => {
     const { ctx } = await setup();
-    expect(await sandboxHandlers["tools.sandboxAllowed"]({}, ctx)).toEqual([
-      {
-        key: "agent:opencode@app",
-        name: "opencode",
-        kind: "agent",
-        project: "app",
-        items: [
-          { op: "write", target: "/Users/me/notes.txt", text: "write to ~/notes.txt" },
-          { op: "exec", target: "/usr/local/bin/tf", text: "start /usr/local/bin/tf" },
-        ],
-      },
+    const line = (op: string, target: string, shown: string) => ({
+      key: "agent:opencode@app",
+      who: "opencode",
+      kind: "agent",
+      op,
+      target,
+      shown,
+      scope: "project",
+    });
+    expect(await sandboxHandlers["chat.allowed"]({ chatId: "c1" }, ctx)).toEqual([
+      line("write", "/Users/me/notes.txt", "~/notes.txt"),
+      line("exec", "/usr/local/bin/tf", "/usr/local/bin/tf"),
     ]);
   });
 
+  it("takes one line back; never another project's Always", async () => {
+    const { ctx, asks, thing } = await setup();
+    const back = sandboxHandlers["chat.takeBack"];
+    await back(
+      { chatId: "c1", key: thing.key, op: "write", target: "/Users/me/notes.txt", scope: "project" },
+      ctx,
+    );
+    expect(await asks.allowedItems(thing, "c2")).toEqual([{ op: "exec", target: "/usr/local/bin/tf" }]);
+    await expect(
+      back({ chatId: "c1", key: "agent:opencode@other", op: "exec", target: "/x", scope: "project" }, ctx),
+    ).rejects.toThrow("That isn't this chat's project");
+    await expect(
+      back({ chatId: "c1", key: "config.toml", op: "write", target: "/x", scope: "chat" }, ctx),
+    ).rejects.toThrow("Name the hook, server or agent");
+  });
+});
+
+describe("a tool's Always, taken back", () => {
   it("takes back one item, then all of it", async () => {
     const { ctx, asks, thing } = await setup();
     const keep = sandboxHandlers["tools.keepInSandbox"];
@@ -70,7 +90,7 @@ describe("Settings → Tools → Sandbox", () => {
     expect(await asks.allowedItems(thing, "c2")).toEqual([{ op: "exec", target: "/usr/local/bin/tf" }]);
     await keep({ key: thing.key }, ctx);
     expect(await asks.allowedItems(thing, "c2")).toEqual([]);
-    expect(await sandboxHandlers["tools.sandboxAllowed"]({}, ctx)).toEqual([]);
+    expect(await sandboxHandlers["chat.allowed"]({ chatId: "c1" }, ctx)).toEqual([]);
   });
 
   it("refuses what isn't a hook, server or agent, or an item that isn't one", async () => {

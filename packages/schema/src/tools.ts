@@ -231,18 +231,6 @@ export type ToolsInfo = {
 /** A new hook: what it's called, when it runs, the command, and optionally one project. */
 export type NewHook = Pick<HookTool, "name" | "event" | "run" | "project">;
 
-/**
- * What you let past ion's sandbox with Always (the user, 2026-11-29): a hook, a server or an agent (in a project, or a
- * plugin's part in all of them), item by item, each in plain words ("write to ~/logs/hook.log").
- */
-export type SandboxAllowed = {
-  key: string;
-  name: string;
-  kind: "hook" | "server" | "agent";
-  project: string | null;
-  items: { op: string; target: string; text: string }[];
-};
-
 /** What `ion <mcp|skills|hooks> …` works on: a connection, a skill or a hook. */
 export const TOOL_TYPES = ["mcp", "skill", "hook"] as const;
 export type ToolType = (typeof TOOL_TYPES)[number];

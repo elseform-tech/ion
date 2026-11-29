@@ -231,6 +231,13 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   "ion.stats": { args: { ionId: string }; result: IonStats };
   /** What a chat's agent left running (dev servers, watchers), wherever it runs, with PIDs and ports. */
   "chat.tasks": { args: { chatId: string }; result: TaskInfo[] };
+  /** What's allowed past ion's sandbox for this chat: its Allow once items and its project's Always items. */
+  "chat.allowed": { args: { chatId: string }; result: AllowedLine[] };
+  /** Takes one of them back (yours alone): in the sandbox again, asked again if it's blocked. */
+  "chat.takeBack": {
+    args: { chatId: string; key: string; op: string; target: string; scope: "chat" | "project" };
+    result: { ok: true };
+  };
   /** The files a chat's runs made (newest first, at most 200); none until it has a workspace. */
   "chat.artifacts": { args: { chatId: string }; result: ArtifactInfo[] };
   /** Stops one of them (only if it's still that chat's). */
@@ -380,6 +387,21 @@ export type SandboxWants = {
   more: string[];
 };
 
+/**
+ * One thing allowed past ion's sandbox for a chat (the user, 2026-11-29: the chat's side panel, never Settings): whose
+ * (a hook, a server or an agent), the operation and exact target (`shown` with `~`), and whether it's this chat's
+ * Allow once or the project's Always.
+ */
+export type AllowedLine = {
+  key: string;
+  who: string;
+  kind: "hook" | "server" | "agent";
+  op: "write" | "read" | "exec" | "mach";
+  target: string;
+  shown: string;
+  scope: "chat" | "project";
+};
+
 export type NeedInfo = {
   needId: string;
   chatId: string;
@@ -494,6 +516,8 @@ export const COMMANDS = [
   "ion.stats",
   "chat.tasks",
   "chat.artifacts",
+  "chat.allowed",
+  "chat.takeBack",
   "task.stop",
   "chat.file",
   "settings.set",
