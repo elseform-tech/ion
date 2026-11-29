@@ -1,7 +1,7 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
 import { ChevronDown, ChevronUp, Star } from "@ion/design-system";
 import { type SandboxWants, stripControl } from "@ion/schema";
-import { KIND, middle, VERB } from "./Allowed.js";
+import { KIND, Target, VERB } from "./Allowed.js";
 import { type KeyboardEvent, useState } from "react";
 import type { Item } from "./timeline.js";
 
@@ -79,9 +79,7 @@ function WantsTitle({ w }: { w: SandboxWants }) {
     <>
       <Icon />
       {`${w.who} wants to ${VERB[first.op]} `}
-      <span className="tg" title={first.target}>
-        {middle(first.target, 48)}
-      </span>
+      <Target text={first.target} />
     </>
   );
 }
@@ -100,7 +98,7 @@ function WantsItems({ w }: { w: SandboxWants }) {
             title={`${VERB[i.op]} ${i.target}`}
           >
             <Icon />
-            <span className="tg">{i.target}</span>
+            <Target text={i.target} />
           </div>
         );
       })}

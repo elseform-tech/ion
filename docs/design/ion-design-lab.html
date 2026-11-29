@@ -952,8 +952,8 @@ button.arow:hover{background:var(--hover)}
 .tmore{position:relative}.tmore .pmenu{top:50%;left:auto;right:calc(100% + 4px);transform:translateY(-50%);min-width:120px}
 .trow .s code{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* Tools → Sandbox: each thing you let past ion's sandbox, item by item (the user, 2026-11-29) */
-.qits{display:grid;gap:1px;margin:2px 0 4px;max-height:160px;overflow:auto}.qit{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;padding:1px 0}.qit .lucide{width:13px;height:13px;color:var(--muted);flex-shrink:0}.qit .tg{font-family:var(--mono);font-size:11.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.qit.risky .lucide,.qit.risky .tg{color:var(--wait)}
-.allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg,.qq .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);overflow:hidden;min-width:0;flex:1}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}.qhead .qq>.lucide{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
+.qits{display:grid;gap:1px;margin:2px 0 4px;max-height:160px;overflow:auto}.qit{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;padding:1px 0}.qit .lucide{width:13px;height:13px;color:var(--muted);flex-shrink:0}.qit .tg{font-family:var(--mono);font-size:11.5px;color:var(--ink)}.qit.risky .lucide,.qit.risky .tg{color:var(--wait)}
+.allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg,.qq .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);flex:1}.tg{display:inline-flex;min-width:0;max-width:100%;overflow:hidden;vertical-align:bottom}.tg .h{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.tg .t{flex-shrink:0;white-space:nowrap}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}.qhead .qq>.lucide{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
 /* Quiet settings (the user, 2026-11-29): a state is an icon with its words on hover; an error sits by its control with its close; a confirmation is a toast that leaves */
@@ -1663,7 +1663,7 @@ export function sumLines(lines: Line[]) {
               <div class="foot"><div class="fcol">
                 <div class="qbox" role="group" aria-label="Question">
                   <div class="qhead">
-                    <span class="qq" title="opencode wants to write ~/.cache/opencode/node_modules/x/index.js"><i data-lucide="pencil"></i>opencode wants to write <span class="tg" title="~/.cache/opencode/node_modules/x/index.js">~/.cache/opencode/no…es/x/index.js</span></span>
+                    <span class="qq" title="opencode wants to write ~/.cache/opencode/node_modules/x/index.js"><i data-lucide="pencil"></i>opencode wants to write <span class="tg" title="~/.cache/opencode/node_modules/x/index.js"><span class="h">~/.cache/opencode/node_modules/x/</span><span class="t">index.js</span></span></span>
                     <button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button>
                   </div>
                   <div class="qd">
@@ -3311,7 +3311,8 @@ const ALW=[
   {k:'pencil',v:'write',who:'Grok Build',bot:'grok',t:'~/.codex/log/codex-tui.log',sc:'project'},
   {k:'pencil',v:'write',who:'Log',ic:'webhook',t:'~/.npm/_logs/2026-11-29T09_14_03_120Z-debug-0.log',sc:'this chat'},
   {k:'play',v:'start',who:'playwright',ic:'plug-zap',t:'/usr/local/bin/terraform',sc:'this chat'}];
-const mid=(s,n=30)=>s.length<=n?s:s.slice(0,Math.ceil((n-1)/2))+'…'+s.slice(s.length-Math.floor((n-1)/2));
+/* a target in mono, cut in the middle as space runs out: its start gives way, its end (a path's last part) always shows */
+const tgt=s=>{ const c=s.lastIndexOf('/')+1; const t=c>0&&s.length-c<=24?s.slice(c):s.slice(-16); return `<span class="tg" title="${esc(s)}"><span class="h">${esc(s.slice(0,s.length-t.length))}</span><span class="t">${esc(t)}</span></span>`; };
 /* whose faces: ion's, then each agent's ("From Claude Code") */
 const tfaces=w=>w.map(a=>a==='ion'?'<span title="ion"><canvas class="av" data-ion="lead" aria-hidden="true"></canvas></span>':`<span title="From ${esc(LIB[a].name)}"><canvas class="av" data-bot="${a}" aria-hidden="true"></canvas></span>`).join('');
 const twho=x=>toolWho==='all'||x.who.includes(toolWho);
@@ -4084,7 +4085,7 @@ function closeViewer(){ curView=null;
 /* Files tab: everything attached to or produced in this chat */
 function renderAllowed(){ const el=document.getElementById('allowed'); el.hidden=!ALW.length;
   el.innerHTML=ALW.length?`<div class="lh2">Allowed</div>`+ALW.map((a,i)=>{ const full=`${a.who} may ${a.v} ${a.t} (${a.sc})`;
-    return `<div class="alw" title="${esc(full)}"><i data-lucide="${a.k}"></i><span class="who">${a.bot?`<canvas class="av" data-bot="${a.bot}" aria-hidden="true"></canvas>`:`<i data-lucide="${a.ic}"></i>`}${esc(a.who)}</span><span class="tg" title="${esc(a.t)}">${esc(mid(a.t))}</span><span class="sc">${a.sc}</span><button class="ib" type="button" title="Take back" aria-label="Take back: ${esc(full)}" data-alw="${i}"><i data-lucide="x"></i></button></div>`; }).join(''):'';
+    return `<div class="alw" title="${esc(full)}"><i data-lucide="${a.k}"></i><span class="who">${a.bot?`<canvas class="av" data-bot="${a.bot}" aria-hidden="true"></canvas>`:`<i data-lucide="${a.ic}"></i>`}${esc(a.who)}</span>${tgt(a.t)}<span class="sc">${a.sc}</span><button class="ib" type="button" title="Take back" aria-label="Take back: ${esc(full)}" data-alw="${i}"><i data-lucide="x"></i></button></div>`; }).join(''):'';
   icons(el); if(typeof hydrate==='function') hydrate(el); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-alw]'); if(b){ ALW.splice(Number(b.dataset.alw),1); renderAllowed(); } });
 function renderInChat(){ const el=document.getElementById('inChat');

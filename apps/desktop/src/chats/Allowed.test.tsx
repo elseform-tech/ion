@@ -3,7 +3,7 @@ import type { IonClient } from "@ion/client/browser";
 import type { AllowedLine } from "@ion/schema";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AllowedPanel, middle, useAllowed } from "./Allowed.js";
+import { AllowedPanel, ends, useAllowed } from "./Allowed.js";
 
 /** The group as a chat with no worktree shows it (the hook and the panel together). */
 function Group({ client, chatId, v = "0:0" }: { client: IonClient; chatId: string; v?: string }) {
@@ -63,7 +63,10 @@ describe("a chat's Allowed group", () => {
       return r;
     });
     const tg = rows[0]!.querySelector(".tg")!;
-    expect(tg.textContent).toContain("…");
+    // Tour, 2026-11-29: cut at the right edge, two targets in one folder looked the same; the end (its file) always
+    // shows, the start gives way.
+    expect(tg.querySelector(".t")!.textContent).toBe("index.js");
+    expect(tg.textContent).toBe("~/.cache/opencode/node_modules/some-plugin/dist/index.js");
     expect(tg.getAttribute("title")).toBe("~/.cache/opencode/node_modules/some-plugin/dist/index.js");
     expect(rows[0]!.getAttribute("title")).toBe(
       "opencode may write ~/.cache/opencode/node_modules/some-plugin/dist/index.js (project)",
@@ -97,9 +100,10 @@ it("reads again when the chat's version moves (an answer included)", async () =>
   await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
 });
 
-describe("middle", () => {
-  it("keeps both ends of a long path", () => {
-    expect(middle("abcdefghij", 7)).toBe("abc…hij");
-    expect(middle("short", 10)).toBe("short");
+describe("ends", () => {
+  it("keeps a path's last part whole, else its last 16 characters", () => {
+    expect(ends("~/a/b/index.js")).toEqual(["~/a/b/", "index.js"]);
+    expect(ends("short")).toEqual(["", "short"]);
+    expect(ends(`/x/${"y".repeat(40)}`)).toEqual([`/x/${"y".repeat(24)}`, "y".repeat(16)]);
   });
 });

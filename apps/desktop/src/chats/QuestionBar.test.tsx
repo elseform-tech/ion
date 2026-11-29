@@ -272,7 +272,8 @@ describe("ion's sandbox question", () => {
     const t = "~/.cache/opencode/node_modules/some-plugin/dist/index.js";
     const { container } = bar(sbx([{ op: "write", target: t, risky: true }]));
     const qq = container.querySelector(".qq")!;
-    expect(qq.textContent).toMatch(/^opencode wants to write ~\/\.cache\/openco.*…/);
+    expect(qq.textContent).toBe(`opencode wants to write ${t}`);
+    expect(qq.querySelector(".tg .t")!.textContent).toBe("index.js");
     expect(qq.querySelector(".tg")!.getAttribute("title")).toBe(t);
     expect(qq.querySelector("svg")).toBeTruthy();
     expect(container.querySelectorAll(".qit")).toHaveLength(0);

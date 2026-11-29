@@ -28,11 +28,25 @@ export const VERB: Record<AllowedLine["op"], string> = {
 };
 const SCOPE: Record<AllowedLine["scope"], string> = { chat: "this chat", project: "project" };
 
-/** A long target cut in the middle, both ends kept (the full one on hover). */
-export function middle(text: string, max = 34): string {
-  if (text.length <= max) return text;
-  const head = Math.ceil((max - 1) / 2);
-  return `${text.slice(0, head)}…${text.slice(text.length - (max - 1 - head))}`;
+/** A target's start and its end: the end (a path's last part, else its last 16 characters) always shows. */
+export function ends(text: string): [string, string] {
+  const cut = text.lastIndexOf("/") + 1;
+  const tail = cut > 0 && text.length - cut <= 24 ? text.slice(cut) : text.slice(-16);
+  return [text.slice(0, text.length - tail.length), tail];
+}
+
+/**
+ * A target in mono, cut in the middle as space runs out (tour, 2026-11-29: cut at the right edge, two files in one
+ * folder looked the same): its start gives way, its end always shows; the whole of it on hover.
+ */
+export function Target({ text }: { text: string }) {
+  const [head, tail] = ends(text);
+  return (
+    <span className="tg" title={text}>
+      <span className="h">{head}</span>
+      <span className="t">{tail}</span>
+    </span>
+  );
 }
 
 /** Who it's allowed to: an agent by its avatar, a hook or a server by its icon; its name beside. */
@@ -116,9 +130,7 @@ function Line({ l, back }: { l: AllowedLine; back: () => void }) {
     <div className="alw" title={full}>
       <Icon />
       <Who l={l} />
-      <span className="tg" title={l.shown}>
-        {middle(l.shown)}
-      </span>
+      <Target text={l.shown} />
       <span className="sc">{SCOPE[l.scope]}</span>
       <button
         className="ib"
