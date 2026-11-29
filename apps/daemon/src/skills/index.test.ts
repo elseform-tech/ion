@@ -111,12 +111,19 @@ describe("skills", () => {
     skill(join(grokHome, "skills/notes"), md("notes", "Notes"));
     const moved = await createSkills({
       ...{ home, dataDir, sign, readers },
-      env: { CODEX_HOME: codexHome, GROK_HOME: grokHome },
+      env: { CODEX_HOME: codexHome, GROK_HOME: grokHome, XDG_CONFIG_HOME: join(root, "xdg") },
     }).list([], []);
     expect(moved.map((s) => [s.name, s.whose]).sort()).toEqual([
       ["deploy", "codex"],
       ["notes", "grok"],
     ]);
+    // Live check, 2026-11-29: opencode's skills folder follows XDG_CONFIG_HOME, as opencode (and ion's adapter) read it.
+    skill(join(root, "xdg", "opencode", "skills", "lint"), md("lint", "Lints"));
+    const xdg = await createSkills({
+      ...{ home, dataDir, sign, readers },
+      env: { XDG_CONFIG_HOME: join(root, "xdg") },
+    }).list([], []);
+    expect(xdg.map((s) => [s.name, s.whose])).toContainEqual(["lint", "opencode"]);
   });
 
   it("other agents show their skills as their own", async () => {
