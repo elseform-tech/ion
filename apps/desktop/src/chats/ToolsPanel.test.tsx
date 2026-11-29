@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { ApiCallError, type IonClient } from "@ion/client/browser";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { AllowedLine } from "@ion/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as diff from "./diffLines.js";
 import { ToolsPanel, useDiff } from "./ToolsPanel.js";
@@ -138,7 +139,10 @@ describe("the Files tab's Allowed group", () => {
     const answers: Record<string, unknown> = { "chat.allowed": lines, "chat.artifacts": [] };
     const call = vi.fn(async (cmd: string) => answers[cmd] ?? { files: [] });
     const c = { call } as unknown as IonClient;
-    const { container } = render(<ToolsPanel diff={{ files: [] }} error={null} client={c} chatId="c1" />);
+    const allowed = { lines: lines as AllowedLine[], back: () => {} };
+    const { container } = render(
+      <ToolsPanel diff={{ files: [] }} error={null} client={c} chatId="c1" allowed={allowed} />,
+    );
     expect(container.querySelector(".allowed")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Files" }));
     await waitFor(() => expect(container.querySelector(".allowed .alw")).toBeTruthy());

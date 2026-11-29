@@ -199,6 +199,16 @@ function BarButtons({ q, busy, answer }: { q: Question; busy: boolean; answer: A
  * An agent's open question, in one panel above the message box, open: the question, each option with its
  * reasoning, your own words and Always. Collapsed, it's one line with a button per option.
  */
+/**
+ * ion's sandbox question's words come from a hook's or a server's name and from paths (commit review, 2026-11-29):
+ * stripped like an agent's and clamped (who 60, each target 500) before they're drawn.
+ */
+const cleanWants = (w: SandboxWants): SandboxWants => ({
+  ...w,
+  who: stripControl(w.who).slice(0, 60),
+  items: w.items.map((i) => ({ ...i, target: stripControl(i.target).slice(0, 500) })),
+});
+
 /** Everything an agent wrote, without control or invisible direction characters (they could disguise a command). */
 function clean(q: Question): Question {
   return {
@@ -206,6 +216,7 @@ function clean(q: Question): Question {
     question: stripControl(q.question),
     ...(q.why ? { why: stripControl(q.why) } : {}),
     ...(q.note ? { note: stripControl(q.note) } : {}),
+    ...(q.wants ? { wants: cleanWants(q.wants) } : {}),
     choices: q.choices.map((c) => ({
       ...c,
       label: stripControl(c.label),

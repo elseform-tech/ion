@@ -292,3 +292,29 @@ describe("ion's sandbox question", () => {
     expect(container.querySelector(".qq")!.textContent).toBe("opencode wants to:");
   });
 });
+
+// Commit review, 2026-11-29: who and each target are text from a hook's name or a path: control and direction
+// characters stripped and clamped before they're drawn, like an agent's words.
+describe("ion's sandbox question's words", () => {
+  it("strips control and direction characters and clamps who and each target", () => {
+    const q = {
+      ...question,
+      sandbox: true,
+      wants: {
+        who: `Log\u202e${"x".repeat(200)}`,
+        kind: "hook" as const,
+        items: [
+          { op: "write" as const, target: `/a\u0007\u202eb${"y".repeat(900)}` },
+          { op: "write" as const, target: "/c" },
+        ],
+      },
+    };
+    const { container } = bar(q);
+    const title = container.querySelector(".qq")!.textContent!;
+    expect([..."\u202e\u0007"].some((ch) => title.includes(ch))).toBe(false);
+    expect(title.length).toBeLessThanOrEqual(80);
+    const first = container.querySelector(".qit .tg")!.textContent!;
+    expect([..."\u202e\u0007"].some((ch) => first.includes(ch))).toBe(false);
+    expect(first.length).toBeLessThanOrEqual(500);
+  });
+});

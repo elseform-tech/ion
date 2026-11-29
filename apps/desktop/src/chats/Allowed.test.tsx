@@ -3,7 +3,12 @@ import type { IonClient } from "@ion/client/browser";
 import type { AllowedLine } from "@ion/schema";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Allowed, middle } from "./Allowed.js";
+import { AllowedPanel, middle, useAllowed } from "./Allowed.js";
+
+/** The group as a chat with no worktree shows it (the hook and the panel together). */
+function Group({ client, chatId }: { client: IonClient; chatId: string }) {
+  return <AllowedPanel allowed={useAllowed(client, chatId, 0)} />;
+}
 
 // The user, 2026-11-29: nothing about the sandbox in Settings. A chat's side panel shows what's allowed for it, near
 // its changed files, only when there's something: its Allow once items and its project's Always items, one line each
@@ -33,7 +38,7 @@ function client(lines: AllowedLine[]) {
 describe("a chat's Allowed group", () => {
   it("is hidden when nothing is allowed", async () => {
     const { call, c } = client([]);
-    const { container } = render(<Allowed client={c} chatId="c1" version={0} />);
+    const { container } = render(<Group client={c} chatId="c1" />);
     await waitFor(() => expect(call).toHaveBeenCalledWith("chat.allowed", { chatId: "c1" }));
     expect(container.querySelector(".allowed")).toBeNull();
   });
@@ -51,7 +56,7 @@ describe("a chat's Allowed group", () => {
         scope: "chat",
       }),
     ]);
-    const { container } = render(<Allowed client={c} chatId="c1" version={0} />);
+    const { container } = render(<Group client={c} chatId="c1" />);
     const rows = await waitFor(() => {
       const r = container.querySelectorAll(".alw");
       expect(r).toHaveLength(2);
@@ -69,7 +74,7 @@ describe("a chat's Allowed group", () => {
 
   it("✕ takes that line back", async () => {
     const { call, c } = client([line({ scope: "chat" })]);
-    const { container } = render(<Allowed client={c} chatId="c1" version={0} />);
+    const { container } = render(<Group client={c} chatId="c1" />);
     fireEvent.click(await screen.findByRole("button", { name: /Take back/ }));
     await waitFor(() => expect(container.querySelector(".allowed")).toBeNull());
     expect(call).toHaveBeenCalledWith("chat.takeBack", {

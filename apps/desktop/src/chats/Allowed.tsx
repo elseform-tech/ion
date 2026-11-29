@@ -10,7 +10,7 @@ import {
   Webhook,
   X,
 } from "@ion/design-system";
-import type { AllowedLine } from "@ion/schema";
+import { type AllowedLine, stripControl } from "@ion/schema";
 import { useCallback, useEffect, useState } from "react";
 
 /** Each kind of thing allowed, by its icon: a file written or read, a program started, a macOS service. */
@@ -47,42 +47,60 @@ function Who({ l }: { l: AllowedLine }) {
   );
 }
 
-/**
- * What's allowed past ion's sandbox for this chat (the user, 2026-11-29: here, near its changed files, never in
- * Settings): its Allow once items and its project's Always items, one line each, ✕ to take one back. Nothing when
- * there's none. Read again whenever the chat does something (`version`).
- */
-export function Allowed({
-  client,
-  chatId,
-  version,
-  shown = true,
-}: {
-  /** None: a panel with no chat (nothing to list). */
-  client: IonClient | undefined;
-  chatId: string | undefined;
-  version: number | undefined;
-  /** Its tab (Files) is the one shown. */
-  shown?: boolean;
-}) {
+/** A chat's allowed lines, read again whenever the chat does something (`version`), and how to take one back. */
+export type AllowedLines = { lines: AllowedLine[]; back: (l: AllowedLine) => void };
+
+export function useAllowed(client: IonClient, chatId: string, version: number | undefined): AllowedLines {
   const [lines, setLines] = useState<AllowedLine[]>([]);
   useEffect(() => setLines([]), [chatId]);
   const read = useCallback(() => {
-    if (client && chatId) void client.call("chat.allowed", { chatId }).then(setLines, () => {});
+    // A hook's or a server's name and a path: stripped and clamped like an agent's words (commit review, 2026-11-29).
+    const clean = (l: AllowedLine): AllowedLine => ({
+      ...l,
+      who: stripControl(l.who).slice(0, 60),
+      shown: stripControl(l.shown).slice(0, 500),
+    });
+    void client.call("chat.allowed", { chatId }).then(
+      (ls) => setLines(ls.map(clean)),
+      () => {},
+    );
   }, [client, chatId]);
   useEffect(read, [read, version]);
-  if (!lines.length || !shown || !client || !chatId) return null;
   const back = (l: AllowedLine) =>
     void client
       .call("chat.takeBack", { chatId, key: l.key, op: l.op, target: l.target, scope: l.scope })
       .then(read, read);
+  return { lines, back };
+}
+
+/**
+ * What's allowed past ion's sandbox for this chat (the user, 2026-11-29: here, near its changed files, never in
+ * Settings): its Allow once items and its project's Always items, one line each, ✕ to take one back. Nothing when
+ * there's none.
+ */
+export function Allowed({ allowed, shown = true }: { allowed: AllowedLines | undefined; shown?: boolean }) {
+  if (!allowed?.lines.length || !shown) return null;
   return (
     <div className="allowed">
       <div className="lh2">Allowed</div>
-      {lines.map((l) => (
-        <Line key={`${l.scope} ${l.key} ${l.op} ${l.target}`} l={l} back={() => back(l)} />
+      {allowed.lines.map((l) => (
+        <Line key={`${l.scope} ${l.key} ${l.op} ${l.target}`} l={l} back={() => allowed.back(l)} />
       ))}
     </div>
+  );
+}
+
+/**
+ * A chat with no worktree (new, or archived) still shows its project's Always here, so each one can be taken back
+ * from any chat in that project (commit review, 2026-11-29).
+ */
+export function AllowedPanel({ allowed }: { allowed: AllowedLines }) {
+  return (
+    <aside className="tools" aria-label="Allowed">
+      <div className="panel">
+        <Allowed allowed={allowed} />
+      </div>
+    </aside>
   );
 }
 

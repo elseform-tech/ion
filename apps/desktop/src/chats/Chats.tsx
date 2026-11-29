@@ -2,7 +2,8 @@ import type { IonClient } from "@ion/client/browser";
 import type { ChatInfo, HarnessInfo, ProjectInfo } from "@ion/schema";
 import { Ghost, PanelRight } from "@ion/design-system";
 import { useCallback, useEffect, useState } from "react";
-import { type Focus, ToolsPanel, useDiff } from "./ToolsPanel.js";
+import { AllowedPanel, type AllowedLines, useAllowed } from "./Allowed.js";
+import { type Changes, type Focus, ToolsPanel, useDiff } from "./ToolsPanel.js";
 import { ChatView, Starting, useTimeline } from "./ChatView.js";
 import { Composer } from "./Composer.js";
 import { QuestionBar } from "./QuestionBar.js";
@@ -97,6 +98,38 @@ function ChatHead(p: { chat: ChatInfo; panel: boolean | null; onPanel: () => voi
 /** The side panel: one choice for the window, closed until you open it; `focus` is a file to show. */
 type Panel = { open: boolean; toggle: () => void; focus: Focus | null; show: (path: string) => void };
 
+/** The side panel: the chat's changes, files and what's allowed for it; with no worktree, only what's allowed. */
+function SidePanel(p: {
+  client: IonClient;
+  chatId: string;
+  changes: Changes;
+  allowed: AllowedLines;
+  hasWorktree: boolean;
+  panel: Panel;
+}) {
+  if (!p.hasWorktree) return <AllowedPanel allowed={p.allowed} />;
+  return (
+    <ToolsPanel
+      {...p.changes}
+      focus={p.panel.focus}
+      client={p.client}
+      chatId={p.chatId}
+      allowed={p.allowed}
+    />
+  );
+}
+
+/**
+ * What the side panel shows for a chat: its changes (with a worktree) and what's allowed for it. A chat with no
+ * worktree still has a panel when something is allowed for it (its project's Always, at least).
+ */
+function useSide(client: IonClient, chat: ChatInfo, version: number) {
+  const hasWorktree = Boolean(chat.branch) && !chat.archived;
+  const changes = useDiff(client, chat.chatId, version);
+  const allowed = useAllowed(client, chat.chatId, version);
+  return { hasWorktree, changes, allowed, sidePanel: hasWorktree || allowed.lines.length > 0 };
+}
+
 /** An open chat: its header, timeline, any open question, and the message box. */
 function OpenChat({
   client,
@@ -116,18 +149,18 @@ function OpenChat({
 }) {
   const t = useTimeline(client, chat.chatId);
   const open = t.items.filter((i): i is Question => i.kind === "question" && !i.resolved).at(-1);
-  const hasWorktree = Boolean(chat.branch) && !chat.archived;
-  const changes = useDiff(client, chat.chatId, t.changes);
-  const showPanel = hasWorktree && panel.open;
+  const side = useSide(client, chat, t.changes);
+  const head = side.sidePanel ? panel.open : null;
+  const showPanel = side.sidePanel && panel.open;
   const seen = only && !t.running && chat.lastRunStatus === "done" ? only : null;
   // The chat's latest model, effort and access: the timeline's own.
   const ask = { harness: t.harness, current: t, why: t.routed };
   return (
     <>
-      <ChatHead chat={chat} panel={hasWorktree ? panel.open : null} onPanel={panel.toggle} why={t.routed} />
+      <ChatHead chat={chat} panel={head} onPanel={panel.toggle} why={t.routed} />
       <div className={`split${showPanel ? "" : " solo"}`}>
         <div className="convo">
-          <ChatView timeline={t} onFile={hasWorktree ? panel.show : undefined} />
+          <ChatView timeline={t} onFile={side.hasWorktree ? panel.show : undefined} />
           <div className="foot">
             <div className="fcol">
               {seen && <FirstAnswer client={client} onSeen={seen} />}
@@ -145,7 +178,7 @@ function OpenChat({
             </div>
           </div>
         </div>
-        {showPanel && <ToolsPanel {...changes} focus={panel.focus} client={client} chatId={chat.chatId} />}
+        {showPanel && <SidePanel {...side} client={client} chatId={chat.chatId} panel={panel} />}
       </div>
     </>
   );
