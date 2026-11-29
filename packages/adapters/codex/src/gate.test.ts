@@ -2,7 +2,17 @@ import { execFile } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { codexGateCall, GATE_HOOK, hookArgs, hookCommand, patchFiles, unwrapShell } from "./gate.js";
+import {
+  AFTER_HOOK,
+  codexAfterCall,
+  codexClaudeCall,
+  codexGateCall,
+  GATE_HOOK,
+  hookArgs,
+  hookCommand,
+  patchFiles,
+  unwrapShell,
+} from "./gate.js";
 
 describe("Codex's hook payload as a gate call", () => {
   // Seen live (codex-cli 0.153.2): {tool_name: "Bash", tool_input: {command}, cwd, …}, Claude Code's shape.
@@ -94,22 +104,26 @@ describe("shell commands and patches", () => {
 });
 
 describe("the hook ion gives Codex", () => {
-  it("runs ion's hook script with this Node, for every tool, and waits for ion up to 5 minutes", () => {
-    const args = hookArgs(null);
-    expect(args).toHaveLength(2);
-    expect(args[0]).toBe("-c");
-    expect(args[1]).toBe(
+  it("runs ion's hook scripts with this Node, for every tool, before and after it runs", () => {
+    const args = hookArgs([]);
+    expect(args).toEqual([
+      "-c",
       `hooks.PreToolUse=[{matcher="*",hooks=[{type="command",command=${JSON.stringify(hookCommand())},timeout=300}]}]`,
-    );
+      "-c",
+      `hooks.PostToolUse=[{matcher="*",hooks=[{type="command",command=${JSON.stringify(hookCommand(process.execPath, AFTER_HOOK))},timeout=120}]}]`,
+    ]);
     expect(hookCommand()).toBe(`'${process.execPath}' '${GATE_HOOK}'`);
   });
 
   // Codex runs a hook only once its exact content is trusted: ion trusts its own, for its own runs only.
-  it("trusts exactly ion's hook when it knows its hash", () => {
-    const args = hookArgs({ key: "/<session-flags>/config.toml:pre_tool_use:0:0", hash: "sha256:ab" });
-    expect(args.slice(2)).toEqual([
+  it("trusts exactly ion's hooks when it knows their hashes", () => {
+    const args = hookArgs([
+      { key: "/<session-flags>/config.toml:pre_tool_use:0:0", hash: "sha256:ab" },
+      { key: "/<session-flags>/config.toml:post_tool_use:0:0", hash: "sha256:cd" },
+    ]);
+    expect(args.slice(4)).toEqual([
       "-c",
-      'hooks.state={"/<session-flags>/config.toml:pre_tool_use:0:0"={trusted_hash="sha256:ab"}}',
+      'hooks.state={"/<session-flags>/config.toml:pre_tool_use:0:0"={trusted_hash="sha256:ab"},"/<session-flags>/config.toml:post_tool_use:0:0"={trusted_hash="sha256:cd"}}',
     ]);
   });
 
@@ -179,5 +193,128 @@ describe("ion's hook script", () => {
     expect(denied(down).permissionDecision).toBe("deny");
     const none = await run({ tool_name: "Bash", tool_input: { command: "ls" } }, {});
     expect(denied(none).permissionDecision).toBe("deny");
+  });
+});
+
+// Plan 24 Task 3 (plugins research, "Hard cases"): Codex's apply_patch is a patch, not old_string/new_string; a
+// plugin's hook (hookify's file rules) reads Claude's Edit and Write.
+describe("Codex's calls for a plugin's hook", () => {
+  const at = (payload: unknown) => codexClaudeCall(codexGateCall(payload)!);
+  it("are Bash for a command, unwrapped from Codex's shell", () => {
+    expect(at({ tool_name: "Bash", tool_input: { command: "rm -rf ./tmp" }, cwd: "/w" })).toEqual([
+      { tool_name: "Bash", tool_input: { command: "rm -rf ./tmp" } },
+    ]);
+    expect(at({ tool_name: "exec_command", tool_input: { cmd: "bash -lc 'ls -a'" } })).toEqual([
+      { tool_name: "Bash", tool_input: { command: "ls -a" } },
+    ]);
+    expect(at({ tool_name: "shell", tool_input: { command: ["bash", "-lc", "pwd"] } })).toEqual([
+      { tool_name: "Bash", tool_input: { command: "pwd" } },
+    ]);
+  });
+
+  // Task 3 review, Minor 3: a command typed into a shell Codex started (unified exec's write_stdin) kept its own name,
+  // so a Bash matcher missed it. What's typed is a command; an empty write (reading output) isn't.
+  it("are Bash for what's typed into a running shell", () => {
+    expect(at({ tool_name: "write_stdin", tool_input: { session_id: 3, chars: "rm -rf x\n" } })).toEqual([
+      { tool_name: "Bash", tool_input: { command: "rm -rf x" } },
+    ]);
+    expect(at({ tool_name: "write_stdin", tool_input: { session_id: 3, chars: "" } })).toEqual([
+      { tool_name: "write_stdin", tool_input: { session_id: 3, chars: "" } },
+    ]);
+  });
+
+  it("are Write and Edit for a patch, one per file, by its full path", () => {
+    const patch = "*** Begin Patch\n*** Add File: a.txt\n+hi\n*** Update File: b.txt\n-x\n+y\n*** End Patch";
+    expect(at({ tool_name: "apply_patch", tool_input: { command: patch }, cwd: "/w" })).toEqual([
+      { tool_name: "Write", tool_input: { file_path: "/w/a.txt", content: "hi" } },
+      { tool_name: "Edit", tool_input: { file_path: "/w/b.txt", old_string: "x", new_string: "y" } },
+    ]);
+    // Its permission prompt names the files only.
+    const prompt = {
+      toolName: "apply_patch",
+      kind: "edit",
+      summary: "/w/a",
+      input: { file_path: "/w/a", locations: ["/w/a"] },
+    };
+    expect(codexClaudeCall(prompt)).toEqual([{ tool_name: "Edit", tool_input: { file_path: "/w/a" } }]);
+  });
+
+  it("keep an MCP tool's name, and name a web search and an image Claude's way", () => {
+    expect(at({ tool_name: "mcp__github__create_issue", tool_input: { title: "t" } })).toEqual([
+      { tool_name: "mcp__github__create_issue", tool_input: { title: "t" } },
+    ]);
+    expect(at({ tool_name: "web_search", tool_input: { query: "q" } })).toEqual([
+      { tool_name: "WebSearch", tool_input: { query: "q" } },
+    ]);
+    expect(at({ tool_name: "view_image", tool_input: { path: "a.png" }, cwd: "/w" })).toEqual([
+      { tool_name: "Read", tool_input: { file_path: "/w/a.png" } },
+    ]);
+  });
+});
+
+// Plan 24 Task 5: ion's after-tool hook for Codex: each call that ran, with its result, goes to ion; what plugins'
+// hooks add reaches Codex as the hook's additionalContext. No answer adds nothing (the call already ran).
+describe("ion's after-tool hook script", () => {
+  let server: Server;
+  let url = "";
+  const seen: { path?: string; body: unknown }[] = [];
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        seen.push({ path: req.url, body: JSON.parse(body) });
+        const ctx = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "MARK" } };
+        res.end(JSON.stringify(String(req.url).endsWith("/after") ? ctx : {}));
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/gate/k`;
+  });
+  afterAll(() => server.close());
+  const run = (payload: object, env: Record<string, string>) =>
+    new Promise<string>((resolve) => {
+      const child = execFile(
+        process.execPath,
+        [AFTER_HOOK],
+        { env: { PATH: process.env.PATH, ...env } },
+        (_e, out) => resolve(String(out)),
+      );
+      child.stdin?.end(JSON.stringify(payload));
+    });
+
+  it("sends the call and its result, and prints what ion adds", async () => {
+    const p = {
+      tool_name: "Bash",
+      tool_input: { command: "ls" },
+      tool_response: "a\nb",
+      cwd: "/w",
+      session_id: "s",
+    };
+    const out = await run(p, { ION_GATE_URL: url });
+    expect(JSON.parse(out)).toEqual({
+      hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "MARK" },
+    });
+    expect(seen.at(-1)).toEqual({
+      path: "/gate/k/after",
+      body: { tool_name: "Bash", tool_input: { command: "ls" }, tool_response: "a\nb", cwd: "/w" },
+    });
+  });
+
+  it("prints nothing with no ion or no address", async () => {
+    expect(
+      await run({ tool_name: "Bash", tool_input: {} }, { ION_GATE_URL: "http://127.0.0.1:1/gate/k" }),
+    ).toBe("");
+    expect(await run({ tool_name: "Bash", tool_input: {} }, {})).toBe("");
+  });
+
+  it("reads Codex's payload as a call that ran", () => {
+    const call = codexAfterCall({
+      tool_name: "Bash",
+      tool_input: { command: "ls" },
+      tool_response: { output: "a" },
+      cwd: "/w",
+    });
+    expect(call).toMatchObject({ toolName: "Bash", kind: "command", output: "a" });
   });
 });

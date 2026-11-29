@@ -27,6 +27,8 @@ Commands:
                                      manages its own)
   hooks                              Hooks on ion's events, for every agent
                                      (each agent manages its own)
+  plugins                            Plugins ion gives every agent, split into
+                                     parts
   settings                           Notifications and each agent's switches
   help [command]                     display help for command
 
@@ -311,7 +313,8 @@ Add one, off
 Options:
   --on <event>     When it runs: tool.before, run.started, run.finished,
                    run.failed, need.raised, need.resolved, routine.ran,
-                   chat.archived, briefing.posted
+                   chat.archived, briefing.posted, tool.after, message.before,
+                   session.started, turn.ended
   --run <command>  What it runs
   --name <name>    Its name
   --from <link>    Where it came from

@@ -85,6 +85,11 @@ export async function git(
      */
     sees?: string;
     env?: Record<string, string>;
+    /**
+     * A sandbox for this call alone (a plugin's fetch, writable only in its own folder), in place of ion's; none given
+     * is ion's own, never no sandbox (scan, 2026-11-28).
+     */
+    box?: RunSandbox;
   } = {},
 ): Promise<GitResult> {
   const read = o.read;
@@ -139,9 +144,10 @@ function gitOnce(
     readOnly?: string;
     writes?: string;
     sees?: string;
+    box?: RunSandbox;
   },
 ): Promise<GitResult> {
-  const run = sandboxed(callBox(box, o), resolveGit(), [
+  const run = sandboxed(o.box ?? callBox(box, o), resolveGit(), [
     "-c",
     "core.hooksPath=/dev/null",
     "-c",

@@ -45,6 +45,7 @@ const whoami = async (o: Opts = {}) => JSON.parse(said(await turn("whoami", o)))
 afterEach(() => {
   delete process.env.FAKE_CODEX_SIGNED_OUT;
   delete process.env.FAKE_CODEX_UNTRUSTED;
+  delete process.env.FAKE_CODEX_AFTER_UNTRUSTED;
   delete process.env.FAKE_CODEX_LOG;
   delete process.env.FAKE_CODEX_OWN_MCP;
   delete process.env.FAKE_CODEX_OWN_HOOK;
@@ -234,6 +235,27 @@ describe("codex adapter", () => {
     expect(overrides).toEqual(
       expect.arrayContaining(["features.memories=false", "features.default_mode_request_user_input=false"]),
     );
+  });
+
+  // Plan 24 Task 4: plugins' context goes after ion's instructions.
+  it("gives plugins' context after ion's instructions", async () => {
+    const { thread } = await whoami({
+      instructions: "Ask with ion's ask tool.",
+      context: "<plugin-context>x</plugin-context>",
+    });
+    expect(thread).toMatchObject({
+      developerInstructions: "Ask with ion's ask tool.\n\n<plugin-context>x</plugin-context>",
+    });
+  });
+
+  // Plan 24 Task 2: plugin skills load natively in Codex: the run's plugin folder's skills/ as an extra skill root for
+  // that app-server only (`skills/extraRoots/set`, Codex 0.153.2), set before the thread opens; nothing written.
+  it("each agent's start options carry ion's skill roots: Codex's extra skill roots", async () => {
+    expect((await whoami({ pluginDir: "/d/skills/r1" })).extraRoots).toEqual({
+      roots: ["/d/skills/r1/skills"],
+      beforeThread: true,
+    });
+    expect((await whoami()).extraRoots).toBeNull();
   });
 
   // Security re-review 2, 2026-11-28 (R2-2): Codex's own sandbox took the run's paths with their link targets, so a
@@ -583,6 +605,34 @@ describe("codex adapter with ion's gate", () => {
   it("keeps the gate's address from the commands Codex runs", async () => {
     const { overrides } = await whoami({ gate });
     expect(overrides).toContain('shell_environment_policy.set.ION_GATE_URL=""');
+  });
+
+  // Task 5 review, Minor 6: ion's after-tool hook is optional. Codex not trusting it never stops a run: it starts with
+  // the gate alone, and says its after-tool hook is off (plugins' after-tool hooks show "not on Codex").
+  it("runs with the gate alone when Codex won't trust ion's after-tool hook, and says so", async () => {
+    process.env.FAKE_CODEX_AFTER_UNTRUSTED = "1";
+    const adapter = make();
+    const s = await adapter.start({
+      cwd,
+      model: null,
+      effort: null,
+      signal: new AbortController().signal,
+      decide: async () => "allow",
+      gate,
+    });
+    await s.close();
+    expect(adapter.afterOn?.()).toBe(false);
+    delete process.env.FAKE_CODEX_AFTER_UNTRUSTED;
+    const again = await adapter.start({
+      cwd,
+      model: null,
+      effort: null,
+      signal: new AbortController().signal,
+      decide: async () => "allow",
+      gate,
+    });
+    await again.close();
+    expect(adapter.afterOn?.()).toBe(true);
   });
 
   it("won't run Codex without its gate (fail closed)", async () => {

@@ -742,6 +742,27 @@ describe("a run's own skills plugin", () => {
     expect(asked).toEqual([]);
   });
 
+  // Plan 24 Task 7 live check, 2026-11-29: Codex reads a skill with `sed -n '1,240p' <plugin>/…/SKILL.md`; ion refused
+  // it as its own files, so Codex never read the plugin's skill and made up its answer.
+  it("a run can print its own skill's lines with sed, but never edit with it", async () => {
+    const a = new Approvals(store, access, () => true, { own });
+    const md = `${plugin}/skills/pdf/SKILL.md`;
+    for (const mode of ["auto", "full"] as const) {
+      const r = withPlugin(mode);
+      for (const ok of [`sed -n '1,240p' ${md}`, `sed -n 1,20p ${md}`, `sed -n '5p' ${md}`])
+        expect((await a.gate(r, cmd(ok), [wt])).decision, `${mode} ${ok}`).toBe("allow");
+      for (const no of [
+        `sed -i '' 's/a/b/' ${md}`,
+        `sed -n 'w /tmp/x' ${md}`,
+        `sed -n '1e touch /tmp/x' ${md}`,
+        `sed --in-place 1d ${md}`,
+        `sed -n -f /tmp/script.sed ${md}`,
+        `sed -n '1,2p' /data/ion.db`,
+      ])
+        expect((await a.gate(r, cmd(no), [wt])).decision, `${mode} ${no}`).toBe("deny");
+    }
+  });
+
   it("another run's plugin folder stays denied", async () => {
     const a = new Approvals(store, access, () => true, { own });
     for (const mode of ["auto", "full"] as const) {

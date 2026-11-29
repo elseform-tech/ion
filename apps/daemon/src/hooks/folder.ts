@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, realpathSync, rmSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { realForms, type RunSandbox } from "@ion/adapter-kit";
 
 /** `p` inside `dir` (or `dir` itself). */
@@ -37,13 +37,43 @@ export function ownWorktree(cwd: string, chatId: string | null, sb: RunSandbox):
 export function worktreeSandbox(
   sb: RunSandbox,
   worktree: string | null,
-): { sandbox: RunSandbox; tmp: string; done: () => void } {
+): { sandbox: RunSandbox; tmp: string; done: (lingering?: boolean) => void } {
   const made = join(sb.dataDir, "hook-tmp", randomUUID());
   mkdirSync(made, { recursive: true, mode: 0o700 });
   const tmp = realpathSync.native(made);
   return {
     sandbox: { ...sb, paths: { ...sb.paths, write: worktree ? [worktree, tmp] : [tmp], writeOnly: true } },
     tmp,
-    done: () => rmSync(tmp, { recursive: true, force: true }),
+    done: (lingering?: boolean) => removeTemp(tmp, join(sb.dataDir, "hook-tmp"), lingering),
   };
+}
+
+/**
+ * A hook's temp folder, removed once all the hook started is gone (scan, 2026-11-28): only a folder directly in ion's
+ * hook-tmp folder, moved aside first (so nothing writes into it meanwhile), its links removed, never followed.
+ */
+function removeTemp(tmp: string, base: string, lingering?: boolean): void {
+  try {
+    const parent = realpathSync.native(dirname(tmp));
+    if (parent !== realpathSync.native(base)) return;
+    const st = lstatSync(tmp);
+    if (st.isSymbolicLink()) return void rmSync(tmp, { force: true });
+    if (!st.isDirectory()) return;
+    const gone = join(parent, `.gone-${randomUUID()}`);
+    renameSync(tmp, gone);
+    // Its hook's processes not confirmed gone: only moved aside, for the sweep at ion's start (scan, 2026-11-28).
+    if (!lingering) rmSync(gone, { recursive: true, force: true });
+  } catch {
+    // Left for the next sweep of ion's data folder.
+  }
+}
+
+/** At ion's start: what's left in its hooks' temp folder (moved aside, or from before a crash) is removed. */
+export function sweepHookTemp(dataDir: string): void {
+  const base = join(dataDir, "hook-tmp");
+  try {
+    for (const name of readdirSync(base)) rmSync(join(base, name), { recursive: true, force: true });
+  } catch {
+    // None yet.
+  }
 }

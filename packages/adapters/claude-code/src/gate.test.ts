@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type FakeQueryCall, fakeQuery } from "../test/fake-query.js";
-import { claudeGateCall, gateHooks } from "./gate.js";
+import { claudeAfterCall, claudeGateCall, gateHooks } from "./gate.js";
 import { createClaudeCodeAdapter, type Exec } from "./index.js";
 
 /** A gate that answers with `answer` and keeps what it was sent. */
@@ -88,5 +88,69 @@ describe("Claude Code's gate hook", () => {
       input: { file_path: "/etc/hosts" },
     });
     expect(claudeGateCall({ tool_name: "Bash" })).toBeNull();
+  });
+});
+
+// Plan 24 Task 3: plugins' hooks run in ion and read calls in Claude's names; Claude Code's are Claude's already.
+describe("Claude Code's calls for a plugin's hook", () => {
+  it("are the call as it came, without keys a prompt added", () => {
+    const call = claudeGateCall({ tool_name: "Bash", tool_input: { command: "rm -rf x" } })!;
+    expect(createClaudeCodeAdapter().claudeCall!(call, [])).toEqual([
+      { tool_name: "Bash", tool_input: { command: "rm -rf x" } },
+    ]);
+    const mcp = {
+      toolName: "mcp__github__get",
+      kind: "mcp",
+      summary: "",
+      input: { a: 1, x: 2 },
+      added: ["x"],
+    };
+    expect(createClaudeCodeAdapter().claudeCall!(mcp, [])).toEqual([
+      { tool_name: "mcp__github__get", tool_input: { a: 1 } },
+    ]);
+  });
+});
+
+// Plan 24 Task 5: ion's after-tool hook, registered like its gate: each call that ran goes to ion's after-tool
+// endpoint, and what plugins' hooks add reaches Claude as the hook's additionalContext.
+describe("Claude Code's after-tool hook", () => {
+  const post = {
+    hook_event_name: "PostToolUse",
+    tool_name: "Bash",
+    tool_input: { command: "ls" },
+    tool_response: { stdout: "a" },
+  };
+  const after = (url: string) => gateHooks(url).PostToolUse[0]!.hooks[0]!(post, "t1", { signal });
+
+  it("sends the call and its result to ion, and gives Claude what ion adds", async () => {
+    const said = {
+      hookSpecificOutput: {
+        hookEventName: "PostToolUse",
+        additionalContext: "<plugin-context>x</plugin-context>",
+      },
+    };
+    const g = await gate(said);
+    expect(await after(g.url)).toEqual(said);
+    expect(g.got).toEqual([
+      { tool_name: "Bash", tool_input: { command: "ls" }, tool_response: { stdout: "a" } },
+    ]);
+    g.close();
+  });
+
+  it("adds nothing when ion adds nothing or doesn't answer", async () => {
+    const g = await gate({});
+    expect(await after(g.url)).toEqual({});
+    g.close();
+    expect(await after("http://127.0.0.1:1/gate/k")).toEqual({});
+  });
+
+  it("reads Claude's payload as a call that ran, with its result as text", () => {
+    expect(claudeAfterCall(post)).toMatchObject({
+      toolName: "Bash",
+      kind: "command",
+      input: { command: "ls" },
+      output: "a",
+    });
+    expect(claudeAfterCall({ tool_name: "Bash" })).toBeNull();
   });
 });

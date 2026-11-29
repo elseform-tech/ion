@@ -23,3 +23,21 @@ export function useCallError(): [string | null, Run, () => void] {
   const clear = useCallback(() => setError(null), []);
   return [error, run, clear];
 }
+
+/**
+ * A call that fetches (a plugin or a catalog from its URL, live check 2026-11-29: up to 10 s with nothing on screen):
+ * what it's fetching while it runs (null when nothing), and how to start one with `run`.
+ */
+export function useFetching(
+  run: Run,
+): [string | null, <T>(key: string, call: Promise<T>, then?: (r: T) => void) => void] {
+  const [fetching, setFetching] = useState<string | null>(null);
+  const start = <T>(key: string, call: Promise<T>, then?: (r: T) => void) => {
+    setFetching(key);
+    run(
+      call.finally(() => setFetching(null)),
+      then,
+    );
+  };
+  return [fetching, start];
+}

@@ -3,7 +3,13 @@ import { join } from "node:path";
 import type { Command } from "@ion/schema";
 import type { Grants, RunScope } from "../mcp/index.js";
 import { type Net, systemNet } from "../secrets/oauth-net.js";
-import { type Added, createAdded, createSeen, type Seen } from "../tools/added.js";
+import { createAdded, createSeen } from "../tools/added.js";
+import { ionPlugins } from "../tools/plugins/index.js";
+import { yourHooks } from "../hooks/yours.js";
+import { startPluginUpdates } from "../scheduler/plugin-updates.js";
+import type { Db, EventStore } from "../store/index.js";
+import { toolUseView } from "../views/tool-use.js";
+import type { Sign } from "../secrets/consent-key.js";
 
 const RUN_PREFIX = "ion.run.";
 
@@ -63,9 +69,32 @@ function runCallerOf(req: IncomingMessage, grants: Grants): RunCaller | null {
   return null;
 }
 
-/** What ion's commands for tools need: the network (the MCP Registry, a package's registry) and who added what. */
-export const cliOf = (o: { dataDir: string; net?: Net }): { net: Net; added: Added; seen: Seen } => ({
-  net: o.net ?? systemNet,
-  added: createAdded(join(o.dataDir, "added.json")),
-  seen: createSeen(join(o.dataDir, "seen.json")),
-});
+/**
+ * What ion's commands for tools need: the network (the MCP Registry, a package's registry), who added what, and the
+ * plugins in ion's home (Plan 24).
+ */
+export const cliOf = (o: {
+  dataDir: string;
+  configFile: string;
+  net?: Net;
+  sign: Sign;
+  /** Where "Not used lately" is read from and the nightly update check looks for quiet (Plan 24 Task 6). */
+  db?: Db;
+  store?: EventStore;
+}) => {
+  const net = o.net ?? systemNet;
+  const made = {
+    net,
+    added: createAdded(join(o.dataDir, "added.json")),
+    seen: createSeen(join(o.dataDir, "seen.json")),
+    plugins: ionPlugins({
+      ...{ configFile: o.configFile, dataDir: o.dataDir, sign: o.sign, net },
+      ...(o.db ? { lastUsed: (n: string) => toolUseView.lastUsed(o.db!, n) } : {}),
+    }),
+    // Your own hooks on a chat's events (Plan 24 Task 6); an empty folder is their CLAUDE_PLUGIN_ROOT.
+    yours: yourHooks({ configFile: o.configFile, sign: o.sign, folder: join(o.dataDir, "hook-root") }),
+  };
+  // Plugin updates, looked for on a quiet night; only found, never applied.
+  if (o.store) startPluginUpdates(made.plugins, o.store, o.configFile);
+  return made;
+};

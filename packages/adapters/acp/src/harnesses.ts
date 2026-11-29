@@ -2,10 +2,27 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
-import { agentEnv, type GateCall, type SandboxPaths } from "@ion/adapter-kit";
+import {
+  type AfterCall,
+  agentEnv,
+  type CheckedCall,
+  type ClaudeCall,
+  type GateCall,
+  type SandboxPaths,
+} from "@ion/adapter-kit";
 import type { Billing, EffortLevel } from "@ion/schema";
 import { grokBareEnv, grokBarePaths, grokHome, grokLean, writeFresh } from "./grok-bare.js";
-import { type GateEnv, grokGateEnv, grokToCall, OPENCODE_PLUGIN, opencodeToCall } from "./gate.js";
+import {
+  type GateEnv,
+  grokAfterCall,
+  grokClaudeCall,
+  grokGateEnv,
+  grokToCall,
+  OPENCODE_PLUGIN,
+  opencodeAfterCall,
+  opencodeClaudeCall,
+  opencodeToCall,
+} from "./gate.js";
 import {
   carriedConfig,
   ownSkillPaths,
@@ -37,6 +54,10 @@ export type AcpHarness = {
   env?: (gate?: GateEnv, own?: boolean) => Record<string, string>;
   /** The agent's gate-hook payload as one tool call. */
   toCall?: (payload: unknown) => GateCall | null;
+  /** A call in Claude Code's names, for plugins' hooks (Plan 24). */
+  toClaude?: (call: CheckedCall, servers: string[]) => ClaudeCall[];
+  /** Its after-tool hook's payload as one call that ran (Plan 24 Task 5). */
+  toAfter?: (payload: unknown) => AfterCall | null;
   /** `_meta` sent with `session/new` (agent-specific session options). */
   sessionMeta?: Record<string, unknown>;
   /** How long an agent may say nothing at all after a prompt before the run fails (default 2 minutes). */
@@ -75,6 +96,12 @@ export type AcpHarness = {
    * ion opens it once outside the sandbox first, with no prompt, so it sets itself up there.
    */
   prepare?: (own?: boolean) => boolean;
+  /**
+   * How it loads the run's plugin folder of skills (`StartOpts.pluginDir`, Plan 24) for its process only, given the
+   * command line it would start with otherwise (its own, or a start with no web's): its command line, and environment
+   * set after its own. Absent: it gets none.
+   */
+  skills?: (dir: string, own: boolean, args: string[]) => { args?: string[]; env?: Record<string, string> };
   /** Its own paths in a run's sandbox: what of ion's it reads, and its config, which a run can't write. */
   sandboxPaths?: (own?: boolean) => Partial<SandboxPaths>;
   /**
@@ -129,6 +156,9 @@ export const GROK_BUILD: AcpHarness = {
   bin: "grok",
   // The command line outranks the user's config.toml (where permission_mode may be "always-approve").
   args: ["--permission-mode", "default", "agent", "stdio"],
+  // The run's plugin folder for this process only (`grok agent --help`, Grok 1.0.92): only its manifest and skills, so
+  // Grok never sees a hook, command or subagent ion didn't give it.
+  skills: (dir, _own, args) => ({ args: withPluginDir(args, dir) }),
   versionArgs: ["--version"],
   // Asked for by name: a device page and code, whatever Grok picks by default (review of #35, 2026-11-23).
   loginArgs: ["login", "--device-auth"],
@@ -146,6 +176,8 @@ export const GROK_BUILD: AcpHarness = {
   sessionMeta: { yoloMode: false, autoMode: false },
   env: (gate, own) => ({ ...grokAskEnv(), ...grokOwnToolsEnv(own), ...(gate ? grokGateEnv(gate) : {}) }),
   toCall: grokToCall,
+  toClaude: grokClaudeCall,
+  toAfter: grokAfterCall,
   // Its own config.toml servers, ~/.grok/hooks and plugins have no switch (GROK_CONFIG can't set them; GROK_HOME
   // moves its sign-in too). Checked on Grok 1.0.92: docs/research/acp-and-harnesses.md.
   ownTools: true,
@@ -183,6 +215,13 @@ export const GROK_BUILD: AcpHarness = {
   // "Sign in with Grok" (its ACP auth method grok.com): a Grok plan, with its plan's usage limit (`grok usage`).
   billing: "subscription",
 };
+
+/** Grok's command line with `--plugin-dir <dir>` just before its `stdio` (an `agent` option). */
+function withPluginDir(args: string[], dir: string): string[] {
+  const at = args.lastIndexOf("stdio");
+  if (at < 0) throw new Error("Grok's command line has no stdio");
+  return [...args.slice(0, at), "--plugin-dir", dir, ...args.slice(at)];
+}
 
 /**
  * Grok for ion's judge: an agent profile in ion's folder for it (`dir`, daemon-only, outside the session's folder) whose only tool is its todo list (a profile needs one;
@@ -360,6 +399,8 @@ export const OPENCODE: AcpHarness = {
   contextTokens: 128_000,
   env: opencodeAskEnv,
   toCall: opencodeToCall,
+  toClaude: opencodeClaudeCall,
+  toAfter: opencodeAfterCall,
   // ~/.opencode/plugin and the plugins listed in ~/.opencode's config still load: opencode has no switch for that
   // folder short of moving HOME (which moves its sign-in). Task review, 2026-11-21.
   ownTools: true,
@@ -374,6 +415,7 @@ export const OPENCODE: AcpHarness = {
   // `prepare`) is only read by a run; your own config folders aren't written. The sandbox can't tell opencode from the
   // commands it runs: they can read that config too (docs/research/sandbox.md).
   prepare: (own) => !settingUp(own),
+  skills: opencodeSkills,
   sandboxPaths: (own) => ({
     read: [ionConfigHome(own)],
     noWrite: [join(userConfigHome(), "opencode"), join(homedir(), ".opencode")],
@@ -424,6 +466,15 @@ function opencodeAskEnv(gate?: GateEnv, own = false): Record<string, string> {
     OPENCODE_CONFIG: "",
     OPENCODE_CONFIG_DIR: "",
   };
+}
+
+/**
+ * The run's skills folder in opencode's inline config (Plan 24), for this process only: an inline `skills.paths`
+ * replaces the file's (opencode 1.18.8, checked), so its own folders come along when it brings its own. Only paths.
+ */
+function opencodeSkills(dir: string, own: boolean): { env: Record<string, string> } {
+  const paths = [join(dir, "skills"), ...(own ? ownSkillPaths(carriedConfig(true)) : [])];
+  return { env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ skills: { paths } }) } };
 }
 
 /**

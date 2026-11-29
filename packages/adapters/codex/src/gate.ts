@@ -1,6 +1,15 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { GateCall } from "@ion/adapter-kit";
+import {
+  type CheckedCall,
+  claudeBash,
+  claudeByKind,
+  type ClaudeCall,
+  claudePatch,
+  ownInput,
+  resultText,
+} from "@ion/adapter-kit";
+import type { AfterCall, GateCall } from "@ion/adapter-kit";
 
 type Kind = GateCall["kind"];
 const str = (x: unknown) => (typeof x === "string" ? x : null);
@@ -8,6 +17,8 @@ const obj = (x: unknown) => (x && typeof x === "object" ? (x as Record<string, u
 
 /** ion's hook script (plain JS, no imports from ion): sends each tool call to ion's gate, denies unless allowed. */
 export const GATE_HOOK = fileURLToPath(new URL("../hook/ion-gate.mjs", import.meta.url));
+/** ion's after-tool hook script (Plan 24 Task 5): sends each call that ran to ion, prints what ion adds. */
+export const AFTER_HOOK = fileURLToPath(new URL("../hook/ion-after.mjs", import.meta.url));
 
 /** A word for a POSIX shell: single-quoted, any single quote closed, escaped and reopened. */
 const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
@@ -26,11 +37,15 @@ export type HookTrust = { key: string; hash: string };
  * this session (one `hooks.state` table: a second `-c hooks.state=` would replace the first). TOML strings are JSON
  * strings here.
  */
-export function hookArgs(trust: HookTrust | null, off: string[] = []): string[] {
+export function hookArgs(trust: HookTrust[], off: string[] = []): string[] {
   const hook = `{type="command",command=${JSON.stringify(hookCommand())},timeout=300}`;
-  const args = ["-c", `hooks.PreToolUse=[{matcher="*",hooks=[${hook}]}]`];
+  const after = `{type="command",command=${JSON.stringify(hookCommand(process.execPath, AFTER_HOOK))},timeout=120}`;
+  const args = [
+    ...["-c", `hooks.PreToolUse=[{matcher="*",hooks=[${hook}]}]`],
+    ...["-c", `hooks.PostToolUse=[{matcher="*",hooks=[${after}]}]`],
+  ];
   const state = [
-    ...(trust ? [`${JSON.stringify(trust.key)}={trusted_hash=${JSON.stringify(trust.hash)}}`] : []),
+    ...trust.map((t) => `${JSON.stringify(t.key)}={trusted_hash=${JSON.stringify(t.hash)}}`),
     ...off.map((key) => `${JSON.stringify(key)}={enabled=false}`),
   ];
   if (state.length) args.push("-c", `hooks.state={${state.join(",")}}`);
@@ -83,4 +98,55 @@ export function codexGateCall(payload: unknown): GateCall | null {
   const input = inputFor(toolName, raw, str(p?.cwd) ?? process.cwd());
   const summary = str(input.command) ?? str(input.file_path) ?? str(input.query) ?? toolName;
   return { toolName, kind, summary, input, ...(mcp ? { mcpServer: mcp } : {}) };
+}
+
+const COMMANDS = new Set(["Bash", "shell", "exec_command"]);
+
+/** A command as Codex gives it: a string (inside its shell, unwrapped), or argv (`["bash", "-lc", "…"]`). */
+function commandOf(input: Record<string, unknown>): string | null {
+  const c = input.command ?? input.cmd;
+  if (typeof c === "string") return unwrapShell(c);
+  if (!Array.isArray(c) || !c.every((x) => typeof x === "string")) return null;
+  const argv = c as string[];
+  return argv.length === 3 && /^-l?c$/.test(argv[1]!) ? argv[2]! : argv.join(" ");
+}
+
+/** A patch's edits, each file by the full path ion's gate read (`locations`); its prompt, which names files only. */
+function patchCalls(input: Record<string, unknown>): ClaudeCall[] {
+  const locations = Array.isArray(input.locations)
+    ? input.locations.filter((l) => typeof l === "string")
+    : [];
+  const full = (f: string) => (locations as string[]).find((l) => l === f || l.endsWith(`/${f}`)) ?? f;
+  const patch = str(input.patch);
+  const edits = patch ? claudePatch(patch, full) : [];
+  if (edits.length) return edits;
+  return (locations as string[]).map((file_path) => ({ tool_name: "Edit", tool_input: { file_path } }));
+}
+
+/**
+ * A Codex call in Claude Code's names, for a plugin's hook (Plan 24; plugins research, "Hard cases"): a command is
+ * Bash (what's typed into a running shell too), a patch Write and Edit (one per file), a web search WebSearch, an image Read; MCP tools are named Claude's way
+ * already. Anything else by its kind.
+ */
+export function codexClaudeCall(call: CheckedCall): ClaudeCall[] {
+  const input = ownInput(call);
+  const command = COMMANDS.has(call.toolName) ? commandOf(input) : null;
+  if (command !== null) return [claudeBash(command)];
+  // What's typed into a shell Codex started (unified exec) is a command; an empty write only reads its output.
+  const typed = call.toolName === "write_stdin" ? str(input.chars)?.trim() : undefined;
+  if (typed) return [claudeBash(typed)];
+  if (call.toolName === "apply_patch") {
+    const edits = patchCalls(input);
+    if (edits.length) return edits;
+  }
+  if (call.toolName === "web_search") return [{ tool_name: "WebSearch", tool_input: { query: input.query } }];
+  if (call.toolName === "view_image" && str(input.file_path))
+    return [{ tool_name: "Read", tool_input: { file_path: input.file_path } }];
+  return [claudeByKind(call)];
+}
+
+/** Codex's after-tool payload (`tool_name`, `tool_input`, `tool_response`, `cwd`) as one call that ran. */
+export function codexAfterCall(payload: unknown): AfterCall | null {
+  const call = codexGateCall(payload);
+  return call ? { ...call, output: resultText(obj(payload)?.tool_response) } : null;
 }

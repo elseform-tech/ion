@@ -60,6 +60,8 @@ import type { Skills } from "../skills/index.js";
 import { toolsHandlers } from "./tools.js";
 import { toolsCliHandlers } from "./tools-cli.js";
 import { toolsImportHandlers } from "./tools-import.js";
+import { pluginHandlers } from "./plugins.js";
+import type { Plugins } from "../tools/plugins/index.js";
 import { machineSandbox, notSandboxed } from "../runs/sandbox.js";
 import { missesOf } from "../access/misses.js";
 import { readAgentRules, ruleCount } from "../access/agent-rules.js";
@@ -132,6 +134,8 @@ export type Ctx = {
   added: Added;
   /** What Settings has shown as New. */
   seen: Seen;
+  /** Plugins installed into ion's home, each split into parts. */
+  plugins: Plugins;
   /** A chat's agent making this call (with its run's key); none: you. */
   caller?: RunScope;
   /** When a chat's agent hits its limit: ion's question, the handoff or the wait. */
@@ -170,6 +174,7 @@ export const handlers: Handlers = {
   ...toolsHandlers,
   ...toolsCliHandlers,
   ...toolsImportHandlers,
+  ...pluginHandlers,
   ...agentCheckHandlers,
   "needs.list": (a, ctx) => needsView.open(ctx.db, a.chatId),
   "chats.list": (_a, ctx) => chatsView.list(ctx.db),

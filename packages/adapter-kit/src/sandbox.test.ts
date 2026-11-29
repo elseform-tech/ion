@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -82,6 +82,18 @@ describe("the sandbox's rules", () => {
       args: ["agent"],
     });
     expect(sandboxed(undefined, "grok", ["agent"])).toEqual({ command: "grok", args: ["agent"] });
+  });
+
+  // Plan 24 Task 3: a plugin's hook gets no network unless its part is allowed it (research, Security).
+  it("cuts the network when asked: Seatbelt denies it, bubblewrap unshares it; withPaths keeps it", () => {
+    const off = { ...FIXED, noNetwork: true };
+    expect(seatbeltProfile(off)).toContain("(deny network*)");
+    expect(seatbeltProfile(FIXED)).not.toContain("network");
+    expect(bwrapArgs(off, {})).toContain("--unshare-net");
+    expect(bwrapArgs(FIXED, {})).not.toContain("--unshare-net");
+    expect(
+      withPaths({ kind: "seatbelt", paths: off, dataDir: "/d" }, { read: ["/r"] })?.paths.noNetwork,
+    ).toBe(true);
   });
 
   it("adds an agent's own paths", () => {
@@ -398,6 +410,43 @@ describe.skipIf(!real)("a run in the real sandbox (macOS)", () => {
     const vars = { C: join(home, ".claude"), C2: join(home, "c2") };
     expect(run('mv "$C" "$C2"', vars).status).not.toBe(0);
     expect(run('echo x > "$C2/settings.json"', vars).status).not.toBe(0);
+  });
+
+  it("reaches no network with the network cut, even ion's own port on this computer", async () => {
+    const { createServer } = await import("node:net");
+    const server = createServer((c) => {
+      c.on("error", () => {});
+      c.end("hello\n");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = String((server.address() as { port: number }).port);
+    const probe = `python3 -c "import os,socket; s=socket.create_connection(('127.0.0.1', int(os.environ['P'])), 3); print(s.recv(9).decode())"`;
+    const rw = sb;
+    try {
+      const open = await new Promise<string>((r) => {
+        const w = sandboxed(sb, "/bin/sh", ["-c", probe]);
+        const c = spawn(w.command, w.args, { cwd: wt, env: { ...process.env, P: port } });
+        let out = "";
+        c.stdout.on("data", (b: Buffer) => (out += b.toString()));
+        c.on("close", () => r(out));
+      });
+      expect(open).toContain("hello");
+      sb = { ...rw, paths: { ...rw.paths, noNetwork: true } };
+      const cut = await new Promise<{ out: string; code: number | null }>((r) => {
+        const w = sandboxed(sb, "/bin/sh", ["-c", probe]);
+        const c = spawn(w.command, w.args, { cwd: wt, env: { ...process.env, P: port } });
+        let out = "";
+        c.stdout.on("data", (b: Buffer) => (out += b.toString()));
+        c.on("close", (code) => r({ out, code }));
+      });
+      expect(cut.out).not.toContain("hello");
+      expect(cut.code).not.toBe(0);
+      // Still runs commands and reads its folder.
+      expect(run("cat a.txt").stdout).toContain("in the worktree");
+    } finally {
+      sb = rw;
+      server.close();
+    }
   });
 
   it("can't write its skills, the launcher or the agent's own config", () => {

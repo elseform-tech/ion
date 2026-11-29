@@ -7,6 +7,7 @@ import { type GateAnswer, GateAllows } from "../gate/index.js";
 import type { EventStore } from "../store/index.js";
 import { agentKey, gatewayKey, HANDOFF_MS, sameCallKey } from "./handoff.js";
 import { type CheckPoint, HookMemo } from "./hook-memo.js";
+import { AfterGate } from "./after-gate.js";
 import { decideByPolicy } from "./policy.js";
 
 /** What a permission decision needs to know about the run asking. */
@@ -44,16 +45,24 @@ type Verdict = {
   wary?: true;
   /** What the judge said before you were asked (the user, 2026-11-21): no, or that it wasn't sure. */
   judge?: "deny" | "unsure";
+  /** What the step shows besides: a plugin's hook cut at its time, or its warning (Plan 24). */
+  note?: string;
 };
 
 /**
- * Your "Before a tool runs" hooks on a call: a refusal (one exited 2) with its reason; a check that didn't finish
- * (one line, for Auto-approval); or null to go on.
+ * Your "Before a tool runs" hooks and plugins' PreToolUse hooks on a call, checked at `at`: a refusal with its reason;
+ * a check that didn't finish (one line, for Auto-approval); or null to go on. `note`: what the step shows.
  */
-export type BeforeTool = (
+export type BeforeTool = ((
   r: AskingRun,
-  call: Pick<ApprovalRequest, "toolName" | "kind" | "summary" | "input">,
-) => Promise<{ reason: string } | { failed: true } | null>;
+  call: Pick<ApprovalRequest, "toolName" | "kind" | "summary" | "input" | "mcpServer" | "added">,
+  at?: CheckPoint,
+) => Promise<{ reason: string; note?: string } | { failed?: true; note?: string; ask?: string } | null>) & {
+  /** What their once-per-call memo keys a call on (the call in Claude's names: hooks/before.ts); else ion's own. */
+  key?: (r: AskingRun, call: ApprovalRequest, at: CheckPoint) => string;
+  /** The run ended: what's kept for it goes. */
+  forget?: (runId: string) => void;
+};
 
 /**
  * Asks you about a tool call ion stopped, holding it until you answer or 4 minutes pass; `allowed` says whether
@@ -125,6 +134,9 @@ function judgeSaid(v: AccessVerdict): "deny" | "unsure" | null {
   return v.unsure ? "unsure" : "deny";
 }
 
+/** The verdict with what the step shows besides, if anything. */
+const withNote = (v: Verdict, note?: string): Verdict => (note ? { ...v, note } : v);
+
 /** Added to every Auto deny an agent reads: the way through is asking you. */
 const ASK_HINT = " — if it's needed, ask the user with ion's ask tool";
 
@@ -136,6 +148,8 @@ const ASK_HINT = " — if it's needed, ask the user with ion's ask tool";
 export class Approvals {
   private readonly requested = new Map<string, () => void>();
   private readonly allows = new GateAllows();
+  /** Calls the gate allowed, for their after-tool reports (Plan 24 Task 5). */
+  private readonly ran = new AfterGate();
   private readonly holds = new Holding();
   /** Calls on your servers the agent's side just allowed: ion's gateway doesn't ask the judge (or you) again. */
   private readonly handoffs = new GateAllows(Date.now, HANDOFF_MS);
@@ -186,6 +200,7 @@ export class Approvals {
     if (!this.isOpen(r.runId)) return { decision: "deny", reason: "This run has ended" };
     this.handOff(r, req, v);
     if (v.decision === "allow") this.allows.add(r.runId, callKey(r, call, "gate"));
+    if (v.decision === "allow") this.ran.allowed(r.runId, callKey(r, call, "gate"));
     return this.answer(r, req, v);
   }
 
@@ -208,7 +223,7 @@ export class Approvals {
 
   /** Records ion's or your decision on a reported call, and answers it. */
   private answer(r: AskingRun, req: ApprovalRequest, v: Verdict): GateAnswer {
-    if (v.by === "ion" || v.by === "you" || v.by === "hook")
+    if (v.by === "ion" || v.by === "you" || v.by === "hook" || v.note)
       this.record(r, { requestId: req.requestId, ...v, summary: req.summary });
     if (v.decision === "allow") return { decision: "allow" };
     // A hook's no is yours, said in its own words.
@@ -227,12 +242,24 @@ export class Approvals {
     else if (HANDED.has(v.by) && !this.handoffs.has(r.runId, key)) this.handoffs.add(r.runId, key);
   }
 
+  /** An after-tool report of this call counts: ion's gate allowed it in this run (once each), within its rate. */
+  ranAllowed(r: AskingRun, call: GateCall): boolean {
+    return this.ran.counts(r.runId, callKey(r, call, "gate"));
+  }
+
+  /** Whether a run's "result too big" note for after-tool hooks is said now: once per run. */
+  skippedOnce(r: AskingRun): boolean {
+    return this.ran.skippedOnce(r.runId);
+  }
+
   /** The run ended: its gate allows go. */
   forget(runId: string): void {
     this.allows.drop(runId);
+    this.ran.drop(runId);
     this.handoffs.drop(runId);
     this.holds.drop(runId);
     this.hooked.drop(runId);
+    this.opts.beforeTool?.forget?.(runId);
   }
 
   /** Told when ion starts and stops holding one of this run's gate calls (its agent's silence check waits). */
@@ -248,6 +275,7 @@ export class Approvals {
       ...(v.reason ? { reason: v.reason } : {}),
       ...(v.summary ? { summary: v.summary } : {}),
       ...(v.judge ? { judge: v.judge } : {}),
+      ...(v.note ? { note: v.note } : {}),
     };
     this.store.append({
       chatId: r.chatId,
@@ -313,15 +341,32 @@ export class Approvals {
     r: AskingRun,
     req: ApprovalRequest,
     at: CheckPoint,
-  ): Promise<Verdict | { checksFailed: true } | null> {
+  ): Promise<Verdict | { checksFailed: boolean; note?: string; ask?: string } | null> {
     const before = this.opts.beforeTool;
     if (!before) return null;
-    const key = sameCallKey(req, at, r.viaIon);
+    const key = this.hookKey(before, r, req, at);
     const said = await this.hooked.once(r, { key, at }, () =>
-      before(r, req).catch(() => ({ failed: true as const })),
+      before(r, req, at).catch(() => ({ failed: true as const })),
     );
     if (!said) return null;
-    return "reason" in said ? { decision: "deny", by: "hook", reason: said.reason } : { checksFailed: true };
+    const note = said.note ? { note: said.note } : {};
+    if ("reason" in said) return { decision: "deny", by: "hook", reason: said.reason, ...note };
+    return { checksFailed: !!said.failed, ...note, ...(said.ask ? { ask: said.ask } : {}) };
+  }
+
+  /**
+   * The key the hooks' memo keeps a call by: theirs (the call in Claude's names), else ion's own. Theirs reads what the
+   * agent sent, so one that throws is ion's own key (Task 3 review, Minor 4): the hooks still run, and a translation
+   * that throws there too is a check that didn't finish.
+   */
+  private hookKey(before: BeforeTool, r: AskingRun, req: ApprovalRequest, at: CheckPoint): string {
+    try {
+      const k = before.key?.(r, req, at);
+      if (k !== undefined) return k;
+    } catch {
+      // ion's own key, below.
+    }
+    return sameCallKey(req, at, r.viaIon);
   }
 
   private async verdict(
@@ -336,7 +381,28 @@ export class Approvals {
     if ("decision" in yours) return yours;
     const hooks = await this.hooksOn(r, req, at);
     if (hooks && "decision" in hooks) return hooks;
-    const how = { ...yours, checksFailed: !!hooks };
+    const how = { ...yours, checksFailed: !!hooks?.checksFailed };
+    const v = await this.afterHooks(r, req, roots, { own, how });
+    // A hook that asks first (Task 3 review, Minor 2), only about what would otherwise go ahead (scan, 2026-11-28: it
+    // came first, so ion's no became a question): you're asked in Auto; in Full it's a note on the step.
+    if (hooks?.ask && v.decision !== "deny" && v.by !== "you" && r.access !== "full")
+      return withNote(await this.hookAsks(r, req, hooks.ask), hooks.note);
+    return withNote(v, [hooks?.note, hooks?.ask].filter(Boolean).join("; "));
+  }
+
+  /** A plugin hook asks first: you're asked, with its words; with no one to ask, it's a no. */
+  private async hookAsks(r: AskingRun, req: ApprovalRequest, ask: string): Promise<Verdict> {
+    if (!this.opts.askBlocked) return { decision: "deny", by: "hook", reason: ask };
+    return this.askYou(this.opts.askBlocked, r, req, { reason: ask });
+  }
+
+  /** After your hooks and plugins' hooks: ion's guess, policy, then Full or Auto. */
+  private async afterHooks(
+    r: AskingRun,
+    req: ApprovalRequest,
+    roots: string[],
+    { own, how }: { own: Verdict | null; how: AutoHow },
+  ): Promise<Verdict> {
     // A guess: in Full (no judge) it asks you; in Auto the judge decides, shown what will run.
     if (own && r.access === "full") return this.wary(r, req, own);
     if (own) return this.auto(r, req, roots, { ...how, wary: own });

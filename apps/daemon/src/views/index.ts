@@ -8,6 +8,7 @@ import { queueView } from "./queue.js";
 import { routinesView } from "./routines.js";
 import { runsView } from "./runs.js";
 import { asksView, suggestionsView } from "./suggestions.js";
+import { toolUseView } from "./tool-use.js";
 import { usageView } from "./usage.js";
 
 /** Applied in this order on every append; needs reads the chats table, so chats comes first; usage reads runs. */
@@ -24,4 +25,5 @@ export const allViews = [
   asksView,
   suggestionsView,
   queueView,
+  toolUseView,
 ];

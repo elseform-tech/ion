@@ -8,6 +8,7 @@ import { agentsCommands } from "./commands/harnesses.js";
 import { hooksCommands } from "./commands/hooks.js";
 import { mcpCommands } from "./commands/mcp.js";
 import { skillsCommands } from "./commands/skills.js";
+import { pluginsCommands } from "./commands/plugins.js";
 import { decisionsCommands } from "./commands/decisions.js";
 import { memoryCommands } from "./commands/memory.js";
 import { todoCommands } from "./commands/todo.js";
@@ -38,6 +39,7 @@ agentsCommands(program, out);
 mcpCommands(program, out);
 skillsCommands(program, out);
 hooksCommands(program, out);
+pluginsCommands(program, out);
 settingsCommands(program, out);
 // Last: its settings for bare `ion` aren't passed on to the commands above.
 startCommand(program, out);

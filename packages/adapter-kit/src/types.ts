@@ -2,6 +2,7 @@ import type { Billing, Capabilities, Decision, EffortLevel, NewEvent } from "@io
 import type { PickStyle } from "./picks.js";
 import type { AgentLogin, AgentLogout } from "./login.js";
 import type { EnvDrop } from "./run-env.js";
+import type { CheckedCall, ClaudeCall } from "./claude-call.js";
 import type { RunSandbox } from "./sandbox.js";
 
 /** What an adapter emits. The daemon stamps chatId, runId and origin ("adapter") before storing. */
@@ -26,6 +27,9 @@ export type { Decision };
 /** One tool call as a harness's own pre-tool hook reports it to ion's gate (before the tool runs). */
 export type GateCall = Pick<ApprovalRequest, "toolName" | "kind" | "summary" | "input" | "mcpServer">;
 
+/** A tool call that ran, as a harness's own after-tool hook reports it to ion (Plan 24): with its result, as text. */
+export type AfterCall = GateCall & { output: string };
+
 /** The harness couldn't continue the session it was given (gone, expired): start a new one instead. */
 export class ResumeFailed extends Error {}
 
@@ -46,6 +50,8 @@ export type McpSpec =
        * its .mcp.json from, which chats don't write), never the chat's worktree (security review, 2026-11-21).
        */
       cwd?: string;
+      /** Folders inside ion's own it may read (a plugin's server: its plugin's folder), never write. */
+      read?: string[];
     };
 
 /** A remote (Streamable HTTP) MCP server: the only kind a run's agent is given (a local one is ion's URL for it). */
@@ -92,8 +98,10 @@ export type StartOpts = {
    */
   mcpServers?: HttpMcpSpec[];
   /**
-   * A plugin folder of the skills you turned on (a chat's run, on an agent that takes skills from ion): made in ion's
-   * data folder for this run, never in the worktree.
+   * A Claude-format plugin folder of the skills turned on for this run (a chat's run, never an ion's turn): yours on an
+   * agent that takes them from ion, and plugin skills you turned on, on every agent that loads them (Plan 24). Only
+   * `.claude-plugin/plugin.json` and `skills/<name>/`, never hooks, commands or subagents. Made in ion's data folder for
+   * this run, never in the worktree; the run's sandbox may read it, not write it.
    */
   pluginDir?: string;
   /**
@@ -104,6 +112,11 @@ export type StartOpts = {
   ownTools?: boolean;
   /** With `ownTools`, Claude Code's own enabled plugins: folders (a plugin with hooks is ion's copy without them). */
   ownPlugins?: string[];
+  /**
+   * Plugins' context for this session (their SessionStart and UserPromptSubmit hooks, Plan 24): the plugins' text,
+   * each block fenced and marked as theirs. It goes after ion's instructions, outside ion's own block.
+   */
+  context?: string;
   /** Added to the agent process's environment (a chat's run: `ION_CHAT`, which its tool calls' processes inherit). */
   env?: Record<string, string>;
   /** What the agent's process may not inherit from ion's environment (your keys: mcp.json's names and values). */
@@ -207,4 +220,17 @@ export interface HarnessAdapter {
   start(opts: StartOpts): Promise<Session>;
   /** The harness's hook payload as one tool call (null if it isn't one). Only harnesses that install a gate hook. */
   gateCall?(payload: unknown): GateCall | null;
+  /**
+   * The harness's after-tool hook payload as one call that ran, with its result (null if it isn't one). Only harnesses
+   * that register an after-tool hook (Plan 24 Task 5); one without lists plugins' after-tool hooks as not on it.
+   */
+  afterCall?(payload: unknown): AfterCall | null;
+  /** Whether its after-tool hook is running now (false: it couldn't be set up, e.g. Codex didn't trust it). */
+  afterOn?(): boolean;
+  /**
+   * A call ion checks (its gate's, its permission prompt's) in Claude Code's names and inputs, for plugins' hooks
+   * (Plan 24): one call each, or several (a patch, one per file). `servers`: the run's MCP servers, for an agent that
+   * names their tools without saying which server. Absent: by kind (`claudeByKind`).
+   */
+  claudeCall?(call: CheckedCall, servers: string[]): ClaudeCall[];
 }

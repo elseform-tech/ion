@@ -3,7 +3,14 @@ import { createAcpAdapter, GROK_BUILD, OPENCODE, type ProbePlace } from "@ion/ad
 import { createClaudeCodeAdapter } from "@ion/adapter-claude-code";
 import { createCodexAdapter } from "@ion/adapter-codex";
 import { createFakeAdapter } from "@ion/adapter-fake";
-import type { HarnessAdapter, PickStyle } from "@ion/adapter-kit";
+import {
+  type CheckedCall,
+  claudeByKind,
+  type ClaudeCall,
+  claudeMcp,
+  type HarnessAdapter,
+  type PickStyle,
+} from "@ion/adapter-kit";
 import type { SkillWhose } from "@ion/schema";
 
 /** An agent ion knows: its adapter, its name, and the commands that sign in and install it. */
@@ -84,6 +91,40 @@ const realAgentsOff = () =>
 const refuseInTests = (): never => {
   throw new Error("real agents are off in tests");
 };
+
+/**
+ * The agents (their names) with no after-tool hook running for ion: none of their own, or one ion couldn't set up
+ * (Codex not trusting it). Plugins' after-tool hooks are not on them (Plan 24 Task 5).
+ */
+export function agentsWithoutAfter(): string[] {
+  return agentIdsWithoutAfter().map((id) => getHarness(id)!.label);
+}
+
+/** The same agents, by id (Plan 24 Task 6: Settings shows their faces). */
+export function agentIdsWithoutAfter(): string[] {
+  return listedHarnessIds().filter((id) => {
+    const h = getHarness(id);
+    return h && (!h.adapter.afterCall || h.adapter.afterOn?.() === false);
+  });
+}
+
+/** Each agent's adapter, made once, for translating its calls. */
+const translators = new Map<string, HarnessAdapter | null>();
+
+/**
+ * A call ion checks in Claude Code's names, for plugins' hooks (Plan 24 Task 3): by its agent's adapter, next to its
+ * gate's mapping (`servers`: the run's, for an agent that doesn't say which server a tool is); at ion's gateway, the
+ * server's own tool as `mcp__<server>__<tool>`, whatever the agent. An agent with no translation: by kind.
+ */
+export function claudeCalls(
+  harness: string,
+  call: CheckedCall,
+  o: { servers: string[]; at?: string },
+): ClaudeCall[] {
+  if (o.at === "gateway" && call.mcpServer) return [claudeMcp(call.mcpServer, call.toolName, call.input)];
+  if (!translators.has(harness)) translators.set(harness, getHarness(harness)?.adapter ?? null);
+  return translators.get(harness)?.claudeCall?.(call, o.servers) ?? [claudeByKind(call)];
+}
 
 /** ion's own agent order, when you set none (quota-friendly first). */
 const PREFERRED = ["opencode", "grok-build", "codex", "claude-code"];
@@ -194,6 +235,15 @@ export const pickStyle = (id: string): PickStyle => getHarness(id)?.adapter.pick
 
 /** Whether an agent reads MCP resources (its adapter says): "@" lists them only for one that does. */
 export const takesResources = (id: string): boolean => getHarness(id)?.adapter.mcpResources === true;
+
+/**
+ * Which agents load plugin skills from ion natively (Plan 24 Task 2), from the run's plugin folder: Claude Code (SDK
+ * plugins), Codex (`skills/extraRoots/set`), Grok (`--plugin-dir`), opencode (`skills.paths`).
+ */
+const PLUGIN_SKILLS = new Set(["claude-code", "codex", "grok-build", "opencode"]);
+
+/** Whether ion gives this agent the plugin skills you turned on. */
+export const takesPluginSkills = (id: string): boolean => PLUGIN_SKILLS.has(id);
 
 /** Whether ion passes skills to this agent (a plugin folder per run). */
 export const takesSkills = (id: string): boolean => SKILLS.has(id);

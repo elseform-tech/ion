@@ -1,0 +1,115 @@
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { skillReaders } from "../adapters/registry.js";
+import type { Blocked } from "../decisions/blocked.js";
+import type { Decisions } from "../decisions/index.js";
+import { agentsHome } from "../env.js";
+import { runOwnOf, type AskInChat } from "../tools/own-run.js";
+import { ionLauncher } from "../runs/ion-bin.js";
+import { type Secrets, systemSecrets } from "../secrets/index.js";
+import { createOAuth, type OAuth, type OAuthDeps } from "../secrets/oauth.js";
+import type { Net } from "../secrets/oauth-net.js";
+import { createVault } from "../secrets/vault.js";
+import { createSkills, ionSkillsDir, type Skills } from "../skills/index.js";
+import { runSkillsOf } from "../skills/run.js";
+import type { Db, EventStore } from "../store/index.js";
+import { setDropLookup } from "../tools/env-drop.js";
+import { createTools, type Tools } from "../tools/index.js";
+import { chatServersOf, pluginRemote } from "../tools/plugin-servers.js";
+import { serversFor } from "../tools/run-servers.js";
+import { cliOf } from "./run-calls.js";
+
+type ConnOpts = { configFile: string; dataDir: string; secrets?: Secrets; net?: Net; home?: string };
+
+/** Your connections (mcp.json beside the config file) and the keychain. */
+const toolsOf = (o: Pick<ConnOpts, "configFile" | "secrets" | "dataDir">) => {
+  const secrets = o.secrets ?? systemSecrets();
+  // Tokens are too big for the keychain: they're in the vault, whose key is in the keychain.
+  return createTools({
+    configFile: o.configFile,
+    secrets,
+    tokens: createVault({ dir: join(o.dataDir, "vault"), keychain: secrets }),
+  });
+};
+
+/**
+ * Signing in to your remote servers, and a plugin's (`plugin:<plugin>:<server>`): your browser comes back to ion's
+ * callback port, tokens go to the vault.
+ */
+const oauthOf = (
+  tools: Tools,
+  store: EventStore,
+  net: Net | undefined,
+  plugin: OAuthDeps["resolve"],
+): OAuth =>
+  createOAuth({
+    ...{ secrets: tools.tokens, store },
+    resolve: (id: string) => (id.startsWith("plugin:") ? plugin(id) : tools.remote(id)),
+    ...(net ? { net } : {}),
+  });
+
+/** Your connections (mcp.json, keys) and signing in to them. */
+export function connectionsOf(
+  opts: { configFile: string; dataDir: string; secrets?: Secrets; net?: Net; home?: string },
+  { store, db }: { store: EventStore; db: Db },
+  late: { decisions?: Decisions },
+) {
+  const tools = toolsOf(opts);
+  // Your keys, as filling reads them (keychain, then ion's environment), for what no agent may inherit.
+  setDropLookup(tools.lookup);
+  const skills = skillsOf(opts, tools);
+  const cli = cliOf({ ...opts, sign: tools.sign, db, store });
+  // What a chat's run gets besides your servers: your skills and plugin skills, and its agent's own tools.
+  const forRuns = {
+    skills: runSkillsOf(skills, opts.configFile, cli.plugins),
+    own: runOwnOf({
+      home: skills.home,
+      dataDir: opts.dataDir,
+      configFile: opts.configFile,
+      sign: tools.sign,
+      ask: repoAsker(late),
+    }),
+  };
+  const ionBin = ionLauncher(opts.dataDir);
+  const plugins = { plugins: cli.plugins, dataDir: opts.dataDir };
+  const oauth = oauthOf(tools, store, opts.net, pluginRemote({ ...plugins, secrets: tools.secrets }));
+  const servers = serversFor({ tools, oauth, configFile: opts.configFile });
+  // A chat's servers: yours and the plugin servers you turned on; ions' turns get yours alone.
+  const chatServers = chatServersOf(servers, { ...plugins, secrets: tools.secrets, oauth });
+  return { tools, oauth, skills, forRuns, cli, ionBin, servers, chatServers };
+}
+
+/** Your agents' skills; plugins left by runs ion didn't see end are removed first. */
+function skillsOf(opts: { dataDir: string; configFile: string; home?: string }, tools: Tools): Skills {
+  const skills = createSkills({
+    ...{ home: opts.home ?? agentsHome(), dataDir: opts.dataDir, ionDir: ionSkillsDir(opts.configFile) },
+    ...{ sign: tools.sign, readers: skillReaders() },
+  });
+  try {
+    skills.sweep();
+  } catch {
+    // A folder ion can't remove now is made afresh per run anyway.
+  }
+  return skills;
+}
+
+/** Your answer to a repo server's question: yes, no, or none in time (not kept: ion asks again). */
+const HELD_ANSWER = { allow: true, deny: false, timeout: null } as const;
+
+/**
+ * Asks in a run's chat about a repo's server that runs the repo's own code (ruling, 2026-11-21): "Allow for this chat"
+ * lets it start in that chat; no answer in 4 minutes is a no.
+ */
+const repoAsker =
+  (late: { decisions?: Decisions }): AskInChat =>
+  async (r, text, command) => {
+    const b: Blocked = {
+      requestId: `repo-${randomUUID()}`,
+      summary: text,
+      reason: command,
+      key: `repo ${text}`,
+      repo: true,
+    };
+    const h = await late.decisions?.askBlocked({ kind: "run", ...r }, b);
+    return HELD_ANSWER[h ?? "timeout"];
+  };

@@ -1,4 +1,5 @@
 import type { Access } from "../access/index.js";
+import type { PluginEvents } from "../hooks/events.js";
 import type { TheirRules } from "../access/agent-rules.js";
 import type { Grants } from "../mcp/index.js";
 import type { RunSkills } from "../skills/run.js";
@@ -32,6 +33,8 @@ export type RunCtx = {
   askBlocked?: AskBlocked;
   /** Your "Before a tool runs" hooks (Settings → Tools → Hooks). */
   beforeTool?: BeforeTool;
+  /** Plugins' hooks on your message, a new agent session and a turn's end. */
+  pluginEvents?: PluginEvents;
   /** A run's agent's own allow and deny rules, from your settings for it (they count as your decisions). */
   theirs?: (r: AskingRun) => TheirRules | null;
   /** Your MCP servers for a chat's run on this agent, and the ones it goes without (Settings → Tools). */

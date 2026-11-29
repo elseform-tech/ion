@@ -1,4 +1,5 @@
 import { type ChildProcessByStdio, spawn } from "node:child_process";
+import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import {
   agentEnv,
@@ -13,7 +14,7 @@ import {
   type RunSandbox,
   type StartOpts,
 } from "@ion/adapter-kit";
-import { type HookTrust, hookArgs, hookCommand } from "./gate.js";
+import { AFTER_HOOK, type HookTrust, hookArgs, hookCommand } from "./gate.js";
 
 /** How to start Codex: its binary, and anything before ion's own arguments (tests run a script with Node). */
 /** `envDrop`: what a chat's Codex may not inherit from ion's environment (your keys). */
@@ -158,15 +159,21 @@ type HookEntry = {
   currentHash: string;
   trustStatus: string;
 };
-const trusted = new Map<string, HookTrust>();
+const trusted = new Map<string, HookTrust[]>();
 /** Your own hooks ion turned off last time, by Codex and hook: the next start tries those first. */
 const turnedOff = new Map<string, string[]>();
 
-/** ion's hook, and your own hooks that are on (your organization's managed ones are left as they are). */
-async function listHooks(rpc: Rpc, cwd: string): Promise<{ ion: HookEntry | null; yours: string[] }> {
+/** ion's commands: its gate, and its after-tool hook (Plan 24 Task 5). */
+const ionCommands = () => [hookCommand(), hookCommand(process.execPath, AFTER_HOOK)];
+
+/**
+ * ion's hooks (its gate first, then its after-tool hook), and your own hooks that are on (your organization's managed
+ * ones are left as they are).
+ */
+async function listHooks(rpc: Rpc, cwd: string): Promise<{ ion: HookEntry[]; yours: string[] }> {
   const r = (await rpc.request("hooks/list", { cwds: [cwd] })) as { data?: { hooks?: HookEntry[] }[] };
   const hooks = (r.data ?? []).flatMap((d) => d.hooks ?? []);
-  const ion = hooks.find((h) => h.source === "sessionFlags" && h.command === hookCommand()) ?? null;
+  const ion = hooks.filter((h) => h.source === "sessionFlags" && ionCommands().includes(h.command));
   const yours = hooks
     .filter((h) => h.enabled && !h.isManaged && h.source !== "sessionFlags")
     .map((h) => h.key);
@@ -180,8 +187,15 @@ async function listHooks(rpc: Rpc, cwd: string): Promise<{ ion: HookEntry | null
  */
 const HIDE_GATE = ["-c", 'shell_environment_policy.set.ION_GATE_URL=""'];
 
+/** A hook Codex will run: trusted and on. */
+const on = (h: HookEntry) => h.trustStatus === "trusted" && h.enabled;
+/** Whether the last start with ion's gate has ion's after-tool hook running too (Codex trusted it). */
+let afterOn = true;
+/** Whether ion's after-tool hook ran in Codex's last start (plugins' after-tool hooks show "not on Codex" if not). */
+export const afterHookOn = (): boolean => afterOn;
+
 /**
- * Codex with ion's PreToolUse hook running and your own hooks off. A hook runs only once its exact content is
+ * Codex with ion's PreToolUse hook running (and its after-tool hook, when Codex trusts it) and your own hooks off. A hook runs only once its exact content is
  * trusted, so the first start asks Codex for the hook's hash (and which of your hooks are on) and starts again
  * trusting it, with yours off; later starts reuse both. Never runs without ion's hook.
  */
@@ -189,16 +203,25 @@ async function withGate(l: Launch, cwd: string, env: Record<string, string>): Pr
   const cacheKey = `${l.bin} ${l.prefix.join(" ")} ${hookCommand()}`;
   let off = turnedOff.get(cacheKey) ?? [];
   for (let attempt = 0; attempt < 3; attempt++) {
-    const args = [...hookArgs(trusted.get(cacheKey) ?? null, off), ...HIDE_GATE];
+    const args = [...hookArgs(trusted.get(cacheKey) ?? [], off), ...HIDE_GATE];
     const io = spawnAppServer(l, args, env);
     const { ion, yours } = await within(l, io, async () => {
       await initialize(io.rpc);
       return listHooks(io.rpc, cwd);
     });
-    if (ion?.trustStatus === "trusted" && ion.enabled && !yours.length) return io;
+    const gate = ion.find((h) => h.command === hookCommand());
+    const after = ion.find((h) => h.command !== hookCommand());
+    // The after-tool hook is optional (Task 5 review, Minor 6): once trust was offered, the gate alone will do.
+    if (gate && on(gate) && !yours.length && (!after || on(after) || attempt > 0)) {
+      afterOn = !!after && on(after);
+      return io;
+    }
     io.child.kill();
-    if (!ion) break;
-    trusted.set(cacheKey, { key: ion.key, hash: ion.currentHash });
+    if (!gate) break;
+    trusted.set(
+      cacheKey,
+      ion.map((h) => ({ key: h.key, hash: h.currentHash })),
+    );
     off = [...new Set([...off, ...yours])];
     turnedOff.set(cacheKey, off);
   }
@@ -288,6 +311,12 @@ async function modelFor(rpc: Rpc, opts: StartOpts, config: CodexConfig | null): 
  * go through the gate), its approvals come to ion ("user", not Codex's auto-reviewer), and writes stay in the
  * worktree. ion's judge (bare) gets a throwaway, read-only thread.
  */
+/** ion's instructions, then plugins' context after them (Plan 24). */
+function developer(opts: StartOpts): { developerInstructions?: string } {
+  const text = [opts.instructions, opts.context].filter(Boolean).join("\n\n");
+  return text ? { developerInstructions: text } : {};
+}
+
 function threadParams(opts: StartOpts, own: string[]): Record<string, unknown> {
   return {
     cwd: opts.cwd,
@@ -306,7 +335,7 @@ function threadParams(opts: StartOpts, own: string[]): Record<string, unknown> {
       // No web (ion's dream): its own web search off, by the newer key and the older one.
       ...(opts.noWeb ? { web_search: "disabled", tools: { web_search: false } } : {}),
     },
-    ...(opts.instructions ? { developerInstructions: opts.instructions } : {}),
+    ...developer(opts),
     ...(opts.bare ? { ephemeral: true } : {}),
   };
 }
@@ -333,6 +362,15 @@ async function openThread(rpc: Rpc, opts: StartOpts): Promise<{ threadId: string
   };
 }
 
+/**
+ * The run's plugin folder's skills as an extra skill root, for this app-server only (Plan 24; `skills/extraRoots/set`,
+ * Codex 0.153.2): nothing is written to Codex's config. Set before the thread opens; ion's own turns pass none.
+ */
+async function skillRoots(rpc: Rpc, opts: StartOpts): Promise<void> {
+  if (!opts.pluginDir || opts.bare) return;
+  await rpc.request("skills/extraRoots/set", { extraRoots: [join(opts.pluginDir, "skills")] });
+}
+
 /** Starts Codex's app-server in the chat's folder (with ion's gate when the run has one) and opens a thread. */
 export async function connect(l0: Launch, opts: StartOpts): Promise<Connection> {
   const l: Launch = {
@@ -345,6 +383,7 @@ export async function connect(l0: Launch, opts: StartOpts): Promise<Connection> 
   const io = opts.gate ? await withGate(l, opts.cwd, env) : spawnAppServer(l, [], env);
   return within(l, io, async () => {
     if (!opts.gate) await initialize(io.rpc);
+    await skillRoots(io.rpc, opts);
     const method = await authMethod(io.rpc);
     return { ...io, ...(await openThread(io.rpc, opts)), authMethod: method };
   });

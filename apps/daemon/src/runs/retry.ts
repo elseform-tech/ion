@@ -1,5 +1,7 @@
+import type { PluginRunState } from "./plugin-runs.js";
 import type { AdapterEvent } from "@ion/adapter-kit";
 import { EV } from "@ion/schema";
+import type { EventStore } from "../store/index.js";
 export type Effort = "low" | "medium" | "high" | "max";
 export type RunError = {
   code: string;
@@ -94,9 +96,28 @@ export type Between = {
   noResume?: boolean;
   /** The chat said "Started fresh with a summary" for this run (once). */
   summarized?: boolean;
+  /** What its plugins' hooks gave it (Plan 24 Task 4). */
+  plugins?: PluginRunState;
   /** The run has ended (its run.finished is stored): ion stopping leaves it alone. */
   ended?: boolean;
 };
+
+/**
+ * Whether a try that ended this way is retried; if so, records run.retrying and updates the run's effort (`state`).
+ */
+export function planRetry(
+  store: Pick<EventStore, "append">,
+  r: { chatId: string; runId: string; state: RetryState; end: TryEnd; b: Between },
+  random: () => number,
+): Retry | null {
+  if (r.end.status !== "failed" || r.b.interrupt) return null;
+  const retry = retryPlan(r.state, r.end.error, random);
+  if (!retry) return null;
+  if (retry.effort !== r.state.effort) r.state.effortRetried = true;
+  r.state.effort = retry.effort;
+  store.append({ chatId: r.chatId, runId: r.runId, origin: "daemon", type: EV.runRetrying, data: retry });
+  return retry;
+}
 
 /** Waits a retry's delay; false if interrupted (or ion stopped) meanwhile. */
 export function pause(b: Between, delayS: number, stopping: boolean): Promise<boolean> {

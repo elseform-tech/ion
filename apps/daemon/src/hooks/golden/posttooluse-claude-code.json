@@ -1,0 +1,17 @@
+{
+  "session_id": "run-1",
+  "transcript_path": null,
+  "cwd": "/w",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "ls"
+  },
+  "tool_response": {
+    "stdout": "a.txt\nb.txt",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  }
+}

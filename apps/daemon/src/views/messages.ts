@@ -1,13 +1,15 @@
 import { EV, type IonEvent } from "@ion/schema";
 import type { Db, View } from "../store/index.js";
 
-const ROLE: Partial<Record<string, "you" | "agent">> = {
+const ROLE: Partial<Record<string, Role>> = {
   [EV.messageSent]: "you",
   [EV.messageCompleted]: "agent",
 };
 
-export type HistoryMessage = { role: "you" | "agent"; text: string };
-export type SearchHit = { chatId: string; role: "you" | "agent"; text: string; ts: string };
+/** Who said it: you, the agent, or a plugin's hook (its follow-up message, never yours). */
+type Role = "you" | "agent" | "plugin";
+export type HistoryMessage = { role: Role; text: string };
+export type SearchHit = { chatId: string; role: Role; text: string; ts: string };
 
 /** Your messages (`message.sent`) and the agent's (`message.completed`), per chat, with full-text search. */
 export const messagesView: View & {
@@ -38,7 +40,7 @@ export const messagesView: View & {
     db.exec("DELETE FROM view_messages; INSERT INTO messages_fts (messages_fts) VALUES ('delete-all');");
   },
   apply(db, e: IonEvent) {
-    const role = ROLE[e.type];
+    const role = (e.data as { plugin?: unknown }).plugin ? "plugin" : ROLE[e.type];
     // ion's brief handing the chat to another agent isn't one of your messages (history, search, size).
     if (!role || !e.chatId || (e.data as { handoff?: unknown }).handoff === true) return;
     const text = String((e.data as { text: unknown }).text ?? "");

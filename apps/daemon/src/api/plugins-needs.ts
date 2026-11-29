@@ -1,0 +1,45 @@
+import type { InstalledPlugin, PluginPart } from "@ion/schema";
+import { keysNeeded } from "../tools/index.js";
+import type { McpServer } from "../tools/index.js";
+import { pluginLookup, pluginServerId, pluginServerOf, shownName } from "../tools/plugin-servers.js";
+import type { McpPart } from "../tools/plugins/index.js";
+import type { Ctx } from "./commands.js";
+
+type NeedsCtx = Pick<Ctx, "tools" | "oauth" | "plugins" | "dataDir">;
+
+/**
+ * What a plugin's server needs before a chat can use it, as your own connections show it (Settings → Tools): its keys
+ * not given yet, else its sign-in (only one that's on is asked whether it needs one, as yours).
+ */
+async function needsOf(ctx: NeedsCtx, s: McpServer, on: boolean): Promise<Partial<PluginPart>> {
+  const k = await keysNeeded(s, pluginLookup(ctx.tools.secrets));
+  if (k.missing.length) return { needs: "key", missing: k.missing };
+  if (k.unread.length || s.transport !== "http" || Object.keys(s.headers).length) return {};
+  const st = await ctx.oauth.status(s.name, { probe: on });
+  return st === "sign in" || st === "sign in again" ? { needs: st } : {};
+}
+
+async function partWith(ctx: NeedsCtx, p: PluginPart, found: McpPart | undefined): Promise<PluginPart> {
+  if (p.kind !== "mcp" || !found) return p;
+  const s = pluginServerOf(found, ctx.dataDir ?? "");
+  if (typeof s === "string") return p;
+  const connection = pluginServerId(found.plugin, shownName(found));
+  return { ...p, connection, ...(await needsOf(ctx, s, p.on).catch(() => ({}))) };
+}
+
+/** Each plugin with its servers' keys and sign-in, as `plugins.*` answer it. */
+export async function withNeeds(ctx: NeedsCtx, list: InstalledPlugin[]): Promise<InstalledPlugin[]> {
+  if (!list.some((k) => k.parts.some((p) => p.kind === "mcp"))) return list;
+  const servers = await ctx.plugins.servers().catch(() => []);
+  const of = (k: InstalledPlugin, p: PluginPart) => servers.find((x) => x.plugin === k.name && x.id === p.id);
+  return Promise.all(
+    list.map(async (k) => ({
+      ...k,
+      parts: await Promise.all(k.parts.map((p) => partWith(ctx, p, of(k, p)))),
+    })),
+  );
+}
+
+/** One plugin with its servers' keys and sign-in. */
+export const oneWithNeeds = async (ctx: NeedsCtx, k: InstalledPlugin): Promise<InstalledPlugin> =>
+  (await withNeeds(ctx, [k]))[0]!;

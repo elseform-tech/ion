@@ -103,6 +103,15 @@ export {
   LogOut,
   ExternalLink,
   Ghost,
+  // Settings → Tools → Plugins (Plan 24 Task 6)
+  AppWindow,
+  Bot,
+  Compass,
+  FileCode,
+  KeyRound,
+  Library,
+  PackageCheck,
+  RefreshCw,
 } from "lucide-react";
 export { Avatar, type BotState } from "./Avatar.js";
 export { botFor } from "./bots.js";

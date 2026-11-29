@@ -1,4 +1,5 @@
 import { existsSync, lstatSync } from "node:fs";
+import type { CheckedCall, ClaudeCall } from "@ion/adapter-kit";
 import { dirname } from "node:path";
 import { type HookEntry, loadUserConfig, type UserConfig } from "@ion/config";
 import { EV, type HookEvent, type HookLast, type IonEvent, stripControl } from "@ion/schema";
@@ -6,6 +7,9 @@ import type { Sign } from "../secrets/consent-key.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { hookEnv, type HookResult, stopHooks } from "../workspace/hooks.js";
+import { pluginsDirOf } from "../tools/plugins/paths.js";
+import { type HookPart, type PluginSay, runPluginHooks } from "./compat.js";
+import { type EventInput, type EventSay, runEventHooks } from "./compat-events.js";
 import { ownWorktree, worktreeSandbox } from "./folder.js";
 import { type HookBox, runBoxed } from "./reach.js";
 import { hookEventOf } from "./catalog.js";
@@ -22,8 +26,11 @@ export const LIMITS = { eventMs: 60_000, beforeMs: 10_000, budgetMs: 15_000, per
 /** The stream each hook's runs are kept on (`hook.ran`). */
 const STREAM = "hooks";
 const NOTIFY = "notify";
-/** What your "Before a tool runs" hooks say of a call: refuse it (one exited 2), or that a check didn't finish. */
-export type BeforeAnswer = { reason: string } | { failed: true } | null;
+/**
+ * What your "Before a tool runs" hooks and plugins' PreToolUse hooks say of a call: refuse it, or that a check didn't
+ * finish; `note`, what the step shows (a plugin's hook cut at its time, or its warning).
+ */
+export type BeforeAnswer = PluginSay;
 /** How much of a refusal's stderr the agent is told. */
 const REASON_MAX = 300;
 /** Said first in what's kept of a hook that ran writing nothing, its chat's worktree having failed its check. */
@@ -45,6 +52,10 @@ const LAST_READ = 2000;
 /** `cwd`: the run's folder (its chat's worktree), where its hooks run. */
 type Run = { chatId: string; runId: string; projectId: string; cwd?: string };
 type Call = { toolName: string; kind: string; summary: string; input: Record<string, unknown> };
+/** A run asking plugins' hooks: its agent (whose names the call is in) and its access. */
+type PluginRun = Run & { harness?: string; access?: "auto" | "full" };
+/** The run's plugin hook parts, and its agent's call in Claude's names. */
+type PluginHooks = { parts: HookPart[]; translate: (call: CheckedCall) => ClaudeCall[]; split?: boolean };
 /**
  * Where an event happened: its project (id and name) and chat (id and title), when it has them; `cwd` the folder its
  * hooks run in.
@@ -60,6 +71,9 @@ type Job = () => Promise<void>;
 
 const dayOf = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const cwdOf = (r: { cwd?: string }) => (r.cwd ? { cwd: r.cwd } : {});
+const accessOf = (r: { access?: "auto" | "full" }) => (r.access ? { access: r.access } : {});
 
 const failedBody = (name: string, timedOut: boolean) =>
   timedOut ? `The hook “${name}” took too long` : `The hook “${name}” failed`;
@@ -180,6 +194,75 @@ export class Hooks {
     }
   }
 
+  /**
+   * Plugins' PreToolUse hooks on a call (Plan 24 Task 3), after yours and in the same place in the gate's order: each
+   * in turn, in the chat's worktree, through the Claude-compatible runner. The first refusal stands. Never on an
+   * ion's turn (its chat is `ion:…`): ion's own turns run no plugin hooks.
+   */
+  pluginsBefore(run: PluginRun, call: CheckedCall, o: PluginHooks): Promise<BeforeAnswer> {
+    if (run.chatId.startsWith("ion:") || !o.parts.length) return Promise.resolve(null);
+    return this.track(this.plugins(run, call, o));
+  }
+
+  private async plugins(run: PluginRun, call: CheckedCall, o: PluginHooks): Promise<BeforeAnswer> {
+    if (this.stopped) return { failed: true };
+    const p = this.pluginPlace(run);
+    const at = { run: { ...p.run, ...(o.split ? { split: true } : {}) }, box: p.box };
+    return runPluginHooks(o.parts, o.translate(call), at, p.keeper);
+  }
+
+  /**
+   * Plugins' hooks on a message, a new agent session or a turn's end (Plan 24 Task 4), where and as their PreToolUse
+   * hooks run; never on an ion's turn.
+   */
+  pluginsOn(run: PluginRun, input: EventInput, parts: HookPart[]): Promise<EventSay> {
+    if (run.chatId.startsWith("ion:") || !parts.length || this.stopped) return Promise.resolve({});
+    const p = this.pluginPlace(run);
+    return this.track(runEventHooks(parts, input, { run: p.run, box: p.box }, p.keeper));
+  }
+
+  /** A line in the run's chat: what a plugin's hook on an event noted, or that it didn't finish. */
+  noteOn(run: { chatId: string; runId: string }, text: string): void {
+    const data = { text: text.slice(0, 1000) };
+    this.o.store.append({ chatId: run.chatId, runId: run.runId, origin: "daemon", type: EV.hookNoted, data });
+  }
+
+  /**
+   * Where a plugin's hook runs, as your hooks do (#58): in the chat's checked worktree, in a sandbox that writes only
+   * there and in a temp folder of its own (TMPDIR), removed when it ends (`done`); a worktree that failed its check:
+   * the project's folder, writing nothing but that temp folder. The plugin's own limits are added by the runner.
+   */
+  private pluginPlace(run: PluginRun) {
+    const w = { projectId: run.projectId, project: null, chatId: run.chatId, chat: null, ...cwdOf(run) };
+    const folder = this.folderOf(w);
+    const sb = this.o.sandbox;
+    // Each part its own worktree sandbox and temp folder (scan, 2026-11-28); none to be had: it writes nothing.
+    const own =
+      sb && (folder.worktree || folder.unchecked)
+        ? {
+            perPart: () => worktreeSandbox(sb, folder.worktree ?? null),
+            nothing: { ...sb, paths: { ...sb.paths, write: [], writeOnly: true } },
+          }
+        : {};
+    const box = {
+      ...{ plugins: pluginsDirOf(this.o.configFile), live: this.live },
+      ...(sb ? { sandbox: sb } : {}),
+      ...own,
+    };
+    const keeper = {
+      keep: (id: string, r: HookResult) => this.keep(id, r, true, folder.unchecked),
+      mask: (t: string) => this.mask(t),
+    };
+    const at = {
+      runId: run.runId,
+      chatId: run.chatId,
+      cwd: folder.cwd,
+      agent: run.harness ?? "",
+      ...accessOf(run),
+    };
+    return { run: at, box, keeper };
+  }
+
   private heard(e: IonEvent): void {
     const event = hookEventOf(e);
     if (!event || this.stopped) return;
@@ -261,19 +344,27 @@ export class Hooks {
     const r = await runBoxed(box ? { ...this.o, sandbox: box.sandbox } : this.o, run, w).finally(() =>
       box?.done(),
     );
+    if (!(await this.keep(h.id, r, before, folder.unchecked))) this.report(h, r.timedOut);
+    return r;
+  }
+
+  /**
+   * A hook's run, kept as `hook.ran` (keys masked) and as its last; whether it went well. `unchecked`: it ran writing
+   * nothing, its chat's worktree having failed its check (said first in what's kept).
+   */
+  private async keep(hookId: string, r: HookResult, before: boolean, unchecked?: true): Promise<boolean> {
     const ok = r.code === 0 || (before && r.code === 2);
-    const tail = `${folder.unchecked ? UNCHECKED : ""}${await this.mask(r.tail)}`.slice(0, TAIL_MAX);
+    const tail = `${unchecked ? UNCHECKED : ""}${await this.mask(r.tail)}`.slice(0, TAIL_MAX);
     const at = this.now().toISOString();
     this.o.store.append({
       chatId: STREAM,
       runId: null,
       origin: "daemon",
       type: EV.hookRan,
-      data: { hookId: h.id, ok, code: r.code, ms: r.ms, tail },
+      data: { hookId, ok, code: r.code, ms: r.ms, tail },
     });
-    this.lasts.set(h.id, { ok, at, code: r.code, tail });
-    if (!ok) this.report(h, r.timedOut);
-    return r;
+    this.lasts.set(hookId, { ok, at, code: r.code, tail });
+    return ok;
   }
 
   /** A test run of a hook (doctor): in your home folder, with a test event, sandboxed like any hook run; not kept. */

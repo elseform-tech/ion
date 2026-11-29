@@ -31,9 +31,9 @@ const textOf = (e: IonEvent) => {
   return String(d.shown ?? d.text ?? "");
 };
 
-/** Your messages, not ion's own briefs. */
+/** Your messages, not ion's own briefs nor a plugin's follow-ups. */
 const yours = (events: IonEvent[]) =>
-  events.filter((e) => e.type === EV.messageSent && (e.data as D).handoff !== true);
+  events.filter((e) => e.type === EV.messageSent && (e.data as D).handoff !== true && !(e.data as D).plugin);
 
 /** The newest run's last steps: what each did, and whether it failed. */
 function lastSteps(events: IonEvent[], runId: string | null): string[] {

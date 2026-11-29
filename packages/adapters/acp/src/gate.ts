@@ -3,7 +3,20 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { GateCall } from "@ion/adapter-kit";
+import {
+  type CheckedCall,
+  claudeBash,
+  claudeByKind,
+  type ClaudeCall,
+  claudeEdit,
+  claudeMcp,
+  claudePatch,
+  claudeRead,
+  ownInput,
+  pick,
+  resultText,
+} from "@ion/adapter-kit";
+import type { AfterCall, GateCall } from "@ion/adapter-kit";
 import { ION_ION_TOOLS, ION_RUN_TOOLS } from "@ion/schema";
 
 /** Where a run's gate is: its URL, and the worktree the harness runs in. */
@@ -69,7 +82,10 @@ const GROK_COMMAND =
 export function grokGateEnv(g: GateEnv, home?: string): Record<string, string> {
   const dir = join(home ?? process.env.GROK_HOME ?? join(homedir(), ".grok"), "hooks");
   const hook = { type: "command", command: GROK_COMMAND, timeout: 300, failClosed: true };
-  const body = `${JSON.stringify({ hooks: { PreToolUse: [{ hooks: [hook] }] } })}\n`;
+  // After each tool (Plan 24 Task 5): what plugins' hooks add, as the hook's additionalContext; never blocking.
+  const after = { type: "command", command: GROK_AFTER, timeout: 120 };
+  const hooks = { PreToolUse: [{ hooks: [hook] }], PostToolUse: [{ hooks: [after] }] };
+  const body = `${JSON.stringify({ hooks })}\n`;
   // Written whole to a temp file, then renamed into place: a Grok starting at the same moment reads the old file
   // or the new one, never a half-written one. Same content every time, so there's nothing to check first.
   mkdirSync(dir, { recursive: true });
@@ -77,6 +93,17 @@ export function grokGateEnv(g: GateEnv, home?: string): Record<string, string> {
   writeFileSync(tmp, body, { mode: 0o600 });
   renameSync(tmp, join(dir, GROK_HOOK));
   return { ION_GATE_URL: g.url };
+}
+
+/** ion's after-tool hook for Grok: in ion's runs only, the call and its result to ion; prints ion's answer. */
+const GROK_AFTER =
+  '[ -z "$ION_GATE_URL" ] && exit 0; curl -sf --max-time 110 -H "content-type: application/json" --data-binary @- "$ION_GATE_URL/after" || true';
+
+/** Grok's PostToolUse payload as one call that ran (its result as text). */
+export function grokAfterCall(payload: unknown): AfterCall | null {
+  const call = grokToCall(payload);
+  const p = obj(payload);
+  return call ? { ...call, output: resultText(p?.toolResult ?? p?.tool_response) } : null;
 }
 
 /** Grok's PreToolUse payload. A cut-off input could hide the end of a command, so it isn't read (deny). */
@@ -122,4 +149,95 @@ export function opencodeToCall(payload: unknown): GateCall | null {
   )?.[1];
   if (ion) return call(`ion__${ion}`, "mcp", obj(p?.args) ?? {}, "ion");
   return call(tool, OPENCODE_KINDS[tool] ?? "other", obj(p?.args) ?? {});
+}
+
+// ---- Both: a call in Claude Code's names, for a plugin's hook (Plan 24; plugins research, "Hard cases") ----------
+
+type Obj = Record<string, unknown>;
+type Translate = (input: Obj) => ClaudeCall;
+
+/** Tools both name alike: searches and web. */
+const searchAndWeb = (names: { grep: string; glob: string; fetch: string; search: string }) => ({
+  [names.grep]: (i: Obj) => ({
+    tool_name: "Grep",
+    tool_input: some({ pattern: i.pattern, path: i.path, glob: i.include ?? i.glob }),
+  }),
+  [names.glob]: (i: Obj) => ({ tool_name: "Glob", tool_input: some({ pattern: i.pattern, path: i.path }) }),
+  [names.fetch]: (i: Obj) => ({ tool_name: "WebFetch", tool_input: some({ url: i.url, prompt: i.prompt }) }),
+  [names.search]: (i: Obj) => ({ tool_name: "WebSearch", tool_input: some({ query: i.query }) }),
+});
+
+const some = (o: Obj): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+const commandOf = (i: Obj) => claudeBash(pick(i, ["command"]) ?? "", i);
+const writeOf = (i: Obj) => ({
+  tool_name: "Write",
+  tool_input: some({
+    file_path: pick(i, ["file_path", "filePath", "path", "target_file"]),
+    content: pick(i, ["content", "contents", "text"]),
+  }),
+});
+
+const GROK_CLAUDE: Record<string, Translate> = {
+  run_terminal_command: commandOf,
+  read_file: claudeRead,
+  hashline_read: claudeRead,
+  search_replace: claudeEdit,
+  hashline_edit: claudeEdit,
+  write: writeOf,
+  write_file: writeOf,
+  ...searchAndWeb({ grep: "grep", glob: "glob", fetch: "web_fetch", search: "web_search" }),
+};
+
+/** Grok's call in Claude's names: its tools by the table, an MCP tool (`server__tool`) as `mcp__server__tool`. */
+export function grokClaudeCall(call: CheckedCall): ClaudeCall[] {
+  const input = ownInput(call);
+  const own = GROK_CLAUDE[call.toolName];
+  if (own) return [own(input)];
+  const cut = call.kind === "mcp" ? call.toolName.indexOf("__") : -1;
+  if (cut > 0) return [claudeMcp(call.toolName.slice(0, cut), call.toolName.slice(cut + 2), input)];
+  return [claudeByKind(call)];
+}
+
+const multiEditOf = (i: Obj): ClaudeCall => ({
+  tool_name: "MultiEdit",
+  tool_input: {
+    file_path: pick(i, ["filePath", "file_path"]),
+    // Only edits that are objects: an agent's crafted input never throws here (Task 3 review, Minor 4).
+    edits: (Array.isArray(i.edits) ? i.edits : [])
+      .filter((e): e is Obj => !!e && typeof e === "object" && !Array.isArray(e))
+      .map((e) => claudeEdit(e).tool_input),
+  },
+});
+
+const OPENCODE_CLAUDE: Record<string, Translate> = {
+  bash: commandOf,
+  read: claudeRead,
+  edit: claudeEdit,
+  write: writeOf,
+  multiedit: multiEditOf,
+  ...searchAndWeb({ grep: "grep", glob: "glob", fetch: "webfetch", search: "websearch" }),
+};
+
+/**
+ * opencode's call in Claude's names: its tools by the table, a patch as one edit per file, ion's tools (`ion__tool`)
+ * and a tool of one of the run's servers (`server_tool`, when exactly one server fits) as `mcp__server__tool`.
+ */
+export function opencodeClaudeCall(call: CheckedCall, servers: string[]): ClaudeCall[] {
+  const input = ownInput(call);
+  const own = OPENCODE_CLAUDE[call.toolName];
+  if (own) return [own(input)];
+  if (call.toolName === "patch") {
+    const edits = claudePatch(pick(input, ["patchText", "patch"]) ?? "");
+    if (edits.length) return edits;
+  }
+  if (call.mcpServer === "ion") return [claudeMcp("ion", call.toolName.replace(/^ion__/, ""), input)];
+  const fits = servers.filter((s) => call.toolName.startsWith(`${s}_`));
+  if (fits.length === 1) return [claudeMcp(fits[0]!, call.toolName.slice(fits[0]!.length + 1), input)];
+  return [claudeByKind(call)];
+}
+
+/** opencode's after-tool payload from ion's plugin (`{tool, args, output}`) as one call that ran. */
+export function opencodeAfterCall(payload: unknown): AfterCall | null {
+  const call = opencodeToCall(payload);
+  return call ? { ...call, output: resultText(obj(payload)?.output) } : null;
 }

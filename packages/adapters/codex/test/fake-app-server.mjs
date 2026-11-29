@@ -36,21 +36,31 @@ const ask = (method, params) =>
     out({ id, method, params });
   });
 
-/** ion's hook from the -c overrides, its (made-up) hash, and whether a hooks.state override trusts that hash. */
+/**
+ * ion's hooks from the -c overrides (its gate, and its after-tool hook), each with its (made-up) hash, and whether a
+ * hooks.state override trusts that hash. FAKE_CODEX_AFTER_UNTRUSTED=1: never trusts the after-tool hook.
+ */
 function hooks() {
-  const hook = overrides.find((o) => o.startsWith("hooks.PreToolUse="));
+  return [
+    ...ownHooks(),
+    ...ionHook("PreToolUse", "pre_tool_use"),
+    ...ionHook("PostToolUse", "post_tool_use"),
+  ];
+}
+
+function ionHook(event, key) {
+  const hook = overrides.find((o) => o.startsWith(`hooks.${event}=`));
   if (!hook) return [];
   const command = JSON.parse(/command=("(?:[^"\\]|\\.)*")/.exec(hook)[1]);
   const hash = `sha256:${[...command].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(16)}`;
-  const trusted =
-    process.env.FAKE_CODEX_UNTRUSTED !== "1" &&
-    overrides.some((o) => o.startsWith("hooks.state=") && o.includes(hash));
-  const key = "/<session-flags>/config.toml:pre_tool_use:0:0";
+  const never =
+    process.env.FAKE_CODEX_UNTRUSTED === "1" ||
+    (event === "PostToolUse" && process.env.FAKE_CODEX_AFTER_UNTRUSTED === "1");
+  const trusted = !never && overrides.some((o) => o.startsWith("hooks.state=") && o.includes(hash));
   return [
-    ...ownHooks(),
     {
-      key,
-      eventName: "preToolUse",
+      key: `/<session-flags>/config.toml:${key}:0:0`,
+      eventName: event === "PreToolUse" ? "preToolUse" : "postToolUse",
       handlerType: "command",
       command,
       source: "sessionFlags",
@@ -301,7 +311,7 @@ const SCRIPTS = {
   async whoami() {
     const turn = { ...turnParams, input: undefined };
     const env = { gate: process.env.ION_GATE_URL ?? null, chat: process.env.ION_CHAT ?? null };
-    say(JSON.stringify({ overrides, thread, turn, ...env }));
+    say(JSON.stringify({ overrides, thread, turn, extraRoots, ...env }));
     end("completed");
   },
 };
@@ -331,6 +341,8 @@ let full = false;
 /** The windows read never answers (the app-server exits first). */
 let slowLimits = false;
 const NO_ANSWER = Symbol("no answer");
+/** What skills/extraRoots/set was given, if anything. */
+let extraRoots = null;
 const at = (iso) => Date.parse(iso) / 1000;
 const rateLimits = () => ({
   rateLimits: {
@@ -373,6 +385,11 @@ const METHODS = {
   },
   "hooks/list": (p) => ({ data: [{ cwd: p.cwds?.[0] ?? "", hooks: hooks(), warnings: [], errors: [] }] }),
   "model/list": (p) => ({ data: MODELS.filter((m) => p.includeHidden || !m.hidden), nextCursor: null }),
+  // The run's plugin skills (Plan 24): kept with whether they came before the thread.
+  "skills/extraRoots/set": (p) => {
+    extraRoots = { roots: p.extraRoots, beforeThread: thread === null };
+    return {};
+  },
   "thread/start": (p) => {
     thread = p;
     return threadOf("thread-1", p);

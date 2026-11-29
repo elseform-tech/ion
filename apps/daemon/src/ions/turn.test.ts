@@ -11,6 +11,8 @@ import { createGrants, createMcpHandler } from "../mcp/index.js";
 import { MemoryFiles } from "../memory/index.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
+import { createPlugins } from "../tools/plugins/index.js";
+import { repo as pluginRepo } from "../tools/plugins/test/repos.js";
 import { ionsView } from "../views/ions.js";
 import { usageView } from "../views/usage.js";
 import { ionInstructions } from "./instructions.js";
@@ -420,6 +422,20 @@ describe("an ion's turn", () => {
         headers: { Authorization: expect.stringMatching(/^Bearer [0-9a-f]{64}$/) },
       },
     ]);
+  });
+
+  // Plan 24 Task 2 ruling, 2026-11-28: plugin skills are for chats; an ion's turn gets no plugin folder (so no
+  // --plugin-dir on Grok, no extra skill roots on Codex, no skills.paths on opencode), even with a plugin skill on.
+  it("an ion's turn gets no --plugin-dir and no plugin skills", async () => {
+    const sign = async (t: string) => t.slice(0, 32);
+    const plugins = createPlugins({ dir: join(home, "plugins"), sign });
+    await plugins.add(pluginRepo().dir, undefined, { local: true });
+    await plugins.setPart("kit", "skill:rules", true);
+    await turns().turn("chief", "hello");
+    const s = starts.at(-1)!;
+    expect(s.pluginDir).toBeUndefined();
+    expect(JSON.stringify(s.sandbox?.paths.read ?? [])).not.toContain("plugins");
+    expect((await plugins.forRun("grok-build", true)).skillRoots).toEqual([]);
   });
 
   // Final review, 2026-11-22: ion's own agent processes started outside the OS sandbox; on Grok and opencode they keep

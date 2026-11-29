@@ -403,6 +403,8 @@ describe("ion tools", () => {
       "memory_write",
       "open_needs",
       "projects",
+      // Plan 24 Task 6: a hook the user asks for is proposed, then added on their click.
+      "propose_hook",
       "search_chats",
       "set_chats_model",
       "start_thread",

@@ -26,6 +26,20 @@ describe("timeline", () => {
     ]);
   });
 
+  // Task 4 review, Important 1: a plugin's Stop follow-up is the plugin's, never shown as your message.
+  it("shows a plugin's follow-up as the plugin's line, not yours", () => {
+    const plugin = { name: "notes", hook: "Stop" };
+    const t = play(
+      ev("message.sent", { text: "From the plugin notes…", shown: "notes: Run the tests", plugin }),
+    );
+    expect(t.items).toEqual([{ kind: "ion", tone: "note", text: "notes: Run the tests" }]);
+  });
+
+  it("shows what a plugin's hook noted as one line", () => {
+    const t = play(ev("hook.noted", { text: "notes hook:SessionStart failed (exit 3)" }));
+    expect(t.items).toEqual([{ kind: "ion", tone: "note", text: "notes hook:SessionStart failed (exit 3)" }]);
+  });
+
   // The user, 2026-11-21: "/" and "@" picks show as chips on your message, not as text.
   it("keeps your message's picks for its chips", () => {
     const t = play(ev("message.sent", { text: "Fill it", skills: ["pdf"], mentions: ["github"] }));
@@ -198,6 +212,22 @@ describe("timeline", () => {
     expect(t.items).toEqual([
       { kind: "ion", tone: "deny", text: "Denied by ion: cat ~/.ssh/id_rsa — Touches your secrets" },
     ]);
+  });
+
+  // Plan 24 Task 7 live check, 2026-11-29: hookify refused `rm -rf` on opencode, Grok and Codex, and the chat showed
+  // only the hook's words in the step's output; ion's own no had a line, a hook's had none.
+  it("says when a hook refused a call", () => {
+    const t = play(
+      ev("approval.resolved", {
+        requestId: "g1",
+        decision: "deny",
+        by: "hook",
+        reason: "Dangerous rm command detected!",
+        summary: "rm -rf ./scratch-dir",
+      }),
+    );
+    const text = "Refused by a hook: rm -rf ./scratch-dir — Dangerous rm command detected!";
+    expect(t.items).toEqual([{ kind: "ion", tone: "deny", text }]);
   });
 
   it("shows an agent's question, your answer, and ion's answer from a decision", () => {

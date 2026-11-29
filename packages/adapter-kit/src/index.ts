@@ -2,6 +2,7 @@ export { createEventQueue, type EventQueue } from "./queue.js";
 export { ION_SERVER, ResumeFailed } from "./types.js";
 export type {
   AdapterEvent,
+  AfterCall,
   ApprovalRequest,
   GateCall,
   AuthStatus,
@@ -22,6 +23,20 @@ export {
   runLogout,
   startLogin,
 } from "./login.js";
+export {
+  type CheckedCall,
+  claudeBash,
+  claudeByKind,
+  type ClaudeCall,
+  claudeEdit,
+  claudeMcp,
+  claudePatch,
+  claudeRead,
+  claudeResponse,
+  resultText,
+  ownInput,
+  pick,
+} from "./claude-call.js";
 export { createDeltaCoalescer } from "./coalesce.js";
 export { usageWindow } from "./usage.js";
 export { type PickedSkill, type Picks, type PickStyle, withPicks } from "./picks.js";

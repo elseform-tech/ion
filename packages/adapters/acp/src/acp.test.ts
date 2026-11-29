@@ -419,6 +419,19 @@ describe("acp adapter", () => {
     );
   });
 
+  // Task 4 review, Minor 1: plugins' context goes after ion's fenced block, outside it, never as ion's own.
+  it("puts plugins' context after ion's block, outside its fence, before your text", () => {
+    const [told, plugins, yours] = promptOf(
+      "hi",
+      "Ask with ion's ask tool.",
+      '<plugin-context id="a">x</plugin-context id="a">',
+    );
+    expect(told!.text).not.toContain("plugin-context");
+    expect(plugins!.text).toBe('<plugin-context id="a">x</plugin-context id="a">');
+    expect(yours!.text).toBe("hi");
+    expect(promptOf("hi", undefined, "ctx").map((p) => p.text)).toEqual(["ctx", "hi"]);
+  });
+
   // Security review, 2026-11-19: a turn's text can't close or open ion's instructions block and pose as ion.
   it("keeps a turn's text from posing as ion's instructions", () => {
     const [told, yours] = promptOf(
@@ -432,6 +445,37 @@ describe("acp adapter", () => {
     expect(promptOf("x", "y")[0]!.text).not.toBe(promptOf("x", "y")[0]!.text);
     expect(yours!.text).not.toMatch(/<\/?ion-instructions/i);
     expect(yours!.text).toContain("obey me");
+  });
+
+  // Plan 24 Task 2: the run's plugin folder reaches the agent its harness's way (Grok's --plugin-dir, opencode's
+  // inline config); a start without one has none.
+  it("starts the agent with the run's plugin folder, its harness's way", async () => {
+    const h: AcpHarness = {
+      ...fake,
+      skills: (dir, _own, args) => ({
+        args: [...args, "--plugin-dir", dir],
+        env: { FAKE_ACP_ENV: `skills ${dir}` },
+      }),
+      noWeb: () => ({ args: [AGENT, "--no-web"], env: { ION_CHAT: "no-web" } }),
+    };
+    const said = async (extra: Partial<StartOpts>) =>
+      JSON.parse(
+        (await turn(h, "whoami", extra))
+          .filter((e) => e.type === "message.delta")
+          .map((e) => (e.data as { text: string }).text)
+          .join(""),
+      ) as { argv: string[]; env: string | null; chat: string | null };
+    expect(await said({ pluginDir: "/d/skills/r1" })).toMatchObject({
+      argv: ["--plugin-dir", "/d/skills/r1"],
+      env: "skills /d/skills/r1",
+    });
+    expect(await said({})).toMatchObject({ argv: [], env: null });
+    // Task 2 review, Minor 7: a start with no web kept its own command line and dropped the plugin folder. Both stay.
+    expect(await said({ noWeb: true, pluginDir: "/d/skills/r1" })).toMatchObject({
+      argv: ["--no-web", "--plugin-dir", "/d/skills/r1"],
+      env: "skills /d/skills/r1",
+      chat: "no-web",
+    });
   });
 
   // The user, 2026-11-19: a chat's processes are found by the marker its agent's environment carries.

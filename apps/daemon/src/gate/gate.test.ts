@@ -221,6 +221,91 @@ describe("gate keys", () => {
   });
 });
 
+// Plan 24 Task 5: ion's after-tool endpoint, beside its gate: a call that ran, from the run's own after-tool hook;
+// it answers what plugins' hooks add, in Claude's hook output shape (nothing for an ion's turn or a call it can't read).
+describe("ion's after-tool endpoint", () => {
+  it("answers what plugins' hooks add for the run's call, and nothing otherwise", async () => {
+    const grants = createGrants();
+    const key = grants.create({ kind: "run", projectId: "app", chatId: "c1", runId: "r1" }, "gate");
+    const seen: unknown[] = [];
+    const said = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "MARK" } };
+    const gate = createGateHandler({
+      grants,
+      decide: async () => ({ decision: "allow" }),
+      after: async (scope, payload, o) => (
+        seen.push([scope.runId, o?.tooLarge ? { tooLarge: true } : payload]),
+        (payload as { x?: number } | undefined)?.x ? said : null
+      ),
+    });
+    const one = createServer((req, res) => void gate(req, res));
+    await new Promise<void>((r) => one.listen(0, "127.0.0.1", r));
+    const port = (one.address() as { port: number }).port;
+    const post = (body: object) =>
+      fetch(`http://127.0.0.1:${port}/gate/${key}/after`, { method: "POST", body: JSON.stringify(body) });
+    expect(await (await post({ x: 1 })).json()).toEqual(said);
+    const none = await post({});
+    expect([none.status, await none.json()]).toEqual([200, {}]);
+    expect(seen).toEqual([
+      ["r1", { x: 1 }],
+      ["r1", {}],
+    ]);
+    // Task 5 review, Minor 7: a result over 1 MB isn't skipped quietly: ion is told, to say so on the step.
+    const big = await post({ tool_response: "y".repeat(1024 * 1024 + 10) });
+    expect([big.status, await big.json()]).toEqual([200, {}]);
+    expect(seen.at(-1)).toEqual(["r1", { tooLarge: true }]);
+    one.close();
+  });
+});
+
+// Scan, 2026-11-28: reading an after-tool report to its end let a huge or slow body hold the connection. Past 4 MB it's
+// torn down, and a body that doesn't arrive in time is too.
+describe("an after-tool report's body", () => {
+  const serve = async (o: { bodyMs?: number } = {}) => {
+    const grants = createGrants();
+    const key = grants.create({ kind: "run", projectId: "app", chatId: "c1", runId: "r1" }, "gate");
+    let calls = 0;
+    const gate = createGateHandler({
+      grants,
+      decide: async () => ({ decision: "allow" }),
+      after: async () => (calls++, {}),
+      ...o,
+    });
+    const one = createServer((req, res) => void gate(req, res));
+    await new Promise<void>((r) => one.listen(0, "127.0.0.1", r));
+    return {
+      port: (one.address() as { port: number }).port,
+      key,
+      calls: () => calls,
+      close: () => one.close(),
+    };
+  };
+
+  it("is torn down past 4 MB", async () => {
+    const s = await serve();
+    const huge = "y".repeat(5 * 1024 * 1024);
+    const r = await fetch(`http://127.0.0.1:${s.port}/gate/${s.key}/after`, {
+      method: "POST",
+      body: huge,
+    }).catch(() => null);
+    expect(r?.ok ?? false).toBe(false);
+    s.close();
+  });
+
+  it("is torn down when it doesn't arrive in time", async () => {
+    const s = await serve({ bodyMs: 200 });
+    const { connect } = await import("node:net");
+    const sock = connect(s.port, "127.0.0.1");
+    sock.on("error", () => {});
+    sock.write(`POST /gate/${s.key}/after HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n{"a":`);
+    const closed = await new Promise<boolean>((r) => {
+      sock.on("close", () => r(true));
+      setTimeout(() => r(false), 2000);
+    });
+    expect(closed).toBe(true);
+    s.close();
+  });
+});
+
 describe("gate body", () => {
   // Security review: a body over the cap used to leave the read waiting forever.
   it("settles when the body is too large and the request is torn down", async () => {

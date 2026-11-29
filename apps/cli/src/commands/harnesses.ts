@@ -27,7 +27,7 @@ const row = (h: HarnessInfo) => {
 };
 
 /** ion's question before it runs something, answered here: yes only with "y". */
-async function asked(question: string): Promise<boolean> {
+export async function asked(question: string): Promise<boolean> {
   if (!process.stdin.isTTY) return fail(`${question} Add --yes to go ahead.`);
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
@@ -41,7 +41,7 @@ async function asked(question: string): Promise<boolean> {
  * A call that ion may first answer with a question (sign out: it signs the agent out on this Mac): asked here, then
  * made again with your yes. With --yes, made with it at once.
  */
-async function withYes<T>(yes: boolean, call: (confirm: boolean) => Promise<T>): Promise<T | null> {
+export async function withYes<T>(yes: boolean, call: (confirm: boolean) => Promise<T>): Promise<T | null> {
   try {
     return await call(yes);
   } catch (e) {

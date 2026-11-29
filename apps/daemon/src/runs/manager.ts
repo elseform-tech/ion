@@ -17,7 +17,7 @@ import { ionDirsOf } from "../access/index.js";
 import type { NeedsService } from "../needs/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { createRunQueue, maxRuns, type Queued } from "../scheduler/index.js";
-import { type AskOpts, type How, howOf, queuedLines, waitLine } from "./queued.js";
+import { type AskOpts, type How, howOf, launchOpts, queuedLines, sentData, waitLine } from "./queued.js";
 import { chatsView } from "../views/chats.js";
 import type { HistoryMessage } from "../views/messages.js";
 import { freshText, historyOf } from "./history.js";
@@ -26,9 +26,10 @@ import { createWorktree, removeWorktree, stillOurs } from "../workspace/index.js
 import { summarize } from "./brief.js";
 import type { GateAnswer } from "../gate/index.js";
 import { Approvals } from "./approvals.js";
+import { afterOf, type FollowUp, FollowUps, followUpAsk, promptHooks, tryContext } from "./plugin-runs.js";
 import type { RunCtx } from "./run-ctx.js";
 import type { Between } from "./retry.js";
-import { keep, pause, type Retry, type RetryState, type RunError, retryPlan, type TryEnd } from "./retry.js";
+import { keep, pause, planRetry, type RetryState, type RunError, type TryEnd } from "./retry.js";
 import { defaultProject, projectPath } from "./projects.js";
 import { type Given, givenToRun, redactor, runMcp, type Served, yourServers } from "./servers.js";
 import { type RunKeys, runEnv, runKeys } from "./run-env.js";
@@ -55,6 +56,10 @@ type Launch = {
   handoff?: true;
   /** The harness session to continue on this try, if any. */
   resume?: string | null;
+  /** A Stop hook's follow-up (Plan 24): not a message of yours. */
+  followUp?: true;
+  /** Its plugins' context for this try's instructions (a new session's, the message's). */
+  pluginContext?: string;
   /** This try's first message starts with ion's memory index (its instructions say so only then). */
   index?: boolean;
   /** Its memory, read at its start: "none" (off in its project, or a chat you said not to remember), "project". */
@@ -96,6 +101,7 @@ export class RunManager {
   private readonly launches = new Map<string, Launch>();
   /** Told when a chat's run has ended and the chat is free (its queue sends the next). */
   private readonly ends: ((chatId: string) => void)[] = [];
+  private readonly follow = new FollowUps();
 
   constructor(
     private readonly store: EventStore,
@@ -136,10 +142,11 @@ export class RunManager {
       await this.ready.check(h, args.model, this.ctx.agents);
       const picks = await picksOfRun(this.ctx.picks, h.adapter.id, args, projectId);
       const how = howOf(opts, this.ionThread(key));
-      const more = { shown: opts.shown, answers: opts.answers, picks, ...how };
+      const more = { shown: opts.shown, answers: opts.answers, picks, plugin: opts.plugin, ...how };
       launch = await this.prepare(h, { ...args, ...more }, chat, repo);
-      if (opts.request !== undefined) launch.request = opts.request;
+      Object.assign(launch, launchOpts(opts));
       this.go(launch, !!how.ions);
+      this.follow.noted(launch.chatId, opts.followUp);
     } finally {
       if (key) this.reserved.delete(key);
       agentAsks.end(h.adapter.id);
@@ -167,11 +174,11 @@ export class RunManager {
   /** `ask.shown`: what the chat shows as yours, when the text is ion's wording (your answer to a question). */
   private async prepare(
     h: HarnessEntry,
-    ask: AskArgs & { shown?: string; answers?: string; picks?: RunPicks } & How,
+    ask: AskArgs & { shown?: string; answers?: string; picks?: RunPicks; plugin?: AskOpts["plugin"] } & How,
     chat: ReturnType<typeof chatFor>,
     repo: string,
   ): Promise<Launch> {
-    const { shown, answers, by, handoff, picks, routed, ions, ...args } = ask;
+    const { shown, answers, by, handoff, picks, routed, ions, plugin, ...args } = ask;
     const chatId = chat.chatId ?? `chat_${randomUUID()}`;
     const wt = await createWorktree(repo, this.ctx.dataDir, chatId, chat.title).catch((e: Error) => {
       throw new UserError(e.message);
@@ -186,11 +193,7 @@ export class RunManager {
       by === "ion" || chatsView.list(this.db).some((c) => c.chatId === chatId && c.by === "ion");
     const access = ionThread ? "auto" : (args.access ?? "auto");
     const runId = `run_${randomUUID()}`;
-    const data = {
-      ...{ text: args.text, ...(shown ? { shown } : {}), ...(answers ? { answers } : {}) },
-      ...(handoff ? { handoff } : {}),
-    };
-    const sent = { ...data, ...shownPicks(picks) };
+    const sent = { ...sentData({ text: args.text, shown, answers, handoff, plugin }), ...shownPicks(picks) };
     this.store.append({ chatId, runId, origin: "daemon", type: EV.messageSent, data: sent });
     // Why it waits is decided now, once the worktree is made (the slots may have freed meanwhile).
     const waiting = ions ? waitLine(this.queue) : undefined;
@@ -218,28 +221,17 @@ export class RunManager {
     this.launches.set(l.runId, l);
     const b: Between = { chatId: l.chatId, interrupt: false };
     this.between.set(l.runId, b);
-    const state: RetryState = { tries: 0, effortRetried: false, effort: l.args.effort ?? null };
+    let follow: Awaited<ReturnType<FollowUps["after"]>>;
     try {
-      Object.assign(l, await skillsAndOwn(this.ctx, l));
-      Object.assign(l, launchSandbox(l.h.adapter.sandbox, this.ctx, { ...l, harness: l.h.adapter.id }));
-      const yours = withOwnServers(await yourServers(this.store, this.ctx.servers, l), l.own);
-      // Every key of the run (its agent's own too): redacted from every event of the run, wherever it's stored from.
-      const redact = redactor([...yours.secrets, l.mcpKey, l.gateKey, l.cliKey]);
-      this.store.redactRun(l.runId, redact);
-      const { dataDir, configFile } = this.ctx;
-      const o = { ion: this.ionServer(l), redact, dataDir, configFile };
-      Object.assign(l, givenToRun(this.store, l, yours, o));
-      for (;;) {
-        if (this.stopping) return;
-        state.tries++;
-        const end = await this.tryInContext(
-          { ...l, args: { ...l.args, effort: state.effort ?? undefined } },
-          b,
-        );
-        const retry = this.planRetry(l, state, end, b);
-        if (!retry) return this.finish(l, end.status);
-        if (!(await pause(b, retry.delayS, this.stopping))) return this.finish(l, "interrupted");
-      }
+      // A Stop hook's follow-up isn't a message of yours: no UserPromptSubmit (Task 4 review, Minor 2).
+      const blocked = l.followUp ? null : await promptHooks(this.ctx.pluginEvents, l, b);
+      if (blocked !== null) return this.endFailed(l.chatId, l.runId, "hook_blocked", blocked);
+      await this.setUp(l);
+      const status = await this.tries(l, b);
+      if (status === null) return;
+      // Its end is written first: the chat isn't busy while a Stop hook runs (Task 4 review, Minor 6).
+      this.finish(l, status);
+      if (status === "done") follow = await this.follow.after(this.ctx.pluginEvents, l);
     } finally {
       // A run's local servers never outlive it.
       await l.bridges?.close();
@@ -251,7 +243,42 @@ export class RunManager {
       this.launches.delete(l.runId);
       this.approvals.forget(l.runId);
       this.ended(l.chatId);
+      if (follow) void this.followUp(l, follow);
     }
+  }
+
+  /** A run's skills, its agent's own tools, its sandbox and servers, and its keys redacted. */
+  private async setUp(l: Launch): Promise<void> {
+    Object.assign(l, await skillsAndOwn(this.ctx, l));
+    Object.assign(l, launchSandbox(l.h.adapter.sandbox, this.ctx, { ...l, harness: l.h.adapter.id }));
+    const yours = withOwnServers(await yourServers(this.store, this.ctx.servers, l), l.own);
+    // Every key of the run (its agent's own too): redacted from every event of the run, wherever it's stored from.
+    const redact = redactor([...yours.secrets, l.mcpKey, l.gateKey, l.cliKey]);
+    this.store.redactRun(l.runId, redact);
+    const { dataDir, configFile } = this.ctx;
+    const o = { ion: this.ionServer(l), redact, dataDir, configFile };
+    Object.assign(l, givenToRun(this.store, l, yours, o));
+  }
+
+  /** Its tries, retried per the retry rule: how the run ended (null: ion is stopping). */
+  private async tries(l: Launch, b: Between): Promise<string | null> {
+    const state: RetryState = { tries: 0, effortRetried: false, effort: l.args.effort ?? null };
+    for (;;) {
+      if (this.stopping) return null;
+      state.tries++;
+      const end = await this.tryInContext(
+        { ...l, args: { ...l.args, effort: state.effort ?? undefined } },
+        b,
+      );
+      const retry = planRetry(this.store, { ...l, state, end, b }, this.ctx.random ?? Math.random);
+      if (!retry) return end.status;
+      if (!(await pause(b, retry.delayS, this.stopping))) return "interrupted";
+    }
+  }
+
+  /** A Stop hook's follow-up: a message in the plugin's name; the judge keeps your own request. */
+  private followUp(l: Launch, f: FollowUp) {
+    return this.ask(...followUpAsk(l, f)).catch(() => {});
   }
 
   /** `fn` hears each time a chat's run ends, however it ended, once the chat is free for its next. */
@@ -272,22 +299,6 @@ export class RunManager {
   async stopChat(chatId: string): Promise<void> {
     const runId = this.runOf(chatId);
     if (runId) await this.interrupt(runId);
-  }
-
-  /** Whether a try that ended this way is retried; if so, records run.retrying and updates the effort. */
-  private planRetry(l: Launch, state: RetryState, end: TryEnd, b: Between): Retry | null {
-    if (end.status !== "failed" || b.interrupt) return null;
-    const retry = retryPlan(state, end.error, this.random);
-    if (!retry) return null;
-    if (retry.effort !== state.effort) state.effortRetried = true;
-    state.effort = retry.effort;
-    const { chatId, runId } = l;
-    this.store.append({ chatId, runId, origin: "daemon", type: EV.runRetrying, data: retry });
-    return retry;
-  }
-
-  private get random(): () => number {
-    return this.ctx.random ?? Math.random;
   }
 
   /** ion's own MCP server for a run: its URL and the run's key (also the key for ion's gateway). */
@@ -319,10 +330,12 @@ export class RunManager {
     const brief = () => summarize({ store: this.store, configFile: this.ctx.configFile }, l, b);
     const fresh = async () => {
       const first = freshText(await brief(), this.ctx.mcp?.memory);
-      return { ...l, resume: null, index: first.index, args: { ...l.args, text: first.text } };
+      const pluginContext = await tryContext(this.ctx.pluginEvents, l, b, true);
+      return { ...l, resume: null, index: first.index, args: { ...l.args, text: first.text }, pluginContext };
     };
     if (!resume) return this.tryOnce(await fresh(), b);
-    const end = await this.tryOnce({ ...l, resume }, b);
+    const pluginContext = await tryContext(this.ctx.pluginEvents, l, b, false);
+    const end = await this.tryOnce({ ...l, resume, pluginContext }, b);
     if (end.error?.code !== "resume_failed") {
       // A resumed session that fails for real (e.g. its context is too long) isn't resumed again.
       if (end.status === "failed" && end.error && !end.error.retryable) b.noResume = true;
@@ -440,6 +453,7 @@ export class RunManager {
       ...(l.sandbox ? { sandbox: l.sandbox } : {}),
       ...(this.ctx.gate && l.gateKey ? { gate: { url: `${this.ctx.gate.url()}/${l.gateKey}` } } : {}),
       ...runMcp(this.ionServer(l), l.servers, l.envDrop),
+      ...(l.pluginContext ? { context: l.pluginContext } : {}),
       ...(l.pluginDir ? { pluginDir: l.pluginDir } : {}),
       ...ownOpts(l.own),
       signal: new AbortController().signal,
@@ -460,6 +474,10 @@ export class RunManager {
     if (!l || !call) return null;
     return this.approvals.gate(l, call, projectRoots(l.cwd));
   }
+
+  /** A call that ran, from a run's after-tool hook: what plugins' hooks add for its agent; null if it isn't one. */
+  after = (runId: string, payload: unknown, o: { tooLarge?: true } = {}) =>
+    afterOf(this.ctx.pluginEvents, this.launches.get(runId), payload, { gate: this.approvals, ...o });
 
   /** One of your servers given to a running run, for ion's gateway; null once the run ended. */
   upstream(runId: string, name: string): Served | null {

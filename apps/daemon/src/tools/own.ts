@@ -249,7 +249,7 @@ function claudeServers(home: string, project: string): Entry[] {
 }
 
 /** Every string in a value with `${NAME}` swapped (structurally: a folder's quotes can't break the definition). */
-function fillStrings(v: unknown, fills: Record<string, string>): unknown {
+export function fillStrings(v: unknown, fills: Record<string, string>): unknown {
   if (typeof v === "string")
     return Object.entries(fills).reduce((t, [k, x]) => t.replaceAll(`\${${k}}`, () => x), v);
   if (Array.isArray(v)) return v.map((x) => fillStrings(x, fills));

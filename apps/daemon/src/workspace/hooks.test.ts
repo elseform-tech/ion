@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxKind } from "@ion/adapter-kit";
 import { describe, expect, it } from "vitest";
-import { hookEnv, runHook, stopHooks, TAIL } from "./hooks.js";
+import { groupGone, hookEnv, runHook, stopHooks, TAIL } from "./hooks.js";
 
 // The user, 2026-11-20: "it should be hooks, showing all available events regardless if we have hooks, and of
 // course, auto-approval hook should be listed as built-in, so it cannot be removed". A hook is a command run with
@@ -35,6 +35,30 @@ describe("running a hook", () => {
     expect(r.tail.length).toBeLessThanOrEqual(2000);
     expect(r.tail.endsWith("nope\n")).toBe(true);
     expect(r.stderr).toBe("nope\n");
+  });
+
+  // Plan 24 Task 3: a Claude-format plugin's hook answers in JSON on stdout (`permissionDecision: "deny"`), read whole
+  // apart from stderr; the tail mixes them.
+  it("keeps the start of stdout apart, up to 64 kB", async () => {
+    const r = await runHook({
+      ...base,
+      cwd: dir(),
+      run: 'echo out; echo err >&2; head -c 70000 /dev/zero | tr "\\0" x',
+    });
+    expect(r.stdout.startsWith("out\nxxx")).toBe(true);
+    expect(r.stdout).toHaveLength(64 * 1024);
+    expect(r.stdoutCut).toBe(true);
+    expect((await runHook({ ...base, cwd: dir(), run: "echo short" })).stdoutCut).toBe(false);
+    expect(r.stdout).not.toContain("err");
+  });
+
+  // Scan, 2026-11-28: a group not confirmed gone after the grace period is told so (its temp folder stays).
+  it("says when a process group isn't confirmed gone", async () => {
+    const { spawn } = await import("node:child_process");
+    const c = spawn("sleep", ["5"], { detached: true, stdio: "ignore" });
+    expect(await groupGone(c.pid, 3)).toBe(false);
+    process.kill(-c.pid!, "SIGKILL");
+    expect(await groupGone(c.pid, 50)).toBe(true);
   });
 
   it("stops what the hook started too (its whole group)", async () => {

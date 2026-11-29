@@ -10,7 +10,7 @@ import {
   whichAgent,
 } from "@ion/adapter-kit";
 import { type Exec, execNoShell, loginOnlyEnv } from "./cli.js";
-import { claudeGateCall } from "./gate.js";
+import { claudeAfterCall, claudeCodeClaudeCall, claudeGateCall } from "./gate.js";
 import { type QueryFn, startSession } from "./session.js";
 
 export type { Exec } from "./cli.js";
@@ -62,6 +62,8 @@ export function createClaudeCodeAdapter(deps: ClaudeCodeDeps = {}): HarnessAdapt
     // It reads a server's resources (@server:uri, and its resource tools).
     mcpResources: true,
     gateCall: claudeGateCall,
+    afterCall: claudeAfterCall,
+    claudeCall: claudeCodeClaudeCall,
     async start(opts) {
       const path = binary();
       if (!path) throw new Error("Claude Code isn't installed");

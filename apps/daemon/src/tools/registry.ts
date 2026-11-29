@@ -147,3 +147,21 @@ export async function packageFound(net: Net, kind: "npm" | "pypi", name: string)
   if (r.status === 404) return false;
   return r.status === 200 ? true : null;
 }
+
+/** A package's newest version (npm's `latest` tag, PyPI's current release); null when ion couldn't tell. */
+export async function latestVersion(net: Net, kind: "npm" | "pypi", name: string): Promise<string | null> {
+  if (!PACKAGE.test(name)) return null;
+  const url =
+    kind === "npm"
+      ? new URL(`https://registry.npmjs.org/${name.replaceAll("/", "%2F")}/latest`)
+      : new URL(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`);
+  const r = await getPublic(net, url).catch(() => null);
+  if (r?.status !== 200) return null;
+  try {
+    const body = obj(JSON.parse(r.text));
+    const v = kind === "npm" ? body.version : obj(body.info).version;
+    return typeof v === "string" ? clip(v, 64) || null : null;
+  } catch {
+    return null;
+  }
+}

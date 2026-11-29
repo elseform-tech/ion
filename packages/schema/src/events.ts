@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IonCardSchema, PICKED } from "./ion-cards.js";
 import { memoryEventSchemas } from "./memory.js";
+import { hookEventSchemas } from "./hook-events.js";
 import { usageEventSchemas } from "./usage-events.js";
 
 export const SCHEMA_VERSION = 1;
@@ -67,6 +68,7 @@ export const DAEMON_EVENT_TYPES = [
   "tool.skipped",
   "tool.added",
   "hook.ran",
+  "hook.noted",
   "chat.handoff",
 ] as const;
 
@@ -130,6 +132,7 @@ export const EV = {
   toolSkipped: "tool.skipped",
   toolAdded: "tool.added",
   hookRan: "hook.ran",
+  hookNoted: "hook.noted",
   chatHandoff: "chat.handoff",
 } as const satisfies Record<string, EventType>;
 
@@ -229,6 +232,11 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     ...PICKED,
     /** ion's brief handing the chat to another agent, or back after a limit: the chat shows its one line instead. */
     handoff: z.literal(true).optional(),
+    /**
+     * A plugin's hook's message, not yours (a Stop hook's follow-up, Plan 24): the chat shows it as the plugin's,
+     * and history, search, ions and memory never read it as yours.
+     */
+    plugin: z.strictObject({ name: z.string().max(200), hook: z.literal("Stop") }).optional(),
   }),
   /** A memory file made or changed, or a note from before memory was files; and one forgotten. */
   ...memoryEventSchemas,
@@ -367,17 +375,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
   "tool.skipped": z.strictObject({ id: z.string().min(1).max(40), text: z.string().min(1).max(200) }),
   /** A chat's agent added a connection, skill or hook with ion's commands: it's off until you turn it on. */
   "tool.added": z.strictObject({ kind: z.enum(["mcp", "skill", "hook"]), name: z.string().min(1).max(80) }),
-  /**
-   * One of your hooks ran (on the "hooks" stream): exit code (null: stopped, at its time limit or because it
-   * couldn't start), how long, and the end of its output (keys masked).
-   */
-  "hook.ran": z.strictObject({
-    hookId: z.string().min(1).max(64),
-    ok: z.boolean(),
-    code: z.number().int().nullable(),
-    ms: z.number().int().min(0),
-    tail: z.string().max(2000),
-  }),
+  ...hookEventSchemas,
   /**
    * A chat's agent hit its limit, or a long chat started a new session, or Pick by usage picked its agent: one line
    * in the chat ("Continued on Codex — Claude hit its limit", "Waits for Claude — 16:00", "Started fresh with a
@@ -460,7 +458,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     /**
      * you (a need you answered), policy (inside the worktree), ion (Auto decided), full (Full access),
      * gate (the harness's own prompt for a call ion's gate had already allowed), hook (one of your "Before a tool
-     * runs" hooks said no).
+     * runs" hooks or a plugin's PreToolUse hook said no).
      */
     by: z.enum(["you", "policy", "ion", "full", "gate", "hook"]),
     reason: z.string().optional(),
@@ -468,6 +466,8 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     summary: z.string().optional(),
     /** What Auto's judge said when it didn't allow the call: no, or that it wasn't sure (missing information). */
     judge: z.enum(["deny", "unsure"]).optional(),
+    /** What the step shows besides: a plugin's hook cut at its time or failed, or its warning (Plan 24). */
+    note: z.string().max(1000).optional(),
   }),
   ...usageEventSchemas,
   "run.finished": z.object({

@@ -10,6 +10,8 @@ const page = readFileSync(join(here, "../../../docs/design/ion-design-lab.html")
 describe("lab.css", () => {
   it("holds the lab's rules for every part of the app window", () => {
     const selectors = [
+      // Tour, 2026-11-29: a key's name (Needs a key: X) read in the app's own font; the lab's .mono was missing.
+      ".chip.mono,.mono{",
       ".win{",
       ".rail{",
       ".rb{",
@@ -76,6 +78,21 @@ describe("lab.css", () => {
     expect(lab).toMatch(/\.hrow \.chip\{[^}]*padding:0 8px;line-height:18px/);
     // And a Tools row's chip ("From Claude Code" in Import's preview).
     expect(lab).toMatch(/\.trow \.tname\+\.chip\{[^}]*padding:0 8px;line-height:18px/);
+  });
+
+  // Plan 24 Task 7 live check, 2026-11-29: security-guidance's "Edit|Write|MultiEdit|NotebookEdit · runs Python · …
+  // uses your Claude account" ran under its switch in Settings → Tools → Hooks: the " · " between a part's uses took
+  // their nowrap, so the line had nowhere to break.
+  it("lets a part's line break between what it uses", () => {
+    for (const css of [lab, page]) expect(css).toContain(".trow .s .use::before{white-space:normal}");
+  });
+
+  // Plan 24 Task 7 tour, 2026-11-29: at 900×700 a catalog's header broke "superpowers-marketplace" and its source over
+  // two lines each; the name and commit stay whole, the source is cut short.
+  it("keeps a catalog's header on one line", () => {
+    const rule =
+      ".srow.ev.cat .g{white-space:nowrap;min-width:0}.srow.ev.cat .g .s{overflow:hidden;text-overflow:ellipsis;min-width:0}.srow.ev.cat .g .mono{flex-shrink:0}";
+    for (const css of [lab, page]) expect(css).toContain(rule);
   });
 
   // Tour, 2026-11-21: each Tools row sized its own actions, so the agents' faces sat at a different place per row.

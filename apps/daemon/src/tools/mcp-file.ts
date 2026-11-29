@@ -67,7 +67,7 @@ function local(name: string, raw: Record<string, unknown>): McpServer | string {
 }
 
 /** One entry: the server, or why it's left out (in plain words, never a value from the file). */
-function serverOf(name: string, raw: unknown): McpServer | string {
+export function serverOf(name: string, raw: unknown): McpServer | string {
   if (name.toLowerCase() === "ion") return "ion is ion's own server";
   if (!NAME.test(name)) return "Use up to 40 letters, digits, - or _";
   if (!isObject(raw)) return "Give it a command or a url";

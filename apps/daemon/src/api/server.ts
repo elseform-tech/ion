@@ -1,22 +1,21 @@
 import type { GateCall } from "@ion/adapter-kit";
-import { randomUUID } from "node:crypto";
 import { loadUserConfig, migrateUserConfig } from "@ion/config";
 import { agentsHome, dropInheritedMarkers } from "../env.js";
 import { createServer, type IncomingMessage } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
-import type { EventStore } from "../store/index.js";
 import { runsView } from "../views/runs.js";
 import { createAuth } from "./auth.js";
-import { cliOf, wsAccess } from "./run-calls.js";
+import { wsAccess } from "./run-calls.js";
+import { connectionsOf } from "./connections.js";
 import { Connection } from "./connection.js";
 import { yourToolsOf } from "./tools.js";
 import { NeedsService } from "../needs/index.js";
 import { RunManager } from "../runs/manager.js";
 import { startSandbox } from "../runs/sandbox.js";
+import { pluginHooks } from "../hooks/events.js";
 import { startHooks } from "../hooks/start.js";
-import { ionLauncher } from "../runs/ion-bin.js";
 import { configVersion, createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
 import { startOwnAgents } from "../access/runner.js";
 import { type AgentsNow, judgeOn, type Passed } from "../access/judge-agents.js";
@@ -47,18 +46,11 @@ import { TodoOffers } from "../ions/todo-offers.js";
 import { chatsView } from "../views/chats.js";
 import { addRoutineTo } from "./routines.js";
 import { Notifier } from "../notify/index.js";
-import { type Secrets, systemSecrets } from "../secrets/index.js";
-import { createTools, type Tools } from "../tools/index.js";
-import { createOAuth, type OAuth } from "../secrets/oauth.js";
-import { serversFor } from "../tools/run-servers.js";
-import { setDropLookup } from "../tools/env-drop.js";
+import type { Secrets } from "../secrets/index.js";
+import type { OAuth } from "../secrets/oauth.js";
+import type { Tools } from "../tools/index.js";
 import type { Net } from "../secrets/oauth-net.js";
-import { createVault } from "../secrets/vault.js";
-import { Hooks } from "../hooks/index.js";
-import { createSkills, ionSkillsDir, type Skills } from "../skills/index.js";
-import { runSkillsOf } from "../skills/run.js";
-import { type AskInChat, runOwnOf } from "../tools/own-run.js";
-import { skillReaders } from "../adapters/registry.js";
+import type { Skills } from "../skills/index.js";
 import { openStore } from "./open-store.js";
 import { answersOf, followAsk } from "./answers.js";
 import type { MemoryFiles } from "../memory/index.js";
@@ -86,17 +78,6 @@ type ServerOpts = {
   net?: Net;
   /** Where your agents' skills are looked for: your home folder unless given (tests). */
   home?: string;
-};
-
-/** Your connections (mcp.json beside the config file) and the keychain. */
-const toolsOf = (o: Pick<ServerOpts, "configFile" | "secrets" | "dataDir">) => {
-  const secrets = o.secrets ?? systemSecrets();
-  // Tokens are too big for the keychain: they're in the vault, whose key is in the keychain.
-  return createTools({
-    configFile: o.configFile,
-    secrets,
-    tokens: createVault({ dir: join(o.dataDir, "vault"), keychain: secrets }),
-  });
 };
 
 /**
@@ -179,7 +160,8 @@ function httpServer(ctx: Ctx, turns: IonTurns) {
   const { store, db, grants, decisions, configFile, memory } = ctx;
   // An ion's turn starts threads with its start_thread tool.
   const mcp = createMcpHandler({
-    ...{ store, db, grants, decisions, configFile, memory },
+    // ion's key adds a hook ion proposed, once you click Add (Plan 24 Task 6).
+    ...{ store, db, grants, decisions, configFile, memory, sign: ctx.tools.sign },
     startThread: turns.startThread,
     agent: (id: string) => harnessInfos.one(id),
     // "From now on …" and a chat on an agent you avoid wait for your click in the ion's thread.
@@ -189,7 +171,7 @@ function httpServer(ctx: Ctx, turns: IonTurns) {
   });
   const gate = createGateHandler({
     grants,
-    decide: (scope, payload) => ctx.runs.gate(scope.runId, payload),
+    ...{ decide: (s, p) => ctx.runs.gate(s.runId, p), after: (s, p, o) => ctx.runs.after(s.runId, p, o) },
     // An ion's turn reports its tool calls here too: it may only read.
     ion: checksGate(ctx.agentChecks, (scope, payload) => turns.gate(scope, payload)),
   });
@@ -336,38 +318,6 @@ function sweepNeeds(needs: NeedsService, ionQuestions: IonQuestions): void {
   ionQuestions.sweep();
 }
 
-/** Signing in to your remote servers: your browser comes back to ion's callback port, tokens go to the vault. */
-const oauthOf = (tools: Tools, store: EventStore, net?: Net): OAuth =>
-  createOAuth({
-    ...{ secrets: tools.tokens, store, resolve: (id: string) => tools.remote(id) },
-    ...(net ? { net } : {}),
-  });
-
-/** Your connections (mcp.json, keys) and signing in to them. */
-function connectionsOf(
-  opts: { configFile: string; dataDir: string; secrets?: Secrets; net?: Net; home?: string },
-  store: EventStore,
-  late: { decisions?: Decisions },
-) {
-  const tools = toolsOf(opts);
-  // Your keys, as filling reads them (keychain, then ion's environment), for what no agent may inherit.
-  setDropLookup(tools.lookup);
-  const skills = skillsOf(opts, tools);
-  // What a chat's run gets besides your servers: your skills, and its agent's own tools.
-  const forRuns = {
-    skills: runSkillsOf(skills, opts.configFile),
-    own: runOwnOf({
-      home: skills.home,
-      dataDir: opts.dataDir,
-      configFile: opts.configFile,
-      sign: tools.sign,
-      ask: repoAsker(late),
-    }),
-  };
-  const ionBin = ionLauncher(opts.dataDir);
-  return { tools, oauth: oauthOf(tools, store, opts.net), skills, forRuns, cli: cliOf(opts), ionBin };
-}
-
 /**
  * ion's turns stop first (nothing an ion says after is written), then runs; your hooks stop only once no run is left
  * to ask them (each running one with all it started).
@@ -384,48 +334,13 @@ async function stopWork(ctx: Ctx, turns: IonTurns): Promise<void> {
   ctx.hooks.stop();
 }
 
-/** Your agents' skills; plugins left by runs ion didn't see end are removed first. */
-function skillsOf(opts: { dataDir: string; configFile: string; home?: string }, tools: Tools): Skills {
-  const skills = createSkills({
-    ...{ home: opts.home ?? agentsHome(), dataDir: opts.dataDir, ionDir: ionSkillsDir(opts.configFile) },
-    ...{ sign: tools.sign, readers: skillReaders() },
-  });
-  try {
-    skills.sweep();
-  } catch {
-    // A folder ion can't remove now is made afresh per run anyway.
-  }
-  return skills;
-}
-
-/** Your answer to a repo server's question: yes, no, or none in time (not kept: ion asks again). */
-const HELD_ANSWER = { allow: true, deny: false, timeout: null } as const;
-
-/**
- * Asks in a run's chat about a repo's server that runs the repo's own code (ruling, 2026-11-21): "Allow for this chat"
- * lets it start in that chat; no answer in 4 minutes is a no.
- */
-const repoAsker =
-  (late: { decisions?: Decisions }): AskInChat =>
-  async (r, text, command) => {
-    const b: Blocked = {
-      requestId: `repo-${randomUUID()}`,
-      summary: text,
-      reason: command,
-      key: `repo ${text}`,
-      repo: true,
-    };
-    const h = await late.decisions?.askBlocked({ kind: "run", ...r }, b);
-    return HELD_ANSWER[h ?? "timeout"];
-  };
-
 /** What a run needs besides its access and servers: picks, hooks, ion's server and gate, and asking you. */
 function runCtxOf(o: {
   opts: { dataDir: string; configFile: string; home?: string };
   base: () => string;
   late: { decisions?: Decisions };
   grants: Grants;
-  hooks: Hooks;
+  plugins: ReturnType<typeof pluginHooks>;
   picks: { tools: Tools; skills: Skills; ionServers: IonServers };
   memory: MemoryFiles;
 }) {
@@ -439,7 +354,7 @@ function runCtxOf(o: {
       const dir = loadUserConfig(opts.configFile).config.projects.find((p) => p.id === projectId)?.path;
       return pickSource({ ...o.picks, configFile: opts.configFile }, agent, dir ? [dir] : []);
     },
-    beforeTool: (r: AskingRun, c: Parameters<Hooks["beforeTool"]>[1]) => o.hooks.beforeTool(r, c),
+    ...{ beforeTool: o.plugins.before, pluginEvents: o.plugins.events },
     theirs: theirRulesOf(opts.configFile, opts.home ?? agentsHome()),
     mcp: { grants: o.grants, url: () => `${base()}/mcp`, memory: o.memory },
     gate: { url: () => `${base()}/gate` },
@@ -464,7 +379,8 @@ function openState(
   const { db, store, memory, record } = openStore(opts.dataDir);
   // Made after the run manager it needs; the judge, the gate and runs' questions reach it through this holder.
   const late: { decisions?: Decisions } = {};
-  const { tools, oauth, skills, forRuns, cli, ionBin } = connectionsOf(opts, store, late);
+  const { tools, oauth, skills, forRuns, cli, ionBin, ...served } = connectionsOf(opts, { store, db }, late);
+  const { servers, chatServers } = served;
   const needs = new NeedsService(store, db);
   const grants = createGrants();
   // The judge, ion's quick model (low-decision work), ion's brain at Medium, and ion's checks of judge models.
@@ -475,7 +391,6 @@ function openState(
   const unsure = new UnsureLog(join(opts.dataDir, "unsure.json"));
   const access = autoAccess(own, quick, late, unsure);
   const hooks = startHooks({ store, db, opts, tools }, { grants, base, ...(ionBin ? { bin: ionBin } : {}) });
-  const servers = serversFor({ tools, oauth, configFile: opts.configFile });
   // Your servers for ions' turns: only what reads, as Auto's judge agrees (the user, 2026-11-21).
   const ownNames = (agent: string) => ownServerNames({ tools, skills, configFile: opts.configFile }, agent);
   const onUnsure = (c: GateCall) => {
@@ -483,10 +398,16 @@ function openState(
     if (note) console.warn(note);
   };
   const ionServers = new IonServers({ ...opts, servers, judge: judgeOn(own, quick), ownNames, onUnsure });
-  const runCtx = runCtxOf({ opts, base, late, grants, hooks, picks: { tools, skills, ionServers }, memory });
+  const picks = { tools, skills, ionServers };
+  const runCtx = runCtxOf({ opts, base, late, grants, plugins: pluginHooks(hooks, cli), picks, memory });
   // Said once in the daemon's log when this computer can't sandbox chats' agents; ion's own git runs sandboxed too.
   const sandbox = startOwnAgents(opts, startSandbox(opts));
-  const runs = new RunManager(store, { ...runCtx, access, ionBin, sandbox, servers, ...forRuns }, needs, db);
+  const runs = new RunManager(
+    store,
+    { ...runCtx, access, ionBin, sandbox, servers: chatServers, ...forRuns },
+    needs,
+    db,
+  );
   // Your answers to agents' questions, and ion's question when a chat's agent hits its limit.
   // Answering an agent's question from your decisions is judgement work: ion's brain (PR #36 re-review, 2026-11-23).
   const answers = { store, db, needs, runs, configFile: opts.configFile, quick: brain, ion: ionQuestions };

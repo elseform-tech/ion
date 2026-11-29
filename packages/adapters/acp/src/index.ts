@@ -108,6 +108,8 @@ export function createAcpAdapter(h: AcpHarness, deps: AcpDeps = {}): HarnessAdap
       },
     },
     ...(h.toCall ? { gateCall: h.toCall } : {}),
+    ...(h.toClaude ? { claudeCall: h.toClaude } : {}),
+    ...(h.toAfter ? { afterCall: h.toAfter } : {}),
     ...(h.billingOf ? { billingOf: billingWith(h, binary) } : {}),
     capabilities: capabilitiesWith(CAPABILITIES, acpCatalog(h, binary, deps)),
     mcpTransports: { http: h.mcpHttp ?? true },
@@ -148,7 +150,10 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
   // session of a warm agent with no tools, on the harness's fast model and low effort.
   const c = opts.bare
     ? await bareConnect(h, path, bareOpts(h, opts, deps.startTimeoutMs))
-    : await connect(h, path, { ...opts, ...ownStart(h, opts), timeoutMs: deps.startTimeoutMs });
+    : await connect(h, path, {
+        ...{ ...opts, ...withSkills(h, opts, ownStart(h, opts)) },
+        timeoutMs: deps.startTimeoutMs,
+      });
   const want = wanted(h, opts);
   const model = (await setOption(c, "model", want.model)) ?? h.defaultModel ?? "default";
   await setOption(c, "thought_level", want.effort === "max" ? "high" : want.effort);
@@ -160,6 +165,17 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
       ...(h.fullTokens ? { fullTokens: true } : {}),
     },
   );
+}
+
+/**
+ * The run's plugin folder of skills, the harness's way (a chat's run; ion's own turns get none), on top of what's
+ * given (a start with no web's command line and env: Task 2 review, Minor 7, neither drops the other).
+ */
+function withSkills(h: AcpHarness, opts: StartOpts, o: Partial<ConnectOpts>): Partial<ConnectOpts> {
+  if (!opts.pluginDir || !h.skills) return o;
+  const s = h.skills(opts.pluginDir, !!opts.ownTools, o.args ?? h.args);
+  const lastEnv = { ...o.lastEnv, ...s.env };
+  return { ...o, ...(s.args ? { args: s.args } : {}), ...(Object.keys(lastEnv).length ? { lastEnv } : {}) };
 }
 
 /** A start with no web (ion's dream): the harness's way to turn its web off, or an error when it has none. */

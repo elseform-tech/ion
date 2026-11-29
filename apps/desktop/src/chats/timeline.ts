@@ -162,12 +162,12 @@ function expire(t: Timeline, requestId: string): Timeline {
 }
 
 function approval(t: Timeline, d: D): Timeline {
-  if (d.by !== "ion") return t;
+  if (d.by !== "ion" && d.by !== "hook") return t;
   const what = str(d.summary) || t.asks[str(d.requestId)] || "a tool";
-  // Allows are recorded but not shown: ion lets most things through. A denial shows, with why.
+  // Allows are recorded but not shown: ion lets most things through. A denial shows, with why; a hook's too.
   if (d.decision !== "deny") return t;
-  const marked = expire(t, str(d.requestId));
-  return push(marked, { kind: "ion", tone: "deny", text: `Denied by ion: ${what} — ${str(d.reason)}` });
+  const text = `${d.by === "hook" ? "Refused by a hook" : "Denied by ion"}: ${what} — ${str(d.reason)}`;
+  return push(expire(t, str(d.requestId)), { kind: "ion", tone: "deny", text });
 }
 
 function question(t: Timeline, d: D): Timeline {
@@ -266,6 +266,8 @@ function pickedOf(d: D) {
 function sent(t: Timeline, d: D): Timeline {
   // ion's brief to the next agent (a limit): the chat shows its line instead, and your choice under its question.
   if (d.handoff === true) return d.answers ? { ...t, named: [...t.named, str(d.answers)] } : t;
+  // A plugin's hook's follow-up: the plugin's line, never shown as yours (Plan 24).
+  if (d.plugin) return push(t, { kind: "ion", tone: "note", text: str(d.shown) || str(d.text) });
   const shown = str(d.shown);
   const text = shown || str(d.text);
   const answers = str(d.answers);
@@ -407,6 +409,7 @@ const HANDLERS: Record<string, Handler> = {
   [EV.error]: error,
   // A run went without one of your MCP servers: ion says why, once per chat.
   [EV.toolSkipped]: (t, d) => push(t, { kind: "ion", tone: "note", text: str(d.text) }),
+  [EV.hookNoted]: (t, d) => push(t, { kind: "ion", tone: "note", text: str(d.text) }),
   // A chat's agent hit its limit (it continued on another, or waits), or a long chat started fresh: one quiet line.
   // Pick by usage's reason shows in the chat's header, not as a line of its own.
   [EV.chatHandoff]: handoff,

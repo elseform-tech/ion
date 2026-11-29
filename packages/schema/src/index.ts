@@ -7,6 +7,7 @@ export * from "./when.js";
 export * from "./ion-tools.js";
 export * from "./tools.js";
 export * from "./tools-api.js";
+export * from "./plugins.js";
 export * from "./memory.js";
 export * from "./agents.js";
 export * from "./notify.js";

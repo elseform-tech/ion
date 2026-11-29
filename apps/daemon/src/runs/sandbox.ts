@@ -77,7 +77,9 @@ export function ionDenied(o: { dataDir: string; configFile: string; cacheDir?: s
     // no config yet: nothing of yours in it
   }
   const shared = projects.some((p) => within(resolve(p), resolve(dir)));
-  const config = shared ? [o.configFile, mcpFileOf(o.configFile), join(dir, "skills")] : [dir];
+  const config = shared
+    ? [o.configFile, mcpFileOf(o.configFile), join(dir, "skills"), join(dir, "plugins")]
+    : [dir];
   return [data, ...config, cache];
 }
 
@@ -184,6 +186,17 @@ export const gitSandbox = (
   kind?: SandboxKind,
   env?: NodeJS.ProcessEnv,
 ) => deniedWith(o, [join(o.dataDir, "worktrees")], kind, env);
+
+/**
+ * The sandbox of one plugin fetch (scan, 2026-11-28): ion's folders denied, only that fetch's own scratch folder
+ * writable; ion's other git (which reads worktrees agents write) never reaches it.
+ */
+export const fetchSandbox = (
+  o: { dataDir: string; configFile: string },
+  dir: string,
+  kind?: SandboxKind,
+  env?: NodeJS.ProcessEnv,
+) => deniedWith(o, [dir], kind, env);
 
 /** How this computer sandboxes (said once in the log when it can't), with ion's own git put in the sandbox. */
 export function startSandbox(o: { dataDir: string; configFile: string }): SandboxKind {

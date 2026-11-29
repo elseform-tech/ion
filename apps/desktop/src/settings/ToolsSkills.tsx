@@ -1,16 +1,25 @@
 import { BookOpen } from "@ion/design-system";
-import type { HarnessInfo, SkillInfo } from "@ion/schema";
+import { type HarnessInfo, promptTokens, type SkillInfo } from "@ion/schema";
+import { tokensText } from "./plugins-data.js";
 import { useCallError } from "../callError.js";
 import type { SettingsData } from "./data.js";
 import { Switch } from "./Switch.js";
 import { type Part, partOf, stateOf, type TabProps, ToolRow } from "./tools-parts.js";
 import { Faces, fromOf, type Merged, merge, OwnRow, offIn, type Whose, whoseRows } from "./tools-own.js";
 import { projectName } from "../projectName.js";
+import type { ReactNode } from "react";
 
+/**
+ * Its description, and its size in an agent's prompt (Plan 22 Task 5, in Plan 24 Task 6: its name and description are
+ * what every agent loads). Shown only; nothing is turned off for it.
+ */
 const about = (s: SkillInfo) => (
-  <span className="clamp" title={s.description}>
-    {s.description}
-  </span>
+  <>
+    <span className="clamp" title={s.description}>
+      {s.description}
+    </span>
+    <span className="part">{tokensText(promptTokens(`${s.name}: ${s.description}`))} tokens</span>
+  </>
 );
 
 /** One of ion's skills (ion passes it to Claude Code when on): who has it, by face, and its switch. */
@@ -51,7 +60,7 @@ function SkillRow(p: { s: SkillInfo; r: Merged<SkillInfo>; part: Part; agents: H
  * Settings → Tools → Skills: ion's (on or off) and each agent's own (read-only), one row per skill several have with
  * the same files. `at`: the skill a chat's link opened.
  */
-export function Skills(p: TabProps & { data: SettingsData; whose: Whose }) {
+export function Skills(p: TabProps & { data: SettingsData; whose: Whose; extra?: ReactNode[] }) {
   const part = partOf(p);
   const agents = p.data.harnesses;
   // Who has it: ion when it passes it (its switch), and each agent that loads it itself (task review, 2026-11-21).
@@ -61,7 +70,8 @@ export function Skills(p: TabProps & { data: SettingsData; whose: Whose }) {
     return [...new Set(who)].map((agent) => ({ agent, name: s.name, key: s.hash, item: s }));
   });
   const rows = whoseRows(merge(items, "Different files"), p.whose);
-  if (!rows.length) return null;
+  const extra = p.whose === "all" || p.whose === "ion" ? (p.extra ?? []) : [];
+  if (!rows.length && !extra.length) return null;
   const first = (r: Merged<SkillInfo>) => p.info.skills.find((s) => s.name === r.name);
   return (
     <div className="group">
@@ -79,6 +89,7 @@ export function Skills(p: TabProps & { data: SettingsData; whose: Whose }) {
           />
         );
       })}
+      {extra}
     </div>
   );
 }

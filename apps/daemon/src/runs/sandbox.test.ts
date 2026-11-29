@@ -1,11 +1,12 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DEFAULT_CONFIG, saveUserConfig } from "@ion/config";
 import { describe, expect, it, vi } from "vitest";
 import { runEnv } from "./run-env.js";
 import {
   agentConfigs,
+  fetchSandbox,
   gitSandbox,
   ionDenied,
   launchSandbox,
@@ -91,6 +92,7 @@ describe("a run's sandbox", () => {
 
   // Task review, 2026-11-21: with ION_HOME holding your projects (the tour, tests), denying the whole folder hid the
   // projects from git and the agents. ion's own files there are denied; the projects aren't.
+  // Plan 24 Task 1: plugins live beside skills in ion's home; a run can't edit one to change what ion's hooks run.
   it("denies ion's own files in a config folder that holds projects, and the whole folder otherwise", () => {
     const home = mkdtempSync(join(tmpdir(), "ion-denied-"));
     const configFile = join(home, "config.toml");
@@ -105,6 +107,7 @@ describe("a run's sandbox", () => {
       configFile,
       join(home, "mcp.json"),
       join(home, "skills"),
+      join(home, "plugins"),
       "/c/ion",
     ]);
   });
@@ -116,6 +119,20 @@ describe("a run's sandbox", () => {
     const all = ["/h/.codex", "/h/.claude", "/h/.claude.json", "/h/.config/opencode", "/h/.opencode", "/g"];
     expect(serverSandbox(o, "seatbelt", env)?.paths.noWrite).toEqual([...all, "/h/.cache/opencode"]);
     expect(gitSandbox(o, "seatbelt", env)?.paths.noWrite).toEqual([...all, "/h/.cache/opencode"]);
+  });
+
+  // Scan, 2026-11-28 (Medium): the shared git sandbox (also diffing worktrees agents write) could write the plugins'
+  // scratch folder, so planted git code in a worktree could change a fetch in progress. Each fetch has its own sandbox,
+  // writable only in its own folder; ion's other git never reaches it.
+  it("gives each plugin fetch a sandbox of its own folder alone", () => {
+    const scratch = join(dirname(o.configFile), "plugins", ".fetch");
+    const one = join(scratch, "f-1");
+    expect(gitSandbox(o, "seatbelt", {})?.paths.write).toEqual([join(o.dataDir, "worktrees")]);
+    expect(fetchSandbox(o, one, "seatbelt", {})?.paths.write).toEqual([one]);
+    expect(fetchSandbox(o, one, "seatbelt", {})?.paths.deny).toEqual(
+      gitSandbox(o, "seatbelt", {})?.paths.deny,
+    );
+    expect(runSandbox("seatbelt", { ...o, cwd: "/p" })?.paths.write).not.toContain(one);
   });
 
   // The user, 2026-11-21: "Neither available: the run still starts", Settings says "Not sandboxed", logged once.

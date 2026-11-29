@@ -59,6 +59,7 @@
     "tool.skipped",
     "tool.added",
     "hook.ran",
+    "hook.noted",
     "chat.handoff"
   ],
   "commands": [
@@ -150,6 +151,19 @@
     "tools.dismissImport",
     "tools.picks",
     "tools.serverTools",
-    "tools.setIonUse"
+    "tools.setIonUse",
+    "plugins.list",
+    "plugins.add",
+    "plugins.catalog",
+    "plugins.setPart",
+    "plugins.remove",
+    "plugins.setFailClosed",
+    "plugins.review",
+    "plugins.checkUpdates",
+    "plugins.update",
+    "plugins.catalogs",
+    "plugins.addCatalog",
+    "plugins.removeCatalog",
+    "plugins.useInAll"
   ]
 }

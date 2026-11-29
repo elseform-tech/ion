@@ -2,7 +2,7 @@ import type { EffortLevel } from "./capabilities.js";
 import type { ActivityInfo } from "./activity.js";
 import type { IonEvent } from "./events.js";
 import type { ToolsCommands } from "./tools-api.js";
-import type { OwnUse } from "./own-use.js";
+import { PLUGIN_COMMANDS, type PluginCommands } from "./plugins.js";
 import type { DreamInfo, DreamMode, MemoryChangeInfo, MemoryFileInfo, MemoryInfo } from "./memory.js";
 import type { MemorySee, MemoryType } from "./memory.js";
 import {
@@ -200,7 +200,7 @@ export type StatusResult = {
 };
 
 /** Every command the daemon accepts: its arguments and its result. */
-export interface Commands extends ToolsCommands, AgentCommands {
+export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   status: { args: Record<string, never>; result: StatusResult };
   "projects.list": { args: Record<string, never>; result: ProjectInfo[] };
   /**
@@ -354,7 +354,7 @@ export interface Commands extends ToolsCommands, AgentCommands {
   /** Each listed agent's usage: tokens and cost, its windows, its limit, how it bills. */
   "usage.list": { args: Record<string, never>; result: AgentUsage[] };
   /** ion's own use over the last 7 days (the judge, ions, Dream…), by purpose: your chats aren't in it. */
-  "usage.own": { args: Record<string, never>; result: OwnUse };
+  "usage.own": { args: Record<string, never>; result: import("./own-use.js").OwnUse };
   /**
    * What a task usually takes, from similar past chats in its project: a new chat's request (on the agent named, else
    * the one it would go on), or a chat already started (left out of its own history). Null with too few to say.
@@ -548,6 +548,7 @@ export const COMMANDS = [
   "tools.picks",
   "tools.serverTools",
   "tools.setIonUse",
+  ...PLUGIN_COMMANDS,
 ] as const;
 
 /** `confirm`: ion asks you first (the message is its question); the same call with `confirm: true` goes ahead. */

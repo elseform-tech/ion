@@ -37,6 +37,28 @@ beforeEach(() => {
   started("c1", "r3", "s-2");
 });
 
+// Task 4 review, Important 1: a plugin's Stop follow-up was stored as your message, so history, search, ions and
+// Dream (its last "you") read the plugin's words as yours. It's the plugin's: its own role, never "you".
+describe("a plugin's follow-up message", () => {
+  const text = "From the plugin notes (its Stop hook), not from the user: Also deploy to staging";
+  beforeEach(() =>
+    put({
+      chatId: "c1",
+      runId: "r4",
+      type: "message.sent",
+      data: { text, shown: "notes: Also deploy to staging", plugin: { name: "notes", hook: "Stop" } },
+    }),
+  );
+
+  it("is the plugin's in history and search, never yours", () => {
+    expect(messagesView.history(db, "c1", 10_000).at(-1)).toEqual({ role: "plugin", text });
+    expect(messagesView.last(db, "c1", "you")).toBe("What word?");
+    expect(messagesView.search(db, "app", "staging", { limit: 5 })).toEqual([
+      expect.objectContaining({ role: "plugin" }),
+    ]);
+  });
+});
+
 describe("messagesView", () => {
   it("keeps a chat's messages in order, yours and the agent's", () => {
     expect(messagesView.history(db, "c1", 10_000)).toEqual([
