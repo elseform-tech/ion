@@ -6,6 +6,7 @@ import { signedOutLine } from "./run-words.js";
 import type { Db, EventStore } from "../store/index.js";
 import { runMemory } from "../memory/switch.js";
 import { chatsView } from "../views/chats.js";
+import { withoutGone } from "./gone-model.js";
 
 const TITLE_MAX = 60;
 
@@ -126,6 +127,21 @@ export class Readiness {
     // its run's start says why in ion's words (Task 2 re-review).
     if (answer === "late") return;
     this.until.set(key, Date.now() + READY_FOR_MS);
+  }
+
+  /**
+   * `check` for an ask: its args without a model the agent no longer offers that the chat ran on, or a chat an ion
+   * starts names (gone-model.ts: the run goes on the agent's default, said once), once the agent can take it.
+   */
+  async checkAsk<A extends { model?: string }>(
+    h: HarnessEntry,
+    args: A,
+    c: { store: EventStore; db: Db; agents?: KnownAgents; chatId: string | null; by?: "ion" },
+  ): Promise<A> {
+    const on = { chatId: c.chatId, harness: h.adapter.id, byIon: c.by === "ion" || byIon(c.db, c.chatId) };
+    const next = await withoutGone(c, on, args);
+    await this.check(h, next.model, c.agents);
+    return next;
   }
 
   private ask(key: string, h: HarnessEntry, model?: string): Promise<void> {

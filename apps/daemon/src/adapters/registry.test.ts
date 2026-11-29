@@ -67,3 +67,13 @@ describe("agents without an after-tool hook", () => {
     expect(agentsWithoutAfter()).toEqual(["Fake"]);
   });
 });
+
+// The user, 2026-11-29: every read of an agent made a new adapter, and so a new model list (a fresh Claude Code
+// process each time ion asked). Each agent is made once.
+describe("each agent made once", () => {
+  it("gives the same model list every time", () => {
+    for (const id of ["claude-code", "codex", "grok-build", "opencode"])
+      expect(getHarness(id)!.adapter.capabilities).toBe(getHarness(id)!.adapter.capabilities);
+    expect(getHarness("toString")).toBeNull();
+  });
+});

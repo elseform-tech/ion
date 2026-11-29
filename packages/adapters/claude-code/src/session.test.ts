@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ResumeFailed, sandboxKind } from "@ion/adapter-kit";
 import { describeAdapterContract } from "@ion/adapter-kit/contract";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type FakeQueryCall, fakeQuery } from "../test/fake-query.js";
 import { createClaudeCodeAdapter, type Exec } from "./index.js";
 
@@ -72,8 +72,31 @@ describe("claude-code session", () => {
     });
     expect(await failing.capabilities()).toMatchObject({
       modelsLive: false,
-      models: [{ id: "opus" }, { id: "sonnet" }, { id: "haiku" }],
+      models: [{ id: "opus" }, { id: "fable", label: "Fable" }, { id: "sonnet" }, { id: "haiku" }],
     });
+  });
+
+  // The user, 2026-11-29: after a restart the picker waited on a fresh Claude Code and then showed the built-in list.
+  it("answers from its last live list at once, and keeps it when Claude Code can't list", async () => {
+    const kept = {
+      models: [{ id: "claude-fable-5[1m]", label: "Fable" }],
+      defaultModel: null,
+      at: Date.now(),
+    };
+    const saved = { read: () => kept, write: vi.fn() };
+    const listModels = vi.fn(async (): Promise<{ value: string; displayName: string }[]> => {
+      throw new Error("not found");
+    });
+    const a = createClaudeCodeAdapter({ exec: signedIn, which: () => "/bin/claude", listModels, saved });
+    expect(await a.capabilities()).toMatchObject({
+      models: kept.models,
+      modelsLive: true,
+      modelsAt: kept.at,
+    });
+    expect(listModels).not.toHaveBeenCalled();
+    expect(await a.refreshModels?.()).toBe(false);
+    expect(await a.capabilities()).toMatchObject({ models: kept.models, modelsLive: true });
+    expect(saved.write).not.toHaveBeenCalled();
   });
 
   // Final review (Plan 05): ion's judge runs with no tools at all, a short system prompt and one turn.

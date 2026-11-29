@@ -18,6 +18,7 @@ import { pluginHooks } from "../hooks/events.js";
 import { startHooks } from "../hooks/start.js";
 import { configVersion, createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
 import { startOwnAgents } from "../access/runner.js";
+import { placeModels } from "../adapters/registry.js";
 import { type AgentsNow, judgeOn, type Passed } from "../access/judge-agents.js";
 import { ionAgents, ownModels } from "./own-models.js";
 import { theirRulesOf } from "../access/agent-rules.js";
@@ -405,6 +406,8 @@ function openState(
   const runCtx = runCtxOf({ opts, base, late, grants, plugins: pluginHooks(hooks, cli), picks, memory });
   // Said once in the daemon's log when this computer can't sandbox chats' agents; ion's own git runs sandboxed too.
   const sandbox = startOwnAgents(opts, startSandbox(opts));
+  // Each agent's last live model list, kept in ion's data folder: shown at once after a restart (the user, 2026-11-29).
+  placeModels(opts.dataDir);
   const runs = new RunManager(
     store,
     { ...runCtx, access, ionBin, sandbox, servers: chatServers, outside, ...forRuns },
