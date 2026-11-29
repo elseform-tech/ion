@@ -3233,9 +3233,11 @@ const TOOLS={
   repo:[{id:'repotool',n:'repotool',on:false}],
   /* each agent's own plugins: read-only; "Use in all agents" (Claude Code's: ion finds where it came from in its catalog list;
    another agent's says nothing, tour 2026-11-29) installs ion's copy (all parts off) and leaves the agent's
-     own as it is; one also in ion says so (Plan 24 Review Focus 3: installed twice, only ion's copy's hooks run in ion) */
-  plugins:[{n:'superpowers',who:['claude','grok'],what:['14 skills, 1 hook','Its hooks don’t run in ion (Claude Code), run too (Grok Build)'],twice:true},
-           {n:'frontend-design',who:['grok'],what:['1 skill','Its hooks run too']},
+     own as it is; one also in ion says so (Plan 24 Review Focus 3: installed twice, only ion's copy runs in ion). The
+     user, 2026-11-29: none of an agent's own plugins loads in ion's chats, on any agent, so the rest are dimmed, with Use
+     in all agents (Claude Code's) or "Off in ion" (another agent's); their hooks aren't said (none of them runs). */
+  plugins:[{n:'superpowers',who:['claude','grok'],what:['14 skills, 1 hook'],twice:true},
+           {n:'frontend-design',who:['grok'],what:['1 skill']},
            {n:'release-notes',who:['codex'],what:['1 skill']}]};
 /* Plan 24 Task 6: plugins in ion. A Claude-format folder pinned to a commit, split into parts; each part has its own
    switch (off at first), says where it runs (faces column) and what it uses, and its prompt size per agent (Plan 22
@@ -3372,7 +3374,7 @@ function plugRow(p){
 function plugInstalled(){
   const mine=toolWho==='all'||toolWho==='ion'?`<div class="group">${PLUGINS.map(plugRow).join('')}</div>`:'';
   const own=TOOLS.plugins.filter(twho);
-  return mine+(own.length?`<div class="group"><div class="srow ev"><div class="g">In your agents</div></div>${own.map(x=>trow('puzzle',x.n,x.twice?'Also in ion':null,x.what.map(w=>`<span class="part">${w}</span>`).join(''),tfaces(x.who),x.twice||!x.who.includes('claude')?'':`<button class="btn" type="button" data-puse="${esc(x.n)}">Use in all agents</button>`)).join('')}</div>`:'');
+  return mine+(own.length?`<div class="group"><div class="srow ev"><div class="g">In your agents</div></div>${own.map(x=>{const r=trow('puzzle',x.n,x.twice?'Also in ion':null,x.what.map(w=>`<span class="part">${w}</span>`).join(''),tfaces(x.who),x.twice?'':x.who.includes('claude')?`<button class="btn" type="button" data-puse="${esc(x.n)}">Use in all agents</button>`:'<span class="s">Off in ion</span>');return x.twice?r:r.replace('<div class="trow','<div class="trow dim');}).join('')}</div>`:'');
 }
 /* the search box and category filter: by name, description and keywords; categories from the catalogs' own */
 const plugCats=()=>[...new Set(CATALOGS.flatMap(c=>c.plugins.map(p=>p.c).filter(Boolean)))].sort();

@@ -270,7 +270,9 @@ describe("claude-code session", () => {
   // probably should stay". Claude Code still loads no settings files (its permission rules and hooks stay out); its own
   // plugins are passed explicitly. Task review, 2026-11-21: its own servers reach it as ion's URLs (ion runs them, as
   // it runs yours), so no command, args or env of a server is in Claude Code's environment at all.
-  it("Claude Code gets its own servers, skills and plugins, not its permission rules or hooks", async () => {
+  // The user, 2026-11-29: a worker chat gets exactly what ion's Plugins page has on, so Claude Code's own plugins don't
+  // come with its own tools any more: only ion's run plugin folder.
+  it("Claude Code gets its own servers, not its plugins, permission rules or hooks", async () => {
     const calls: FakeQueryCall[] = [];
     const start = (ownTools: boolean) =>
       make(calls).start({
@@ -287,7 +289,6 @@ describe("claude-code session", () => {
           },
         ],
         ownTools,
-        ownPlugins: ["/data/own/r1/superpowers"],
         pluginDir: "/data/skills/r1",
         signal: new AbortController().signal,
         decide: async () => "allow",
@@ -305,10 +306,7 @@ describe("claude-code session", () => {
     expect(JSON.stringify(o.mcpServers)).not.toMatch(/Bearer|https?:\/\//);
     expect(Object.keys(o.mcpServers)).toEqual(["ion", "github"]);
     expect(Object.keys(o.env).filter((k) => /^ION_MCP_[CAE]/.test(k))).toEqual([]);
-    expect(o.plugins).toEqual([
-      { type: "local", path: "/data/skills/r1", skipMcpDiscovery: true },
-      { type: "local", path: "/data/own/r1/superpowers", skipMcpDiscovery: true },
-    ]);
+    expect(o.plugins).toEqual([{ type: "local", path: "/data/skills/r1", skipMcpDiscovery: true }]);
     // "Use its own tools" off: ion's tools only, as before.
     await (await start(false)).close();
     const off = calls.at(-1)!.options as { plugins: unknown[] };

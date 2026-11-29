@@ -153,6 +153,13 @@ function foldersOf(dataDir: string, which: Which, harness: string): { base: stri
   return { base: realpathSync(base), home: realpathSync(home) };
 }
 
+/**
+ * A chat run's folder for its agent's own home (Grok's; the user, 2026-11-29: only what ion gives it loads): in ion's
+ * scratch folder, so one a crash left goes at the next start; removed when the run ends.
+ */
+export const agentHomeOf = (dataDir: string, runId: string): string =>
+  join(scratchOf(dataDir), "agent-homes", runId.replace(/[^\w-]/g, "_"));
+
 /** Empties ion's scratch folder (the daemon's start): what judges and checks left there before goes. */
 export function clearScratch(dataDir: string): void {
   rmSync(scratchOf(dataDir), { recursive: true, force: true });

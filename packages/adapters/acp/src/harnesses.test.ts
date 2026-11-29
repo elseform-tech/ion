@@ -276,7 +276,7 @@ describe("only ion's tools in ion's chats", () => {
   // Grok has no switch for its own config.toml servers, ~/.grok/hooks or its plugins (GROK_CONFIG can't set them;
   // GROK_HOME moves its sign-in too): ion turns off what it reads from Claude and Cursor, and Settings says the rest.
   // Task review, 2026-11-21: opencode too (~/.opencode/plugin still loads).
-  it("Grok reads no Claude or Cursor servers, hooks or skills, and Settings says Grok and opencode load their own", () => {
+  it("Grok reads no Claude or Cursor servers, hooks or skills, and Settings says opencode loads its own", () => {
     const env = GROK_BUILD.env!();
     for (const k of [
       "CLAUDE_MCPS",
@@ -287,7 +287,8 @@ describe("only ion's tools in ion's chats", () => {
       "CURSOR_SKILLS",
     ])
       expect(env[`GROK_${k}_ENABLED`]).toBe("false");
-    expect(GROK_BUILD.ownTools).toBe(true);
+    // The user, 2026-11-29: a Grok chat runs in a home of ion's (grok-home.ts), so nothing of its own loads unasked.
+    expect(GROK_BUILD.ownTools).toBeUndefined();
     expect(OPENCODE.ownTools).toBe(true);
   });
 });
@@ -296,7 +297,9 @@ describe("only ion's tools in ion's chats", () => {
 // the point of disabling … Hooks probably should stay as these would need to be consistent." With "Use its own
 // tools" on, each agent brings its own; ion's gate stays.
 describe("agents bring their own tools", () => {
-  it("opencode carries the user's mcp and plugins, and ion's gate plugin stays", () => {
+  // The user, 2026-11-29: a worker chat gets what ion's Plugins page has on, nothing more: your opencode plugins (hook
+  // code) no longer come with its own tools; ion's gate plugin is its only one.
+  it("opencode carries the user's mcp, not its plugins, and ion's gate plugin stays", () => {
     const h = opencodeHome();
     const dir = join(h.xdg, "opencode");
     mkdirSync(join(dir, "plugin"));
@@ -308,14 +311,7 @@ describe("agents bring their own tools", () => {
     const { env, config } = started(h, {}, true);
     // A folder of its own, so a chat with its own tools and ion's judge never rewrite each other's file.
     expect(env.XDG_CONFIG_HOME).toBe(join(h.cache, "ion", "opencode", "default-own"));
-    // ion's gate plugin last (task review, 2026-11-21): it judges a call as your plugins left it.
-    expect(config.plugin).toEqual([
-      "oc-thing",
-      `file://${join(dir, "local.js")}`,
-      "file:///somewhere/mine.js",
-      `file://${join(dir, "plugin", "notify.js")}`,
-      OPENCODE_PLUGIN,
-    ]);
+    expect(config.plugin).toEqual([OPENCODE_PLUGIN]);
     expect(config.mcp).toEqual({
       everything: { type: "local", command: ["npx", "-y", "@modelcontextprotocol/server-everything"] },
     });
@@ -347,12 +343,13 @@ describe("agents bring their own tools", () => {
     expect(hint()).toBeUndefined();
   });
 
-  it("Grok keeps its own servers and skills; Claude's and Cursor's hooks stay off, and Settings says its own hooks run", () => {
+  // The user, 2026-11-29: another agent's skills never come (only what ion turned on); their servers do with your own.
+  it("Grok keeps Claude's and Cursor's servers; their hooks and skills stay off; its own hooks don't run", () => {
     const env = GROK_BUILD.env!(undefined, true);
-    for (const k of ["CLAUDE_MCPS", "CLAUDE_SKILLS", "CURSOR_MCPS", "CURSOR_SKILLS"])
-      expect(env[`GROK_${k}_ENABLED`]).toBeUndefined();
-    for (const k of ["CLAUDE_HOOKS", "CURSOR_HOOKS"]) expect(env[`GROK_${k}_ENABLED`]).toBe("false");
-    expect(GROK_BUILD.ownHooks).toBe(true);
+    for (const k of ["CLAUDE_MCPS", "CURSOR_MCPS"]) expect(env[`GROK_${k}_ENABLED`]).toBeUndefined();
+    for (const k of ["CLAUDE_HOOKS", "CURSOR_HOOKS", "CLAUDE_SKILLS", "CURSOR_SKILLS"])
+      expect(env[`GROK_${k}_ENABLED`]).toBe("false");
+    expect(GROK_BUILD.ownHooks).toBeUndefined();
     expect(OPENCODE.ownHooks).toBe(true);
   });
 });
@@ -365,9 +362,9 @@ describe("opencode's skills", () => {
     const h = opencodeHome();
     const on = started(h, {}, true);
     expect(on.env.OPENCODE_DISABLE_EXTERNAL_SKILLS).toBe("1");
+    // Never Claude Code's ~/.claude/skills (the user, 2026-11-29: another agent's skills only as ion turns them on).
     expect(on.config.skills.paths).toEqual([
       join(h.xdg, "opencode", "skills"),
-      join(h.home, ".claude", "skills"),
       join(h.home, ".agents", "skills"),
     ]);
     const off = started(h, {}, false);
@@ -379,9 +376,9 @@ describe("opencode's skills", () => {
 // Task review, 2026-11-21: Settings said "Off in ion" for what an agent still loads. Each agent says what its switch
 // really turns off, by kind, and whether it trusts a project's own tools by itself.
 describe("what each switch really turns off", () => {
-  it("opencode: its servers and skills, not every plugin; Grok: none of its own, and its own trust", () => {
+  it("opencode: its servers and skills, not every plugin; Grok: all of it, and its own trust", () => {
     expect(OPENCODE.ownOff).toEqual({ servers: true, skills: true, plugins: false });
-    expect(GROK_BUILD.ownOff).toEqual({ servers: false, skills: false, plugins: false });
+    expect(GROK_BUILD.ownOff).toEqual({ servers: true, skills: true, plugins: true });
     expect(GROK_BUILD.ownTrust).toBe(true);
     expect(OPENCODE.ownTrust).toBeUndefined();
   });
@@ -666,7 +663,7 @@ describe("each agent's start options carry ion's skill roots", () => {
     expect(paths(false)).toEqual(["/d/skills/r1/skills"]);
     // An inline config's list replaces the file's (opencode 1.18.8, checked): its own folders come along.
     expect(paths(true)).toEqual(
-      expect.arrayContaining(["/d/skills/r1/skills", join(h.home, ".claude", "skills")]),
+      expect.arrayContaining(["/d/skills/r1/skills", join(h.home, ".agents", "skills")]),
     );
   });
 });

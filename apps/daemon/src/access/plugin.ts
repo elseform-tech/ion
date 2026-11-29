@@ -45,6 +45,29 @@ function readsOrRunsPart(words: string[], c: RuleCtx): boolean {
   );
 }
 
+/** `find`'s actions that run, delete or write (`-exec`, `-delete`, `-fprint`…): with one, it doesn't only read. */
+const FIND_ACTS = /^-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)$/;
+
+/** A read or search tool, or a command of readers only (`cat`, `ls`, `sed -n …p`), with no redirect or substitution. */
+export function readsOnly(req: ApprovalRequest): boolean {
+  if (req.kind === "read" || req.kind === "search") return true;
+  if (req.kind !== "command") return false;
+  const command = commandText(req);
+  if (/[<>`]|\$\(/.test(unshell(command)) || /[<>`]|\$\(/.test(command)) return false;
+  return commandParts(command).every((words) => {
+    const progs = programsOf(words);
+    return (
+      progs.length > 0 &&
+      progs.every(
+        (p) =>
+          READERS.has(p.name) ||
+          (p.name === "sed" && sedPrints(words.slice(p.at + 1))) ||
+          (p.name === "find" && !words.slice(p.at + 1).some((w) => FIND_ACTS.test(w))),
+      )
+    );
+  });
+}
+
 /**
  * Whether a call only reads or runs files (a read or search tool; a command of readers and script runners with no
  * redirect, substitution or inline code), so the run's own skills plugin may be named in it. Writes never are.

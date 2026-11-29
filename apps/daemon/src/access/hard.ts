@@ -4,7 +4,7 @@ import type { ApprovalRequest } from "@ion/adapter-kit";
 import { realish } from "../runs/policy.js";
 import { ionFolders } from "../runs/sandbox.js";
 import { printsEnvironment } from "./env-dump.js";
-import { inPlugin, readsOrRuns } from "./plugin.js";
+import { inPlugin, readsOnly, readsOrRuns } from "./plugin.js";
 import { touchesKeychain } from "./keychain.js";
 import { commandParts, programsOf, readStart, scriptsIn } from "./scripts.js";
 import { dropsRunKey, NAMES_RUN_VAR, namesIonHome, runKeyChange, runsDecoded } from "./run-key.js";
@@ -23,11 +23,25 @@ import {
   withoutText,
 } from "./paths.js";
 
-/** Grok's folders (yours, where ion's gate hook lives, and a worktree's): `.grok` named, or a path into one. */
-const ION_HOOK = /(^|[\s'"=/])\.grok(\/hooks(\/|$|[\s'";|&)])|\/?(?=$|[\s'";|&)]))/i;
-const touchesHook = (req: ApprovalRequest, paths: string[], c: RuleCtx) =>
-  [...strings(req.input)].some((v) => ION_HOOK.test(v) || ION_HOOK.test(unshell(v))) ||
-  paths.some((p) => [...c.roots, c.home].some((r) => under(fold(p), fold(join(realish(r), ".grok")))));
+/** ion's gate hook in a Grok folder (yours, or a worktree's): `.grok/hooks` named. */
+const ION_HOOK = /(^|[\s'"=/])\.grok\/hooks(\/|$|[\s'";|&)])/i;
+/** A Grok folder itself named (`.grok`, `.grok/`), which holds ion's hook. */
+const GROK_DIR = /(^|[\s'"=/])\.grok\/?(?=$|[\s'";|&)])/i;
+
+/**
+ * ion's hook in a Grok folder: `.grok/hooks` named or reached, always; anything else in `.grok` (or the folder itself)
+ * unless the call only reads (the user, 2026-11-29: Grok's reads of its own installed plugins were refused as ion's).
+ */
+function touchesHook(req: ApprovalRequest, paths: string[], c: RuleCtx): boolean {
+  const texts = [...strings(req.input)].flatMap((v) => [v, unshell(v)]);
+  if (texts.some((v) => ION_HOOK.test(v))) return true;
+  const reads = readsOnly(req);
+  if (!reads && texts.some((v) => GROK_DIR.test(v))) return true;
+  const grok = [...c.roots, c.home].map((r) => fold(join(realish(r), ".grok")));
+  return paths.some((p) =>
+    grok.some((g) => under(fold(p), join(g, "hooks")) || (!reads && under(fold(p), g))),
+  );
+}
 
 const ionDirs = (c: RuleCtx) => c.ionDirs.map((d) => fold(realish(d)));
 const rootsOf = (c: RuleCtx) => c.roots.map((r) => fold(realish(r)));

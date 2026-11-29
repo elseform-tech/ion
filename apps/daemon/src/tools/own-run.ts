@@ -1,11 +1,12 @@
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { agentEnv, type EnvDrop, type McpSpec } from "@ion/adapter-kit";
 import { loadUserConfig, ownToolsOn, type UserConfig } from "@ion/config";
 import { harnessIds } from "../adapters/registry.js";
-import { pluginDirOf, writePlugin } from "../skills/plugin.js";
+import { agentHomeOf } from "../access/runner.js";
 import { type RunSkills, skillsFor } from "../skills/run.js";
 import { standardLaunch } from "./import.js";
 import { claudeOwnForRun, type RepoOn, type RepoState, repoKey, repoMaterial, runsRepoCode } from "./own.js";
@@ -23,18 +24,15 @@ export const agentsHomeOf = (skills: { home: string }) => ({
   env: skills.home === homedir() ? process.env : {},
 });
 
-/** What a chat's run brings of its agent's own (Claude Code: read for it here), and the values to redact. */
+/** What a chat's run brings of its agent's own (Claude Code: its servers, read for it here), and the values to redact. */
 export type OwnForRun = {
   ownTools: boolean;
   ownServers?: McpSpec[];
-  ownPlugins?: string[];
-  /** The run's skills plugin folder, made when Claude Code's own plugins need ion's copies (they live inside it). */
-  pluginDir?: string;
   secrets: string[];
 };
 
 export type RunOwn = {
-  forRun(r: Asking & { harness: string; cwd: string; pluginDir?: string }): Promise<OwnForRun>;
+  forRun(r: Asking & { harness: string; cwd: string }): Promise<OwnForRun>;
 };
 
 /** The run a question is asked in. */
@@ -75,9 +73,8 @@ type RepoAnswers = ReturnType<typeof repoAnswers>;
 
 /**
  * A chat run's agent's own tools (the user, 2026-11-21: on by default, "Use its own tools" per agent). Codex, opencode
- * and Grok load theirs themselves (the adapter is told); Claude Code's servers and plugins are read here and passed. A
- * plugin with hooks comes as ion's copy without them, inside the run's skills plugin folder (in ion's data folder,
- * readable by the run like its skills, gone when it ends).
+ * and Grok load theirs themselves (the adapter is told); Claude Code's servers are read here and passed. No agent's
+ * own plugins come (the user, 2026-11-29: only what ion's Plugins page has on).
  */
 export function runOwnOf(o: {
   home: string;
@@ -98,8 +95,6 @@ export function runOwnOf(o: {
       if (!ownTools || r.harness !== "claude-code") return { ownTools, secrets: [] };
       const found = config.projects.find((p) => p.id === r.projectId)?.path;
       const project = found ?? r.cwd;
-      const pluginDir = r.pluginDir ?? pluginDirOf(o.dataDir, r.runId);
-      if (!r.pluginDir) await writePlugin(pluginDir, []);
       const env = agentOnly(o.env ?? agentsHomeOf(o).env, await envDropOf(o.configFile));
       const lasting = repoConsent(o.sign, project, config.tools.repoOn);
       // A project ion can't find: a repo's servers stay out (task review, 2026-11-21), never run from the worktree.
@@ -107,18 +102,10 @@ export function runOwnOf(o: {
         if (!found) return false;
         return runsRepoCode(v) ? askedFor(o.ask, allowed, { ...r, project, name, v }) : lasting(name, v);
       };
-      const pluginData = join(o.dataDir, "plugin-data");
-      const own = await claudeOwnForRun({
-        home: o.home,
-        env,
-        project,
-        dir: join(pluginDir, "own"),
-        repoOn,
-        pluginData,
-      });
-      // A plugin file left out (front matter ion can't read): one plain line in the daemon's log.
+      const own = await claudeOwnForRun({ home: o.home, env, project, repoOn });
+      // A server left out (its name is ion's): one plain line in the daemon's log.
       for (const line of own.lines) console.warn(`own tools: ${line}`);
-      return { ownTools, ownServers: own.servers, ownPlugins: own.plugins, pluginDir, secrets: own.secrets };
+      return { ownTools, ownServers: own.servers, secrets: own.secrets };
     },
   };
 }
@@ -188,9 +175,20 @@ const ownFor = (own: RunOwn | undefined, l: Parameters<RunOwn["forRun"]>[0]): Pr
     return { ownTools: false, secrets: [] };
   });
 
-/** What the agent is told of its own: whether to bring it, and Claude Code's plugins (its servers come as ion's URLs). */
-export const ownOpts = (own?: OwnForRun) =>
-  own?.ownTools ? { ownTools: true, ...(own.ownPlugins ? { ownPlugins: own.ownPlugins } : {}) } : {};
+/**
+ * What the agent is told of its own: whether to bring it (Claude Code's servers come as ion's URLs), and its home of
+ * ion's making where it has one (Grok; the user, 2026-11-29: only what ion gives it loads).
+ */
+export const ownOpts = (own: OwnForRun | undefined, dataDir: string, runId: string) => ({
+  ...(own?.ownTools ? { ownTools: true } : {}),
+  agentHome: agentHomeOf(dataDir, runId),
+});
+
+/** A run's folders in ion's data folder, at its end: its skills plugin and its agent's home (never holding it up). */
+export function dropRunFolders(ctx: { skills?: RunSkills; dataDir: string }, runId: string): void {
+  void ctx.skills?.remove(runId).catch(() => {});
+  void rm(agentHomeOf(ctx.dataDir, runId), { recursive: true, force: true }).catch(() => {});
+}
 
 /**
  * Your servers for a run, then its agent's own that ion runs for it (Claude Code's; task review, 2026-11-21): through
@@ -210,17 +208,12 @@ export function withOwnServers<T extends { specs: McpSpec[]; secrets: string[] }
   };
 }
 
-/** A chat run's skills plugin (null: none) and its agent's own tools (which may need that folder, and make it). */
+/** A chat run's skills plugin (null: none) and its agent's own tools. */
 export async function skillsAndOwn(
   ctx: { skills?: RunSkills; own?: RunOwn },
   l: { runId: string; chatId: string; projectId: string; cwd: string; h: { adapter: { id: string } } },
 ): Promise<{ pluginDir?: string; own: OwnForRun }> {
   const skills = (await skillsFor(ctx.skills, l)) ?? undefined;
-  const own = await ownFor(ctx.own, {
-    ...l,
-    harness: l.h.adapter.id,
-    ...(skills ? { pluginDir: skills } : {}),
-  });
-  const pluginDir = own.pluginDir ?? skills;
-  return { own, ...(pluginDir ? { pluginDir } : {}) };
+  const own = await ownFor(ctx.own, { ...l, harness: l.h.adapter.id });
+  return { own, ...(skills ? { pluginDir: skills } : {}) };
 }

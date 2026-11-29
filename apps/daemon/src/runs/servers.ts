@@ -1,5 +1,11 @@
 import { join } from "node:path";
-import { type EnvDrop, type HttpMcpSpec, ION_SERVER } from "@ion/adapter-kit";
+import {
+  ALLOWED_SERVICES,
+  type EnvDrop,
+  type HttpMcpSpec,
+  ION_SERVER,
+  type SandboxAllow,
+} from "@ion/adapter-kit";
 import { EV } from "@ion/schema";
 import type { HarnessEntry } from "../adapters/registry.js";
 import type { EventStore } from "../store/index.js";
@@ -173,13 +179,26 @@ function bridgeReport(
     };
   };
   return {
-    paths: (t) => reportPaths(r, thingOf(t), l.chatId, l.chatId),
+    paths: async (t) => withLookup(await reportPaths(r, thingOf(t), l.chatId, l.chatId)),
     watch: (t, tag, call) =>
       watchTag(r.denials, tag, (ds) => {
         const now = call();
         void decideBlocked(r, thingOf(t), ds, { ...l, ...(now ? { call: now } : {}) });
       }),
   };
+}
+
+/**
+ * A server's start with LaunchServices' lookup already allowed (sandbox eval on Grok, 2026-11-29: Playwright's first
+ * start looked it up, ion allowed it for the chat at once (it's benign) and restarted the server, and Grok, which meets
+ * a chat's servers only once, at its start, lost the handshake: no browser tools in any fresh chat). It is always
+ * allowed anyway; allowed from the start, the browser is told so at once and nothing restarts.
+ */
+export function withLookup<T extends { allow: SandboxAllow[] }>(p: T): T {
+  const has = p.allow.some((a) => a.op === "mach" && ALLOWED_SERVICES.includes(a.target));
+  return has
+    ? p
+    : { ...p, allow: [...p.allow, ...ALLOWED_SERVICES.map((target) => ({ op: "mach" as const, target }))] };
 }
 
 /**

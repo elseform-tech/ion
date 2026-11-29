@@ -348,3 +348,44 @@ Hooks sit in front of Auto's judge and never run in ion's turns; both evals were
   (4.28, 6 of 18 invented), follow-up 2/5. Grok, 12 cases × 3 (one or two per measure): every case 3/3 but
   `followup-question`. `followup-question` and `followup-done` give no answer on every agent, the fake one too, and
   the same on `main` (846e309): not from the plugins; fixed after (`docs/research/ion-evals.md`).
+
+### Only what ion's Plugins page has on (the user, 2026-11-29)
+
+"Worker chats get exactly what ion's Plugins page has on, on every agent, nothing more." Before this, Grok Build loaded
+by itself the plugins you installed for Claude Code (it reads `~/.claude/plugins` and follows `enabledPlugins` in
+`~/.claude/settings.json`), its own installed plugins and `~/.grok/hooks`, and `~/.claude/skills`. security-guidance's
+hook started Claude Code (`claude`, the Agent SDK) on every Grok tool call, about 130 times in a day's evals, spending
+Claude quota. With "Use its own tools" on, Claude Code, Codex and opencode brought their own plugins too.
+
+What Grok 1.0.92 offers (checked with `grok inspect --json`, no model calls): no variable turns Claude Code's plugins
+off (`GROK_CLAUDE_*_ENABLED` covers skills, rules, agents, servers and hooks, not plugins; `CLAUDE_CONFIG_DIR` changes
+nothing); `GROK_CONFIG`/`GROK_CONFIG_PATH` can't set `[plugins]`; `[plugins] disabled` takes names only (no `*`); its
+`config.toml` is the only switch. Writing yours is out, so:
+
+| Agent | What a chat gets now | How |
+|---|---|---|
+| Grok Build | ion's run plugin (`--plugin-dir`), ion's servers and hooks; with your own tools, your `config.toml` servers, `~/.grok/skills` and `~/.agents/skills` | A home ion makes for each run (`GROK_HOME` in `<data>/scratch/agent-homes/<run>`, gone at its end): `~/.grok` linked in entry by entry (sessions, so a chat continues; caches, logs, bundled skills) except its config, hooks, skills, plugins, installed plugins, catalogs, folder trust and sign-in (`GROK_AUTH_PATH` stays yours); ion's `config.toml`, yours less `[plugins]`, `[marketplace]`, `[hooks]` (and servers and skills with the switch off), every Claude Code plugin in `[plugins] disabled` by name, Claude Code's, Cursor's and Codex's skill folders in `[skills] ignore`; ion's gate hook. `packages/adapters/acp/src/grok-home.ts` |
+| Claude Code | ion's run plugin only; with your own tools, your servers | `settingSources: []` already kept its settings out; ion no longer passes your enabled plugins (nor their servers) |
+| Codex | ion's skill root; with your own tools, your servers | `features.plugins=false` on every chat, not only with the switch off |
+| opencode | ion's gate plugin; with your own tools, your servers and skill folders (never `~/.claude/skills`) | your config's `plugin` list and plugin files are never carried; `~/.opencode/plugin` still loads (opencode has no switch for it short of moving `HOME`; none here) |
+
+Settings → Tools → Plugins → In your agents: every row is dimmed (it doesn't load in ion's chats) with "Use in all
+agents" for Claude Code's or "Off in ion" for another agent's; "Also in ion" when ion has its copy, which is what runs.
+The hooks line ("run too") is gone: none of them runs. The lab is updated to match.
+
+Checked live on Grok (`grok-4.7`, Full access, fresh ion home, 2026-11-29):
+
+- a plain chat (`ls`, write `notes.txt`): done in 15.8 s; no `claude` process under the Grok process (its descendants
+  sampled every 0.5 s: your own `~/.claude.json` server, bash, ion's CLI); no `hook.ran` in the chat's events;
+- hookify's `writing-rules` skill (ion's copy, on): Grok read it from the run's plugin folder and quoted it;
+- playwright (ion's copy, on): at first, on a chat's first message Grok's handshake with it failed: its first start
+  looked LaunchServices up, ion allowed that for the chat at once (it's benign) and restarted the server, and Grok
+  meets a chat's servers only at its start. The follow-up in the same chat read "Example Domain". Fixed: a local
+  server starts with LaunchServices' lookup allowed (`withLookup`, `apps/daemon/src/runs/servers.ts`); a fresh chat's
+  first message then read "Example Domain" (13.7 s);
+- the run's home is written only where Grok must (commit security review: an allowlist of its sessions, logs, caches
+  and locks, never its top folder): Grok's `mkdir -p "$GROK_HOME/subagents"`, `agents`, `commands` and
+  `echo {} > "$GROK_HOME/mcp.json"` each failed with "Operation not permitted" (the OS sandbox; the gate can't see a
+  path inside a variable), and the chat ran on normally; its atomic saves' temp files in the top folder are refused
+  too, with no effect on the chat;
+- the run's home was gone once the run ended.

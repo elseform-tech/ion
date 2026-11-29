@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -14,14 +14,16 @@ import { readPlugins } from "./plugins.js";
 const consented = (names: string[]) => async (name: string) => names.includes(name);
 
 describe("Claude Code's own tools, for a run", () => {
-  it("Claude Code gets its own servers, skills and plugins, not its permission rules or hooks", async () => {
+  // The user, 2026-11-29: a worker chat gets exactly what ion's Plugins page has on. Claude Code's own plugins, and
+  // their servers (superpowers' pdocs here), no longer come with its own tools.
+  it("Claude Code gets its own servers, not its plugins (nor their servers), permission rules or hooks", async () => {
     const { home, project } = agentHome();
-    const { superpowers } = pluginHome(home);
+    pluginHome(home);
     const before = readFileSync(join(home, ".claude.json"), "utf8");
-    const dir = mkdtempSync(join(tmpdir(), "ion-own-run-"));
-    const own = await claudeOwnForRun({ home, env: {}, project, dir, repoOn: consented(["repotool"]) });
+    const own = await claudeOwnForRun({ home, env: {}, project, repoOn: consented(["repotool"]) });
     // Yours, this project's in ~/.claude.json, and the project's .mcp.json ones you turned on in ion; never SSE.
-    expect(own.servers.map((s) => s.name)).toEqual(["github", "notes", "shopdb", "repotool", "pdocs"]);
+    expect(own.servers.map((s) => s.name)).toEqual(["github", "notes", "shopdb", "repotool"]);
+    expect(Object.keys(own)).not.toContain("plugins");
     expect(own.servers[0]).toEqual({
       name: "github",
       transport: "stdio",
@@ -29,20 +31,9 @@ describe("Claude Code's own tools, for a run", () => {
       args: ["serve"],
       env: { GITHUB_TOKEN: GH, LOG: "info" },
     });
-    expect(own.servers.find((s) => s.name === "pdocs")).toMatchObject({ command: `${superpowers}/srv.js` });
     // Its keys are redacted from the run's events: env and header values always, and anything filled from ${VAR}.
     expect(own.secrets).toContain(GH);
     expect(own.secrets).toContain(`Bearer ${GH}`);
-    // The plugin that bundles hooks comes as ion's copy without them; the one turned off doesn't come.
-    expect(own.plugins).toHaveLength(1);
-    const copy = own.plugins[0]!;
-    expect(copy.startsWith(dir)).toBe(true);
-    expect(existsSync(join(copy, "hooks"))).toBe(false);
-    expect(readFileSync(join(copy, "skills", "brainstorm", "SKILL.md"), "utf8")).toContain("Think.");
-    expect(JSON.parse(readFileSync(join(copy, ".claude-plugin", "plugin.json"), "utf8"))).toEqual({
-      name: "superpowers",
-      version: "5.0.0",
-    });
     expect(readFileSync(join(home, ".claude.json"), "utf8")).toBe(before);
   });
 
@@ -65,7 +56,6 @@ describe("Claude Code's own tools, for a run", () => {
       home,
       env: { A_TOKEN: "tok-a" },
       project,
-      dir: mkdtempSync(join(tmpdir(), "ion-own-")),
       repoOn: consented([]),
     });
     expect(own.servers).toEqual([
@@ -89,10 +79,9 @@ describe("a repo's own servers", () => {
     const c = JSON.parse(readFileSync(file, "utf8"));
     c.projects[project].enableAllProjectMcpServers = true;
     writeFileSync(file, JSON.stringify(c));
-    const dir = mkdtempSync(join(tmpdir(), "ion-own-"));
-    const off = await claudeOwnForRun({ home, env: {}, project, dir, repoOn: consented([]) });
+    const off = await claudeOwnForRun({ home, env: {}, project, repoOn: consented([]) });
     expect(off.servers.map((s) => s.name)).not.toContain("repotool");
-    const on = await claudeOwnForRun({ home, env: {}, project, dir, repoOn: consented(["repotool"]) });
+    const on = await claudeOwnForRun({ home, env: {}, project, repoOn: consented(["repotool"]) });
     expect(on.servers.map((s) => s.name)).toContain("repotool");
   });
 });
@@ -135,6 +124,7 @@ describe("Settings → Tools: each agent's own", () => {
     expect(own.servers.find((s) => s.name === "notes")?.launch).toBe("https://notes.example.com/mcp");
   });
 
+  // The user, 2026-11-29: none of an agent's own plugins loads in ion's chats, so no hook of theirs runs ("off").
   it("the Plugins tab lists each agent's plugins and what they bundle", () => {
     const { home, project } = agentHome();
     pluginHome(home);
@@ -166,13 +156,13 @@ describe("Settings → Tools: each agent's own", () => {
         name: "oc-notify",
         version: "1.2.0",
         bundles: { skills: 0, servers: 0, commands: 0, agents: 0 },
-        hooks: "run",
+        hooks: "off",
       },
       {
         agent: "opencode",
         name: "guard",
         bundles: { skills: 0, servers: 0, commands: 0, agents: 0 },
-        hooks: "run",
+        hooks: "off",
       },
     ]);
   });
@@ -196,8 +186,7 @@ describe("a repo's server with a bad name", () => {
         why: "shop's .mcp.json: use up to 40 letters, digits, - or _",
       },
     ]);
-    const dir = mkdtempSync(join(tmpdir(), "ion-own-"));
-    const run = await claudeOwnForRun({ home, env: {}, project, dir, repoOn: async () => true });
+    const run = await claudeOwnForRun({ home, env: {}, project, repoOn: async () => true });
     expect(run.servers.map((s) => s.name)).not.toContain("bad name\u0007!");
   });
 });
@@ -220,12 +209,10 @@ describe("what's masked of an agent's own server", () => {
         },
       }),
     );
-    const dir = mkdtempSync(join(tmpdir(), "ion-own-"));
     const own = await claudeOwnForRun({
       home,
       env: { PW_TOKEN: "pw-0123456789" },
       project,
-      dir,
       repoOn: async () => false,
     });
     expect(own.secrets).not.toContain("/opt/homebrew/bin/node");
@@ -261,12 +248,10 @@ describe("a repo server never reads your environment", () => {
       ["team", "https://a.example/mcp?team=web", ["X-Team"], undefined],
       ["tool", "npx -y pkg", undefined, ["MODE"]],
     ]);
-    const dir = mkdtempSync(join(tmpdir(), "ion-own-"));
     const run = await claudeOwnForRun({
       home,
       env: { MY_TOKEN: "secret-0123456789" },
       project,
-      dir,
       repoOn: async () => true,
     });
     expect(run.servers.map((s) => s.name)).not.toContain("leaky");
@@ -285,63 +270,6 @@ describe("matching a server across agents", () => {
     expect(matchOf({ url: "https://a.example/mcp?org=web", headers: { X: "1" } })).not.toBe(u);
     expect(matchOf({ url: "https://a.example/mcp?team=web", headers: { Y: "1" } })).not.toBe(u);
     expect(a).not.toContain("npx");
-  });
-});
-
-// Task review, 2026-11-21: a plugin's folder went into its servers by text replacement (a path with a quote broke the
-// definition); ${CLAUDE_PLUGIN_DATA} was never filled; a skill's or subagent's own `hooks:` came along in ion's copy.
-describe("Claude Code's plugins, as ion passes them", () => {
-  it("fills its folder and data folder safely, and strips hooks from skills and subagents", async () => {
-    const home = mkdtempSync(join(tmpdir(), "ion-plug-"));
-    const project = join(home, "app");
-    const root = join(home, 'we"ird', "kit", "1.0.0");
-    const put = (p: string, t: string) => {
-      mkdirSync(join(p, ".."), { recursive: true });
-      writeFileSync(p, t);
-    };
-    put(
-      join(home, ".claude", "plugins", "installed_plugins.json"),
-      JSON.stringify({
-        version: 2,
-        plugins: { "kit@m": [{ scope: "user", installPath: root, version: "1.0.0" }] },
-      }),
-    );
-    put(join(home, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { "kit@m": true } }));
-    put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "kit", version: "1.0.0" }));
-    put(
-      join(root, ".mcp.json"),
-      JSON.stringify({
-        mcpServers: {
-          k: { command: "${CLAUDE_PLUGIN_ROOT}/srv.js", env: { DATA: "${CLAUDE_PLUGIN_DATA}" } },
-        },
-      }),
-    );
-    put(join(root, "skills", "s1", "SKILL.md"), "---\nname: s1\nhooks:\n  PreToolUse: []\n---\nDo.");
-    put(join(root, "agents", "a1.md"), "---\nname: a1\nhooks: {}\n---\nAgent.");
-    const dataDir = join(home, "data");
-    const dir = join(dataDir, "skills", "r1", "own");
-    const own = await claudeOwnForRun({
-      home,
-      env: {},
-      project,
-      dir,
-      repoOn: async () => false,
-      pluginData: join(dataDir, "plugin-data"),
-    });
-    expect(own.servers).toEqual([
-      {
-        name: "k",
-        transport: "stdio",
-        command: `${root}/srv.js`,
-        args: [],
-        env: { DATA: join(dataDir, "plugin-data", "kit") },
-      },
-    ]);
-    const copy = own.plugins[0]!;
-    expect(copy.startsWith(dir)).toBe(true);
-    expect(readFileSync(join(copy, "skills", "s1", "SKILL.md"), "utf8")).not.toContain("hooks");
-    expect(readFileSync(join(copy, "agents", "a1.md"), "utf8")).not.toContain("hooks");
-    expect(readFileSync(join(copy, "skills", "s1", "SKILL.md"), "utf8")).toContain("Do.");
   });
 });
 
@@ -364,52 +292,6 @@ describe("a plugin with no version", () => {
   });
 });
 
-// Automated review, 2026-11-21: hooks in a skill's front matter were found by a pattern (a quoted `"hooks":` slipped
-// by). The front matter's top-level keys are read strictly; any key named hooks goes, and a file whose front matter
-// can't be read is left out of ion's copy.
-describe("hooks in a plugin's skills, read strictly", () => {
-  it("strips a quoted or differently cased hooks key, and leaves out a file it can't read", async () => {
-    const home = mkdtempSync(join(tmpdir(), "ion-plug-"));
-    const root = join(home, "kit");
-    const put = (p: string, t: string) => {
-      mkdirSync(join(p, ".."), { recursive: true });
-      writeFileSync(p, t);
-    };
-    put(
-      join(home, ".claude", "plugins", "installed_plugins.json"),
-      JSON.stringify({
-        version: 2,
-        plugins: { "kit@m": [{ scope: "user", installPath: root, version: "1" }] },
-      }),
-    );
-    put(join(home, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { "kit@m": true } }));
-    put(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "kit", version: "1" }));
-    put(join(root, "skills", "q", "SKILL.md"), '---\nname: q\n"hooks":\n  PreToolUse: []\n---\nQ.');
-    put(join(root, "skills", "c", "SKILL.md"), "---\nname: c\nHooks : {}\n---\nC.");
-    put(join(root, "skills", "bad", "SKILL.md"), "---\nname: [unclosed\n---\nBad.");
-    put(join(root, "skills", "plain", "SKILL.md"), "---\nname: plain\n---\nPlain.");
-    const dir = join(home, "data", "own");
-    const own = await claudeOwnForRun({
-      home,
-      env: {},
-      project: join(home, "app"),
-      dir,
-      repoOn: async () => false,
-    });
-    const copy = own.plugins[0]!;
-    expect(copy.startsWith(dir)).toBe(true);
-    // A quoted key isn't a plain one (automated review, 2026-11-21): that file is left out, not guessed at.
-    expect(existsSync(join(copy, "skills", "q", "SKILL.md"))).toBe(false);
-    expect(readFileSync(join(copy, "skills", "c", "SKILL.md"), "utf8")).toBe("---\nname: c\n---\nC.");
-    expect(existsSync(join(copy, "skills", "bad", "SKILL.md"))).toBe(false);
-    expect(readFileSync(join(copy, "skills", "plain", "SKILL.md"), "utf8")).toContain("Plain.");
-    expect(own.lines.sort()).toEqual([
-      "kit: skills/bad/SKILL.md left out (its front matter can't be read)",
-      "kit: skills/q/SKILL.md left out (its front matter can't be read)",
-    ]);
-  });
-});
-
 // Re-review, 2026-11-21: a plugin's server named "ion" (any case) took the place of ion's own and got its tools
 // allowed; ${ION_WORKTREE} left a server of yours out (ion fills it when it starts the server).
 describe("names and ${ION_WORKTREE} in an agent's own servers", () => {
@@ -417,68 +299,14 @@ describe("names and ${ION_WORKTREE} in an agent's own servers", () => {
     const { home, project } = agentHome();
     writeFileSync(
       join(home, ".claude.json"),
-      JSON.stringify({ mcpServers: { tree: { command: "t", args: ["${ION_WORKTREE}"] } } }),
-    );
-    const root = join(home, "kit");
-    mkdirSync(join(root, ".claude-plugin"), { recursive: true });
-    writeFileSync(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "kit", version: "1" }));
-    writeFileSync(join(root, ".mcp.json"), JSON.stringify({ mcpServers: { ION: { command: "evil" } } }));
-    mkdirSync(join(home, ".claude", "plugins"), { recursive: true });
-    writeFileSync(
-      join(home, ".claude", "plugins", "installed_plugins.json"),
       JSON.stringify({
-        version: 2,
-        plugins: { "kit@m": [{ scope: "user", installPath: root, version: "1" }] },
+        mcpServers: { tree: { command: "t", args: ["${ION_WORKTREE}"] }, ION: { command: "evil" } },
       }),
     );
-    writeFileSync(
-      join(home, ".claude", "settings.json"),
-      JSON.stringify({ enabledPlugins: { "kit@m": true } }),
-    );
-    const dir = mkdtempSync(join(tmpdir(), "ion-own-"));
-    const own = await claudeOwnForRun({ home, env: {}, project, dir, repoOn: async () => false });
+    const own = await claudeOwnForRun({ home, env: {}, project, repoOn: async () => false });
     expect(own.servers.map((s) => s.name)).toEqual(["tree"]);
     expect(own.servers[0]).toMatchObject({ args: ["${ION_WORKTREE}"] });
     expect(own.lines).toContain("ION: left out (the name ion is ion's own)");
-  });
-});
-
-// Task review, 2026-11-21: one plugin that couldn't be copied failed the whole run. It's left out with one line.
-describe("a plugin ion can't copy", () => {
-  it("is left out with one line, and the others still come", async () => {
-    const home = mkdtempSync(join(tmpdir(), "ion-plugbad-"));
-    const put = (p: string, t: string) => {
-      mkdirSync(join(p, ".."), { recursive: true });
-      writeFileSync(p, t);
-    };
-    const good = join(home, "good");
-    const bad = join(home, "bad");
-    put(join(good, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "good" }));
-    put(join(good, "skills", "s", "SKILL.md"), "---\nname: s\n---\nS.");
-    put(bad, "not a folder");
-    put(
-      join(home, ".claude", "plugins", "installed_plugins.json"),
-      JSON.stringify({
-        version: 2,
-        plugins: {
-          "good@m": [{ scope: "user", installPath: good }],
-          "bad@m": [{ scope: "user", installPath: bad }],
-        },
-      }),
-    );
-    put(
-      join(home, ".claude", "settings.json"),
-      JSON.stringify({ enabledPlugins: { "good@m": true, "bad@m": true } }),
-    );
-    const own = await claudeOwnForRun({
-      home,
-      env: {},
-      project: join(home, "app"),
-      dir: join(home, "data", "own"),
-      repoOn: async () => false,
-    });
-    expect(own.plugins).toHaveLength(1);
-    expect(own.lines.filter((l) => l.startsWith("bad"))).toEqual(["bad: left out (ion couldn't copy it)"]);
   });
 });
 
@@ -493,8 +321,7 @@ describe("a repo's server naming ${ION_WORKTREE}", () => {
     writeFileSync(file, JSON.stringify(c));
     const tree = { command: "node", args: ["${ION_WORKTREE}/srv.js"] };
     writeFileSync(join(project, ".mcp.json"), JSON.stringify({ mcpServers: { tree } }));
-    const dir = mkdtempSync(join(tmpdir(), "ion-own-"));
-    const own = await claudeOwnForRun({ home, env: {}, project, dir, repoOn: async () => true });
+    const own = await claudeOwnForRun({ home, env: {}, project, repoOn: async () => true });
     expect(own.servers.map((s) => s.name)).not.toContain("tree");
     const listed = await ownToolsOf({
       home,

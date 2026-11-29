@@ -1,5 +1,5 @@
 import { Avatar, Layers } from "@ion/design-system";
-import type { HarnessInfo, OwnPluginInfo, PluginBundles, ToolsInfo } from "@ion/schema";
+import type { HarnessInfo, PluginBundles, ToolsInfo } from "@ion/schema";
 import { ToolRow } from "./tools-parts.js";
 
 /**
@@ -98,7 +98,7 @@ export function WhoseChips(p: { whose: Whose; agents: HarnessInfo[]; onPick: (w:
   );
 }
 
-const STATE = { off: "Off in ion", also: "Also loads its own" } as const;
+export const STATE = { off: "Off in ion", also: "Also loads its own" } as const;
 
 /**
  * A row that isn't ion's: who has it, why it differs, and "Off in ion" (dimmed) when its agents' switches turn it off,
@@ -138,18 +138,4 @@ export function bundled(b: PluginBundles): string {
     .filter(([n]) => n > 0)
     .map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`)
     .join(", ");
-}
-
-const HOOKS = { off: "Its hooks don't run in ion", run: "Its hooks run too" } as const;
-const HOOKS_SHORT = { off: "don't run in ion", run: "run too" } as const;
-
-/** Its hooks, for every agent on the row: one line when they agree, else each agent's (task review, 2026-11-21). */
-export function hooksLine(plugins: OwnPluginInfo[], agents: HarnessInfo[]): string {
-  const said = plugins.filter((x) => x.hooks);
-  const kinds = [...new Set(said.map((x) => x.hooks!))];
-  if (kinds.length < 2) return kinds[0] ? HOOKS[kinds[0]] : "";
-  const each = said.map(
-    (x) => `${HOOKS_SHORT[x.hooks!]} (${agents.find((h) => h.id === x.agent)?.label ?? x.agent})`,
-  );
-  return `Its hooks ${each.join(", ")}`;
 }

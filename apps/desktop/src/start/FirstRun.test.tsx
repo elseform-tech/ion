@@ -170,6 +170,31 @@ describe("your agents on the first run", () => {
     expect(container.querySelector(".fagents")).toBeNull();
   });
 
+  // #65's screenshots (the user, 2026-11-29): the list showed "Checking" rows while the agents were read, then went
+  // once one was ready. Until every check settles there's only the quiet spinner; then only agents that aren't ready.
+  it("shows only the spinner while any agent is still checked, then only the agents that aren't ready", async () => {
+    const checking: AgentStep[] = [
+      { id: "opencode", label: "opencode", state: "install", command: "npm i -g opencode-ai" },
+      { id: "grok-build", label: "Grok Build", state: "checking" },
+    ];
+    const first = render(
+      <AgentSteps client={ion({ firstRun: true, steps: checking })} harnesses={[opencode]} />,
+    );
+    await waitFor(() => expect(screen.getByText("Checking your agents")).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("npm i -g opencode-ai")).toBeNull();
+    expect(screen.queryByText("Checking")).toBeNull();
+    first.unmount();
+    const settled: AgentStep[] = [
+      { id: "opencode", label: "opencode", state: "install", command: "npm i -g opencode-ai" },
+      { id: "codex", label: "Codex", state: "ready" },
+    ];
+    render(<AgentSteps client={ion({ firstRun: true, steps: settled })} harnesses={[opencode]} />);
+    expect(await screen.findByText("npm i -g opencode-ai")).toBeTruthy();
+    expect(screen.queryByText("Codex")).toBeNull();
+    expect(screen.queryByText("Ready")).toBeNull();
+  });
+
   it("Check again reads every agent again now", async () => {
     const c = ion({ firstRun: true });
     const onReload = vi.fn();
