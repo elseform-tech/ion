@@ -393,3 +393,66 @@ describe("a skill's instructions, by identity", () => {
     expect(skills.bodyOf([project], { ...yours, hash: "000000000000" })).toBeNull();
   });
 });
+
+// The user, 2026-11-29: one rule on every agent, ion's wins. A skill in ion's Skills that's on and a skill of the
+// agent's own with the same name: ion's is used and the agent's own is left out of that chat.
+describe("ion's skill and an agent's own of the same name", () => {
+  function both() {
+    const root = mkdtempSync(join(tmpdir(), "ion-skills-"));
+    const home = join(root, "home");
+    const ionDir = join(root, "ion", "skills");
+    const dataDir = join(root, "data");
+    const skills = createSkills({ home, dataDir, sign, readers, ionDir, env: {} });
+    skill(join(ionDir, "probe"), md("probe", "ion's probe", "ION-WORD"));
+    for (const d of [".claude/skills", ".codex/skills", ".config/opencode/skills", ".grok/skills"])
+      skill(join(home, d, "probe"), md("probe", "its own probe", "OWN-WORD"));
+    skill(join(home, ".codex/skills/other"), md("other", "another of its own"));
+    return { home, skills };
+  }
+
+  it("Claude Code's run plugin holds ion's, not Claude Code's own", async () => {
+    const { skills } = both();
+    const id = (await skills.list([], [])).find((s) => s.whose === "ion")!.id;
+    const on = await skills.turn([], id, true, { projects: [] });
+    const dir = await skills.forRun({ runId: "r1", on, projectDir: null, own: true });
+    expect(readdirSync(join(dir!, "skills"))).toEqual(["probe"]);
+    expect(readFileSync(join(dir!, "skills", "probe", "SKILL.md"), "utf8")).toContain("ION-WORD");
+  });
+
+  it("Codex's, opencode's and Grok's own are left out of their chats; none while ion's is off", async () => {
+    const { home, skills } = both();
+    const id = (await skills.list([], [])).find((s) => s.whose === "ion")!.id;
+    const on = await skills.turn([], id, true, { projects: [] });
+    expect(await skills.leftOut({ on, projectDir: null, agent: "codex" })).toEqual([
+      join(home, ".codex/skills/probe"),
+    ]);
+    expect(await skills.leftOut({ on, projectDir: null, agent: "opencode" })).toEqual([
+      join(home, ".config/opencode/skills/probe"),
+    ]);
+    expect(await skills.leftOut({ on, projectDir: null, agent: "grok-build" })).toEqual([
+      join(home, ".grok/skills/probe"),
+    ]);
+    expect(await skills.leftOut({ on: [], projectDir: null, agent: "codex" })).toEqual([]);
+  });
+
+  it("a chat's run leaves them out only while its agent brings its own tools", async () => {
+    const { home, skills } = both();
+    const id = (await skills.list([], [])).find((s) => s.whose === "ion")!.id;
+    const on = await skills.turn([], id, true, { projects: [] });
+    const configFile = join(home, "..", "ion", "config.toml");
+    const c = DEFAULT_CONFIG;
+    const save = (ownTools: boolean) =>
+      saveUserConfig(configFile, {
+        ...c,
+        agents: { codex: { ownTools } },
+        tools: { ...c.tools, skills: { on } },
+      });
+    save(true);
+    const run = runSkillsOf(skills, configFile);
+    expect(await run.leftOut?.({ harness: "codex", projectId: "default" })).toEqual([
+      join(home, ".codex/skills/probe"),
+    ]);
+    save(false);
+    expect(await run.leftOut?.({ harness: "codex", projectId: "default" })).toEqual([]);
+  });
+});

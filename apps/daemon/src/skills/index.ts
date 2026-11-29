@@ -42,6 +42,9 @@ type State = { on: boolean; new?: true; changed?: true };
 
 /** By agent id: its "Use its own tools" switch (on unless you turned it off). */
 export type OwnSwitches = Record<string, boolean>;
+/** Each agent's own skills folder (in your home), whose skills ion's of the same name win over. */
+const OWN_FOLDER: Record<string, SkillWhose> = { codex: "codex", opencode: "opencode", "grok-build": "grok" };
+
 /** Only what you turned on in ion counts (a run's own skills are added on their own). */
 const BY_CONSENT: OwnSwitches = { "claude-code": false };
 
@@ -214,11 +217,14 @@ export function createSkills(o: {
       const projects = r.projectDir ? [r.projectDir] : [];
       const found = r.fromIon === false ? [] : find(projects);
       // Claude Code's own skills come as they are while it brings its own (its settings files never load).
-      const own = r.own ? found.filter((s) => ownerOf(s, { "claude-code": true }) === "claude-code") : [];
+      const mine = r.own ? found.filter((s) => ownerOf(s, { "claude-code": true }) === "claude-code") : [];
       const yours = await turnedOn(
-        found.filter((s) => !own.includes(s) && FOR_CLAUDE.includes(s.whose)),
+        found.filter((s) => !mine.includes(s) && FOR_CLAUDE.includes(s.whose)),
         r.on,
       );
+      // Ion's wins on a shared name (the user, 2026-11-29): Claude Code's own of that name is left out.
+      const names = new Set(yours.map((s) => s.name));
+      const own = mine.filter((s) => !names.has(s.name));
       const given = [...own, ...yours, ...(r.plugins ?? [])];
       if (!given.length) {
         await rm(dir, { recursive: true, force: true });
@@ -232,6 +238,19 @@ export function createSkills(o: {
      * checked), only while it's on or an agent's own (security review, 2026-11-21); else null.
      */
     bodyOf: (projects: string[], s: Listed) => bodyFrom(find(projects), s),
+    /**
+     * The agent's own skill folders a chat leaves out (the user, 2026-11-29: ion's wins): each named like a skill
+     * that's on in ion. Claude Code's are left out of its run plugin (`forRun`).
+     */
+    async leftOut(r: { on: string[]; projectDir: string | null; agent: string }): Promise<string[]> {
+      const whose = OWN_FOLDER[r.agent];
+      if (!whose) return [];
+      const found = find(r.projectDir ? [r.projectDir] : []);
+      const names = new Set((await turnedOn(found.filter(byConsent), r.on)).map((s) => s.name));
+      return found
+        .filter((s) => s.whose === whose && !s.project && names.has(s.name))
+        .map((s) => (s.where.startsWith("~/") ? join(o.home, s.where.slice(2)) : s.where));
+    },
     /** A run's plugin, gone when the run ends. */
     remove: (runId: string) => rm(pluginDirOf(o.dataDir, runId), { recursive: true, force: true }),
     /** Plugins left by runs that never ended (ion stopped hard): gone when ion starts. */

@@ -7,7 +7,7 @@ import { agentEnv, type EnvDrop, type McpSpec } from "@ion/adapter-kit";
 import { loadUserConfig, ownToolsOn, type UserConfig } from "@ion/config";
 import { harnessIds } from "../adapters/registry.js";
 import { agentHomeOf } from "../access/runner.js";
-import { type RunSkills, skillsFor } from "../skills/run.js";
+import { leftOutFor, type RunSkills, skillsFor } from "../skills/run.js";
 import { standardLaunch } from "./import.js";
 import { claudeOwnForRun, type RepoOn, type RepoState, repoKey, repoMaterial, runsRepoCode } from "./own.js";
 import { envDropOf } from "./env-drop.js";
@@ -212,8 +212,13 @@ export function withOwnServers<T extends { specs: McpSpec[]; secrets: string[] }
 export async function skillsAndOwn(
   ctx: { skills?: RunSkills; own?: RunOwn },
   l: { runId: string; chatId: string; projectId: string; cwd: string; h: { adapter: { id: string } } },
-): Promise<{ pluginDir?: string; own: OwnForRun }> {
+): Promise<{ pluginDir?: string; own: OwnForRun; leaveOut?: { skills: string[] } }> {
   const skills = (await skillsFor(ctx.skills, l)) ?? undefined;
   const own = await ownFor(ctx.own, { ...l, harness: l.h.adapter.id });
-  return { own, ...(skills ? { pluginDir: skills } : {}) };
+  const out = own.ownTools ? await leftOutFor(ctx.skills, l) : [];
+  return {
+    own,
+    ...(skills ? { pluginDir: skills } : {}),
+    ...(out.length ? { leaveOut: { skills: out } } : {}),
+  };
 }

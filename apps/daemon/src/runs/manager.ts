@@ -73,6 +73,8 @@ type Launch = {
   request: string;
   /** This run's skills plugin (ion's data folder), when its agent takes skills from ion and some are on. */
   pluginDir?: string;
+  /** Its agent's own skill folders left out: ion's of the same name win (the user, 2026-11-29). */
+  leaveOut?: { skills: string[] };
   /** The skills you picked with "/" (the judge is told, in ion's words). */
   picked?: string[];
   // & your MCP servers for this run, read at its start (its retries keep them, whatever changes meanwhile): what
@@ -455,6 +457,7 @@ export class RunManager {
       ...runMcp(this.ionServer(l), l.servers, l.envDrop),
       ...(l.pluginContext ? { context: l.pluginContext } : {}),
       ...(l.pluginDir ? { pluginDir: l.pluginDir } : {}),
+      ...(l.leaveOut ? { leaveOut: l.leaveOut } : {}),
       // With a home of ion's for an agent that loads what it finds by itself (Grok): only what ion gives it loads.
       ...ownOpts(l.own, this.ctx.dataDir, l.runId),
       signal: new AbortController().signal,

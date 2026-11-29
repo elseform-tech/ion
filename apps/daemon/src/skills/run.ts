@@ -9,6 +9,8 @@ import type { Skills } from "./index.js";
 /** A chat run's skills: made at its start for its agent and project, removed when it ends. */
 export type RunSkills = {
   forRun(r: { runId: string; harness: string; projectId: string }): Promise<string | null>;
+  /** The agent's own skill folders a chat leaves out: ion's of the same name win (the user, 2026-11-29). */
+  leftOut?(r: { harness: string; projectId: string }): Promise<string[]>;
   remove(runId: string): Promise<void>;
 };
 
@@ -64,9 +66,28 @@ export function runSkillsOf(skills: Skills, configFile: string, plugins?: Plugin
       const on = config.tools.skills.on;
       return skills.forRun({ runId: r.runId, on, projectDir, own, fromIon, plugins: extra });
     },
+    async leftOut(r) {
+      const { config } = loadUserConfig(configFile);
+      // Its own skills come only with its own tools on: nothing to leave out otherwise.
+      if (!ownToolsOn(config, r.harness)) return [];
+      const projectDir = config.projects.find((p) => p.id === r.projectId)?.path ?? null;
+      return skills.leftOut({ on: config.tools.skills.on, projectDir, agent: r.harness });
+    },
     remove: (runId) => skills.remove(runId),
   };
 }
+
+/** A run's agent's own skills left out (ion's of the same name win); none when ion can't tell, said in the log. */
+export const leftOutFor = (
+  skills: RunSkills | undefined,
+  l: { projectId: string; h: { adapter: { id: string } } },
+): Promise<string[]> =>
+  (skills?.leftOut?.({ harness: l.h.adapter.id, projectId: l.projectId }) ?? Promise.resolve([])).catch(
+    (e: Error) => {
+      console.warn(`skills: which of a run's agent's own skills ion's win over couldn't be read: ${e.name}`);
+      return [];
+    },
+  );
 
 /** A run's skills plugin; one ion can't make is said in the daemon's log and the run goes on without it. */
 export const skillsFor = (
