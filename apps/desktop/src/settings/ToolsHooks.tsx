@@ -18,7 +18,7 @@ import {
   type TabProps,
   ToolRow,
 } from "./tools-parts.js";
-import { ErrorLine } from "./marks.js";
+import { ErrorLine, Mark } from "./marks.js";
 import { toast } from "../toast.js";
 
 /** A hook's last run, in a few words: "Ran 2m ago", "Failed: exit 1", "Took too long". */
@@ -78,7 +78,13 @@ function HookRow({ h, part }: { h: HookInfo; part: Part }) {
         at={part.at === h.name}
         end={
           <>
-            {h.last && <span className="s">{lastOf(h.last)}</span>}
+            {/* A last run that failed is a state that needs you: a mark (the user, 2026-11-29); one that worked, a quiet word. */}
+            {h.last &&
+              (h.last.ok ? (
+                <span className="s">{lastOf(h.last)}</span>
+              ) : (
+                <Mark kind="alert" text={lastOf(h.last)} />
+              ))}
             {h.outside && (
               <OutsideMark
                 name={h.name}

@@ -1,5 +1,5 @@
 import type { IonClient } from "@ion/client/browser";
-import type { HarnessInfo } from "@ion/schema";
+import type { HarnessInfo, ProjectInfo } from "@ion/schema";
 import { type ReactNode, useState } from "react";
 import { Composer } from "../chats/Composer.js";
 import { AgentSteps } from "./AgentSteps.js";
@@ -9,6 +9,9 @@ import { NO_PROJECT } from "../projectName.js";
 type Props = {
   client: IonClient;
   harnesses: HarnessInfo[];
+  /** Your projects, and the one the sidebar shows (a folder you opened meanwhile): the first chat goes there. */
+  projects: ProjectInfo[];
+  here: string | null;
   onReload: () => void;
   onSent: (chatId: string) => void;
 };
@@ -40,18 +43,25 @@ function Examples({ onPick }: { onPick: (text: string) => void }) {
   );
 }
 
-/** Step 2: the message box, in No project (ion's own folder), with three first messages. */
+/** Step 2: the message box, in No project (ion's own folder) or a folder you opened meanwhile, with three first messages. */
 function Ask(p: Props & { agentsAbove?: boolean }) {
   const [seed, setSeed] = useState<Seed>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const here = p.here && p.projects.some((x) => x.id === p.here) ? p.here : null;
+  const projectId = picked ?? here ?? "default";
+  const options = [
+    { id: "default", name: NO_PROJECT },
+    ...p.projects.filter((x) => x.id !== "default").map((x) => ({ id: x.id, name: x.name ?? x.id })),
+  ];
   return (
     <>
       <Composer
         client={p.client}
         harnesses={p.harnesses}
         onBrainOpen={p.onReload}
-        to={{ projectId: null }}
+        to={{ projectId: projectId === "default" ? null : projectId }}
         running={null}
-        project={{ value: "default", options: [{ id: "default", name: NO_PROJECT }], onChange: () => {} }}
+        project={{ value: projectId, options, onChange: setPicked, quiet: picked !== null || here !== null }}
         onSent={p.onSent}
         auto
         agentsAbove={p.agentsAbove === true}
@@ -68,7 +78,8 @@ function Ask(p: Props & { agentsAbove?: boolean }) {
  * projects folder; a project of yours is added from the sidebar's +). Your first message opens its chat.
  */
 export function FirstRun(p: Props) {
-  const ready = p.harnesses.some((h) => h.installed && h.signedIn);
+  // Tour, 2026-11-29: shown while the agents were still read, the list came and went; it shows once they're read.
+  const ready = !p.harnesses.length || p.harnesses.some((h) => h.installed && h.signedIn);
   return (
     <>
       <header className="head" data-tauri-drag-region>
@@ -77,7 +88,7 @@ export function FirstRun(p: Props) {
       <div className="first">
         <div className="inner">
           <h3>Start here</h3>
-          {/* Your agents only while none is ready (or they're still being read): then the box is all there is. */}
+          {/* Your agents only when none is ready: otherwise the box is all there is. */}
           {ready ? (
             <Ask {...p} />
           ) : (

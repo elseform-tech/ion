@@ -8,6 +8,7 @@ import { Chats } from "../chats/Chats.js";
 import { Composer } from "../chats/Composer.js";
 import { AgentSteps } from "./AgentSteps.js";
 import { FirstAnswer } from "./FirstAnswer.js";
+import { FirstRun } from "./FirstRun.js";
 import { AddFolder } from "./PickFolder.js";
 import { clearToasts, Toasts } from "../toast.js";
 
@@ -110,6 +111,24 @@ describe("the first run has no folder step", () => {
     // An agent is ready: the box is all there is.
     expect(screen.queryByText("Your agents")).toBeNull();
     expect((screen.getByRole("combobox", { name: "Project" }) as HTMLSelectElement).value).toBe("default");
+  });
+
+  // Tour, 2026-11-29: a folder opened from the sidebar's + during the first run left the box on No project.
+  it("a folder you open meanwhile is where the first chat goes", async () => {
+    const projects = [{ id: "tip-calc", path: "/f/tip-calc", starred: false }];
+    render(
+      <FirstRun
+        client={ion({ firstRun: true, projects })}
+        harnesses={[ready]}
+        projects={projects}
+        here="tip-calc"
+        onReload={() => {}}
+        onSent={() => {}}
+      />,
+    );
+    const pill = screen.getByRole("combobox", { name: "Project" }) as HTMLSelectElement;
+    expect(pill.value).toBe("tip-calc");
+    expect(pill.closest("label")?.className).toBe("pill q");
   });
 
   it("keeps your agents while none is ready", async () => {

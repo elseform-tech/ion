@@ -249,6 +249,8 @@ function Fresh(p: {
       <FirstRun
         client={client}
         harnesses={live.harnesses}
+        projects={live.projects}
+        here={p.here}
         onReload={live.refreshHarnesses}
         onSent={p.onSent}
       />

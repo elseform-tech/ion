@@ -29,7 +29,7 @@ app() {
   node -e 'const j=require(process.env.ION_HOME+"/data/daemon.json");console.log(`${process.env.ION_TOUR_APP||"http://127.0.0.1:5173"}/?port=${j.port}&token=${j.token}`)'
 }
 # Plan 21 Task 6: the first run as a newcomer meets it: ion's defaults (but its projects folder, ion's model and the
-# judge are the tour's), your real agents (no fake one), and a folder of made-up code that isn't a git repo, for "Pick a folder" and its git setup.
+# judge are the tour's), your real agents (no fake one), and a folder of made-up code that isn't a git repo, for the sidebar's + (Open a folder) and its git setup.
 if [ "$1" = fresh ]; then
   unset ION_DEBUG ION_FAKE_BILLING ION_FAKE_SLOW_S
   # Ions think and the judge decides on opencode and Grok Build, never Claude (Plan 21 final review, M7).

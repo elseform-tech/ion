@@ -273,8 +273,9 @@ export function Sidebar(p: Props) {
             ))}
           </Group>
         )}
+        {/* Tour, 2026-11-29: a project just added showed "Chats" over nothing. */}
         {project ? (
-          <Group label="Chats">{g.chats.map(row)}</Group>
+          g.chats.length > 0 && <Group label="Chats">{g.chats.map(row)}</Group>
         ) : (
           <ProjectGroups
             chats={g.chats}

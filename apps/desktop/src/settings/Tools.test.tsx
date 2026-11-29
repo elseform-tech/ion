@@ -417,10 +417,10 @@ describe("Settings → Tools → Hooks", () => {
       "Hooks",
     );
     expect(await within(row("Ran")).findByText("Ran 2m ago")).toBeTruthy();
-    expect(within(row("Broke")).getByText("Failed: exit 1")).toBeTruthy();
+    expect(within(row("Broke")).getByRole("img", { name: "Failed: exit 1" })).toBeTruthy();
     // Tour, 2026-11-21: the last result sat in the 20px agents' column; it's with the switch.
     expect(within(row("Ran")).getByText("Ran 2m ago").closest(".acts2")).toBeTruthy();
-    expect(within(row("Slow")).getByText("Took too long")).toBeTruthy();
+    expect(within(row("Slow")).getByRole("img", { name: "Took too long" })).toBeTruthy();
     expect(within(row("Ran")).getByText("echo done >> /tmp/ion-tour-hooks.log")).toBeTruthy();
   });
 
