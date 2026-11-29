@@ -4,7 +4,7 @@ import { type CatalogEntry, type PluginCatalog, type PluginPartKind, stripContro
 import { UserError } from "../../api/errors.js";
 import { folderIn } from "./install.js";
 import { readParts } from "./parts.js";
-import { smallEnough } from "./tree.js";
+import { smallEnough, type Spent } from "./tree.js";
 
 /**
  * A Claude marketplace (`.claude-plugin/marketplace.json`) read as a catalog only (research, 2026-11-28: "a list of
@@ -65,29 +65,46 @@ function tagsOf(p: Obj): Pick<CatalogEntry, "category" | "keywords"> {
   return { ...(category ? { category } : {}), ...(words.length ? { keywords: words } : {}) };
 }
 
-/** The most a catalog entry's folder may hold for ion to count its parts. */
-const COUNT_MAX = { files: 2000, bytes: 50 * 1024 * 1024 };
+/** The most ion walks to count parts: one entry's folder, and all of a catalog's together; and the entries it reads. */
+type Caps = { entry: Spent; all: Spent };
+const CAPS: Caps = {
+  entry: { files: 2000, bytes: 50 * 1024 * 1024 },
+  all: { files: 50_000, bytes: 200 * 1024 * 1024 },
+};
+const ENTRIES_MAX = 500;
+
+/** One catalog read's counting: its caps, what's spent of the shared budget, and each folder's counts once. */
+type Counting = { caps: Caps; spent: Spent; seen: Map<string, Pick<CatalogEntry, "counts">> };
 
 /**
  * Its parts by kind, read from its folder when that's in this repo (nothing is run). The folder must be a real one
- * inside the fetched repo (no `..`, nothing absolute, no link on the way: install's rules) and small enough; else no
- * counts (Plan 24 Task 6 review, 2026-11-29: a hostile catalog could make ion walk folders outside it, uncapped).
+ * inside the fetched repo (no `..`, nothing absolute, no link on the way: install's rules) and fit both its own cap and
+ * what's left of the catalog's; each folder is read once. Else no counts (Plan 24 Task 6 review and commit security
+ * review, 2026-11-29: a hostile catalog could make ion walk folders outside it, or the same one over and over).
  */
-function countsOf(dir: string, s: Source, url: string): Pick<CatalogEntry, "counts"> {
+function countsOf(dir: string, s: Source, url: string, c: Counting): Pick<CatalogEntry, "counts"> {
   if (s.source !== url) return {};
   try {
     const at = folderIn(dir, s.path);
-    if (!smallEnough(at, COUNT_MAX)) return {};
+    const known = c.seen.get(at);
+    if (known) return known;
+    const mine: Spent = { files: 0, bytes: 0 };
+    const fits = smallEnough(at, c.caps.entry, mine);
+    c.spent.files += mine.files;
+    c.spent.bytes += mine.bytes;
+    if (!fits || c.spent.files > c.caps.all.files || c.spent.bytes > c.caps.all.bytes) return {};
     const counts: Partial<Record<PluginPartKind, number>> = {};
     for (const p of readParts(at, at)) counts[p.kind] = (counts[p.kind] ?? 0) + 1;
-    return Object.keys(counts).length ? { counts } : {};
+    const got = Object.keys(counts).length ? { counts } : {};
+    c.seen.set(at, got);
+    return got;
   } catch {
     return {};
   }
 }
 
 /** The marketplace in the repo fetched to `dir` at `commit`; each entry left out is a line in `notes`. */
-export function readCatalog(dir: string, url: string, commit: string): PluginCatalog {
+export function readCatalog(dir: string, url: string, commit: string, caps: Caps = CAPS): PluginCatalog {
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(join(dir, ".claude-plugin", "marketplace.json"), "utf8"));
@@ -98,26 +115,28 @@ export function readCatalog(dir: string, url: string, commit: string): PluginCat
   const root = clip(isObj(raw.metadata) ? raw.metadata.pluginRoot : "", 300) || ".";
   const here = { url, commit, root };
   const notes: string[] = [];
-  const plugins = (Array.isArray(raw.plugins) ? raw.plugins : [])
-    .filter(isObj)
-    .flatMap((p): CatalogEntry[] => {
-      const name = clip(p.name, 64);
-      if (!name) return [];
-      const source = sourceOf(p.source, here);
-      if (typeof source === "string") {
-        notes.push(`${name} left out: ${source}`);
-        return [];
-      }
-      const description = clip(p.description, 300);
-      return [
-        {
-          name,
-          ...(description ? { description } : {}),
-          ...source,
-          ...tagsOf(p),
-          ...countsOf(dir, source, url),
-        },
-      ];
-    });
+  const counting: Counting = { caps, spent: { files: 0, bytes: 0 }, seen: new Map() };
+  const all = (Array.isArray(raw.plugins) ? raw.plugins : []).filter(isObj);
+  if (all.length > ENTRIES_MAX)
+    notes.push(`${all.length - ENTRIES_MAX} more plugins left out: ion reads the first ${ENTRIES_MAX}`);
+  const plugins = all.slice(0, ENTRIES_MAX).flatMap((p): CatalogEntry[] => {
+    const name = clip(p.name, 64);
+    if (!name) return [];
+    const source = sourceOf(p.source, here);
+    if (typeof source === "string") {
+      notes.push(`${name} left out: ${source}`);
+      return [];
+    }
+    const description = clip(p.description, 300);
+    return [
+      {
+        name,
+        ...(description ? { description } : {}),
+        ...source,
+        ...tagsOf(p),
+        ...countsOf(dir, source, url, counting),
+      },
+    ];
+  });
   return { name: clip(raw.name, 64) || "marketplace", commit, plugins, ...(notes.length ? { notes } : {}) };
 }

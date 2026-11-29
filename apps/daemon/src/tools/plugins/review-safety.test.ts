@@ -103,3 +103,66 @@ describe("a catalog's counts", () => {
     expect((await home().plugins.catalog(ok.dir)).plugins[0]!.counts).toMatchObject({ skill: 1 });
   });
 });
+
+// Commit security review, 2026-11-29: the walk counted only files (a tree of empty folders went uncapped), each entry
+// had its own budget while entries were unbounded, and the same folder was walked once per entry.
+describe("a catalog's counts share one budget", () => {
+  /** A marketplace folder (no git needed: read as fetched). */
+  function market(plugins: object[], make: (root: string) => void = () => {}) {
+    const root = mkdtempSync(join(tmpdir(), "ion-market-"));
+    put(join(root, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "m", plugins }));
+    make(root);
+    return root;
+  }
+
+  it("a folder of many empty folders gets none", async () => {
+    const { mkdirSync } = await import("node:fs");
+    const { readCatalog } = await import("./catalog.js");
+    // Made in the folder as read (git keeps no empty folder).
+    const at = market([{ name: "kit", source: "./kit" }], (root) => {
+      kit(join(root, "kit"));
+      for (let i = 0; i < 2100; i++) mkdirSync(join(root, "kit", "d", String(i)), { recursive: true });
+    });
+    expect(readCatalog(at, "u", "c").plugins[0]!.counts).toBeUndefined();
+  });
+
+  it("the budget is shared across entries, and one folder is read once", async () => {
+    const { readCatalog } = await import("./catalog.js");
+    const twice = market(
+      [
+        { name: "a", source: "./kit" },
+        { name: "b", source: "./kit" },
+      ],
+      (root) => kit(join(root, "kit")),
+    );
+    // Room for the kit once, not twice: both still get counts (the same folder, read once).
+    const files = (await import("./tree.js")).filesUnder(join(twice, "kit")).length;
+    const caps = { entry: { files: 1000, bytes: 1e8 }, all: { files: files + 15, bytes: 1e8 } };
+    const one = readCatalog(twice, "u", "c", caps);
+    expect(one.plugins.map((p) => p.counts?.skill)).toEqual([1, 1]);
+    const two = market(
+      [
+        { name: "a", source: "./a" },
+        { name: "b", source: "./b" },
+      ],
+      (root) => {
+        kit(join(root, "a"));
+        kit(join(root, "b"));
+      },
+    );
+    const shared = readCatalog(two, "u", "c", caps);
+    expect(shared.plugins[0]!.counts?.skill).toBe(1);
+    expect(shared.plugins[1]!.counts).toBeUndefined();
+  });
+
+  it("reads at most 500 entries and says how many it left out", async () => {
+    const { readCatalog } = await import("./catalog.js");
+    const many = Array.from({ length: 503 }, (_, i) => ({
+      name: `p${i}`,
+      source: { source: "github", repo: `o/p${i}` },
+    }));
+    const c = readCatalog(market(many), "u", "c");
+    expect(c.plugins).toHaveLength(500);
+    expect(c.notes).toContain("3 more plugins left out: ion reads the first 500");
+  });
+});

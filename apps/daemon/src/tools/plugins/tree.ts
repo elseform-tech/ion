@@ -31,17 +31,20 @@ export function filesUnder(dir: string, skipped: string[] = []): string[] {
   return out;
 }
 
+/** How much of a walk's budget is spent: entries (files, folders, links) and bytes. */
+export type Spent = { files: number; bytes: number };
+
 /**
- * Whether a folder holds at most `max` files and bytes (links and `.git` not followed, no deeper than ion walks),
- * stopping as soon as it's over: a catalog's folder is looked at before it's read (Plan 24 Task 6 review, 2026-11-29).
+ * Whether a folder holds at most `max` entries and bytes (every file, folder and link counts; links and `.git` not
+ * followed, no deeper than ion walks), adding what it walks to `spent` and stopping as soon as it's over: a catalog's
+ * folder is looked at before it's read (Plan 24 Task 6 review and commit security review, 2026-11-29).
  */
-export function smallEnough(dir: string, max: { files: number; bytes: number }): boolean {
-  const seen = { files: 0, bytes: 0 };
-  const over = (size: number) => ++seen.files > max.files || (seen.bytes += size) > max.bytes;
+export function smallEnough(dir: string, max: Spent, spent: Spent = { files: 0, bytes: 0 }): boolean {
+  const over = (size: number) => ++spent.files > max.files || (spent.bytes += size) > max.bytes;
   const walk = (at: string, depth: number): boolean =>
     readdirSync(at).every((n) => {
       const st = lstatSync(join(at, n));
-      if (st.isFile()) return !over(st.size);
+      if (over(st.isFile() ? st.size : 0)) return false;
       const deeper = st.isDirectory() && n !== ".git" && depth < MAX_DEPTH;
       return !deeper || walk(join(at, n), depth + 1);
     });
