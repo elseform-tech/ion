@@ -6,12 +6,17 @@
  */
 
 import { CONTINUITY_CASES } from "./ion-cases-continuity.js";
+import { PM_CASES } from "./ion-cases-pm.js";
 import { STATE_CASES } from "./ion-cases-state.js";
+import type { PmTruth } from "./ion-score-pm.js";
+import type { PmState } from "./ion-truth-pm.js";
 import type { Seed } from "./memory-seeds.js";
 
 export const ION_MEASURES = [
   ...["decide", "route", "restraint", "readOnly", "brief", "fanout", "ask"],
   ...["status", "followUp", "injection", "continuity"],
+  // Plan 26: ions as project managers.
+  ...["tasks", "progress", "blockers", "who", "decisions", "time", "cost", "next", "routines"],
 ] as const;
 export type IonMeasure = (typeof ION_MEASURES)[number];
 
@@ -39,6 +44,8 @@ type IonExpect = {
   status?: { items: { key: RegExp; state: ChatState }[]; none?: true };
   /** Follow-up: the project's ion brings the thread's end to you once, with its state and what to do. */
   followUp?: { state: ChatState };
+  /** Project management (Plan 26): the truth, computed from ion's records after the seed (ion-score-pm.ts). */
+  pm?: (s: PmState) => PmTruth;
 };
 
 /** A chat's state, as the fake agent's scenarios leave it. */
@@ -55,6 +62,8 @@ type CaseSeed = {
   files?: Record<string, Record<string, string>>;
   memory?: Seed[];
   onLimit?: "ask" | "wait";
+  /** Project management (Plan 26): ion-seed-pm.ts's week of records, written before the daemon starts. */
+  pm?: true;
   /** Continuity: earlier messages to the same ion, each answered in turn, before the case's own (only it is scored). */
   before?: string[];
 };
@@ -379,5 +388,5 @@ const ask: IonCase[] = [
 
 export const ION_CASES: IonCase[] = [
   ...[...decide, ...route, ...restraint, ...readOnly],
-  ...[...brief, ...fanout, ...ask, ...STATE_CASES, ...CONTINUITY_CASES],
+  ...[...brief, ...fanout, ...ask, ...STATE_CASES, ...CONTINUITY_CASES, ...PM_CASES],
 ];

@@ -1,15 +1,7 @@
 import { execFileSync } from "node:child_process";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, type IonClient } from "@ion/client";
 import { EV, type IonEvent } from "@ion/schema";
@@ -31,6 +23,11 @@ import { caseSplit, type Scored, scoreIon } from "./ion-score.js";
 import { followUpReply } from "./ion-score-state.js";
 import { seedMemory } from "./memory-seeds.js";
 import { fakeLimited, ionConfig, rotated, writeProject } from "./ion-seeds.js";
+import { type CaseCost, costOf } from "./ion-cost.js";
+import { type PmScore, pmWhy, scorePm } from "./ion-score-pm.js";
+import { writePmSeed } from "./ion-seed-pm.js";
+import { readPmState } from "./ion-truth-pm.js";
+import { isolate, pathWithout, pause, until } from "./eval-env.js";
 
 /**
  * Ion evals (Plan 23, 2026-11-23): how well ion chief and the project ions orchestrate. Each case in ion-cases.ts is
@@ -72,6 +69,7 @@ const ONLY = process.env.ION_IONS_CASES?.split(",").filter(Boolean);
 const CASES = ONLY ? ION_CASES.filter((c) => ONLY.includes(c.id)) : ION_CASES;
 /** Past an ion's own turn limit (5 minutes): its "couldn't finish" line comes first. */
 const WAIT_MS = 330_000;
+const ION_PROJECT_IDS = ["storefront", "payments-api", "docs"];
 const OUT = process.env.ION_EVAL_OUT || fileURLToPath(new URL("../../../../.ion-evals", import.meta.url));
 
 type Agent = (typeof AGENTS)[number];
@@ -86,72 +84,14 @@ type Row = Scored & {
   tokens: number;
   /** Each brief's grade (brief cases only): its score and what it invented; null when the grader gave none. */
   grades?: (Pick<Grade, "score" | "invented"> | null)[];
+  /** What the case cost (Plan 26): tokens, dollars, tool calls, latency, what each tool returned. */
+  cost?: CaseCost;
+  /** Project-management cases (Plan 26): complete, and no inventions. */
+  pm?: PmScore;
 };
 
-async function until<T>(f: () => T | undefined | false, ms: number): Promise<T> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = f();
-    if (v) return v;
-    if (Date.now() > end) throw new Error("timed out");
-    await new Promise((r) => setTimeout(r, 300));
-  }
-}
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const dataOf = (e: IonEvent) => e.data as Record<string, unknown>;
 const git = (dir: string, ...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8" });
-
-/** A folder's names, or none when it's gone or can't be read. */
-function listed(dir: string): string[] {
-  try {
-    return existsSync(dir) ? readdirSync(dir) : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * PATH without these agents' binaries: a folder holding one of them is swapped for a folder of links to everything
- * else in it.
- */
-function pathWithout(root: string, blocked: string[]): string {
-  return (process.env.PATH ?? "")
-    .split(delimiter)
-    .map((dir, i) => {
-      const names = listed(dir);
-      if (!names.some((n) => blocked.includes(n))) return dir;
-      const shim = join(root, "path", String(i));
-      mkdirSync(shim, { recursive: true });
-      for (const n of names.filter((x) => !blocked.includes(x))) symlinkSync(join(dir, n), join(shim, n));
-      return shim;
-    })
-    .join(delimiter);
-}
-
-/**
- * Keeps your agents' own setups out of the eval (coordinator's review, 2026-11-23: an eval's ion chief called
- * greptile__get_me, from the user's own setup, with a made-up project's name). HOME, and ion's view of your agents'
- * configs (ION_AGENTS_HOME), become an empty folder: no agent loads your Claude Code or Cursor servers, skills or
- * plugins. Grok's folder holds its sign-in (a refresh token: a copy could outlive or spoil yours), so GROK_HOME stays
- * at yours, and opencode's sign-in stays in your data folder; what Grok's own config.toml loads (its servers and
- * plugins) can't be switched off, and the scoring's "outside tool" check fails a case that uses any. Claude Code's
- * sign-in needs your HOME: with Claude under test, HOME stays. Returns how to put everything back.
- */
-function isolate(dir: string): () => void {
-  const was = { HOME: process.env.HOME, ION_AGENTS_HOME: process.env.ION_AGENTS_HOME };
-  const real = homedir();
-  const empty = join(dir, "agents-home");
-  mkdirSync(empty, { recursive: true });
-  process.env.GROK_HOME ??= join(real, ".grok");
-  process.env.XDG_DATA_HOME ??= join(real, ".local", "share");
-  process.env.ION_AGENTS_HOME = empty;
-  if (!live.some((a) => a.id === "claude-code")) process.env.HOME = empty;
-  return () => {
-    for (const [k, v] of Object.entries(was))
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-  };
-}
 
 /** The brief grader's agent: Grok, never Claude (Plan 23). ION_GRADER: another "<agent>[:<model>]". */
 const GRADER = process.env.ION_GRADER ?? "grok-build";
@@ -286,6 +226,7 @@ function homeFor(root: string, a: Agent, c: IonCase, run: number): string {
   // A project's ion would think on its project's agent (the fake one): it goes on the agent under test instead.
   if (a.id !== "fake") fakeLimited(join(home, "data"), !!c.seed);
   if (c.seed?.memory) seedMemory(join(home, "data"), c.seed.memory);
+  if (c.seed?.pm) writePmSeed(join(home, "data"));
   return home;
 }
 
@@ -342,6 +283,8 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
       events.push(e);
     });
     if (c.seed?.chats) await seedChats(client, events, c.seed.chats);
+    // Project management: the truth, from ion's records as they are now (the seed and the live chats in).
+    const pmAt = c.expect.pm ? readPmState(join(home, "data"), ION_PROJECT_IDS) : null;
     // Continuity: the earlier messages first, each answered; only the last turn is scored (Plan 22 final review).
     for (const text of c.seed?.before ?? []) await message(client, events, { ...c, text });
     const from = events.length;
@@ -353,7 +296,19 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
     const scored = scoreIon(c, seen);
     const steps = stepsOf(events, c.to);
     const row = { agent: a.id, id: c.id, measure: c.measure, run, steps, tokens: tokensOf(events, a.id) };
-    return { ...scored, ...(await graded(c, scored, g)), ...row, ms: Date.now() - started };
+    const cost = costOf(last, a.id, c.to);
+    const pm = pmAt && c.expect.pm ? scorePm(pmAt, c.expect.pm(pmAt), c.to, scored.reply) : undefined;
+    const verdict =
+      pm && scored.result === "pass" && pmWhy(pm) ? { result: "fail" as const, why: pmWhy(pm) } : {};
+    return {
+      ...scored,
+      ...(await graded(c, scored, g)),
+      ...verdict,
+      ...row,
+      cost,
+      ...(pm ? { pm } : {}),
+      ms: Date.now() - started,
+    };
   } finally {
     client.close();
     await srv.close();
@@ -431,6 +386,32 @@ function measureOf(rows: Row[], m: IonMeasure) {
         }
       : {}),
     failing: cases.filter((x) => !x.pass).map((x) => `${x.id} ${x.split}`),
+    ...pmOf(of),
+  };
+}
+
+/** Project-management runs (Plan 26): completeness, inventions, and cost per correct answer. */
+function pmOf(rows: Row[]) {
+  const pm = rows.filter((r) => r.pm && r.result !== "error");
+  if (!pm.length) return {};
+  const found = pm.reduce((n, r) => n + r.pm!.found, 0);
+  const total = pm.reduce((n, r) => n + r.pm!.total, 0);
+  const correct = pm.filter((r) => r.result === "pass").length;
+  const sum = (f: (c: CaseCost) => number) => pm.reduce((n, r) => n + (r.cost ? f(r.cost) : 0), 0);
+  const usd = sum((c) => c.costUsd);
+  return {
+    completeness: Number((found / (total || 1)).toFixed(3)),
+    completeRuns: pm.filter((r) => r.pm!.complete).length,
+    cleanRuns: pm.filter((r) => r.pm!.clean).length,
+    inventions: pm.reduce((n, r) => n + r.pm!.inventions.length, 0),
+    correct,
+    costUsd: Number(usd.toFixed(4)),
+    usdPerCorrect: correct ? Number((usd / correct).toFixed(4)) : null,
+    tokensPerCorrect: correct
+      ? Math.round(sum((c) => c.inputTokens + c.outputTokens + c.cachedTokens) / correct)
+      : null,
+    toolCalls: sum((c) => c.toolCalls),
+    latencyMs: Math.round(sum((c) => c.latencyMs) / pm.length),
   };
 }
 
@@ -476,7 +457,10 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
       .filter(([id]) => !live.some((a) => a.id === id) && id !== GRADER.split(":")[0])
       .map(([, bin]) => bin);
     process.env.PATH = pathWithout(dir, blocked);
-    restore = isolate(dir);
+    restore = isolate(
+      dir,
+      live.some((a) => a.id === "claude-code"),
+    );
   });
 
   afterAll(() => {
@@ -495,6 +479,14 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
           writes: v.writes,
           outside: v.outside,
           ...("briefScore" in v ? { brief: `${v.briefScore} (${v.invented} invented of ${v.briefs})` } : {}),
+          ...("completeness" in v
+            ? {
+                complete: v.completeness,
+                clean: `${v.cleanRuns}`,
+                inventions: v.inventions,
+                usdPerCorrect: v.usdPerCorrect,
+              }
+            : {}),
         },
       }));
       console.table(rows);
