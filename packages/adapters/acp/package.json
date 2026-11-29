@@ -20,6 +20,6 @@
     "smol-toml": "^1.9.1"
   },
   "devDependencies": {
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
