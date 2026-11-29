@@ -5,7 +5,17 @@ import { useCallError } from "../callError.js";
 import type { SettingsData } from "./data.js";
 import { Switch } from "./Switch.js";
 import { type Part, partOf, stateOf, type TabProps, ToolRow } from "./tools-parts.js";
-import { Faces, fromOf, type Merged, merge, OwnRow, offIn, type Whose, whoseRows } from "./tools-own.js";
+import {
+  Faces,
+  fromOf,
+  type Merged,
+  merge,
+  OwnRow,
+  offIn,
+  ShadowMark,
+  type Whose,
+  whoseRows,
+} from "./tools-own.js";
 import { projectName } from "../projectName.js";
 import type { ReactNode } from "react";
 import { ErrorLine } from "./marks.js";
@@ -70,7 +80,8 @@ export function Skills(p: TabProps & { data: SettingsData; whose: Whose; extra?:
     const who = [...ion, ...(s.readers ?? (s.own ? [s.own] : []))];
     return [...new Set(who)].map((agent) => ({ agent, name: s.name, key: s.hash, item: s }));
   });
-  const rows = whoseRows(merge(items, "Different files"), p.whose);
+  const all = merge(items, "Different files");
+  const rows = whoseRows(all, p.whose);
   const extra = p.whose === "all" || p.whose === "ion" ? (p.extra ?? []) : [];
   if (!rows.length && !extra.length) return null;
   const first = (r: Merged<SkillInfo>) => p.info.skills.find((s) => s.name === r.name);
@@ -86,6 +97,8 @@ export function Skills(p: TabProps & { data: SettingsData; whose: Whose; extra?:
             r={r}
             agents={agents}
             off={offIn(r, p.info.own, "skills", agents)}
+            // Its own files, named like one of ion's that's on: ion's is used (the same files are one row).
+            marks={<ShadowMark all={all} r={r} agents={agents} />}
             line={s ? about(s) : null}
           />
         );

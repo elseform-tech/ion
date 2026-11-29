@@ -117,4 +117,14 @@ describe("each agent's own tools", () => {
       "Unknown agent: nope",
     );
   });
+
+  // The user, 2026-11-29: one "Use ion's tools" switch for every agent, on by default, kept in your config.
+  it("Use ion's tools is one switch, on by default, kept in your config", async () => {
+    await start("");
+    expect((await client.call("settings.get", {})).ionTools).toBe(true);
+    const s = await client.call("settings.set", { patch: { ionTools: false } });
+    expect(s.ionTools).toBe(false);
+    expect(loadUserConfig(join(root, "config.toml")).config.tools.ionTools).toBe(false);
+    expect((await client.call("settings.set", { patch: { ionTools: true } })).ionTools).toBe(true);
+  });
 });

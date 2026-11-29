@@ -20,7 +20,7 @@ For humans and AI agents. Read `docs/architecture/contract.md` first.
 | `apps/cli` | The `ion` command (inside a chat, with `ION_RUN_KEY`: ion's commands for tools only). |
 | `tools/test-temp` | Every test run's temp folders in one folder under /tmp, removed after; a run that leaves `ion-*` folders in the real temp folder fails. |
 | `scripts/evals-nightly.sh` | The live evals on the agents you name, output kept in `.ion-evals/` (developers; costs quota). |
-| `scripts/tour.sh` | The UX tour: a fresh ion with every chat and Tools state and a fake agents home, for the tour every UI PR runs (see Rules). `tour.sh fresh`: a brand-new ion (no projects, no chats) for the first run, with a made-up folder to add; `fresh none`: no agent found. `ION_TOUR_HOME` for another home, `ION_TOUR_APP` for another app address. |
+| `scripts/tour.sh` | The UX tour: a fresh ion with every chat and Tools state and a fake agents home, for the tour every UI PR runs (see Rules). `tour.sh fresh`: a brand-new ion (no projects, no chats) for the first run, with a made-up folder to add; `fresh none`: no agent found. `ION_TOUR_HOME` for another home, `ION_TOUR_APP` for another app address (its vite runs on that port); `stop` stops only what that tour started. |
 | `apps/desktop` | The desktop app: Tauri 2 shell (`src-tauri`: where the daemon is, your initial, and the opener: your mcp.json in your editor, sign-in pages (https) in your browser) and a React UI that only displays the daemon's state (Chats screen). |
 | `tools/lint-rules` | Custom ESLint rules that enforce the walls below (`ion/walls`, `ion/event-types-from-schema`, `ion/no-direct-db`, `ion/no-child-process`, `ion/no-model-names`, `ion/plain-words`). |
 

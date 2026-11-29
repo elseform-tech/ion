@@ -967,6 +967,7 @@ button.arow:hover{background:var(--hover)}
 /* Plan 24 Task 6: Plugins. Installed or Discover beside the kind tabs; a plugin row opens to its parts (indented under
    its name, each with its switch); where a part runs sits in the faces column; what it uses and its size on its line */
 .tabs2 .seg+.seg{margin-left:4px}
+.tabs2>.swl{margin-left:auto;display:inline-flex;align-items:center;gap:4px;color:var(--muted)}.tabs2>.swl .lucide,.tabs2>.swl svg{width:14px;height:14px}.tabs2>.ib~.swl,.tabs2>.mark~.swl{margin-left:8px}.ionoff .trow:not(.own){opacity:.5}
 .trow.plug{cursor:pointer}.trow.plug:hover{background:var(--hover)}
 .trow.sub{padding-left:58px;grid-template-columns:24px minmax(0,1fr) auto auto;background:color-mix(in srgb,var(--hover) 45%,transparent)}
 .trow.sub .ti{width:24px;height:24px;border-radius:6px}.trow.sub .ti .lucide{width:14px;height:14px}
@@ -3222,14 +3223,18 @@ const TOOLS={
   skills:[{id:'release',n:'release',d:'Release notes from merged pull requests',who:['ion'],on:true},
           {id:'a11y-codex',n:'a11y-check',d:'Checks changed screens',who:['codex'],also:true},
           {id:'a11y',n:'a11y',d:'Checks changed screens',who:['ion'],on:false,st:'New'},
-          {id:'review',n:'review',d:'Reviews a diff before you merge',who:['claude','codex']}],
+          {id:'review',n:'review',d:'Reviews a diff before you merge',who:['claude','codex']},
+          /* the user, 2026-11-29: one rule on every agent, ion's wins: an agent's own named like one of ion's that's on
+             is left out of its chats, a quiet mark on its row */
+          {id:'release-grok',n:'release',d:'Release notes, Grok’s way',who:['grok'],shadow:true,differs:'Different files'}],
   /* each agent's own (the user, 2026-11-21: agents bring their own; read-only, they're the agent's). One row per thing
      several have, every face on it; the same name set up differently: a row each, "Differs" (what, on hover); an agent
      whose own tools are off in ion: dimmed, "Off in ion". */
   ownMcp:[{n:'github',w:'<code>gh-mcp serve</code>',who:['claude','codex']},
           {n:'sentry',w:'mcp.sentry.dev',who:['codex'],differs:'Runs something else'},
           {n:'sentry',w:'<code>sentry-mcp</code>',who:['grok'],differs:'Runs something else'},
-          {n:'fs',w:'<code>fs-mcp /tmp</code>',who:['gemini'],off:true}],
+          {n:'fs',w:'<code>fs-mcp /tmp</code>',who:['gemini'],off:true},
+          {n:'playwright',w:'<code>npx playwright-mcp</code>',who:['codex'],shadow:true,differs:'Runs something else'}],
   repo:[{id:'repotool',n:'repotool',on:false}],
   /* each agent's own plugins: read-only; "Use in all agents" (Claude Code's: ion finds where it came from in its catalog list;
    another agent's says nothing, tour 2026-11-29) installs ion's copy (all parts off) and leaves the agent's
@@ -3306,7 +3311,7 @@ const CATALOGS=[
 /* real, checked to exist (2026-11-29): the app suggests claude-plugins-official too, added here already; what each is, not a count (ion hasn't read it yet) */
 const CAT_SUGG=[{n:'superpowers-marketplace',url:'github.com/obra/superpowers-marketplace',d:'Skills and workflows for planning, testing and debugging'}];
 let plugView='installed', plugOpen=new Set(['hookify']), catOpen=new Map(), plugAsk='commit-guard', catAdd=false, plugUpd=null, plugQ='', plugCat='', plugReview=null;
-let toolTab='mcp', keyOpen=null, toolAt=null, toolWho='all';
+let toolTab='mcp', keyOpen=null, toolAt=null, toolWho='all', ionTools=true;
 /* The chat's side panel, Files tab (the user, 2026-11-29): what's allowed past ion's sandbox for THIS chat, its Allow once
    items and the project's Always items, one line each; hidden when there's none. Nothing about the sandbox in Settings. */
 const ALW=[
@@ -3320,7 +3325,9 @@ const tfaces=w=>w.map(a=>a==='ion'?'<span title="ion"><canvas class="av" data-io
 const twho=x=>toolWho==='all'||x.who.includes(toolWho);
 /* a skill's size in each prompt: its name and description (Plan 22 Task 5, in Plan 24 Task 6); shown, never turned off */
 const stok=x=>x.d?`<span class="part">${Math.ceil((x.n.length+x.d.length+2)/4)} tokens</span>`:'';
-const town=(ic,x)=>trow(ic,x.n,x.differs?`<span title="${x.differs}">Differs</span>`:null,x.what?x.what.map(w=>`<span class="part">${w}</span>`).join(''):x.w||(x.d?`<span class="clamp" title="${esc(x.d)}">${esc(x.d)}</span>${ic==='book-open'?stok(x):''}`:''),tfaces(x.who),x.off?'<span class="s">Off in ion</span>':x.also?'<span class="s">Also loads its own</span>':'',x).replace('<div class="trow',x.off?'<div class="trow dim':'<div class="trow');
+/* an agent's own that ion's of the same name wins over: "Also in Codex's own setup; ion's is used" (quiet) */
+const tshadow=x=>x.shadow?mk('info',`Also in ${x.who.filter(a=>a!=='ion').map(a=>LIB[a].name+'’s').join(' and ')} own setup; ion’s is used`,true):'';
+const town=(ic,x)=>trow(ic,x.n,x.differs?`<span title="${x.differs}">Differs</span>${tshadow(x)}`:tshadow(x)||null,x.what?x.what.map(w=>`<span class="part">${w}</span>`).join(''):x.w||(x.d?`<span class="clamp" title="${esc(x.d)}">${esc(x.d)}</span>${ic==='book-open'?stok(x):''}`:''),tfaces(x.who),x.off?'<span class="s">Off in ion</span>':x.also?'<span class="s">Also loads its own</span>':'',x).replace('<div class="trow',x.off?'<div class="trow dim':'<div class="trow');
 /* Import: servers in your agents' own configs that mcp.json doesn't have; nothing is run or contacted. */
 const IMPORTS=[]; /* quiet (the user, 2026-11-21): agents bring their own; Import is optional, "Use on every agent" */
 /* Import shows what would come in first: each one's command (or host) and keys; one from a project's own file (the
@@ -3331,7 +3338,7 @@ const torg=x=>x&&x.plug?`<span class="org"><span title="From a plugin"><i data-l
 /* Quiet settings (the user, 2026-11-29): a state that needs you is an icon with its words on hover, never a line */
 const mk=(ic,t,q,w)=>`<span class="mark${w?' w':q?' q':''}" role="img" aria-label="${esc(t)}" title="${esc(t)}" data-tip="${esc(t)}" tabindex="0"><i data-lucide="${ic}"></i>${w?`<span aria-hidden="true">${esc(w)}</span>`:''}</span>`;
 const MKCHIP={Changed:['file-diff','Changed since you turned it on'],'Can’t check':['lock','Can’t check: the keychain is locked'],'Can’t reach':['unplug','Can’t reach']};
-const tchip=c=>!c?'':c.startsWith('<span class="')?c:MKCHIP[c]?mk(...MKCHIP[c]):/^<span title="/.test(c)?mk('git-compare','Differs: '+c.match(/title="([^"]*)"/)[1]):`<span class="chip">${c}</span>`;
+const tchip=c=>!c?'':c.startsWith('<span class="')?c:MKCHIP[c]?mk(...MKCHIP[c]):/^<span title="/.test(c)?mk('git-compare','Differs: '+c.match(/title="([^"]*)"/)[1])+c.slice(c.indexOf('</span>')+7):`<span class="chip">${c}</span>`;
 const trow=(ic,n,chip,line,mid,end,x)=>`<div class="trow${x&&x.id===toolAt?' at':''}"><span class="ti"><i data-lucide="${ic}"></i></span><div><span class="tname">${esc(n)}</span>${tchip(chip)}${torg(x)}${line?`<div class="s">${line}</div>`:''}</div><span class="hsup">${mid||''}</span><div class="acts2">${end||''}</div></div>`;
 /* let out of the sandbox (Always): the icon, and on hover what it reaches, plainly (security review, 2026-11-29): a hook
    writes outside the chat's folder; a server runs in a looser sandbox (ion's files still out of reach) or none; a
@@ -3424,13 +3431,16 @@ function renderTools(){
   const chips=toolTab==='hooks'||(toolTab==='plugins'&&plugView==='discover')?'':`<span class="seg sm whose" role="group" aria-label="Whose">${who.map(([id,l])=>`<button type="button" class="${toolWho===id?'on':''}" data-twho="${id}" title="${esc(l)}" aria-label="${esc(l)}">${id==='all'?'<i data-lucide="layers"></i>':id==='ion'?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':`<canvas class="av" data-bot="${id}" aria-hidden="true"></canvas>`}</button>`).join('')}</span>`;
   /* a confirmation (Saved, Copied, Added): a toast at the window's edge that leaves after about 3 s, at most three */
   const lines=toolTab==='mcp'?'<div class="toasts lab" role="status" aria-live="polite"><div class="toast"><i data-lucide="check"></i>Key saved</div></div>':''; const tmark=toolTab==='mcp'?mk('circle-alert','mcp.json: line 12 isn’t valid JSON; showing the last good list\nion can’t read your keychain'):'';
-  el.innerHTML=`<div>
-    <div class="tabs2"><span class="seg sm">${[['mcp','Connections','plug-zap'],['skills','Skills','book-open'],['plugins','Plugins','puzzle'],['hooks','Hooks','webhook']].map(([id,l,ic])=>`<button type="button" class="${toolTab===id?'on':''}" data-ttab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${toolTab==='plugins'?`<span class="seg sm" role="group" aria-label="Plugins">${[['installed','Installed','package-check'],['discover','Discover','compass']].map(([id,l,ic])=>`<button type="button" class="${plugView===id?'on':''}" data-pview="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span><button class="ib" type="button" data-catadd title="${plugView==='discover'?'Add catalog':'Add from URL'}" aria-label="${plugView==='discover'?'Add catalog':'Add from URL'}"><i data-lucide="plus"></i></button>`:''}${toolTab==='mcp'?tmark+'<button class="ib" type="button" title="Use on every agent" aria-label="Use on every agent"><i data-lucide="import"></i></button><button class="ib" type="button" title="Open config file" aria-label="Open config file"><i data-lucide="file-cog"></i></button>':''}</div>${chips}
+  el.innerHTML=`<div class="${ionTools?'':'ionoff'}">
+    <div class="tabs2"><span class="seg sm">${[['mcp','Connections','plug-zap'],['skills','Skills','book-open'],['plugins','Plugins','puzzle'],['hooks','Hooks','webhook']].map(([id,l,ic])=>`<button type="button" class="${toolTab===id?'on':''}" data-ttab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${toolTab==='plugins'?`<span class="seg sm" role="group" aria-label="Plugins">${[['installed','Installed','package-check'],['discover','Discover','compass']].map(([id,l,ic])=>`<button type="button" class="${plugView===id?'on':''}" data-pview="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span><button class="ib" type="button" data-catadd title="${plugView==='discover'?'Add catalog':'Add from URL'}" aria-label="${plugView==='discover'?'Add catalog':'Add from URL'}"><i data-lucide="plus"></i></button>`:''}${toolTab==='mcp'?tmark+'<button class="ib" type="button" title="Use on every agent" aria-label="Use on every agent"><i data-lucide="import"></i></button><button class="ib" type="button" title="Open config file" aria-label="Open config file"><i data-lucide="file-cog"></i></button>':''}<span class="swl" title="Use ion’s tools"><i data-lucide="blocks"></i><button type="button" class="sw${ionTools?' on':''}" role="switch" aria-checked="${ionTools}" aria-label="Use ion’s tools" data-iontools></button></span></div>${chips}
     ${toolTab==='mcp'?IMPORTS.map(l=>`<div class="srow imp"><span class="g">${l}</span><button class="btn" type="button">Import</button><button class="ib" type="button" title="Dismiss" aria-label="Dismiss"><i data-lucide="x"></i></button></div>`).join('')+`<div class="group">${SHOWN.map(([n,src,run,keys,repo])=>trow('plug-zap',n,src,`<code title="${esc(run)}">${esc(run)}</code>`,'',keys.map(k=>`<span class="chip" title="Needs a key">${k}</span>`).join('')+(repo?`<button class="btn" type="button" aria-label="Import ${n}">Import</button>`:''))).join('')}<div class="srow"><span class="g"></span><button class="btn" type="button">Import these</button><button class="ib" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${lines}${toolTab==='plugins'&&catAdd?`<div class="group"><div class="srow"><input class="fin mono" placeholder="${plugView==='discover'?'Catalog URL':'Plugin URL'}" aria-label="URL"><button class="btn" type="button">Add</button><button class="ib" type="button" data-catadd title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${toolTab==='plugins'?TBODY.plugins():`<div class="group">${TBODY[toolTab]()}</div>`}</div>`;
   hydrate(el); icons(el);
 }
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-ttab]'); if(t){ toolTab=t.dataset.ttab; renderTools(); return; }
+  /* "Use ion's tools" (the user, 2026-11-29): one switch for every agent's chats, on by default; off, the lists dim
+     (none of them reaches a chat; ion's own tools, gate and sandbox stay) */
+  if(e.target.closest('[data-iontools]')){ ionTools=!ionTools; renderTools(); return; }
   const tw=e.target.closest('[data-twho]'); if(tw){ toolWho=tw.dataset.twho; renderTools(); return; }
   /* Plan 24 Task 6: plugins */
   const pv=e.target.closest('[data-pview]'); if(pv){ plugView=pv.dataset.pview; catAdd=false; renderTools(); return; }

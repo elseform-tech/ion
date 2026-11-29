@@ -7,7 +7,7 @@ import { agentEnv, type EnvDrop, type McpSpec } from "@ion/adapter-kit";
 import { loadUserConfig, ownToolsOn, type UserConfig } from "@ion/config";
 import { harnessIds } from "../adapters/registry.js";
 import { agentHomeOf } from "../access/runner.js";
-import { type RunSkills, skillsFor } from "../skills/run.js";
+import { leftOutFor, type RunSkills, skillsFor } from "../skills/run.js";
 import { standardLaunch } from "./import.js";
 import { claudeOwnForRun, type RepoOn, type RepoState, repoKey, repoMaterial, runsRepoCode } from "./own.js";
 import { envDropOf } from "./env-drop.js";
@@ -179,9 +179,14 @@ const ownFor = (own: RunOwn | undefined, l: Parameters<RunOwn["forRun"]>[0]): Pr
  * What the agent is told of its own: whether to bring it (Claude Code's servers come as ion's URLs), and its home of
  * ion's making where it has one (Grok; the user, 2026-11-29: only what ion gives it loads).
  */
-export const ownOpts = (own: OwnForRun | undefined, dataDir: string, runId: string) => ({
-  ...(own?.ownTools ? { ownTools: true } : {}),
-  agentHome: agentHomeOf(dataDir, runId),
+export const ownOpts = (
+  l: { own?: OwnForRun; runId: string; leaveOut?: { skills: string[] } },
+  dataDir: string,
+) => ({
+  ...(l.own?.ownTools ? { ownTools: true } : {}),
+  // Its own skills named like ion's are left out (the user, 2026-11-29: ion's wins).
+  ...(l.leaveOut ? { leaveOut: l.leaveOut } : {}),
+  agentHome: agentHomeOf(dataDir, l.runId),
 });
 
 /** A run's folders in ion's data folder, at its end: its skills plugin and its agent's home (never holding it up). */
@@ -211,9 +216,22 @@ export function withOwnServers<T extends { specs: McpSpec[]; secrets: string[] }
 /** A chat run's skills plugin (null: none) and its agent's own tools. */
 export async function skillsAndOwn(
   ctx: { skills?: RunSkills; own?: RunOwn },
-  l: { runId: string; chatId: string; projectId: string; cwd: string; h: { adapter: { id: string } } },
-): Promise<{ pluginDir?: string; own: OwnForRun }> {
+  l: {
+    runId: string;
+    chatId: string;
+    projectId: string;
+    cwd: string;
+    h: { adapter: { id: string } };
+    noIonTools?: true;
+  },
+): Promise<{ pluginDir?: string; own: OwnForRun; leaveOut?: { skills: string[] } }> {
   const skills = (await skillsFor(ctx.skills, l)) ?? undefined;
   const own = await ownFor(ctx.own, { ...l, harness: l.h.adapter.id });
-  return { own, ...(skills ? { pluginDir: skills } : {}) };
+  // ion's skills off: none of its to win, nothing of the agent's own left out.
+  const out = own.ownTools && !l.noIonTools ? await leftOutFor(ctx.skills, l) : [];
+  return {
+    own,
+    ...(skills ? { pluginDir: skills } : {}),
+    ...(out.length ? { leaveOut: { skills: out } } : {}),
+  };
 }

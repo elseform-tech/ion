@@ -26,6 +26,8 @@ const SECRETS = [
   ".git-credentials",
   ".npmrc",
   ".pypirc",
+  // The user, 2026-11-29 (found in #72): Grok's config can hold its MCP servers' header keys; Grok reads it itself.
+  ".grok/config.toml",
 ];
 /** Secret folders and files named anywhere in an action (any case) are denied: they never belong to a project. */
 export const SECRET_NAMES = [
@@ -34,6 +36,7 @@ export const SECRET_NAMES = [
   ".grok/auth.json",
   ".grok/auth/",
   ".grok/mcp_credentials.json",
+  ".grok/config.toml",
   ".claude/.credentials.json",
   "opencode/auth.json",
   ".ssh",

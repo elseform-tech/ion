@@ -117,6 +117,11 @@ const Tools = z.looseObject({
    * changes is off for ions until you look.
    */
   ionUse: z.array(z.string()).default([]),
+  /**
+   * "Use ion's tools" (the user, 2026-11-29: one switch, on by default): off, no agent's chat gets any of Settings →
+   * Tools (servers, skills, plugins, hooks); ion's own run tools and its gate and sandbox always stay.
+   */
+  ionTools: z.boolean().optional(),
 });
 
 // Loose objects keep keys this version doesn't know (newer ion, other tools), so saving never drops them.
@@ -265,6 +270,9 @@ const FALLBACKS: [path: string[], schema: z.ZodType][] = [
 ];
 
 /** Whether this agent brings its own servers, skills and plugins into ion's chats (on unless you turned it off). */
+/** "Use ion's tools": on unless you turned it off (the user, 2026-11-29). */
+export const ionToolsOn = (c: Pick<UserConfig, "tools">): boolean => c.tools.ionTools !== false;
+
 export const ownToolsOn = (c: Pick<UserConfig, "agents">, agent: string): boolean =>
   c.agents?.[agent]?.ownTools !== false;
 

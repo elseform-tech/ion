@@ -1,9 +1,9 @@
-import { loadUserConfig, ownToolsOn, type UserConfig } from "@ion/config";
+import { ionToolsOn, loadUserConfig, ownToolsOn, type UserConfig } from "@ion/config";
 import type { Commands, Picks } from "@ion/schema";
 import type { IonServers } from "../ions/servers.js";
 import type { Skills } from "../skills/index.js";
 import { ownCommands } from "../skills/commands.js";
-import { chatPicks, ionPicks, type PickSource, readsResources } from "../skills/picks.js";
+import { chatPicks, ionPicks, type PickSource, readsResources, withoutIon } from "../skills/picks.js";
 import type { Tools } from "../tools/index.js";
 import { consentOf, turnedOn } from "../tools/on.js";
 import { agentsHomeOf, ownSwitches, repoState } from "../tools/own-run.js";
@@ -54,13 +54,14 @@ export async function ownServerNames(ctx: PickCtx, agent: string): Promise<strin
 export async function pickSource(ctx: PickCtx, agent: string, projects: string[]): Promise<PickSource> {
   const { config } = loadUserConfig(ctx.configFile);
   const own = ownToolsOn(config, agent);
-  return {
+  const at: PickSource = {
     skills: await ctx.skills.list(config.tools.skills.on, projects, ownSwitches(config)),
     bodyOf: (s) => ctx.skills.bodyOf(projects, s),
     commands: own ? ownCommands(agent, { ...agentsHomeOf(ctx.skills), projects }) : [],
     ...(await servedOf(ctx, config, readsResources(agent))),
     own: await ownServers(ctx, config, agent, projects),
   };
+  return ionToolsOn(config) ? at : withoutIon(at);
 }
 
 /** Your servers, and the resources of the ones that are on (ion runs them, so it can list them for "@"). */

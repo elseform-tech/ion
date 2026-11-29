@@ -129,6 +129,27 @@ describe("a Grok chat's home of ion's making", () => {
     expect(readlinkSync(join(h.dir, "home", "skills"))).toBe(join(h.grok, "skills"));
   });
 
+  // The user, 2026-11-29: one rule on every agent, ion's wins. A server of ion's and one of Grok's own with the same
+  // name: ion's (given over ACP) is used and Grok's own is left out of the chat; so is a skill of Grok's own named
+  // like one of ion's that's on.
+  it("leaves out its own server and skill named like ion's; the rest of its own still come", () => {
+    const h = homes();
+    mkdirSync(join(h.grok, "skills", "probe"), { recursive: true });
+    writeFileSync(join(h.grok, "skills", "probe", "SKILL.md"), "---\nname: probe\n---\n");
+    grokChatHome(h.dir, {
+      own: true,
+      grok: h.grok,
+      home: h.home,
+      servers: ["ion", "docs"],
+      leaveOut: [join(h.grok, "skills", "probe")],
+    });
+    const home = join(h.dir, "home");
+    const c = parse(readFileSync(join(home, "config.toml"), "utf8")) as Conf;
+    expect(c.mcp_servers).toEqual({});
+    expect(readdirSync(join(home, "skills")).sort()).toEqual(["mine"]);
+    expect(readlinkSync(join(home, "skills", "mine"))).toBe(join(h.grok, "skills", "mine"));
+  });
+
   it("without your own tools, leaves out your servers and skills too, ~/.agents' as well", () => {
     const h = homes();
     grokChatHome(h.dir, { own: false, grok: h.grok, home: h.home });

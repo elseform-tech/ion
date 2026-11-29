@@ -722,6 +722,38 @@ describe("your MCP servers in a chat's runs", () => {
     expect(events.at(-1)?.data).toEqual({ status: "done" });
   });
 
+  // The user, 2026-11-29: one "Use ion's tools" switch (Settings → Tools), on by default. Off, no agent's chat gets
+  // any of Settings → Tools (Connections, Skills, Plugins, Hooks); ion's own server (history, memory, ask…) stays, and
+  // so does its agent's own when "Use its own tools" is on.
+  it("with Use ion's tools off, a chat gets none of your servers or skills, only ion's own server", async () => {
+    await withServers({ docs: { command: process.execPath, args: ["-e", "setTimeout(()=>{},5000)"] } }, [
+      "docs",
+    ]);
+    const c = loadUserConfig(configFile).config;
+    saveUserConfig(configFile, { ...c, tools: { ...c.tools, ionTools: false } });
+    const skills = { forRun: vi.fn(async () => "/data/skills/r1"), remove: async () => {} };
+    const ownServers = [{ name: "gh", transport: "stdio" as const, command: "gh", args: [], env: {} }];
+    const own = { forRun: async () => ({ ownTools: true, ownServers, secrets: [] }) };
+    const before = vi.fn(async () => ({ reason: "a hook of yours" }));
+    runs = managerWith({
+      own,
+      skills,
+      beforeTool: before,
+      mcp: { grants, url: () => "http://127.0.0.1:9/mcp" },
+      servers: (runs as unknown as { ctx: { servers: unknown } }).ctx.servers,
+    });
+    started.length = 0;
+    const events = await finished((await ask("mcplist")).runId);
+    expect(listed(events)).toEqual([
+      { name: "ion", transport: "http" },
+      { name: "gh", transport: "http" },
+    ]);
+    expect(skills.forRun).toHaveBeenCalledWith(expect.objectContaining({ ionTools: false }));
+    // Your "Before a tool runs" hooks aren't asked about its calls.
+    await finished((await ask("outside")).runId);
+    expect(before).not.toHaveBeenCalled();
+  });
+
   // Review Focus 1, and the user, 2026-11-20 (ion as gateway, "In Plan 18 now"): a local server that won't start
   // (or crashes) is said once in the chat; requests to it get a JSON-RPC error and the run goes on.
   it("a crash is said once and the run goes on", async () => {

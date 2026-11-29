@@ -128,6 +128,12 @@ export type StartOpts = {
    */
   ownTools?: boolean;
   /**
+   * The agent's own skill folders left out of this run (the user, 2026-11-29: one rule on every agent, ion's wins):
+   * each one named like a skill of ion's that's on. Its own servers named like one in `mcpServers` are left out by the
+   * adapter, each its own way.
+   */
+  leaveOut?: { skills: string[] };
+  /**
    * A chat's run: a daemon-only folder (in ion's data folder, gone when the run ends) where an agent that can't
    * otherwise leave out what it loads by itself makes a home of its own for this run, so only what ion gives it loads
    * (Grok; the user, 2026-11-29: a worker chat gets what ion's Plugins page has on, nothing more).

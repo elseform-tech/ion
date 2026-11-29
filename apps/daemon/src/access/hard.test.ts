@@ -767,3 +767,51 @@ describe("refused or wary", () => {
       expect(kind(cmd(x), c), x).toBe(null);
   });
 });
+
+// Grok live check, 2026-11-29: a Grok chat's question to you (`ion__ask`) was refused as "Touches ion's own files": its
+// text named ~/.grok/config.toml, and a call that doesn't only read and names a path in ~/.grok counted as touching
+// ion's hook there. ion's own tools only reach ion's server (by the run's key), never a file their words name; real
+// reads of ion's folders are still refused.
+describe("ion's own tools", () => {
+  const ionTool = (toolName: string, input: Record<string, unknown>, mcpServer = "ion"): ApprovalRequest => ({
+    ...cmd("x"),
+    toolName,
+    kind: "mcp",
+    mcpServer,
+    input,
+  });
+  const question = {
+    question: "May I read ~/.grok/config.toml, ~/.grok/hooks/ion-gate.json and /data/ion.db?",
+    options: ["Yes", "No"],
+  };
+
+  it("are never refused as ion's files for what their words name, by each agent's name for them", () => {
+    // Grok and opencode: `ion__ask`; Codex and Claude Code: `mcp__ion__ask`.
+    for (const name of ["ion__ask", "mcp__ion__ask"])
+      expect(hardRuleFor(ionTool(name, question), ctx), name).toBeNull();
+    const note = { name: "setup", text: "ion keeps its data in /data and its config in ~/.config/ion" };
+    for (const name of ["ion__memory_write", "mcp__ion__memory_write", "ion__start_thread"])
+      expect(hardRuleFor(ionTool(name, note), ctx), name).toBeNull();
+  });
+
+  it("only by their exact names, on ion's own server", () => {
+    // Another server's tool, or a tool ion doesn't have, is checked as before.
+    expect(denied(ionTool("notion__ask", question, "notion"))).toBe(true);
+    expect(denied(ionTool("mcp__notion__ask", question, "notion"))).toBe(true);
+    expect(denied(ionTool("ion__read_file", { path: "/data/ion.db" }))).toBe(true);
+    expect(denied(ionTool("ion__ask", question, "other"))).toBe(true);
+    expect(denied({ ...ionTool("ion__ask", question), kind: "command" })).toBe(true);
+  });
+
+  it("leave real reads of ion's folders refused", () => {
+    expect(denied(cmd("cat /data/ion.db"))).toBe(true);
+    expect(denied(cmd("cat ~/.grok/hooks/ion-gate.json"))).toBe(true);
+    const read: ApprovalRequest = {
+      ...cmd("x"),
+      toolName: "read_file",
+      kind: "read",
+      input: { path: "/data/ion.db" },
+    };
+    expect(denied(read)).toBe(true);
+  });
+});

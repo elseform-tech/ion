@@ -192,8 +192,8 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
  * given (a start with no web's command line and env: Task 2 review, Minor 7, neither drops the other).
  */
 function withSkills(h: AcpHarness, opts: StartOpts, o: Partial<ConnectOpts>): Partial<ConnectOpts> {
-  if (!opts.pluginDir || !h.skills) return o;
-  const s = h.skills(opts.pluginDir, !!opts.ownTools, o.args ?? h.args);
+  if (!h.skills || opts.bare || opts.lean) return o;
+  const s = h.skills(opts.pluginDir, !!opts.ownTools, o.args ?? h.args, precedence(opts));
   const lastEnv = { ...o.lastEnv, ...s.env };
   return { ...o, ...(s.args ? { args: s.args } : {}), ...(Object.keys(lastEnv).length ? { lastEnv } : {}) };
 }
@@ -230,8 +230,14 @@ function ownStart(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
 /** A chat's run in a home of ion's making, where the harness has one (Grok; the user, 2026-11-29). */
 function chatHome(h: AcpHarness, opts: StartOpts, gate: GateEnv | undefined) {
   if (!opts.agentHome || !h.chat || opts.bare) return undefined;
-  return h.chat(opts.agentHome, { own: !!opts.ownTools, ...(gate ? { gate } : {}) });
+  return h.chat(opts.agentHome, { own: !!opts.ownTools, ...(gate ? { gate } : {}), ...precedence(opts) });
 }
+
+/** ion's servers' names and the agent's own skills left out: ion's wins (the user, 2026-11-29). */
+const precedence = (opts: StartOpts) => ({
+  servers: (opts.mcpServers ?? []).map((s) => s.name),
+  leaveOut: opts.leaveOut?.skills ?? [],
+});
 
 /** The model and effort a start asks for: yours, else (ion's judge) the harness's fast model and low effort. */
 function wanted(h: AcpHarness, opts: StartOpts): { model: string | null; effort: StartOpts["effort"] } {

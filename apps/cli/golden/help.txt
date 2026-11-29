@@ -337,6 +337,8 @@ Commands:
                               or muted
   avoid <agent> [on|off]      Avoid an agent unless you ask for it
   own-tools <agent> [on|off]  Let an agent use its own tools too (on by default)
+  ion-tools [on|off]          Give every agent's chats ion's tools (on by
+                              default)
   help [command]              display help for command
 
 ---
