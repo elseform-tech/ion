@@ -15,13 +15,19 @@ const refused = (e: unknown): never => fail(e instanceof ApiCallError ? e.messag
  * Answers, then shows the chat's reply as it comes, to its end (Plan 21 audit, 2026-11-23: after `ion answer` no
  * command could show what the chat said next). A question ion doesn't know is refused as before.
  */
-async function answerAndFollow(c: IonClient, needId: string, pick: Pick, scope: Scope): Promise<number> {
+export async function answerAndFollow(
+  c: IonClient,
+  needId: string,
+  pick: Pick,
+  scope: Scope,
+): Promise<number> {
   const need = (await c.call("needs.list", {}).catch(refused)).find((n) => n.needId === needId);
   const answer = async () => {
     await c.call("need.answer", { needId, ...pick, scope }).catch(refused);
     process.stdout.write("Answered\n");
   };
-  if (!need) return answer().then(() => 0);
+  // ion's sandbox question: nothing follows its answer in the chat.
+  if (!need || need.sandbox) return answer().then(() => 0);
   return (await follow(c, { chatId: need.chatId, runId: null }, false, answer)).code;
 }
 

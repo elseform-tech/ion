@@ -77,7 +77,7 @@ function Details(p: {
   return (
     <div className="qd">
       {/* An agent's question carries its context itself; a call ion stopped shows what it would run. */}
-      {p.q.blocked && p.q.why && <Why text={p.q.why} />}
+      {(p.q.blocked || p.q.sandbox) && p.q.why && <Why text={p.q.why} />}
       {p.q.choices.map((c, i) => (
         <button
           type="button"
@@ -93,7 +93,7 @@ function Details(p: {
         </button>
       ))}
       <div className="qd-f">
-        <OwnAnswer busy={p.busy} onSend={(text) => p.answer({ text })} />
+        {!p.q.sandbox && <OwnAnswer busy={p.busy} onSend={(text) => p.answer({ text })} />}
         <Keep q={p.q} on={p.always} set={p.setAlways} />
       </div>
     </div>

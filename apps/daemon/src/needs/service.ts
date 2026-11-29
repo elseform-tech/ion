@@ -42,7 +42,8 @@ export class NeedsService {
         kind: "ask",
         summary: r.question,
         detail: r.why ?? null,
-        dedupeKey: `ask:${needId}`,
+        // ion's sandbox question is marked by its key (needs view: `sandbox`), so `ion answer` doesn't wait on the chat.
+        dedupeKey: `${r.sandbox ? "sandbox" : "ask"}:${needId}`,
         choices: r.choices,
         ...(r.blocked ? { blocked: true } : {}),
         ...(r.noRemember ? { noRemember: true } : {}),

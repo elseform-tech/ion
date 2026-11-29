@@ -220,6 +220,20 @@ describe("QuestionBar", () => {
       "No",
     ]);
   });
+  // Security review, 2026-11-29: ion's sandbox question takes only its own options (no words of yours), and shows what
+  // it would run.
+  it("a sandbox question has no free text, and shows what would run", () => {
+    const q = {
+      ...question,
+      sandbox: true as const,
+      noRemember: true as const,
+      why: "npx -y pw@1.0.0",
+      choices: ["Allow once", "No"].map((label) => ({ label, consequence: label })),
+    };
+    bar(q);
+    expect(screen.queryByRole("textbox", { name: "Your own answer" })).toBeNull();
+    expect(screen.getByText("npx -y pw@1.0.0")).toBeTruthy();
+  });
   // Plan 09: a question from an ion thread carries its ion's note.
   it("shows the ion's note under the question", () => {
     const { container } = bar({ ...question, note: "storefront's ion: first time this comes up" });

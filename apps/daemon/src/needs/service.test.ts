@@ -32,6 +32,14 @@ beforeEach(() => {
 });
 
 describe("NeedsService", () => {
+  // Security review, 2026-11-29: `ion answer` waited for the chat to go on after ion's sandbox question, then said
+  // "The chat goes on later." Its question is marked, so the CLI just answers it.
+  it("marks ion's sandbox question", () => {
+    needs.raiseAsk({ ...question, sandbox: true });
+    needs.raiseAsk(question);
+    expect(needs.open().map((n) => n.sandbox ?? false)).toEqual([true, false]);
+  });
+
   it("raises a question and answers it once", () => {
     const id = needs.raiseAsk(question);
     expect(needs.open()).toMatchObject([

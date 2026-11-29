@@ -383,6 +383,8 @@ export type NeedInfo = {
   blocked?: boolean;
   /** Its answer can't be remembered (the action's input was cut): no Remember. */
   noRemember?: true;
+  /** ion's own question about its sandbox (a hook's write, a server's start): nothing follows its answer in the chat. */
+  sandbox?: true;
   /** In an ion thread: the project's ion's one line of context. */
   via?: { note: string };
   raisedAt: string;
