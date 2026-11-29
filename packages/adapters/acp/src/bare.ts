@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events";
+import { realpathSync } from "node:fs";
+import { sep } from "node:path";
 import type { Rpc } from "@ion/adapter-kit";
 import {
   type AgentCaps,
@@ -35,16 +37,29 @@ type Warm = {
   ready: Promise<Spawned & { caps: AgentCaps }>;
   routes: Map<string, Routes>;
   idle?: NodeJS.Timeout;
+  /** A folder of the daemon that started it (the judge's own, or its sandbox's data folder), so its close stops it. */
+  owner?: string;
 };
 
 /** ion's warm judges: one agent process per harness, folder, sandbox and env. */
 const warm = new Map<string, Warm>();
 
-/** Stops every warm agent (tests; the daemon's end stops them with it). */
-export function closeWarm(): void {
-  for (const [key, w] of warm) {
-    warm.delete(key);
-    void w.ready.then((a) => a.child.kill()).catch(() => {});
+/**
+ * Stops the warm agents a daemon with this data folder started (its close; the user, 2026-11-29: ion's Grok judge
+ * outlived the daemon), or every one (tests).
+ */
+export function closeWarm(dataDir?: string): void {
+  const dirs = dataDir === undefined ? null : [dataDir, real(dataDir)];
+  const under = (p?: string) => !!p && !!dirs?.some((d) => p === d || p.startsWith(d + sep));
+  for (const [key, w] of warm) if (!dirs || under(w.owner)) stop(key, w);
+}
+
+/** A folder's real path (macOS's /var is /private/var), or itself when it's gone. */
+function real(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
   }
 }
 
@@ -73,12 +88,19 @@ class SessionChild extends EventEmitter {
  * for every verdict made Grok's judge time out): the agent for this harness, sandbox and env, started once,
  * and a fresh session in it per verdict. Its end closes the session and has the agent forget it.
  */
-export async function bareConnect(h: AcpHarness, bin: string, o: ConnectOpts): Promise<Connection> {
+export async function bareConnect(
+  h: AcpHarness,
+  bin: string,
+  o: ConnectOpts,
+  owner?: string,
+): Promise<Connection> {
   // Not its folder: each verdict's session opens in a folder of its own (PR #25 review, 2026-11-22).
   const key = JSON.stringify([h.id, bin, o.args ?? null, o.sandbox ?? null, o.envDrop ?? null]);
   let w = warm.get(key);
   if (!w) {
     w = warmUp(h, bin, o, key);
+    const by = owner ?? o.sandbox?.dataDir;
+    if (by) w.owner = by;
     warm.set(key, w);
   }
   clearTimeout(w.idle);

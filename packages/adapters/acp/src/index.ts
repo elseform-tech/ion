@@ -21,7 +21,7 @@ import {
   setOption,
   setUpOutside,
 } from "./connection.js";
-import { bareConnect, REFUSE_ALL } from "./bare.js";
+import { bareConnect, closeWarm, REFUSE_ALL } from "./bare.js";
 import type { AcpHarness } from "./harnesses.js";
 import { startAcpSession } from "./session.js";
 
@@ -121,6 +121,7 @@ export function createAcpAdapter(h: AcpHarness, deps: AcpDeps = {}): HarnessAdap
     mcpTransports: { http: h.mcpHttp ?? true },
     ...ownOf(h),
     start: (opts) => startAcp(h, binary(), deps, opts),
+    stopWarm: (dataDir) => closeWarm(dataDir),
   };
 }
 
@@ -164,7 +165,7 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
   // The chat's folder, session, MCP server, gate and env (ConnectOpts reads only those). ion's judge (bare): a
   // session of a warm agent with no tools, on the harness's fast model and low effort.
   const c = opts.bare
-    ? await bareConnect(h, path, bareOpts(h, opts, deps.startTimeoutMs))
+    ? await bareConnect(h, path, bareOpts(h, opts, deps.startTimeoutMs), opts.bareHome)
     : await connect(h, path, {
         ...{ ...opts, ...withSkills(h, opts, ownStart(h, opts)) },
         timeoutMs: deps.startTimeoutMs,

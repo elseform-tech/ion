@@ -140,6 +140,38 @@ describe("a bare start (ion's judge) on an ACP agent", () => {
     expect(opened[0]!.args).toEqual(["--bare-profile", home]);
   });
 
+  // The user, 2026-11-29: ion's Grok judge (`grok … --agent-profile …/ion-judge.md`) outlived the daemon that started
+  // it, so the evals said "left 1 process". A daemon's close stops its own warm agents (by its data folder), never
+  // another daemon's.
+  it("stops the warm agents of one data folder only", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
+    const log = join(base, "log");
+    process.env.FAKE_ACP_RECORD = log;
+    const box = (dataDir: string) => ({
+      kind: "none" as const,
+      paths: { deny: [], read: [], write: [base], noWrite: [] },
+      dataDir,
+    });
+    await verdict(judge, mkdtempSync(join(base, "s-")), { sandbox: box(join(base, "one")) });
+    await verdict(judge, mkdtempSync(join(base, "s-")), { sandbox: box(join(base, "two")) });
+    const [one, two] = rows(log)
+      .filter((r) => r.cwd)
+      .map((r) => r.pid!);
+    const alive = (pid: number) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(alive(one!) && alive(two!)).toBe(true);
+    closeWarm(join(base, "one"));
+    await until(() => !alive(one!));
+    expect(alive(one!)).toBe(false);
+    expect(alive(two!)).toBe(true);
+  });
+
   it("starts with the harness's bare arguments, every tool refused, on its fast model", async () => {
     const cwd = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
     const log = join(cwd, "log");

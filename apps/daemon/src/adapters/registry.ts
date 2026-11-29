@@ -88,6 +88,11 @@ const entryOf = (id: string): HarnessEntry | undefined => {
   return e;
 };
 
+/** Stops the warm judge agents a daemon with this data folder started, on every agent made so far (its close). */
+export function stopWarmAgents(dataDir: string): void {
+  for (const e of made.values()) e.adapter.stopWarm?.(dataDir);
+}
+
 /** Every harness ion knows (the fake one only for tests). */
 export function harnessIds(): string[] {
   return [...Object.keys(ENTRIES), ...(process.env.ION_ALLOW_FAKE === "1" ? ["fake"] : [])];
