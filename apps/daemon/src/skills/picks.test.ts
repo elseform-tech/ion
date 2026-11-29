@@ -27,31 +27,59 @@ const at = {
   own: [{ name: "playwright" }],
 };
 
-// The user, 2026-11-21: "/" lists the chosen agent's own skills and commands plus ion's; "@" its servers.
+// The user, 2026-11-21: "/" lists the chosen agent's own skills and commands plus ion's; "@" its servers. The user,
+// 2026-11-29: one rule on every agent, ion's wins, so ion's come first, then the agent's own.
 describe("/ lists the chat's skills and filters", () => {
-  it("lists the agent's own first, then ion's that are on; servers it can use", () => {
+  it("lists ion's that are on first, then the agent's own; servers it can use", () => {
     const p = chatPicks("claude-code", at);
     expect(p.skills.map((s) => [s.name, s.kind, s.from])).toEqual([
+      ["pdf", "skill", "ion"],
       ["review", "command", "own"],
       ["mine", "command", "own"],
       ["brainstorm", "skill", "own"],
-      ["pdf", "skill", "ion"],
     ]);
     expect(p.servers.map((s) => [s.name, s.from])).toEqual([
-      ["playwright", "own"],
       ["everything", "ion"],
+      ["playwright", "own"],
     ]);
     // Codex's own skill reaches Codex only; ion's that are on reach every agent (as their text).
-    expect(chatPicks("codex", { ...at, commands: [] }).skills.map((s) => s.name)).toEqual(["deploy", "pdf"]);
+    expect(chatPicks("codex", { ...at, commands: [] }).skills.map((s) => s.name)).toEqual(["pdf", "deploy"]);
   });
 
-  // The user, 2026-11-22: "/" inherits each agent's own skills; Grok's own come first in a Grok chat, then ion's.
-  it("a Grok chat lists Grok's own skills, then ion's", () => {
+  // The user, 2026-11-22: "/" inherits each agent's own skills; the user, 2026-11-29: after ion's.
+  it("a Grok chat lists ion's skills, then Grok's own", () => {
     const ship = skill("ship", { whose: "grok", readers: ["grok-build"], own: "grok-build" });
     const p = chatPicks("grok-build", { ...at, skills: [...SKILLS, ship], commands: [] });
     expect(p.skills.map((s) => [s.name, s.from])).toEqual([
-      ["ship", "own"],
       ["pdf", "ion"],
+      ["ship", "own"],
+    ]);
+  });
+
+  // The user, 2026-11-29: a skill of ion's that's on and one of the agent's own with the same name: ion's is listed
+  // (once) and is the one a pick hands over; a server of ion's and one of the agent's own with one name: ion's.
+  it("lists ion's of a shared name, not the agent's own, and a pick gets ion's", () => {
+    const theirs = skill("pdf", {
+      id: "~/.grok/skills/pdf",
+      whose: "grok",
+      readers: ["grok-build"],
+      own: "grok-build",
+      hash: "g",
+    });
+    const both = {
+      ...at,
+      skills: [...SKILLS, theirs],
+      commands: [],
+      own: [{ name: "everything" }, { name: "playwright" }],
+    };
+    const p = chatPicks("grok-build", both);
+    expect(p.skills.map((s) => [s.name, s.from])).toEqual([["pdf", "ion"]]);
+    expect(p.servers.map((s) => [s.name, s.from])).toEqual([
+      ["everything", "ion"],
+      ["playwright", "own"],
+    ]);
+    expect(resolvePicks("grok-build", both, { skills: ["pdf"] }).skills).toEqual([
+      { name: "pdf", kind: "skill", body: "Fill with fill.py." },
     ]);
   });
 
