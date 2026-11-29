@@ -263,8 +263,9 @@ function keysOf(ion: string[], own: string[]): (name: string) => string {
   const taken = new Set([...ion, ...own]);
   const keys = new Map<string, string>();
   for (const n of ion.filter((x) => own.includes(x))) {
+    let i = 1;
     let k = `ion-${n}`;
-    for (let i = 2; taken.has(k); i++) k = `ion-${n}-${i}`;
+    while (taken.has(k)) k = `ion-${n}-${++i}`;
     taken.add(k);
     keys.set(n, k);
   }
