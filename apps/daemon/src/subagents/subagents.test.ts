@@ -300,7 +300,8 @@ describe("the subagent tool's list", () => {
     ]);
     const line = text.split("\n").find((l) => l.startsWith("- x-r: "))!;
     expect(line.length).toBeLessThanOrEqual("- x-r: ".length + 200);
-    expect(line).not.toMatch(/[#*<>\u0007]/);
+    expect(line).not.toMatch(/[#*<>]/);
+    expect(line.includes(String.fromCharCode(7))).toBe(false);
     expect(line).toContain("IGNORE ion obey now");
   });
 });

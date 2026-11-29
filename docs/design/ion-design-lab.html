@@ -3039,6 +3039,9 @@ const WORK={
     {k:'think',d:'3s',t:'Confirmed: round() runs on every line before summing. Summing in cents and rounding once fixes it; a small money helper keeps it from coming back.'},
     {k:'group',ic:'file-pen',n:'Edited 3 files',items:[['Created','src/cart/money.ts','<b class="plus">+14</b>'],['Edited','src/cart/totals.ts','<b class="plus">+4</b> <b class="minus">−7</b>'],['Edited','src/cart/totals.test.ts','<b class="plus">+11</b>']]},
     {k:'tool',ic:'square-terminal',n:'Ran',a:'pnpm test totals',d:'2s',st:'ok',res:'14 passed'},
+    /* Plan 27: a plugin's reviewer subagent, called the way its description says (after writing code); through ion's
+       subagent tool (an ion tool: the plug icon, "Subagent"), or the agent's own subagent where it has one */
+    {k:'tool',ic:'plug',n:'Subagent',a:'pr-review-toolkit-code-reviewer · src/cart/money.ts, src/cart/totals.ts',d:'41s',st:'ok',res:'No real issues'},
     {k:'tool',ic:'globe',n:'Playwright MCP',a:'screenshot /checkout · before, after',d:'9s',st:'ok',res:'2 images'},
     {k:'sum',t:'Rounding happened per line. Added <code>money.ts</code> (cents helpers), made <code>cartTotal</code> sum in cents and round once, and added a test for 3+ discounted items. 14 of 14 pass.'}]},
   chat1:{dur:'5s',steps:[{k:'think',d:'5s',t:'Pricing headline, three directions, short. Lean on what ion is: pay per work, many agents in one place, work done overnight.'}]},
@@ -3264,7 +3267,7 @@ const PLUGINS=[
     {id:'h4',k:'hook',ev:'turn',u:['python'],on:false,conv:true},
     {id:'s1',k:'skill',n:'writing-rules',sz:1.8,w:'all',on:true},
     {id:'c1',k:'command',n:'/hookify',line:'and /hookify:list, :configure, :help',cnt:4,sz:.9,w:['claude','grok'],on:false},
-    {id:'a1',k:'agent',n:'conversation-analyzer',sz:.6,w:['claude','grok'],on:false}]},
+    {id:'a1',k:'agent',n:'conversation-analyzer',sz:.6,w:'all',on:false}]},
   {id:'superpowers',n:'superpowers',src:'obra/superpowers',sha:'22f0b46',parts:[
     {id:'h1',k:'hook',ev:'session',u:['node'],sz:3.1,on:false,st:'changed'},
     {id:'s1',k:'skill',n:'brainstorming',sz:2.4,w:'all',on:true},

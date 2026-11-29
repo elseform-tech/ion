@@ -260,7 +260,8 @@ tiny turns; below). A made-up plugin, `probe-kit` (a 15-line stdio server answer
 | hookify `PostToolUse`, `UserPromptSubmit`, `Stop` | ion (after a call, before a message, at a turn's end) | ion runs them | ion | ion | ion |
 | hookify's four hooks: rules on the conversation (`transcript`) | — | full | Claude Code only (muted note) | same | same |
 | hookify `writing-rules` skill | each agent natively | SDK plugin | `skills/extraRoots/set` | `--plugin-dir` | `skills.paths` (**read live**) |
-| hookify 4 commands, 1 subagent; feature-dev 1 command, 3 subagents | the agents that read them | yes | — | yes | — |
+| hookify 4 commands; feature-dev 1 command | labelled for Claude Code and Grok; not given to runs yet (found in Plan 27) | — | — | — | — |
+| a plugin's subagents (hookify 1, feature-dev 3, pr-review-toolkit 6) | each agent its own way; Codex through ion (Plan 27, below) | run plugin `agents/` | ion's `subagent` tool | `--plugin-dir` `agents/` | inline `agent` config |
 | superpowers 15 skills (14 in the research) | each agent natively | yes | yes | yes | yes |
 | superpowers `SessionStart` | ion, once per new agent session | ion | ion | ion | ion |
 | security-guidance `SessionStart`, `UserPromptSubmit`, `PostToolUse` on edits | ion, labelled "runs Python · runs a shell · network · uses your Claude account" | ion | ion | ion | ion |
@@ -290,7 +291,9 @@ and I can't call a tool named marker"), and Grok's ion process started without `
 - **security-guidance is split, not Claude-only.** Three of its nine hooks use no Claude-only field, so ion offers to
   run them (off, labelled with the network and your Claude account); the six with `if`, `asyncRewake` or PowerShell
   are Claude Code only.
-- **Commands and subagents go to Claude Code and Grok Build only.** opencode's `command` table isn't used.
+- **Commands go to Claude Code and Grok Build only** (labelled; Plan 27 found they never reached a run: the parts were
+  listed in `forRun().native`, which nothing read). opencode's `command` table isn't used. Subagents run on every
+  agent since Plan 27 (below).
 - **hookify's rules on the conversation fire on Claude Code only.** Its scripts read `transcript_path` in
   `core/rule_engine.py`, a module they import; a rule on `transcript` never matches with ion's `null`. Its Bash and file
   rules work everywhere, so its hooks carry a muted note, "Rules on the conversation: Claude Code only" (2026-11-29),
