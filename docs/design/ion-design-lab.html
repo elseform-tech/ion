@@ -951,6 +951,8 @@ button.arow:hover{background:var(--hover)}
 .trow .tname+.chip{margin-left:6px;padding:0 8px;line-height:18px}.trow .acts2{align-items:center;justify-content:flex-end;min-width:150px}.trow.dim{opacity:.55}.seg.whose{display:flex;width:max-content;margin:0 0 10px}.seg.whose button{display:inline-grid;place-items:center}.seg.whose canvas{width:16px;height:16px;display:block}.trow .s .part+.part::before{content:" · "}
 .tmore{position:relative}.tmore .pmenu{top:50%;left:auto;right:calc(100% + 4px);transform:translateY(-50%);min-width:120px}
 .trow .s code{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* Tools → Sandbox: each thing you let past ion's sandbox, item by item (the user, 2026-11-29) */
+.sbx{list-style:none;margin:6px 0 0;padding:0}.sbx li{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink);min-height:26px}.sbx li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.sbx li .ib{width:24px;height:24px}.sbx li .ib .lucide{width:14px;height:14px}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
 /* Plan 24 Task 6: Plugins. Installed or Discover beside the kind tabs; a plugin row opens to its parts (indented under
@@ -1636,11 +1638,13 @@ export function sumLines(lines: Line[]) {
           </div>
         </section>
 
-        <!-- ion's own question when its sandbox blocked something (the user, 2026-11-29: ion doesn't loosen its sandbox by
-             default; it asks when blocked). A hook's write outside the chat's folder was refused, or a local server
-             couldn't start (playwright's Chrome aborts under sandbox-exec). Allow once (its next run), Always (until what
-             it runs changes; the row then shows the shield-off icon, a click takes it back), No (not asked again in this
-             chat). Every option stays on the bar; no Always box (Always is a choice). -->
+        <!-- ion's own question when its sandbox blocked something and no one who approved the call covers it (the user,
+             2026-11-29: learned from macOS, never from the program's words; ask only on a real risk). Full and Auto's
+             judge allow what fits the call for the chat, said in the step instead ("ion let Log write to ~/logs/hook.log:
+             fits "npm test", which the judge allowed"). Asked: what the judge didn't allow, and an agent's settings (only
+             ever your click, in both modes), with why under the question. Allow once (this chat), Always (this project,
+             until what it runs changes; listed in Settings → Tools → Sandbox, item by item), No (not asked again in this
+             chat). An agent's holds from its next run. Every option stays on the bar. -->
         <section class="chat" data-screen="sandbox" hidden>
           <div class="head"><span class="title">Release notes</span><span class="muted">storefront</span><span class="sp"></span></div>
           <div class="split solo">
@@ -1652,22 +1656,21 @@ export function sumLines(lines: Line[]) {
               <div class="foot"><div class="fcol">
                 <div class="qbox" role="group" aria-label="Question">
                   <div class="qhead">
-                    <span class="qq" title="playwright couldn't start in ion's sandbox. Loosen it? ion's own files stay out of its reach.">playwright couldn't start in ion's sandbox. Loosen it? ion's own files stay out of its reach.</span>
+                    <span class="qq" title="opencode was blocked by ion's sandbox: write to an agent's settings (~/.cache/opencode/models.json). Allow these?">opencode was blocked by ion's sandbox: write to an agent's settings (~/.cache/opencode/models.json). Allow these?</span>
                     <button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button>
                   </div>
                   <div class="qd">
-                    <button type="button" class="qopt" title="Its next run only"><b>Allow once</b><span>Its next run only</span></button>
-                    <button type="button" class="qopt" title="Until what it runs changes, or you take it back in Settings"><b>Always</b><span>Until what it runs changes, or you take it back in Settings</span></button>
+                    <div class="why clamp" role="button" tabindex="0" aria-expanded="false">lets it change opencode's settings, which run every time</div>
+                    <button type="button" class="qopt" title="This chat, from its next run"><b>Allow once</b><span>This chat, from its next run</span></button>
+                    <button type="button" class="qopt" title="This project, until what it runs changes; take it back in Settings"><b>Always</b><span>This project, until what it runs changes; take it back in Settings</span></button>
                     <button type="button" class="qopt" title="Not asked again in this chat"><b>No</b><span>Not asked again in this chat</span></button>
                   </div>
                 </div>
-                <!-- the same question for a hook: "Let Log write outside the chat's folder?". Security review, 2026-11-29:
-                     a server asks in two steps, on what its own process did. First a looser sandbox (above: ion's files,
-                     the agents' config, starting apps and Apple Events stay out of reach); only if it still can't start,
-                     "Run playwright with no sandbox? It could read ion's own files." with what it runs under the question
-                     (its why line, as a stopped call's input shows). No free text on these cards; no Always for what can
-                     change under the same command (a worktree script, an unpinned npx package): Allow once or No. -->
-                <div class="cbox">
+                <!-- a hook or a server asks the same way: "Log was blocked by ion's sandbox: write to ~/notes.txt. Allow
+                     these?", with the judge's reason under it ("ion's judge: not needed for npm test"). ion's folders are
+                     never offered: "Log tried to reach ion's files: not allowed" is a line in the step. On Linux (no report
+                     from the OS) #62's questions stay: "Let Log write outside the chat's folder?" and a server's two steps.
+                     No free text; no Always for what can change under the same command: Allow once or No. -->                <div class="cbox">
                   <textarea aria-label="Message" placeholder="Reply…" rows="1" disabled></textarea>
                   <div class="bar">
                     <button class="pill bpill" type="button" data-brain="code" aria-haspopup="dialog"></button>
@@ -3174,7 +3177,7 @@ let NEEDS=[
   {id:'store',k:'mobile-app',t:'App Store rejected 2 screenshots',p:'mobile-app',sub:'Needs new 6.7-inch captures',acts:[['Open chat','open'],['Retake them','done']]},
   {id:'tw4',k:null,chat:'ask',t:'Keep the old breakpoints?',p:'storefront',sub:'Tailwind 4 migration',acts:[['Open chat','open'],['Keep them','done']]},
   /* ion's own, when its sandbox blocked a server (the user, 2026-11-29) */
-  {id:'pw',k:null,chat:'sandbox',t:'playwright couldn’t start in ion’s sandbox. Loosen it?',p:'storefront',sub:'Release notes',acts:[['Open chat','open'],['Allow once','done']]}];
+  {id:'pw',k:null,chat:'sandbox',t:'opencode was blocked by ion’s sandbox: write to an agent’s settings. Allow these?',p:'storefront',sub:'Release notes',acts:[['Open chat','open'],['Allow once','done']]}];
 /* evidence that travels with a pin, so you can decide from the pin */
 const EVID={mig:{code:'ALTER TABLE payments\n  ADD COLUMN idempotency_key text UNIQUE;\nCREATE INDEX CONCURRENTLY payments_idem_idx …',note:'Dry run on staging: 0.4 s · no table locks · 0 rows changed',files:[['0042_idempotency.sql','sql'],['dry-run.log',null]]}};
 const needsOf=k=>NEEDS.filter(n=>n.k===k), needsIn=p=>NEEDS.filter(n=>n.p===p);
@@ -3293,6 +3296,11 @@ const CATALOGS=[
 const CAT_SUGG=[{n:'superpowers-marketplace',url:'github.com/obra/superpowers-marketplace',d:'Skills and workflows for planning, testing and debugging'}];
 let plugView='installed', plugOpen=new Set(['hookify']), catOpen=new Map(), plugAsk='commit-guard', catAdd=false, plugUpd=null, plugQ='', plugCat='', plugReview=null;
 let toolTab='mcp', keyOpen=null, toolAt=null, toolWho='all';
+/* Always past ion's sandbox, as Settings → Tools → Sandbox lists them: hook, connection or agent, its project */
+const SBOX=[
+  {n:'Log',k:'webhook',w:'Hook',p:'storefront',items:['write to ~/logs/hook.log']},
+  {n:'playwright',k:'plug-zap',w:'Connection',p:'storefront',items:['write to ~/Downloads/release-notes.pdf']},
+  {n:'opencode',k:'bot',w:'Agent',p:'storefront',items:['write to an agent’s settings (~/.cache/opencode/models.json)','start /usr/local/bin/terraform']}];
 /* whose faces: ion's, then each agent's ("From Claude Code") */
 const tfaces=w=>w.map(a=>a==='ion'?'<span title="ion"><canvas class="av" data-ion="lead" aria-hidden="true"></canvas></span>':`<span title="From ${esc(LIB[a].name)}"><canvas class="av" data-bot="${a}" aria-hidden="true"></canvas></span>`).join('');
 const twho=x=>toolWho==='all'||x.who.includes(toolWho);
@@ -3386,20 +3394,25 @@ const TBODY={
   hooks:()=>TOOLS.hooks.map(([ev,n])=>`<div class="srow ev"><div class="g">${n}</div><button class="ib" type="button" title="Add" aria-label="Add to ${n}"><i data-lucide="plus"></i></button></div>`
     +(ev==='tool.before'?trow('shield-check','Auto-approval','Built in'):'')+(HEV[ev]?plugHooks(HEV[ev]):'')
     +(TOOLS.mine[ev]||[]).map(h=>trow('webhook',h.n,h.st,`<code title="${esc(h.run)}">${esc(h.run)}</code>`,'',`${h.last?`<span class="s">${h.last}</span>`:''}${tout('hook:'+h.id,h)}${tsw('hook',h)}<div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(h.n)}"><i data-lucide="ellipsis"></i></button></div>`,h)).join('')).join(''),
+  /* what you let past ion's sandbox with Always (the user, 2026-11-29): each thing, by kind and project, item by item;
+     an x takes one back (asked again next time it's blocked). What the judge or Full allowed holds for its chat only and
+     never shows here. Nothing allowed: one muted line. */
+  sandbox:()=>SBOX.length?SBOX.map((x,i)=>`<div class="trow"><span class="ti" title="${x.w}"><i data-lucide="${x.k}"></i></span><div><span class="tname">${esc(x.n)}</span><div class="s">${esc(x.p)}</div><ul class="sbx">${x.items.map((it,j)=>`<li><span title="${esc(it)}">${esc(it)}</span><button class="ib" type="button" title="Take back" aria-label="Take back: ${esc(it)}" data-sbx="${i}:${j}"><i data-lucide="x"></i></button></li>`).join('')}</ul></div><span class="hsup"></span><div class="acts2"></div></div>`).join(''):'<div class="srow"><span class="g s">Nothing allowed</span></div>',
   /* skills: whose each is, by face as Connections shows them; ion's have a switch, an agent's own none */
   skills:()=>TOOLS.skills.filter(twho).map(s=>s.who[0]==='ion'?trow('book-open',s.n,s.st,`<span class="clamp" title="${esc(s.d)}">${esc(s.d)}</span>${stok(s)}`,tfaces(s.who),tsw('skills',s)):town('book-open',s)).join('')+(toolWho==='all'||toolWho==='ion'?plugElse('skill','book-open'):'')};
 function renderTools(){
   const el=document.getElementById('sTools'); if(!el) return;
   const who=[['all','All'],['ion','ion'],...HARNESSES.filter(h=>HCONN[h].st==='on').map(h=>[h,LIB[h].name])];
-  const chips=toolTab==='hooks'||(toolTab==='plugins'&&plugView==='discover')?'':`<span class="seg sm whose" role="group" aria-label="Whose">${who.map(([id,l])=>`<button type="button" class="${toolWho===id?'on':''}" data-twho="${id}" title="${esc(l)}" aria-label="${esc(l)}">${id==='all'?'<i data-lucide="layers"></i>':id==='ion'?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':`<canvas class="av" data-bot="${id}" aria-hidden="true"></canvas>`}</button>`).join('')}</span>`;
+  const chips=toolTab==='hooks'||toolTab==='sandbox'||(toolTab==='plugins'&&plugView==='discover')?'':`<span class="seg sm whose" role="group" aria-label="Whose">${who.map(([id,l])=>`<button type="button" class="${toolWho===id?'on':''}" data-twho="${id}" title="${esc(l)}" aria-label="${esc(l)}">${id==='all'?'<i data-lucide="layers"></i>':id==='ion'?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':`<canvas class="av" data-bot="${id}" aria-hidden="true"></canvas>`}</button>`).join('')}</span>`;
   const lines=toolTab==='mcp'?'<div class="perr">mcp.json: line 12 isn’t valid JSON; showing the last good list</div><div class="perr">ion can’t read your keychain</div>':'';
   el.innerHTML=`<div>
-    <div class="tabs2"><span class="seg sm">${[['mcp','Connections','plug-zap'],['skills','Skills','book-open'],['plugins','Plugins','puzzle'],['hooks','Hooks','webhook']].map(([id,l,ic])=>`<button type="button" class="${toolTab===id?'on':''}" data-ttab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${toolTab==='plugins'?`<span class="seg sm" role="group" aria-label="Plugins">${[['installed','Installed','package-check'],['discover','Discover','compass']].map(([id,l,ic])=>`<button type="button" class="${plugView===id?'on':''}" data-pview="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span><button class="ib" type="button" data-catadd title="${plugView==='discover'?'Add catalog':'Add from URL'}" aria-label="${plugView==='discover'?'Add catalog':'Add from URL'}"><i data-lucide="plus"></i></button>`:''}${toolTab==='mcp'?'<button class="ib" type="button" title="Use on every agent" aria-label="Use on every agent"><i data-lucide="import"></i></button><button class="ib" type="button" title="Open config file" aria-label="Open config file"><i data-lucide="file-cog"></i></button>':''}</div>${chips}
+    <div class="tabs2"><span class="seg sm">${[['mcp','Connections','plug-zap'],['skills','Skills','book-open'],['plugins','Plugins','puzzle'],['hooks','Hooks','webhook'],['sandbox','Sandbox','shield-off']].map(([id,l,ic])=>`<button type="button" class="${toolTab===id?'on':''}" data-ttab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${toolTab==='plugins'?`<span class="seg sm" role="group" aria-label="Plugins">${[['installed','Installed','package-check'],['discover','Discover','compass']].map(([id,l,ic])=>`<button type="button" class="${plugView===id?'on':''}" data-pview="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span><button class="ib" type="button" data-catadd title="${plugView==='discover'?'Add catalog':'Add from URL'}" aria-label="${plugView==='discover'?'Add catalog':'Add from URL'}"><i data-lucide="plus"></i></button>`:''}${toolTab==='mcp'?'<button class="ib" type="button" title="Use on every agent" aria-label="Use on every agent"><i data-lucide="import"></i></button><button class="ib" type="button" title="Open config file" aria-label="Open config file"><i data-lucide="file-cog"></i></button>':''}</div>${chips}
     ${toolTab==='mcp'?IMPORTS.map(l=>`<div class="srow imp"><span class="g">${l}</span><button class="btn" type="button">Import</button><button class="ib" type="button" title="Dismiss" aria-label="Dismiss"><i data-lucide="x"></i></button></div>`).join('')+`<div class="group">${SHOWN.map(([n,src,run,keys,repo])=>trow('plug-zap',n,src,`<code title="${esc(run)}">${esc(run)}</code>`,'',keys.map(k=>`<span class="chip" title="Needs a key">${k}</span>`).join('')+(repo?`<button class="btn" type="button" aria-label="Import ${n}">Import</button>`:''))).join('')}<div class="srow"><span class="g"></span><button class="btn" type="button">Import these</button><button class="ib" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${lines}${toolTab==='plugins'&&catAdd?`<div class="group"><div class="srow"><input class="fin mono" placeholder="${plugView==='discover'?'Catalog URL':'Plugin URL'}" aria-label="URL"><button class="btn" type="button">Add</button><button class="ib" type="button" data-catadd title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${toolTab==='plugins'?TBODY.plugins():`<div class="group">${TBODY[toolTab]()}</div>`}</div>`;
   hydrate(el); icons(el);
 }
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-ttab]'); if(t){ toolTab=t.dataset.ttab; renderTools(); return; }
+  const sx=e.target.closest('[data-sbx]'); if(sx){ const [i,j]=sx.dataset.sbx.split(':').map(Number); SBOX[i].items.splice(j,1); if(!SBOX[i].items.length) SBOX.splice(i,1); renderTools(); return; }
   const tw=e.target.closest('[data-twho]'); if(tw){ toolWho=tw.dataset.twho; renderTools(); return; }
   /* Plan 24 Task 6: plugins */
   const pv=e.target.closest('[data-pview]'); if(pv){ plugView=pv.dataset.pview; catAdd=false; renderTools(); return; }
@@ -3416,7 +3429,7 @@ document.addEventListener('click',e=>{
   const po=e.target.closest('[data-popen]'); if(po&&!e.target.closest('.tmore')){ const id=po.dataset.popen; plugOpen.has(id)?plugOpen.delete(id):plugOpen.add(id); renderTools(); return; }
   const q=e.target.closest('[data-qa]'); if(q){ const o=q.classList.toggle('open'); q.setAttribute('aria-expanded',String(o)); return; }
   const gt=e.target.closest('[data-gotools]'); if(gt){ toolTab='mcp'; toolAt=gt.dataset.gotools; go('settings'); showS('tools'); return; }
-  const n=e.target.closest('[data-need]'); if(n){ const s=TOOLS.mcp.find(x=>x.id===n.dataset.need); if(s.need==='Add key') keyOpen=keyOpen===s.id?null:s.id; else { delete s.need; delete s.st; s.on=true; } renderTools(); return; }
+  const n=e.target.closest('[data-need]'), ns=n&&TOOLS.mcp.find(x=>x.id===n.dataset.need); if(ns){ const s=ns; if(s.need==='Add key') keyOpen=keyOpen===s.id?null:s.id; else { delete s.need; delete s.st; s.on=true; } renderTools(); return; }
   const w=e.target.closest('[data-tool]'); if(w){ const [g,id]=w.dataset.tool.split(':'); const all=g==='hook'?Object.values(TOOLS.mine).flat():TOOLS[g]; const x=all.find(r=>r.id===id); x.on=!x.on; delete x.st; renderTools(); }
 });
 /* Settings → Memory (Plan 19): ion's memory is small files, yours and each project's. A row: its type, name,

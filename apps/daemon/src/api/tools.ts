@@ -212,16 +212,8 @@ export const toolsHandlers: Pick<
   | "tools.picks"
   | "tools.serverTools"
   | "tools.setIonUse"
-  | "tools.keepInSandbox"
 > = {
   "tools.list": (_a, ctx) => toolsInfo(ctx),
-  // An Always taken back: in the sandbox again (yours alone: a chat's agent can't call it, run-calls.ts).
-  "tools.keepInSandbox": (a, ctx) => {
-    const key = typeof a.key === "string" ? a.key : "";
-    if (!/^(hook|server|plugin):/.test(key)) throw new UserError("Name the hook or server");
-    ctx.outside?.forget(key);
-    return { ok: true as const };
-  },
   "tools.picks": (a, ctx) => picksFor(ctx, a),
   "tools.serverTools": (a, ctx) => serverTools(ctx, String(a.id ?? "")),
   "tools.setIonUse": (a, ctx) => turnIonUse(ctx, a),

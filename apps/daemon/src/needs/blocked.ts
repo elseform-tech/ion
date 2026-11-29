@@ -5,7 +5,13 @@ import type { Denial } from "../workspace/denials.js";
  * One thing ion's sandbox blocked, as ion offers it (exactly what's added to the profile when allowed). `risky`: only
  * your click allows it, never the judge or Full (commit security review, 2026-11-29), with the plain line why.
  */
-export type Item = SandboxAllow & { risky?: string };
+export type Item = SandboxAllow & { risky?: string; benign?: string };
+
+/**
+ * Why LaunchServices' lookup is benign: alone it starts nothing (lsd and Apple Events stay refused; security review on
+ * #62), and a browser needs it to start. Allowed for the chat in both modes, no judge, no question (live, 2026-11-29).
+ */
+const BROWSERS = "a browser needs it to start; starting apps stays refused";
 
 /** Where the denials happened: your home (shown as ~), ion's folders, the agents' config, and the agent's own. */
 export type ItemsWhere = { home: string; ion: string[]; noWrite: string[]; own?: string[] };
@@ -79,7 +85,7 @@ const PATH_OPS: [string, Item["op"]][] = [
 
 /** LaunchServices' lookup, the one service ever offered; app starts and any other service, refused lines. */
 function serviceOf(name: string): Item | string {
-  if (ALLOWED_SERVICES.includes(name)) return { op: "mach", target: name };
+  if (ALLOWED_SERVICES.includes(name)) return { op: "mach", target: name, benign: BROWSERS };
   return /^com\.apple\.(lsd\.|coreservices\.quarantine-resolver$)/.test(name) ? APPS : service(name);
 }
 

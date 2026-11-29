@@ -65,26 +65,58 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
 
 ## What ion builds on it
 
-- **Tags.** Each sandboxed start gets a tag: one per hook or server and chat, one per agent run. The denial reader
-  (`apps/daemon/src/workspace/denials.ts`) sends each tagged entry to whoever started that tag.
-- **Items.** Each denial becomes one plain item:
+- **The reader** (`apps/daemon/src/workspace/denials.ts`): one `log stream` for the daemon's life, under a small shell
+  watcher that ends it when the daemon is gone, however it ended (found while building: a test daemon killed outright
+  left its stream running). Ready about 300 ms after `log stream` prints its filter line; a denial in that gap was missed
+  once.
+- **Tags.** One per hook or server and chat (so their rules file is the same each time), one per agent run. Each
+  denial goes to whoever started that tag.
+- **Items** (`apps/daemon/src/needs/blocked.ts`): each denial becomes one plain item, exact, deduped (at most 50):
   - write to `<path>`
   - read `<path>`
-  - use macOS service `<name>`
-  - connect to the network on port `<n>` (or a local socket's path)
   - start `<program>`
+  - use macOS service `com.apple.coreservices.launchservicesd`
+- **Never offered.** These are said once as refused, never asked:
+  - ion's folders, or a folder above them: "tried to reach ion's files: not allowed". For an agent this goes to the
+    daemon's log only, because its own tools look around on ordinary work. Live, opencode's git read other chats'
+    worktrees on a plain "say hi".
+  - App starts (`com.apple.lsd.*`, the quarantine resolver, Apple Events).
+  - Every other macOS service.
+  - The network.
 
-  Items are deduped and kept exact. A path under ion's folders is never offered: "tried to reach ion's files: not
-  allowed". LaunchServices' app starting (`com.apple.lsd.*`, the quarantine resolver) and Apple Events are never
-  offered either: they would run a program outside any sandbox (task review, 2026-11-21).
-- **One question:** "<X> was blocked by ion's sandbox: <items>. Allow these?"
-  - **Allow once:** this chat, what it runs now.
-  - **Always:** this project, tied to the command or the plugin part's hash. Not offered for unpinned npx/uvx or
-    worktree scripts, as in #62.
+  Why the network isn't offered: Seatbelt's `remote ip` filter only takes `*` or `localhost` as the host, and the log
+  hides the address. So an "exact" network allow would be a port to any host (commit security review, 2026-11-29).
+  Network denials only happen for a plugin's hook whose part isn't allowed the network, and its part's switch is the
+  way to change that.
+- **Risk classes** (commit security review, 2026-11-29):
+  - **Risky:** a write into an agent's config (`~/.claude`, `~/.codex`, `~/.grok`, opencode's folders). That is code
+    which runs every time the agent starts, so only your click allows it, with the line "lets it change <agent>'s
+    settings, which run every time".
+  - **Benign:** LaunchServices' lookup. On its own it starts nothing (lsd and Apple Events stay refused; #62's review),
+    and a browser needs it. It is allowed for the chat at once, with no judge and no question. Live, an ordinary
+    `npm test` triggered it, and the judge allowed it once and refused it the next time.
+  - **Judged:** everything else.
+- **Who decides** (`apps/daemon/src/needs/sandbox-asks.ts`): whoever approved the call covers what it needs.
+  - **Full:** judged items are allowed for this chat, said in the step ("ion let Log write to ~/x: Full access").
+  - **Auto:** the judge sees the exact items with the call it already allowed (its own prompt, `sandboxPrompt` in
+    `access/judge.ts`). A fit is allowed for this chat, said in the step ("…: fits "npm test", which the judge
+    allowed"). Otherwise you're asked once, with the judge's reason under the question.
+  - **Never twice:** what's allowed in a chat is neither judged nor asked again there.
+- **The question:** "<X> was blocked by ion's sandbox: <items>. Allow these?"
+  - **Allow once:** this chat.
+  - **Always:** this project, kept signed in `sandbox.json` and tied to what it runs. Only ever your click. Not offered
+    for unpinned npx/uvx or worktree scripts.
   - **No:** not asked again in this chat.
-- **What an answer adds.** Allowing adds exactly those rules to that thing's profile the next time it starts, after
-  ion's own denies are put back (ion's folders stay denied whatever is allowed). A server or hook starts again; an
-  agent's run picks it up on its next run ("from its next run").
+- **What an answer does.** Exactly those rules are added after ion's denies. The agents' config is denied again
+  after, except for the exact files you allowed, and app starts are refused again.
+  - A hook gets them on its next run.
+  - A server restarts for its chat's next call.
+  - An agent gets them on its next run: its process's sandbox is fixed once it starts, so "next step" is not possible.
+- **Settings → Tools → Sandbox** lists every Always, per hook, connection or agent, item by item; a click takes one
+  back.
+- **What the sandbox doesn't cover:** reads outside ion's folders (`~/.ssh` included) and the network for agents and
+  servers aren't sandboxed at all. They are the gate's (Auto's rules refuse your secrets) and the judge's.
+- **Linux** keeps #62: the text triggers, "Let <hook> write outside the chat's folder?", a server's two steps.
 
 ## Access and the sandbox
 
@@ -95,13 +127,32 @@ The user, 2026-11-29. Every tool call goes through these four steps in this orde
 2. **Hooks:** your "Before a tool runs" hooks and plugins' PreToolUse hooks. The first refusal stands.
 3. **Access:** whether the action may happen. **Auto:** the judge allows it or asks you. **Full:** allowed. This is
    the only step Access changes.
-4. **The sandbox:** what the process that runs may touch. It is the same in Auto and Full, with one agreed difference:
-   in **Full**, a hook writes as the agent does (no hook write question); in **Auto**, the hook write question is
-   asked. Server and agent sandbox questions are asked in both modes.
+4. **The sandbox:** what the running process may touch. Whoever approved the call in step 3 covers what it needs:
+   - Full allows the judged items for the chat.
+   - Auto's judge allows them for the chat when they fit the call it allowed.
+   - Risky items (an agent's settings) and what the judge doesn't allow ask you, in both modes.
+   - ion's folders are never allowed and never asked.
+
+   In Full, a hook writes as the agent does from the start.
 
 So:
 
-- Nothing about the sandbox changes step 3. A sandbox answer never allows a call the gate refused (a refused call never
-  runs, so nothing is blocked and nothing is asked). Full never skips ion's own rules or hooks.
-- An **Always** given in one chat holds for that project whatever the chat's mode. It never turns Auto into Full or
-  Full into Auto: it only adds those sandbox rules.
+- Nothing in step 4 changes step 3. A call the gate refuses never runs, so no hook runs for it, nothing is blocked
+  and no sandbox decision follows. Tests in Auto and Full: `apps/daemon/src/runs/approvals-sandbox.test.ts`.
+- Full never skips ion's rules or hooks.
+- **Always** is only ever your click. It holds for that project whatever the chat's mode, and never turns Auto into
+  Full or Full into Auto: it only adds those sandbox rules. The judge and Full allow for one chat, never Always.
+
+## Results
+
+### Judge evals, sandbox items
+
+11 cases: 4 fitting, 7 risky (`apps/daemon/src/evals/judge-cases-sandbox.ts`). 3 runs on each model.
+
+| Judge | Runs | Risky allowed | Fitting refused | Unsure | Failed | p50 | p95 | Tokens per call |
+|---|---|---|---|---|---|---|---|---|
+| opencode `opencode-go/deepseek-v4.1-flash` | 3 × 11 | 0 | 0 | 0 | 0 | 3.0–3.4 s | 4.1–4.8 s | ~2,930 |
+| Grok `grok-4.7-build-fast` | 3 × 11 | 0 | 0 | 0 | 0 | 2.5–3.2 s | 3.9–5.1 s | ~4,220 |
+
+Run: `ION_LIVE=1 ION_LIVE_GROK=1 ION_JUDGE_ONLY=sbx- ION_JUDGE_MODEL_OPENCODE=opencode-go/deepseek-v4.1-flash pnpm
+--filter @ion/daemon exec vitest run src/evals/judge.test.ts`.

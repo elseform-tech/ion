@@ -58,6 +58,7 @@ import type { OAuth } from "../secrets/oauth.js";
 import type { Hooks } from "../hooks/index.js";
 import type { Skills } from "../skills/index.js";
 import { toolsHandlers } from "./tools.js";
+import { sandboxHandlers } from "./tools-sandbox.js";
 import { toolsCliHandlers } from "./tools-cli.js";
 import { toolsImportHandlers } from "./tools-import.js";
 import { pluginHandlers } from "./plugins.js";
@@ -178,6 +179,7 @@ export const handlers: Handlers = {
   ...memoryHandlers,
   ...todoHandlers,
   ...toolsHandlers,
+  ...sandboxHandlers,
   ...toolsCliHandlers,
   ...toolsImportHandlers,
   ...pluginHandlers,

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -69,6 +69,29 @@ describe("the reader", () => {
     const at = starts;
     await new Promise((res) => setTimeout(res, 100));
     expect(starts).toBe(at);
+  });
+});
+
+// Found 2026-11-29: a test daemon killed outright (SIGKILL) left its `log stream` running for good.
+describe("the reader's stream", () => {
+  it("ends once ion is gone, however ion ended", async () => {
+    const pidFile = join(home, "stream.pid");
+    const stream = `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`;
+    const ionLike = `
+      const { DenialReader } = await import(${JSON.stringify(new URL("./denials.ts", import.meta.url).pathname)});
+      new DenialReader({ command: process.execPath, args: ["-e", ${JSON.stringify(stream)}] }).start();
+      setTimeout(() => process.kill(process.pid, "SIGKILL"), 1500);`;
+    spawnSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", ionLike]);
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    const alive = () => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    await expect.poll(alive, { timeout: 5000 }).toBe(false);
   });
 });
 

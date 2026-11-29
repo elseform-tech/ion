@@ -142,7 +142,7 @@ describe.runIf(process.platform === "darwin")("a hook blocked by ion's sandbox, 
     expect(judged).toHaveLength(1);
     expect(notes(chatId)).toEqual([
       "Log tried to reach ion's files: not allowed",
-      `ion let Log write to ${out}/log.txt: fits npm test, which the judge allowed`,
+      `ion let Log write to ${out}/log.txt: fits "npm test", which the judge allowed`,
     ]);
   });
 

@@ -77,7 +77,9 @@ describe("Auto: the judge decides what fits the call it allowed", () => {
     expect(judged).toHaveLength(1);
     expect(judged[0]!.sandbox).toEqual({ thing: "Log", items: ["write to ~/.npm/_cache/x"] });
     expect(judged[0]!.req.summary).toBe("npm test");
-    expect(notes()).toEqual(["ion let Log write to ~/.npm/_cache/x: fits npm test, which the judge allowed"]);
+    expect(notes()).toEqual([
+      'ion let Log write to ~/.npm/_cache/x: fits "npm test", which the judge allowed',
+    ]);
     expect(await o.allowedItems(hook, "c1")).toEqual([write("/Users/me/.npm/_cache/x")]);
     expect(await o.allowedItems(hook, "c2")).toEqual([]);
   });
@@ -149,6 +151,40 @@ describe("in both modes", () => {
       expect(notes()).toEqual(["Log tried to reach ion's files: not allowed"]);
     });
   }
+});
+
+// Live, 2026-11-29: opencode's own git looks into other chats' worktrees (in ion's folder) on ordinary work; a line
+// in every chat said nothing useful. An agent's refused reads go to ion's log, not the chat.
+describe("an agent's refused reads", () => {
+  it("aren't said in the chat (ion's log only), and ask nothing", async () => {
+    const agent = { key: "agent:opencode@app", hash: "opencode", name: "opencode", kind: "agent" as const };
+    await fresh().decide(agent, [], [{ text: "tried to reach ion's files: not allowed" }], at("auto"));
+    expect(notes()).toEqual([]);
+    expect(needs.open()).toEqual([]);
+  });
+});
+
+// Live, 2026-11-29: an agent's ordinary npm test looked up LaunchServices; the judge allowed it once and refused it the
+// next time, so ordinary work asked. The lookup alone starts nothing (lsd and Apple Events stay refused; security
+// review on #62): it's allowed for the chat in both modes, with no judge and no question.
+describe("a benign item", () => {
+  for (const access of ["auto", "full"] as const)
+    it(`${access}: allowed for this chat, no judge, no question`, async () => {
+      verdict = "deny";
+      const o = fresh();
+      const ls: Item = {
+        op: "mach",
+        target: "com.apple.coreservices.launchservicesd",
+        benign: "a browser needs it to start",
+      };
+      await o.decide(hook, [ls], [], at(access));
+      expect(judged).toEqual([]);
+      expect(needs.open()).toEqual([]);
+      expect(await o.allowedItems(hook, "c1")).toEqual([{ op: "mach", target: ls.target }]);
+      expect(notes()).toEqual([
+        "ion let Log use macOS service com.apple.coreservices.launchservicesd: a browser needs it to start",
+      ]);
+    });
 });
 
 describe("your answers", () => {

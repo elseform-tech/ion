@@ -9,6 +9,7 @@ const where = {
   ion: ["/Users/me/.local/share/ion", "/Users/me/.config/ion", "/Users/me/.cache/ion"],
   noWrite: ["/Users/me/.claude", "/Users/me/.codex"],
 };
+const BROWSERS = "a browser needs it to start; starting apps stays refused";
 const d = (op: string, target: string) => ({ tag: "t", process: "sh", op, target });
 
 describe("what the sandbox blocked, as items", () => {
@@ -28,7 +29,7 @@ describe("what the sandbox blocked, as items", () => {
       { op: "write", target: "/Users/me/notes/a.txt" },
       { op: "write", target: "/var/x" },
       { op: "read", target: "/Users/me/secret.txt" },
-      { op: "mach", target: "com.apple.coreservices.launchservicesd" },
+      { op: "mach", target: "com.apple.coreservices.launchservicesd", benign: BROWSERS },
       { op: "exec", target: "/usr/local/bin/tool" },
     ]);
     expect(r.refused).toEqual([]);

@@ -145,6 +145,10 @@ things on, sign in or add keys.
 
 ## Auto vs Full access (the user, 2026-11-21)
 
+Access decides only whether an action may happen: ion's own rules, then hooks, then Auto's judge or Full. What ion's
+OS sandbox blocks while an allowed action runs is decided after, by whoever approved it (Full, or Auto's judge with the
+exact items), and never changes that decision: [research/sandbox-denials.md](research/sandbox-denials.md#access-and-the-sandbox).
+
 - **The floor, in every mode:** what's refused above (ion's files and key, your keychain secrets, environment dumps,
   dropping the run's key), the OS sandbox, and the run key's limits (ion's commands for tools only; what an agent adds
   is off until you turn it on).

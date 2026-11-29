@@ -117,12 +117,13 @@ export class SandboxAsks {
 
   /** What ion's sandbox blocked for `t` in a call already allowed: decided as above. */
   async decide(t: BlockedThing, items: Item[], refused: { text: string }[], at: BlockedAt): Promise<void> {
-    for (const r of refused) this.note(at, `${t.name} ${r.text}`, `${t.key}\0${r.text}`);
+    for (const r of refused) this.refusedLine(t, r.text, at);
     const allowed = await this.allowedItems(t, at.chatId);
     const fresh = items.filter((i) => !allowed.some((a) => sameItem(a, i)));
-    if (!fresh.length) return;
+    const benign = fresh.filter((i) => i.benign && !i.risky);
+    if (benign.length) this.grant(t, benign, at, benign[0]?.benign);
     const ask = fresh.filter((i) => i.risky);
-    const fits = fresh.filter((i) => !i.risky);
+    const fits = fresh.filter((i) => !i.risky && !i.benign);
     let why = ask.map((i) => i.risky).filter(Boolean)[0];
     if (fits.length) {
       const by = await this.cover(t, fits, at);
@@ -152,7 +153,8 @@ export class SandboxAsks {
     const v = await this.d
       .judge({ projectId: at.projectId, text: at.request, req, sandbox })
       .catch(() => ({ verdict: "unsure" as const, reason: "ion couldn't decide" }));
-    if (v.verdict === "allow") return { allowed: true, line: `fits ${req.summary}, which the judge allowed` };
+    if (v.verdict === "allow")
+      return { allowed: true, line: `fits ${JSON.stringify(req.summary)}, which the judge allowed` };
     return { allowed: false, line: `ion's judge: ${v.reason}` };
   }
 
@@ -162,6 +164,18 @@ export class SandboxAsks {
     this.chat.set(k, { hash: t.hash, items: union(before?.hash === t.hash ? before.items : [], items) });
     if (line) this.note(at, `ion let ${t.name} ${itemsText(items, this.d.where)}: ${line}`);
     for (const f of this.listeners) f(t.key, at.chatId);
+  }
+
+  /**
+   * What's never allowed, said once per chat: in the chat for your hooks and servers; in ion's log for an agent, whose
+   * own tools look around on ordinary work (live, 2026-11-29: opencode's git read other chats' worktrees).
+   */
+  private refusedLine(t: BlockedThing, text: string, at: BlockedAt): void {
+    if (t.kind !== "agent") return this.note(at, `${t.name} ${text}`, `${t.key}\0${text}`);
+    const once = `${at.chatId}\0${t.key}\0${text}`;
+    if (this.said.has(once)) return;
+    this.said.add(once);
+    console.warn(`ion's sandbox: ${t.name} in ${at.chatId} ${text}`);
   }
 
   /** A line in the chat's step (`once`: said only the first time). */

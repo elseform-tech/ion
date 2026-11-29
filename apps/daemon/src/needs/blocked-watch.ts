@@ -80,12 +80,19 @@ function lastCall(store: EventStore, runId: string): BlockedAt["call"] | undefin
   const [e] = store.read({ runId, types: [EV.toolStarted], newest: true, limit: 1 });
   const d = e?.data as { name?: string; kind?: string; summary?: string; input?: string } | undefined;
   if (!d?.name) return undefined;
-  return {
-    toolName: d.name,
-    kind: d.kind ?? "other",
-    summary: d.summary ?? "",
-    input: { input: d.input ?? "" },
-  };
+  const input = inputOf(d.input ?? "");
+  const command = typeof input.command === "string" ? input.command : undefined;
+  return { toolName: d.name, kind: d.kind ?? "other", summary: command ?? d.summary ?? "", input };
+}
+
+/** A step's input as an object: its JSON, else its text. */
+function inputOf(text: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(text) as unknown;
+    return v && typeof v === "object" ? (v as Record<string, unknown>) : { input: text };
+  } catch {
+    return { input: text };
+  }
 }
 
 /** Its sandbox's tag and what's allowed it in this chat now. */

@@ -35,6 +35,19 @@ const PREDICATE = 'process == "kernel" AND sender == "Sandbox" AND eventMessage 
 type Spawn = (command: string, args: string[]) => ChildProcess;
 
 /**
+ * The stream under a watcher that ends it once ion is gone, however ion ended (found 2026-11-29: a test daemon killed
+ * outright left its `log stream` running for good). Its own process group, so stopping it stops both. Each argument is
+ * its own word to the shell (never text in its script).
+ */
+const WATCH =
+  'p=$1; shift; "$@" & c=$!; while kill -0 "$p" 2>/dev/null; do sleep 1; done; kill "$c" 2>/dev/null';
+const watched: Spawn = (command, args) =>
+  spawn("/bin/sh", ["-c", WATCH, "sh", String(process.pid), command, ...args], {
+    stdio: ["ignore", "pipe", "ignore"],
+    detached: true,
+  });
+
+/**
  * ion's one reader of its sandbox's denials (macOS): a `log stream` of the kernel's Sandbox entries that carry ion's
  * tag, started with ion and kept going (started again a second later if it stops). Each denial goes to whoever
  * watches its tag. `ready` resolves once the stream is reading.
@@ -47,9 +60,11 @@ export class DenialReader implements DenialSource {
   private onReady: (() => void) | null = null;
   ready: Promise<void> = Promise.resolve();
 
-  constructor(
-    private readonly o: { spawn?: Spawn; command?: string; args?: string[]; restartMs?: number } = {},
-  ) {}
+  private readonly o: { spawn?: Spawn; command?: string; args?: string[]; restartMs?: number };
+
+  constructor(o: { spawn?: Spawn; command?: string; args?: string[]; restartMs?: number } = {}) {
+    this.o = o;
+  }
 
   /** Starts reading (once). */
   start(): this {
@@ -59,10 +74,7 @@ export class DenialReader implements DenialSource {
     });
     const command = this.o.command ?? "/usr/bin/log";
     const args = this.o.args ?? ["stream", "--style", "ndjson", "--predicate", PREDICATE];
-    const child = (this.o.spawn ?? ((c, a) => spawn(c, a, { stdio: ["ignore", "pipe", "ignore"] })))(
-      command,
-      args,
-    );
+    const child = (this.o.spawn ?? watched)(command, args);
     this.child = child;
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (d: string) => this.read(d));
@@ -117,10 +129,16 @@ export class DenialReader implements DenialSource {
     };
   }
 
-  /** ion stops: the stream goes. */
+  /** ion stops: the stream goes (its watcher and the stream, as one process group). */
   stop(): void {
     this.stopped = true;
-    this.child?.kill();
+    const pid = this.child?.pid;
+    try {
+      if (pid && !this.o.spawn) process.kill(-pid);
+      else this.child?.kill();
+    } catch {
+      // Gone already.
+    }
     this.child = null;
   }
 }
