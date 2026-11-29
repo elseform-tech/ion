@@ -79,29 +79,34 @@ export function Allowed({
   return (
     <div className="allowed">
       <div className="lh2">Allowed</div>
-      {lines.map((l) => {
-        const Icon = KIND[l.op];
-        const full = `${l.who} may ${VERB[l.op]} ${l.shown} (${SCOPE[l.scope]})`;
-        return (
-          <div className="alw" key={`${l.scope} ${l.key} ${l.op} ${l.target}`} title={full}>
-            <Icon />
-            <Who l={l} />
-            <span className="tg" title={l.shown}>
-              {middle(l.shown)}
-            </span>
-            <span className="sc">{SCOPE[l.scope]}</span>
-            <button
-              className="ib"
-              type="button"
-              title="Take back (in effect from its next step)"
-              aria-label={`Take back: ${full}`}
-              onClick={() => back(l)}
-            >
-              <X />
-            </button>
-          </div>
-        );
-      })}
+      {lines.map((l) => (
+        <Line key={`${l.scope} ${l.key} ${l.op} ${l.target}`} l={l} back={() => back(l)} />
+      ))}
+    </div>
+  );
+}
+
+/** One thing allowed: its kind, who, the target in mono (cut in the middle), its scope, ✕ to take it back. */
+function Line({ l, back }: { l: AllowedLine; back: () => void }) {
+  const Icon = KIND[l.op];
+  const full = `${l.who} may ${VERB[l.op]} ${l.shown} (${SCOPE[l.scope]})`;
+  return (
+    <div className="alw" title={full}>
+      <Icon />
+      <Who l={l} />
+      <span className="tg" title={l.shown}>
+        {middle(l.shown)}
+      </span>
+      <span className="sc">{SCOPE[l.scope]}</span>
+      <button
+        className="ib"
+        type="button"
+        title="Take back (in effect from its next step)"
+        aria-label={`Take back: ${full}`}
+        onClick={back}
+      >
+        <X />
+      </button>
     </div>
   );
 }
