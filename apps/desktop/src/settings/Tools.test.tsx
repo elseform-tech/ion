@@ -177,6 +177,20 @@ const row = (name: string) => screen.getByText(name, { selector: ".tname" }).clo
 /** The bar above a Tools tab: its buttons and its one marker. */
 const tabsBar = () => within(document.querySelector(".tabs2") as HTMLElement);
 
+// The user, 2026-11-29: one "Use ion's tools" switch for every agent's chats, in Tools' header, on by default.
+describe("Settings → Tools: Use ion's tools", () => {
+  it("is one switch by the tabs; off dims the lists and saves", async () => {
+    const c = toolsClient(() => info());
+    await open(c);
+    const sw = tabsBar().getByRole("switch", { name: "Use ion's tools" });
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(sw);
+    await waitFor(() => expect(c.call).toHaveBeenCalledWith("settings.set", { patch: { ionTools: false } }));
+    fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
+    expect(tabsBar().getByRole("switch", { name: "Use ion's tools" })).toBeTruthy();
+  });
+});
+
 describe("Settings → Tools: let out of the sandbox", () => {
   it("a server and a hook you let out show it, and a click keeps each in", async () => {
     let now = info();
@@ -857,7 +871,10 @@ describe("Settings → Tools: each agent's own", () => {
     expect(within(row("frontend-design")).getByText("1 skill")).toBeTruthy();
     expect(within(row("frontend-design")).getByText("Off in ion")).toBeTruthy();
     expect(within(row("guard")).getByText("Off in ion")).toBeTruthy();
-    expect(screen.queryByRole("switch")).toBeNull();
+    // No switch on an agent's own plugin (the only switch is Use ion's tools, by the tabs).
+    expect(screen.getAllByRole("switch").map((x) => x.getAttribute("aria-label"))).toEqual([
+      "Use ion's tools",
+    ]);
   });
 
   it("filtering by an agent shows only its rows", async () => {

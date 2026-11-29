@@ -21,6 +21,17 @@ export type PickSource = {
   resources?: Record<string, { name: string; uri: string }[]>;
 };
 
+/**
+ * What "/" and "@" are made from with "Use ion's tools" off (the user, 2026-11-29): only the agent's own; none of
+ * ion's skills or servers.
+ */
+export const withoutIon = <T extends Omit<PickSource, "bodyOf">>(at: T): T => ({
+  ...at,
+  skills: at.skills.map((s) => (s.own ? s : { ...s, on: false })),
+  servers: [],
+  resources: {},
+});
+
 /** Whether "@" lists servers' resources for this agent: only one that reads them (live, 2026-11-21: Grok can't). */
 export const readsResources = (agent: string): boolean => takesResources(agent);
 

@@ -1,6 +1,6 @@
 import type { SkillInfo } from "@ion/schema";
 import { describe, expect, it } from "vitest";
-import { chatPicks, ionPicks, readsResources, resolvePicks } from "./picks.js";
+import { chatPicks, ionPicks, readsResources, resolvePicks, withoutIon } from "./picks.js";
 
 const skill = (name: string, more: Partial<SkillInfo>): SkillInfo => ({
   ...{ id: `~/x/${name}`, name, description: `${name} things`, whose: "claude", where: "~", on: false },
@@ -141,5 +141,19 @@ describe("/ lists the chat's skills and filters", () => {
     expect(readsResources("claude-code")).toBe(true);
     expect(readsResources("grok-build")).toBe(false);
     expect(readsResources("opencode")).toBe(false);
+  });
+});
+
+// The user, 2026-11-29: "Use ion's tools" off, a chat's "/" and "@" list only its agent's own.
+describe("/ and @ with Use ion's tools off", () => {
+  it("list only the agent's own commands, skills and servers", () => {
+    const p = chatPicks("claude-code", withoutIon(at));
+    expect(p.skills.map((s) => [s.name, s.from])).toEqual([
+      ["review", "own"],
+      ["mine", "own"],
+      ["brainstorm", "own"],
+    ]);
+    expect(p.servers.map((s) => [s.name, s.from])).toEqual([["playwright", "own"]]);
+    expect(resolvePicks("grok-build", withoutIon(at), { skills: ["pdf"] }).skills).toEqual([]);
   });
 });

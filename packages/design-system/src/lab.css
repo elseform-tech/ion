@@ -699,6 +699,7 @@ button.arow:hover{background:var(--hover)}
 /* Plan 24 Task 6: Plugins. Installed or Discover beside the kind tabs; a plugin row opens to its parts (indented under
    its name, each with its switch); where a part runs sits in the faces column; what it uses and its size on its line */
 .tabs2 .seg+.seg{margin-left:4px}
+.tabs2>.swl{margin-left:auto;display:inline-flex;align-items:center;gap:4px;color:var(--muted)}.tabs2>.swl .lucide,.tabs2>.swl svg{width:14px;height:14px}.tabs2>.ib~.swl,.tabs2>.mark~.swl{margin-left:8px}.ionoff>.group,.ionoff>.whose{opacity:.5}
 .trow.plug{cursor:pointer}.trow.plug:hover{background:var(--hover)}
 .trow.sub{padding-left:58px;grid-template-columns:24px minmax(0,1fr) auto auto;background:color-mix(in srgb,var(--hover) 45%,transparent)}
 .trow.sub .ti{width:24px;height:24px;border-radius:6px}.trow.sub .ti .lucide{width:14px;height:14px}

@@ -1,5 +1,5 @@
 import type { IonClient } from "@ion/client/browser";
-import { BookOpen, FileCog, type LucideIcon, PlugZap, Puzzle, Webhook } from "@ion/design-system";
+import { Blocks, BookOpen, FileCog, type LucideIcon, PlugZap, Puzzle, Webhook } from "@ion/design-system";
 import { type ReactNode, useState } from "react";
 import type { ToolsAt } from "../goto.js";
 import type { ToolsInfo } from "@ion/schema";
@@ -18,6 +18,7 @@ import { ImportAll, ImportLines } from "./ToolsImport.js";
 import { ErrorLine, HeadMark } from "./marks.js";
 import { Hooks } from "./ToolsHooks.js";
 import { Skills } from "./ToolsSkills.js";
+import { Switch } from "./Switch.js";
 
 type Tab = "mcp" | "skills" | "plugins" | "hooks";
 /**
@@ -127,6 +128,30 @@ const connectionProblems = (info: ToolsInfo, imports: ImportData): string[] => [
   ...(imports.imports?.problems ?? []),
 ];
 
+/**
+ * "Use ion's tools" (the user, 2026-11-29): one switch for every agent's chats, on by default, by the tabs. Off, the
+ * lists dim: none of them reaches a chat (ion's own tools, its gate and sandbox stay).
+ */
+function useIonTools(client: IonClient, data: SettingsData) {
+  const [error, run, clear] = useCallError();
+  const [on, setOn] = useState<boolean | null>(null);
+  const shown = on ?? data.settings?.ionTools ?? true;
+  const toggle = (
+    <span className="swl" title="Use ion's tools">
+      <Blocks />
+      <Switch
+        label="Use ion's tools"
+        on={shown}
+        onPick={(v) => {
+          setOn(v);
+          run(client.call("settings.set", { patch: { ionTools: v } }), () => data.reload());
+        }}
+      />
+    </span>
+  );
+  return { on: shown, toggle, error: <ErrorLine error={error} onClear={clear} /> };
+}
+
 const TAB_OF: Record<ToolsAt["kind"], Tab> = { mcp: "mcp", hook: "hooks", skill: "skills" };
 
 /**
@@ -145,8 +170,9 @@ export function Tools({ client, data, at }: { client: IonClient; data: SettingsD
   const ui = usePluginsUi(client);
   const { plugins } = ui;
   const chips = chipsOn(tab, ui.view);
+  const ion = useIonTools(client, data);
   return (
-    <div>
+    <div className={ion.on ? undefined : "ionoff"}>
       <div className="tabs2">
         <IconTabs label="Tools" tabs={TABS} tab={tab} onPick={setTab} />
         {tab === "plugins" && (
@@ -159,7 +185,9 @@ export function Tools({ client, data, at }: { client: IonClient; data: SettingsD
             <OpenPath path={info.mcpFile} name="Open config file" icon={FileCog} onFail={setCantOpen} />
           </>
         )}
+        {ion.toggle}
       </div>
+      {ion.error}
       {chips && <WhoseChips whose={whose} agents={data.harnesses} onPick={setWhose} />}
       {tab === "mcp" && (
         <McpTab

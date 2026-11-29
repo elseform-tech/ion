@@ -211,11 +211,19 @@ export function withOwnServers<T extends { specs: McpSpec[]; secrets: string[] }
 /** A chat run's skills plugin (null: none) and its agent's own tools. */
 export async function skillsAndOwn(
   ctx: { skills?: RunSkills; own?: RunOwn },
-  l: { runId: string; chatId: string; projectId: string; cwd: string; h: { adapter: { id: string } } },
+  l: {
+    runId: string;
+    chatId: string;
+    projectId: string;
+    cwd: string;
+    h: { adapter: { id: string } };
+    noIonTools?: true;
+  },
 ): Promise<{ pluginDir?: string; own: OwnForRun; leaveOut?: { skills: string[] } }> {
   const skills = (await skillsFor(ctx.skills, l)) ?? undefined;
   const own = await ownFor(ctx.own, { ...l, harness: l.h.adapter.id });
-  const out = own.ownTools ? await leftOutFor(ctx.skills, l) : [];
+  // ion's skills off: none of its to win, nothing of the agent's own left out.
+  const out = own.ownTools && !l.noIonTools ? await leftOutFor(ctx.skills, l) : [];
   return {
     own,
     ...(skills ? { pluginDir: skills } : {}),

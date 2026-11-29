@@ -12,6 +12,8 @@ import { decideByPolicy } from "./policy.js";
 
 /** What a permission decision needs to know about the run asking. */
 export type AskingRun = {
+  /** "Use ion's tools" is off: your hooks and plugins' hooks don't run on its calls (the user, 2026-11-29). */
+  noIonTools?: true;
   chatId: string;
   runId: string;
   projectId: string;
@@ -343,7 +345,7 @@ export class Approvals {
     at: CheckPoint,
   ): Promise<Verdict | { checksFailed: boolean; note?: string; ask?: string } | null> {
     const before = this.opts.beforeTool;
-    if (!before) return null;
+    if (!before || r.noIonTools) return null;
     const key = this.hookKey(before, r, req, at);
     const said = await this.hooked.once(r, { key, at }, () =>
       before(r, req, at).catch(() => ({ failed: true as const })),
