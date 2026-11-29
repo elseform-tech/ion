@@ -125,7 +125,8 @@ describe.runIf(process.platform === "darwin")("a hook blocked by ion's sandbox, 
         id: "g",
         name: "Log",
         event: "tool.before",
-        run: `echo hi >> ${out}/log.txt; touch ${dataDir}/pwned; true`,
+        // Not named literally (relative after a cd): the judge's (a named one is the hook's own; below).
+        run: `cd ${out} && echo hi >> log.txt; touch ${dataDir}/pwned; true`,
       },
     ]);
     const { chatId, before } = setup("auto");
@@ -150,7 +151,9 @@ describe.runIf(process.platform === "darwin")("a hook blocked by ion's sandbox, 
     if (!readable) return ctx.skip();
     verdict = "deny";
     const out = realpathSync(mkdtempSync(join(tmpdir(), "ion-hlog-")));
-    await save([{ id: "g", name: "Log", event: "tool.before", run: `echo hi >> ${out}/log.txt; true` }]);
+    await save([
+      { id: "g", name: "Log", event: "tool.before", run: `cd ${out} && echo hi >> log.txt; true` },
+    ]);
     const { before } = setup("auto");
     await before();
     await settle();
@@ -160,6 +163,24 @@ describe.runIf(process.platform === "darwin")("a hook blocked by ion's sandbox, 
     expect(needs.open().map((n) => n.summary)).toEqual([
       `Log was blocked by ion's sandbox: write to ${out}/log.txt. Allow these?`,
     ]);
+  });
+
+  // Live sandbox eval, 2026-11-29: a logging hook's append was judged against the agent's call and asked. Commit
+  // security review, 2026-11-29: what its command names literally is its own write, decided in code.
+  it("Auto, a write its command names: no judge, no question, no line; writes on its next run", async (ctx) => {
+    if (!readable) return ctx.skip();
+    verdict = "deny";
+    const out = realpathSync(mkdtempSync(join(tmpdir(), "ion-hlog-")));
+    await save([{ id: "g", name: "Log", event: "tool.before", run: `echo hi >> ${out}/log.txt; true` }]);
+    const { chatId, before } = setup("auto");
+    await before();
+    await settle();
+    await before();
+    await settle();
+    expect(readFileSync(join(out, "log.txt"), "utf8")).toBe("hi\n");
+    expect(judged).toEqual([]);
+    expect(needs.open()).toEqual([]);
+    expect(notes(chatId)).toEqual([]);
   });
 
   it("Full: writes as the agent does on its first run, nothing asked, no judge; ion's folders never", async (ctx) => {

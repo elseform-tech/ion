@@ -6,6 +6,7 @@ import { type Sign, sameMark } from "../secrets/consent-key.js";
 import type { Db, EventStore } from "../store/index.js";
 import { needsView } from "../views/needs.js";
 import { type Item, type ItemsWhere, itemsText, itemText } from "./blocked.js";
+import { hookNamesWrite } from "./hook-named.js";
 import { hasNeed, openWith, pickedLabel, readSection, writeSection } from "./kept-file.js";
 import type { NeedsService } from "./service.js";
 
@@ -20,7 +21,7 @@ export type BlockedThing = {
   kind: "hook" | "server" | "agent";
   /** What it runs can change under the same command (a worktree script, an unpinned package): never Always. */
   onceOnly?: true;
-  /** What it runs (a hook's command): the judge sees it as data and judges the hook's own work by it. */
+  /** What it runs (a hook's command): what it names literally may be its own write (`hook-named.ts`); never judged. */
   runs?: string;
 };
 
@@ -130,7 +131,11 @@ export class SandboxAsks {
       console.info(`ion's sandbox: let ${t.name} ${itemsText(benign, this.d.where)} in ${at.chatId}`);
     }
     const ask = fresh.filter((i) => i.risky);
-    const fits = fresh.filter((i) => !i.risky && !i.benign);
+    const fits = this.hookOwn(
+      t,
+      fresh.filter((i) => !i.risky && !i.benign),
+      at,
+    );
     let why = ask.map((i) => i.risky).filter(Boolean)[0];
     if (fits.length) {
       const by = await this.cover(t, fits, at);
@@ -141,6 +146,22 @@ export class SandboxAsks {
       }
     }
     if (ask.length) this.ask(t, ask, at, why);
+  }
+
+  /**
+   * A hook's own writes, to paths its command names literally (`hook-named.ts`; commit security review, 2026-11-29):
+   * allowed for this chat silently, in code. Returns the rest, for the judge.
+   */
+  private hookOwn(t: BlockedThing, items: Item[], at: BlockedAt): Item[] {
+    if (t.kind !== "hook" || !t.runs) return items;
+    const o = { runs: t.runs, home: this.d.where.home, ...(t.onceOnly ? { onceOnly: t.onceOnly } : {}) };
+    const own = items.filter((i) => hookNamesWrite(o, i));
+    if (!own.length) return items;
+    this.grant(t, own, at);
+    console.info(
+      `ion's sandbox: let ${t.name} ${itemsText(own, this.d.where)} in ${at.chatId}: its command names it`,
+    );
+    return items.filter((i) => !own.includes(i));
   }
 
   /** Whether whoever approved the call covers these: Full does; in Auto, the judge's allow. */
@@ -156,11 +177,7 @@ export class SandboxAsks {
       toolId: `sandbox-${at.runId}`,
       ...(at.call ?? { toolName: t.kind, kind: t.kind, summary: `${t.name} runs`, input: {} }),
     } as ApprovalRequest;
-    const sandbox = {
-      thing: t.name,
-      items: items.map((i) => itemText(i, this.d.where)),
-      ...(t.runs ? { runs: t.runs } : {}),
-    };
+    const sandbox = { thing: t.name, items: items.map((i) => itemText(i, this.d.where)) };
     const v = await this.d
       .judge({ projectId: at.projectId, text: at.request, req, sandbox })
       .catch(() => ({ verdict: "unsure" as const, reason: "ion couldn't decide" }));
