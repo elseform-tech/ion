@@ -1,7 +1,7 @@
 import type { InstalledPlugin, PluginPart } from "@ion/schema";
 import { keysNeeded } from "../tools/index.js";
 import type { McpServer } from "../tools/index.js";
-import { pluginServerId, pluginServerOf, shownName } from "../tools/plugin-servers.js";
+import { pluginLookup, pluginServerId, pluginServerOf, shownName } from "../tools/plugin-servers.js";
 import type { McpPart } from "../tools/plugins/index.js";
 import type { Ctx } from "./commands.js";
 
@@ -12,7 +12,7 @@ type NeedsCtx = Pick<Ctx, "tools" | "oauth" | "plugins" | "dataDir">;
  * not given yet, else its sign-in (only one that's on is asked whether it needs one, as yours).
  */
 async function needsOf(ctx: NeedsCtx, s: McpServer, on: boolean): Promise<Partial<PluginPart>> {
-  const k = await keysNeeded(s, ctx.tools.lookup);
+  const k = await keysNeeded(s, pluginLookup(ctx.tools.secrets));
   if (k.missing.length) return { needs: "key", missing: k.missing };
   if (k.unread.length || s.transport !== "http" || Object.keys(s.headers).length) return {};
   const st = await ctx.oauth.status(s.name, { probe: on });

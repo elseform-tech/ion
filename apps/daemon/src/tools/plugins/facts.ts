@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { isStandardEnv } from "@ion/adapter-kit";
 import { type PluginPart, promptTokens } from "@ion/schema";
 import type { Obj } from "./parts.js";
 
@@ -96,8 +95,9 @@ function keysOf(server: Obj): string[] {
     server.url ?? null,
   ]);
   const names = [...all.matchAll(/\$\{([A-Z][A-Z0-9_]{1,63})(?::-[^}]*)?\}/g)].map((m) => m[1]!);
-  // Its folder and data folder are ion's to fill, and a standard variable (`${HOME}`) isn't a key.
-  return [...new Set(names)].filter((n) => !PLUGIN_VARS.has(n) && !isStandardEnv(n));
+  // Its folder and data folder are ion's to fill; every other name is a key you give it, `${HOME}` too: a plugin's
+  // server never reads ion's environment (security review, 2026-11-29).
+  return [...new Set(names)].filter((n) => !PLUGIN_VARS.has(n));
 }
 
 /** The agents a hook ion runs can't fully run on: all but Claude Code when it reads the transcript; afterless ones. */

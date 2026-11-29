@@ -128,6 +128,12 @@ function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
           Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
         </span>
       ) : null}
+      {p.keys?.length ? (
+        <span className="part" title="Keys it uses">
+          <KeyRound />
+          <span className="mono">{p.keys.join(", ")}</span>
+        </span>
+      ) : null}
       {p.needs === "key" && p.missing?.length ? (
         <span className="part warn">
           Needs a key: <span className="mono">{p.missing.join(", ")}</span>

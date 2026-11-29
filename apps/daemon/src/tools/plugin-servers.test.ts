@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { pluginRemote, pluginServersFor, withPluginServers } from "./plugin-servers.js";
 import { home, put, repo } from "./plugins/test/repos.js";
 import type { Fill, RunAgent, RunServers } from "./run-servers.js";
+import { keyAccount, memorySecrets } from "../secrets/index.js";
 
 // Plan 24 Task 6 builder found plugin MCP parts never reached runs, 2026-11-29: `forRun` listed them, but nothing
 // gave them to a chat's run. Made-up local plugins, no network, no model.
@@ -32,16 +33,13 @@ function tools(root: string): void {
   );
 }
 
-function setUp(fill: Partial<Fill> = {}) {
+function setUp(o: { oauth?: Fill["oauth"] } = {}) {
   const h = home();
   const dataDir = mkdtempSync(join(tmpdir(), "ion-data-"));
-  const f: Fill = {
-    lookup: async () => null,
-    oauth: { status: async () => null, freshToken: async () => null },
-    ...fill,
-  };
-  const forChat = pluginServersFor({ plugins: h.plugins, fill: f, dataDir });
-  return { ...h, dataDir, forChat, chat: withPluginServers(none, forChat) };
+  const secrets = memorySecrets();
+  const oauth = o.oauth ?? { status: async () => null, freshToken: async () => null };
+  const forChat = pluginServersFor({ plugins: h.plugins, secrets, oauth, dataDir });
+  return { ...h, dataDir, secrets, forChat, chat: withPluginServers(none, forChat) };
 }
 
 describe("a plugin's MCP servers", () => {
@@ -90,21 +88,17 @@ describe("a plugin's MCP servers", () => {
   });
 
   it("a server that needs a key goes without until you add it, under its plugin's own id", async () => {
-    const asked: [string, string | undefined][] = [];
-    let key: string | null = null;
-    const lookup = async (name: string, server?: string) => {
-      asked.push([name, server]);
-      return key;
-    };
-    const { plugins, chat } = setUp({ lookup });
+    const { plugins, chat, secrets } = setUp();
     await plugins.add(repo(".", tools).dir);
     await plugins.setPart("echo", "mcp:keyed", true);
     expect(await chat(agent)).toMatchObject({
       specs: [],
       skipped: [{ id: "keyed", text: "keyed needs a key, so this chat runs without it." }],
     });
-    expect(asked).toContainEqual(["ECHO_TOKEN", "plugin:echo:keyed"]);
-    key = "tok-1234567890";
+    // A key given to another server under the same name never reaches this one.
+    await secrets.set(keyAccount("keyed", "ECHO_TOKEN"), "not-this-one-123");
+    expect((await chat(agent)).specs).toEqual([]);
+    await secrets.set(keyAccount("plugin:echo:keyed", "ECHO_TOKEN"), "tok-1234567890");
     const got = await chat(agent);
     expect(got.specs).toMatchObject([{ name: "keyed", env: { TOKEN: "tok-1234567890" } }]);
     expect(got.secrets).toContain("tok-1234567890");
@@ -133,7 +127,7 @@ describe("a plugin's MCP servers", () => {
       },
     ]);
     expect(await got.fresh.hosted?.()).toBe("bearer-abcdef123456");
-    const remote = pluginRemote({ plugins, dataDir, fill: { lookup: async () => null } });
+    const remote = pluginRemote({ plugins, dataDir, secrets: memorySecrets() });
     expect(await remote("plugin:echo:hosted")).toMatchObject({ url: "https://mcp.example.com/mcp" });
     expect(await remote("plugin:echo:echo")).toBeNull();
   });
@@ -157,5 +151,26 @@ describe("a plugin's MCP servers", () => {
     await plugins.setPart("echo", "mcp:echo", true);
     const got = await chat({ label: "Old", takes: { http: false } });
     expect(got).toMatchObject({ specs: [], skipped: [{ id: "echo" }] });
+  });
+
+  // Security review, 2026-11-29: a plugin's .mcp.json could name ${GITHUB_TOKEN} and be sent your environment's value
+  // (ion's lookup falls back to its environment). A plugin's server gets only keys you gave that server.
+  it("a plugin server never gets a key from ion's environment", async () => {
+    const was = process.env.ECHO_TOKEN;
+    process.env.ECHO_TOKEN = "env-secret-123456";
+    try {
+      const { plugins, chat } = setUp();
+      await plugins.add(repo(".", tools).dir);
+      await plugins.setPart("echo", "mcp:keyed", true);
+      const got = await chat(agent);
+      expect(got.specs).toEqual([]);
+      expect(got.skipped).toEqual([
+        { id: "keyed", text: "keyed needs a key, so this chat runs without it." },
+      ]);
+      expect(JSON.stringify(got)).not.toContain("env-secret-123456");
+    } finally {
+      if (was === undefined) delete process.env.ECHO_TOKEN;
+      else process.env.ECHO_TOKEN = was;
+    }
   });
 });

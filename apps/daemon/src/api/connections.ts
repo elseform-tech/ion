@@ -72,10 +72,10 @@ export function connectionsOf(
   };
   const ionBin = ionLauncher(opts.dataDir);
   const plugins = { plugins: cli.plugins, dataDir: opts.dataDir };
-  const oauth = oauthOf(tools, store, opts.net, pluginRemote({ ...plugins, fill: tools }));
+  const oauth = oauthOf(tools, store, opts.net, pluginRemote({ ...plugins, secrets: tools.secrets }));
   const servers = serversFor({ tools, oauth, configFile: opts.configFile });
   // A chat's servers: yours and the plugin servers you turned on; ions' turns get yours alone.
-  const chatServers = chatServersOf(servers, { ...plugins, fill: { lookup: tools.lookup, oauth } });
+  const chatServers = chatServersOf(servers, { ...plugins, secrets: tools.secrets, oauth });
   return { tools, oauth, skills, forRuns, cli, ionBin, servers, chatServers };
 }
 

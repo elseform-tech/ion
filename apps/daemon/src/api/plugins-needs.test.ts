@@ -34,7 +34,10 @@ function ctxOf(keys: Record<string, string> = {}) {
     dataDir: mkdtempSync(join(tmpdir(), "ion-data-")),
     tools: {
       read: () => ({ servers: [], leftOut: [] }),
-      lookup: async (name: string, server?: string) => keys[`${server}/${name}`] ?? null,
+      // Your keychain (a plugin server's keys are read only from here), and ion's lookup, which also reads ion's
+      // environment: a plugin server never uses it (security review, 2026-11-29).
+      secrets: { get: async (account: string) => keys[account] ?? null },
+      lookup: async () => "from-ion-env-123456",
     },
     oauth: {
       status: async (id: string, o?: { probe?: boolean }) => {
@@ -66,7 +69,7 @@ describe("a plugin's server's keys and sign-in", () => {
   });
 
   it("a key given under its id is found; sign-in is only for a remote one with its keys", async () => {
-    const { ctx, plugins } = ctxOf({ "plugin:hub:keyed/HUB_TOKEN": "t-1234567890" });
+    const { ctx, plugins } = ctxOf({ "key:plugin:hub:keyed:HUB_TOKEN": "t-1234567890" });
     await plugins.add(repo(".", servers).dir);
     const [k] = await withNeeds(ctx, await plugins.list());
     expect(k!.parts.find((p) => p.id === "mcp:keyed")?.needs).toBeUndefined();

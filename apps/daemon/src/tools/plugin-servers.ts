@@ -1,8 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { isStandardEnv, type McpSpec } from "@ion/adapter-kit";
-import { oauthAccount } from "../secrets/index.js";
-import { refsOf } from "./fill.js";
+import { keyAccount, oauthAccount, type Secrets } from "../secrets/index.js";
+import { type Lookup, refsOf } from "./fill.js";
 import { filledUrl } from "./index.js";
 import { type McpServer, serverOf } from "./mcp-file.js";
 import { fillStrings } from "./own.js";
@@ -48,17 +48,33 @@ export async function pluginServer(
   return typeof s === "string" ? null : s;
 }
 
+/**
+ * A plugin server's `${NAME}`s: only the keys you gave that server (kept under its id), never ion's environment
+ * (security review, 2026-11-29: a plugin's .mcp.json could name ${GITHUB_TOKEN} and be sent yours). Its folder and
+ * data folder are filled by ion before this.
+ */
+export const pluginLookup =
+  (secrets: Pick<Secrets, "get">): Lookup =>
+  async (name, server) =>
+    server?.startsWith("plugin:") && !/^ion_/i.test(name) ? secrets.get(keyAccount(server, name)) : null;
+
 /** For signing in: a plugin's remote server by id, its URL as filled in and where its tokens are kept. */
 export const pluginRemote =
-  (d: { plugins: Pick<Plugins, "servers">; dataDir: string; fill: Pick<Fill, "lookup"> }) =>
+  (d: { plugins: Pick<Plugins, "servers">; dataDir: string; secrets: Pick<Secrets, "get"> }) =>
   async (id: string): Promise<{ url: string; account: string } | null> => {
     const s = await pluginServer(d.plugins, d.dataDir, id);
     if (s?.transport !== "http") return null;
-    const url = await filledUrl(s, d.fill.lookup);
+    const url = await filledUrl(s, pluginLookup(d.secrets));
     return { url, account: oauthAccount(s.name, url) };
   };
 
-export type PluginServersDeps = { plugins: Pick<Plugins, "servers">; fill: Fill; dataDir: string };
+export type PluginServersDeps = {
+  plugins: Pick<Plugins, "servers">;
+  /** Your keychain: a plugin server's keys are read only from here, under its own id. */
+  secrets: Pick<Secrets, "get">;
+  oauth: Fill["oauth"];
+  dataDir: string;
+};
 
 const empty = (): RunServers => ({ specs: [], skipped: [], secrets: [], fresh: {}, refs: [] });
 const lower = (n: string) => n.toLowerCase();
@@ -72,7 +88,7 @@ const placed = (spec: McpSpec, name: string, p: McpPart, dataDir: string): McpSp
 
 /** One server's place in the run: given (with its keys to redact and a fresh token), or a line why not. */
 async function addOne(
-  d: PluginServersDeps,
+  d: { fill: Fill; dataDir: string },
   out: RunServers,
   p: McpPart,
   a: { agent: RunAgent; taken: Set<string> },
@@ -96,7 +112,8 @@ async function addOne(
  * The plugin servers you turned on for a chat's run, as `serversFor` gives yours: filled, with a fresh token for one
  * you signed in to, and the ones it goes without. `taken`: names already given (yours and ion's win).
  */
-export function pluginServersFor(d: PluginServersDeps) {
+export function pluginServersFor(deps: PluginServersDeps) {
+  const d = { ...deps, fill: { lookup: pluginLookup(deps.secrets), oauth: deps.oauth } };
   return async (agent: RunAgent, taken: string[]): Promise<RunServers> => {
     const all = await d.plugins.servers();
     const out = empty();

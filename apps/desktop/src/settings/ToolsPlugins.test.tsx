@@ -164,6 +164,8 @@ describe("Settings → Tools → Plugins: installed", () => {
     ).toBeTruthy();
     expect(within(row("writing-rules")).getByText("Every agent")).toBeTruthy();
     expect(within(row("docs")).getByText("Needs a key:")).toBeTruthy();
+    // Security review, 2026-11-29: every ${NAME} it uses is on its row, given or not.
+    expect(within(row("docs")).getByTitle("Keys it uses").textContent).toBe("DOCS_KEY");
     expect(within(row("docs")).getByText("network")).toBeTruthy();
     // The plugin's row: its source, pinned commit, and how many parts are on.
     expect(within(row("hookify")).getByText("0fbfda5")).toBeTruthy();
