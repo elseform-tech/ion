@@ -12,6 +12,8 @@ import {
   type PickStyle,
 } from "@ion/adapter-kit";
 import type { SkillWhose } from "@ion/schema";
+import { join } from "node:path";
+import { MODELS_DIR, savedModels } from "./saved-models.js";
 
 /** An agent ion knows: its adapter, its name, and the commands that sign in and install it. */
 export type HarnessEntry = { adapter: HarnessAdapter; label: string; loginHint: string; install?: string };
@@ -37,23 +39,53 @@ export function placeProbes(p: ProbePlace): void {
 
 const probes = () => probePlace;
 
+/** Where each agent's last live model list is kept; set once at the daemon's start (none: nothing is kept). */
+let modelsDir: string | null = null;
+
+/** Sets ion's data folder, where each agent's last live model list is kept and read back after a restart. */
+export function placeModels(dataDir: string): void {
+  modelsDir = join(dataDir, MODELS_DIR);
+}
+
+const saved = (id: string) => savedModels(() => modelsDir, id);
+
 const ENTRIES: Record<string, () => HarnessEntry> = {
   "claude-code": () => ({
-    adapter: createClaudeCodeAdapter(),
+    adapter: createClaudeCodeAdapter({ saved: saved("claude-code") }),
     label: "Claude Code",
     loginHint: "claude auth login",
   }),
-  codex: () => ({ adapter: createCodexAdapter(), label: "Codex", loginHint: "codex login" }),
+  codex: () => ({
+    adapter: createCodexAdapter({ saved: saved("codex") }),
+    label: "Codex",
+    loginHint: "codex login",
+  }),
   "grok-build": () => ({
-    adapter: createAcpAdapter(GROK_BUILD, { probes }),
+    adapter: createAcpAdapter(GROK_BUILD, { probes, saved: saved(GROK_BUILD.id) }),
     label: GROK_BUILD.label,
     loginHint: GROK_BUILD.loginHint,
   }),
   opencode: () => ({
-    adapter: createAcpAdapter(OPENCODE, { probes }),
+    adapter: createAcpAdapter(OPENCODE, { probes, saved: saved(OPENCODE.id) }),
     label: OPENCODE.label,
     loginHint: OPENCODE.loginHint,
   }),
+};
+
+/**
+ * Each agent made once (the user, 2026-11-29: a new adapter for every read meant a new model list, and so a fresh
+ * Claude Code process, every time ion asked).
+ */
+const made = new Map<string, HarnessEntry>();
+const entryOf = (id: string): HarnessEntry | undefined => {
+  const make = Object.hasOwn(ENTRIES, id) ? ENTRIES[id] : undefined;
+  if (!make) return undefined;
+  let e = made.get(id);
+  if (!e) {
+    e = make();
+    made.set(id, e);
+  }
+  return e;
 };
 
 /** Every harness ion knows (the fake one only for tests). */
@@ -74,8 +106,8 @@ export function getHarness(id: string): HarnessEntry | null {
       label: "Fake",
       loginHint: "ion fake login",
     };
-  const made = ENTRIES[id]?.();
-  const e = made ? { ...made, install: INSTALL[id] } : null;
+  const one = entryOf(id);
+  const e = one ? { ...one, install: INSTALL[id] } : null;
   return e && realAgentsOff() ? { ...e, adapter: { ...e.adapter, start: refuseInTests } } : e;
 }
 

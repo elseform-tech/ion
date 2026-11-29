@@ -57,6 +57,29 @@ describe("an ion's agent", () => {
     expect(asked).toEqual(["fake", "fake"]);
   });
 
+  // The user, 2026-11-29: "Ions think with" names a model its agent no longer lists: ion thinks on the agent's default
+  // and says so once in the log, never a turn that fails on the old name.
+  it("thinks on the agent's default when its agent no longer offers the model you picked", async () => {
+    const configFile = join(mkdtempSync(join(tmpdir(), "ion-brain-")), "config.toml");
+    saveUserConfig(configFile, { ...DEFAULT_CONFIG, ion: { ...DEFAULT_CONFIG.ion, quick: "fake:fake-old" } });
+    const live = (models: string[]): HarnessInfo => ({
+      ...info("fake", true),
+      models: models.map((id) => ({ id, label: id })),
+      modelsLive: true,
+    });
+    let known = live(["fake-old", "fake"]);
+    const d = { configFile, db: viewsDb(), agent: async () => known };
+    expect(await ionBrain(d, "chief")).toMatchObject({ harness: "fake", model: "fake-old" });
+    known = live(["fake"]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await ionBrain(d, "chief")).toMatchObject({ harness: "fake", model: null });
+    await ionBrain(d, "chief");
+    expect(warn.mock.calls.map((c) => c[0])).toEqual([
+      "ion's brain: fake-old isn't offered by fake any more; it uses its default",
+    ]);
+    warn.mockRestore();
+  });
+
   // Task review, 2026-11-22: a dream never searches the web. On an agent that can't turn its web off it moves to the
   // next ready one that can; with none, it keeps the chosen one, and the turn says it was skipped.
   it("picks a dream agent that can turn its web off", async () => {

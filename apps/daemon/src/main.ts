@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setStandingDrop } from "@ion/adapter-kit";
 import { ionPaths } from "@ion/config";
-import { harnessInfos } from "./api/commands.js";
+import { harnessInfos, modelLists } from "./api/commands.js";
 import { agentsHome, dropInheritedMarkers } from "./env.js";
 import { startServer } from "./api/server.js";
 import { watchLease } from "./lease.js";
@@ -32,6 +32,8 @@ async function main() {
   const srv = await startServer({ dataDir, configFile, home });
   // Ask each agent what it is now, so the app's first list of agents and models doesn't wait.
   harnessInfos.warm();
+  // Then each agent's model list read again, one at a time, a while later (the last one read shows meanwhile).
+  modelLists.soon();
   // Never follow a planted file or symlink: remove it, then create exclusively with 0600.
   rmSync(infoFile, { force: true });
   const fd = openSync(infoFile, "wx", 0o600);

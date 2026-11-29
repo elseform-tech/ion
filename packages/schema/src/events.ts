@@ -382,8 +382,11 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
    * summary", "On Codex — Claude Code is near its limit"). `to`: the agent it goes on with; `until`: when a wait ends.
    */
   "chat.handoff": z.strictObject({
-    /** failed: a wait couldn't go on; stopped: you stopped a wait (neither is taken up again). */
-    kind: z.enum(["continued", "waiting", "fresh", "routed", "failed", "stopped"]),
+    /**
+     * failed: a wait couldn't go on; stopped: you stopped a wait (neither is taken up again); model: the model the chat
+     * ran on isn't offered by its agent any more, so it goes on the agent's default.
+     */
+    kind: z.enum(["continued", "waiting", "fresh", "routed", "failed", "stopped", "model"]),
     text: z.string().min(1).max(200),
     to: z.string().min(1).optional(),
     until: z.iso.datetime().optional(),

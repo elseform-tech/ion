@@ -20,7 +20,7 @@ import {
 import { describeAdapterContract } from "@ion/adapter-kit/contract";
 import { describe, expect, it } from "vitest";
 import { promptOf } from "./session.js";
-import { type AcpHarness, createAcpAdapter } from "./index.js";
+import { type AcpHarness, createAcpAdapter, OPENCODE } from "./index.js";
 
 const AGENT = fileURLToPath(new URL("../test/fake-agent.mjs", import.meta.url));
 const fake: AcpHarness = {
@@ -892,5 +892,19 @@ describe.skipIf(sandboxKind() !== "seatbelt")("ion's checks of an agent", () => 
       delete process.env.FAKE_ACP_TOUCH;
       rmSync(data, { recursive: true, force: true });
     }
+  });
+});
+
+// The user, 2026-11-29: opencode's chats can't write its model cache from inside their sandbox, so its list went stale.
+// ion's nightly upkeep refreshes it (`opencode models --refresh`) before reading the list again; other reads don't.
+describe("the nightly model upkeep", () => {
+  it("refreshes the agent's own model cache only on the upkeep, then reads its list", async () => {
+    const refreshed: string[] = [];
+    const h = { ...OPENCODE, refreshCache: async (bin: string) => void refreshed.push(bin) };
+    const a = createAcpAdapter(h, { which: () => "/nonexistent/opencode", startTimeoutMs: 2000 });
+    expect(await a.refreshModels?.()).toBe(false);
+    expect(refreshed).toEqual([]);
+    expect(await a.refreshModels?.({ upkeep: true })).toBe(false);
+    expect(refreshed).toEqual(["/nonexistent/opencode"]);
   });
 });

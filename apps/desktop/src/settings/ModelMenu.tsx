@@ -86,6 +86,15 @@ export function AgentPicker(p: {
 }
 
 /**
+ * What Settings says of a model its agent no longer lists (the user, 2026-11-29), or null: only by the agent's own live
+ * list; its default is what runs.
+ */
+function goneFrom(h: HarnessInfo | undefined, model: string): string | null {
+  if (!model || !h?.modelsLive || !h.models.length || h.models.some((m) => m.id === model)) return null;
+  return `${model} isn't offered by ${h.label} any more`;
+}
+
+/**
  * One of ion's own models: "Your order" (none set: it follows your agent order, the agent it's on now marked), or an
  * agent (its shape), then one of its models from a menu ("Default": the agent's own). Only agents that are ready.
  */
@@ -104,7 +113,10 @@ export function ModelRow(p: {
 }) {
   const [agent, model = ""] = (p.spec || p.now || "").split(/:(.*)/);
   const ok = p.data.harnesses.filter(ready);
-  const models = ok.find((h) => h.id === agent)?.models ?? [];
+  const h = ok.find((x) => x.id === agent);
+  const models = h?.models ?? [];
+  const gone = goneFrom(h, p.spec ? model : "");
+  const note = gone ?? p.note;
   const Icon = p.icon;
   return (
     <div className="srow">
@@ -113,7 +125,7 @@ export function ModelRow(p: {
           <Icon />
           {p.label}
         </span>
-        {p.note && <div className="s">{p.note}</div>}
+        {note && <div className="s">{note}</div>}
       </div>
       <AgentPicker
         agents={ok}
@@ -130,7 +142,7 @@ export function ModelRow(p: {
       <ModelMenu
         label={`${p.label} model`}
         models={models}
-        value={p.spec ? model : ""}
+        value={p.spec && !gone ? model : ""}
         onChange={(m) => p.onPick(m ? `${agent}:${m}` : String(agent))}
       />
     </div>

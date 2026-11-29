@@ -175,6 +175,11 @@ export interface HarnessAdapter {
    */
   auth: { status(): Promise<AuthStatus>; login: AgentLogin; logout: AgentLogout };
   capabilities(): Promise<Capabilities>;
+  /**
+   * Reads its model list from the agent now, keeping it (true when the agent answered; a failure keeps the last list).
+   * `upkeep`: the nightly check's, which may also refresh the agent's own model cache (opencode's from models.dev).
+   */
+  refreshModels?(o?: { upkeep?: boolean }): Promise<boolean>;
   /** The kinds of MCP server it takes from ion (a server of another kind is left out of its runs). */
   mcpTransports: McpTransports;
   /**

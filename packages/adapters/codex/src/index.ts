@@ -3,6 +3,7 @@ import {
   agentEnv,
   type AuthStatus,
   cachedCatalog,
+  type CatalogStore,
   capabilitiesWith,
   type HarnessAdapter,
   readVersion,
@@ -37,6 +38,8 @@ export type CodexDeps = {
   /** Arguments before ion's own (tests run a scripted Codex with Node). */
   prefixArgs?: string[];
   startTimeoutMs?: number;
+  /** Where its last live model list is kept (the daemon's data folder), shown at once after a restart. */
+  saved?: CatalogStore;
 };
 
 /** How you signed in, and how that bills: ChatGPT is its plan (a subscription), an API key is paid per token. */
@@ -130,7 +133,7 @@ export function createCodexAdapter(deps: CodexDeps = {}): HarnessAdapter {
       if (!l) throw new Error("Codex isn't installed");
       return probeModels(l);
     },
-    { fallback: { models: [], defaultModel: null } },
+    { fallback: { models: [], defaultModel: null }, ...(deps.saved ? { saved: deps.saved } : {}) },
   );
   return {
     id: "codex",
@@ -148,6 +151,7 @@ export function createCodexAdapter(deps: CodexDeps = {}): HarnessAdapter {
     afterOn: afterHookOn,
     claudeCall: codexClaudeCall,
     capabilities: capabilitiesWith(CAPABILITIES, catalog),
+    refreshModels: () => catalog.refresh(),
     ...TAKES,
     // Task review, 2026-11-21: off turns off its servers and plugins; its own skills (~/.codex/skills, .agents/skills)
     // load whatever the switch says, and a project's own tools load by its own trust.

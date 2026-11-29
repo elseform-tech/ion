@@ -17,6 +17,9 @@ export type HarnessInfo = {
   /** From the harness itself when it's signed in; empty otherwise. */
   models: { id: string; label: string }[];
   defaultModel: string | null;
+  /** `models` came from the agent itself (else ion's built-in list), and when it was read (ms since the epoch). */
+  modelsLive?: boolean;
+  modelsAt?: number;
   /** With "Use its own tools" off, it still loads MCP servers, hooks or plugins of its own (no switch for them all). */
   ownTools?: true;
   /** Its own hooks run in ion's chats too (no switch for them). */

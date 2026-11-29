@@ -13,7 +13,7 @@ import type { Dreams } from "../scheduler/dreams.js";
 import type { Db, EventStore } from "../store/index.js";
 import { runsView } from "../views/runs.js";
 import { recordTo } from "../views/usage.js";
-import { harnessInfos } from "./commands.js";
+import { harnessInfos, modelLists } from "./commands.js";
 import { billingOn } from "./own-models.js";
 
 /** The nightly check and the checks' own sessions (their gate). */
@@ -87,6 +87,8 @@ export function agentChecking(d: {
     smoke: (agent, model, signal) => smoke.run(agent, model, signal),
     judge: judgeAgain(d.judges),
     judgeCost: judgeCost(d.judges),
+    // Every agent's model list read again by ion itself, outside any chat's sandbox (opencode's cache too).
+    upkeep: () => modelLists.refreshAll({ upkeep: true }),
     notify: (body) =>
       d.store.append({
         ...{ chatId: "notify", runId: null, origin: "daemon", type: EV.notify },

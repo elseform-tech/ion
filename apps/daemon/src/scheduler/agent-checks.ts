@@ -51,6 +51,11 @@ export type AgentChecksDeps = {
   judge?: (agent: string) => Promise<AgentCheckItem | null>;
   /** What its judge's check would cost tonight, beside the night's (a paid agent whose judge model changed), or null. */
   judgeCost?: (agent: string, billing: Billing | null) => string | null;
+  /**
+   * The night's upkeep, which starts no turn and costs nothing: every agent's model list read again (opencode's own
+   * model cache refreshed first). Once a night in the same hours, whether or not the checks are on (the user, 2026-11-29).
+   */
+  upkeep?: () => Promise<void>;
   /** A "needs you" note (held by the caller until quiet hours end: it's only called outside them). */
   notify: (body: string) => void;
   /** Whether a chat is working now (the check waits for an idle computer). */
@@ -63,8 +68,17 @@ export type AgentChecksDeps = {
 /** A run of the checks: how long it waits for agents being read, whose it is, and (the night's) when it must end. */
 type Run = { waitMs: number; by: "night" | "now"; end?: Date };
 
-/** What's kept (agent-checks.json): the night last checked, each agent's last check, failures noted and to note. */
-type Kept = { night: string | null; last: AgentCheckRecord[]; noted: string[]; pending: string[] };
+/**
+ * What's kept (agent-checks.json): the night last checked, each agent's last check, failures noted and to note, and the
+ * night of the last upkeep.
+ */
+type Kept = {
+  night: string | null;
+  last: AgentCheckRecord[];
+  noted: string[];
+  pending: string[];
+  upkept?: string | null;
+};
 
 /** The hours checks may run in: quiet hours (Settings → Notifications), else 01:00–06:00. */
 function hoursOf(c: UserConfig): Quiet {
@@ -141,8 +155,10 @@ export class AgentChecks {
     if (error || this.going) return;
     const now = this.now();
     this.sayPending(c, now);
-    if (!c.checks.nightly) return;
     const w = checkWindow(c, now);
+    if (w && this.d.upkeep && this.kept().upkept !== dayOf(w.start) && this.quiet(c, now))
+      await this.upkeep(w);
+    if (!c.checks.nightly) return;
     if (!w || this.checked(w) || !this.quiet(c, now)) return;
     await this.runAll(c, { waitMs: NIGHT_WAIT_MS, by: "night", end: w.end });
   }
@@ -151,6 +167,18 @@ export class AgentChecks {
   private checked(w: Window): boolean {
     const night = dayOf(w.start);
     return this.lastNight === night || this.kept().night === night;
+  }
+
+  /** The night's upkeep (marked first: once a night, whatever it finds), as a check going. */
+  private upkeep(w: Window): Promise<void> {
+    this.keep({ ...this.kept(), upkept: dayOf(w.start) });
+    const p = this.d.upkeep!()
+      .catch(() => {})
+      .finally(() => {
+        this.going = null;
+      });
+    this.going = p;
+    return p;
   }
 
   private markNight(w: Window): void {
@@ -277,7 +305,14 @@ export class AgentChecks {
   private kept(): Kept {
     try {
       const k = JSON.parse(readFileSync(this.file, "utf8")) as Partial<Kept>;
-      return { night: k.night ?? null, last: k.last ?? [], noted: k.noted ?? [], pending: k.pending ?? [] };
+      const upkept = k.upkept ?? null;
+      return {
+        night: k.night ?? null,
+        last: k.last ?? [],
+        noted: k.noted ?? [],
+        pending: k.pending ?? [],
+        upkept,
+      };
     } catch {
       return { night: null, last: [], noted: [], pending: [] };
     }

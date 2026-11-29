@@ -2,11 +2,12 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterEvent, SandboxKind, Session, StartOpts } from "@ion/adapter-kit";
-import type { EffortLevel, OwnPurpose } from "@ion/schema";
+import type { EffortLevel, HarnessInfo, OwnPurpose } from "@ion/schema";
 import { loadUserConfig, type UserConfig } from "@ion/config";
 import { EV } from "@ion/schema";
 import { getHarness, placeProbes } from "../adapters/registry.js";
 import { agentGone } from "../runs/run-words.js";
+import { offeredOr } from "../runs/gone-model.js";
 import { ownAgentSandbox, runSandbox } from "../runs/sandbox.js";
 import { envDropOf } from "../tools/env-drop.js";
 import { brainEffort } from "../ions/brain.js";
@@ -51,6 +52,8 @@ export type RunnerOpts = {
   firstOwn?: (which: Which) => Promise<string | undefined>;
   /** Reads an agent again: its session found it signed out or gone (Plan 22 final review, I1). */
   recheck?: (id: string) => void;
+  /** What ion knows of an agent (its live model list: a model it no longer offers runs as its default). */
+  known?: (id: string) => Promise<HarnessInfo | undefined>;
 };
 
 /**
@@ -99,7 +102,10 @@ export function harnessRunner(
 ): (prompt: string, signal: AbortSignal, agent?: string) => Promise<string> {
   return async (prompt, signal, agent) => {
     const c = loadUserConfig(o.configFile).config;
-    const { id, model, effort } = startOf(c, which, agent ?? (await specOf(c, which, o.firstOwn)));
+    const start = startOf(c, which, agent ?? (await specOf(c, which, o.firstOwn)));
+    const { id, effort } = start;
+    const what = which === "judge" ? "ion's judge" : "ion's brain";
+    const model = await offeredOr(o.known, { harness: id, model: start.model, what });
     const h = getHarness(id);
     if (!h) throw new Error(`Unknown harness: ${id}`);
     const f = foldersOf(o.dataDir, which, id);

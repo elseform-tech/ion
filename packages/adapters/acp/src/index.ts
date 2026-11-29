@@ -1,5 +1,7 @@
 import {
   cachedCatalog,
+  type CatalogReader,
+  type CatalogStore,
   capabilitiesWith,
   type HarnessAdapter,
   readVersion,
@@ -40,6 +42,8 @@ export type AcpDeps = {
   startTimeoutMs?: number;
   /** Where and how its sign-in and model checks open the agent (the daemon's sandbox, in ion's data folder). */
   probes?: () => ProbePlace;
+  /** Where its last live model list is kept (the daemon's data folder), shown at once after a restart. */
+  saved?: CatalogStore;
 };
 
 /** Everything but the model list, which comes from the agent itself. */
@@ -73,6 +77,7 @@ const ownOf = (h: AcpHarness) => ({
 export function createAcpAdapter(h: AcpHarness, deps: AcpDeps = {}): HarnessAdapter {
   const which = deps.which ?? ((b: string) => whichAgent(b));
   const binary = () => which(h.bin);
+  const catalog = acpCatalog(h, binary, deps);
   return {
     id: h.id,
     // ion's sandbox around the agent's process: neither opencode nor Grok has one of its own that keeps a folder away.
@@ -111,10 +116,20 @@ export function createAcpAdapter(h: AcpHarness, deps: AcpDeps = {}): HarnessAdap
     ...(h.toClaude ? { claudeCall: h.toClaude } : {}),
     ...(h.toAfter ? { afterCall: h.toAfter } : {}),
     ...(h.billingOf ? { billingOf: billingWith(h, binary) } : {}),
-    capabilities: capabilitiesWith(CAPABILITIES, acpCatalog(h, binary, deps)),
+    capabilities: capabilitiesWith(CAPABILITIES, catalog),
+    refreshModels: refreshing(h, binary, catalog),
     mcpTransports: { http: h.mcpHttp ?? true },
     ...ownOf(h),
     start: (opts) => startAcp(h, binary(), deps, opts),
+  };
+}
+
+/** Its model list read again now; the nightly upkeep refreshes the agent's own model cache first (opencode's). */
+function refreshing(h: AcpHarness, binary: () => string | null, catalog: CatalogReader) {
+  return async (o?: { upkeep?: boolean }): Promise<boolean> => {
+    const path = binary();
+    if (o?.upkeep && path) await h.refreshCache?.(path);
+    return catalog.refresh();
   };
 }
 
@@ -242,7 +257,7 @@ function bareOpts(h: AcpHarness, opts: StartOpts, timeoutMs?: number): ConnectOp
   };
 }
 
-/** The agent's models (from a session opened without a prompt), kept for 10 minutes. */
+/** The agent's models (from a session opened without a prompt), the last live list kept (`deps.saved`). */
 function acpCatalog(h: AcpHarness, binary: () => string | null, deps: AcpDeps) {
   return cachedCatalog(
     async () => {
@@ -250,6 +265,6 @@ function acpCatalog(h: AcpHarness, binary: () => string | null, deps: AcpDeps) {
       if (!path) throw new Error(`${h.label} isn't installed`);
       return probeModels(h, path, { timeoutMs: deps.startTimeoutMs, place: deps.probes?.() });
     },
-    { fallback: { models: [], defaultModel: h.defaultModel } },
+    { fallback: { models: [], defaultModel: h.defaultModel }, ...(deps.saved ? { saved: deps.saved } : {}) },
   );
 }

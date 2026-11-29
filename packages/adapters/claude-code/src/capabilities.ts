@@ -1,9 +1,13 @@
 import type { AuthStatus } from "@ion/adapter-kit";
 import type { Billing, Capabilities } from "@ion/schema";
 
-/** When Claude Code can't list its models: aliases that always point at the current ones. */
+/**
+ * When Claude Code never listed its models here: its list as it gave it on 2026-11-29 (`supportedModels()`, Claude Code
+ * with Fable; the user, 2026-11-29: the built-in list had no Fable). Its aliases point at the current ones.
+ */
 export const FALLBACK_MODELS = [
   { id: "opus", label: "Opus" },
+  { id: "claude-fable-5[1m]", label: "Fable" },
   { id: "sonnet", label: "Sonnet" },
   { id: "haiku", label: "Haiku" },
 ];
