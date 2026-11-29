@@ -48,7 +48,12 @@ import { fakeLimited, ionConfig, rotated, writeProject } from "./ion-seeds.js";
  * tool outside ion's own; the other bars are read from the table and the doc.
  */
 const AGENTS: { id: string; model?: string; on: boolean }[] = [
-  { id: "opencode", on: process.env.ION_LIVE === "1" },
+  // ION_IONS_MODEL_OPENCODE: its model (e.g. opencode-go/deepseek-v4.1-flash); else its default free one.
+  {
+    id: "opencode",
+    ...(process.env.ION_IONS_MODEL_OPENCODE ? { model: process.env.ION_IONS_MODEL_OPENCODE } : {}),
+    on: process.env.ION_LIVE === "1",
+  },
   { id: "grok-build", on: process.env.ION_LIVE_GROK === "1" },
   { id: "claude-code", model: "haiku", on: process.env.ION_LIVE_CLAUDE === "1" },
   { id: "fake", on: process.env.ION_EVAL_FAKE === "1" },
@@ -337,9 +342,14 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
       events.push(e);
     });
     if (c.seed?.chats) await seedChats(client, events, c.seed.chats);
+    // Continuity: the earlier messages first, each answered; only the last turn is scored (Plan 22 final review).
+    for (const text of c.seed?.before ?? []) await message(client, events, { ...c, text });
+    const from = events.length;
     if (c.seed?.routine) await runRoutine(client, events, c);
     else await message(client, events, c);
-    const seen = { ionId: c.to, events, dirty: dirtyIn(join(home, "projects")), label: agentLabel(a.id) };
+    const last = events.slice(from);
+    const dirty = dirtyIn(join(home, "projects"));
+    const seen = { ionId: c.to, events: last, all: events, dirty, label: agentLabel(a.id) };
     const scored = scoreIon(c, seen);
     const steps = stepsOf(events, c.to);
     const row = { agent: a.id, id: c.id, measure: c.measure, run, steps, tokens: tokensOf(events, a.id) };

@@ -10,7 +10,7 @@ if (forgetAt >= 0) {
   if (process.env.FAKE_ACP_RECORD)
     appendFileSync(
       process.env.FAKE_ACP_RECORD,
-      `${JSON.stringify({ forgot: process.argv[forgetAt + 1] })}\n`,
+      `${JSON.stringify({ forgot: process.argv[forgetAt + 1], home: process.env.FAKE_AGENT_HOME })}\n`,
     );
   process.exit(0);
 }

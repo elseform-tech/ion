@@ -196,8 +196,8 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
   /** Your message to an ion, on its chat ("ion:<ionId>"). */
   /** Your message to an ion, with what you picked with "/" and "@" (shown as chips). */
   "ion.heard": z.object({ text: z.string(), ...PICKED }),
-  /** What an ion says in its chat, with a card when it has one. */
-  "ion.said": z.object({ text: z.string(), card: IonCardSchema.optional() }),
+  /** What an ion says in its chat, with a card when it has one; `answers`: your message (its id) it replies to. */
+  "ion.said": z.object({ text: z.string(), card: IonCardSchema.optional(), answers: z.string().optional() }),
   /**
    * The agent session an ion thinks in, kept between its turns (resumed while its agent stays the same); both null:
    * forgotten (a turn on it failed), so its next turn starts fresh. `projects`: the projects its tools could see

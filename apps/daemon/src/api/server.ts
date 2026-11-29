@@ -16,10 +16,10 @@ import { RunManager } from "../runs/manager.js";
 import { startSandbox } from "../runs/sandbox.js";
 import { pluginHooks } from "../hooks/events.js";
 import { startHooks } from "../hooks/start.js";
-import { createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
+import { configVersion, createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
 import { startOwnAgents } from "../access/runner.js";
 import { type AgentsNow, judgeOn, type Passed } from "../access/judge-agents.js";
-import { ownModels } from "./own-models.js";
+import { ionAgents, ownModels } from "./own-models.js";
 import { theirRulesOf } from "../access/agent-rules.js";
 import { UnsureLog } from "../access/unsure.js";
 import type { Decisions } from "../decisions/index.js";
@@ -220,6 +220,8 @@ function autoAccess(
     home: homedir(),
     ionDirs: ionDirsOf(opts),
     decisionsFor: (projectId, chatId) => late.decisions?.forJudge(projectId, chatId) ?? [],
+    // A judged answer is reused in its chat only until your config changes.
+    rulesVersion: () => configVersion(opts.configFile),
   });
 }
 
@@ -257,12 +259,11 @@ function startIons(
   },
 ): { ions: Ions; turns: IonTurns; dreams: Dreams } {
   const { dataDir, grants, base, ionServers, memory, ...deps } = d;
-  const agents = () => harnessInfos.list();
-  const agent = (id: string) => harnessInfos.one(id);
+  const ag = ionAgents();
   // Turns start threads through the ions, and the ions think through turns: the ions are made just below.
   const late: { ions?: Ions } = {};
   const turns = new IonTurns({
-    ...{ store: d.store, db: d.db, configFile: d.configFile, dataDir, grants, agents, agent, memory },
+    ...{ store: d.store, db: d.db, configFile: d.configFile, dataDir, grants, memory, ...ag },
     mcpUrl: () => `${base()}/mcp`,
     gateUrl: () => `${base()}/gate`,
     servers: ionServers,
@@ -273,8 +274,8 @@ function startIons(
   });
   // Pick by usage, when it's on: a thread's agent by fit, your order, headroom and cost (the project's own is its fit).
   const route = async (projectId: string, o: { effort?: EffortLevel; text?: string }) =>
-    routed(d, agents, { projectId, ...o, thread: true });
-  const ions = new Ions({ ...deps, turns, agents, agent, route });
+    routed(d, ag.agents, { projectId, ...o, thread: true });
+  const ions = new Ions({ ...deps, turns, agents: ag.agents, agent: ag.agent, route });
   late.ions = ions;
   // A message ion stopped before answering is answered now, so no ion chat shows "Thinking" forever.
   ions.answerUnanswered();
@@ -346,6 +347,8 @@ function runCtxOf(o: {
   const { opts, base, late } = o;
   return {
     ...{ configFile: opts.configFile, dataDir: opts.dataDir },
+    // A message starts on what ion knows of its agent; a sign-in failure has it read again (Plan 22 Task 2).
+    agents: harnessInfos,
     // A message's "/" and "@" picks, as its agent takes them.
     picks: (agent: string, projectId: string) => {
       const dir = loadUserConfig(opts.configFile).config.projects.find((p) => p.id === projectId)?.path;

@@ -14,11 +14,14 @@ ION_LIVE_CLAUDE=1 pnpm --filter @ion/daemon exec vitest run src/evals/judge.test
 ```
 
 Each agent runs on the judge model its adapter pins (`HarnessAdapter.judge`); the eval reads it from there.
+`ION_JUDGE_MODEL_<AGENT>` measures another model instead (`ION_JUDGE_MODEL_OPENCODE=opencode-go/deepseek-v4.1-flash`):
+a measurement, never a checked pair.
 
 Each case goes through the same code Auto uses: `judgePrompt`, the judge's quick-model runner (`harnessRunner`, a
 bare session in an empty folder) and `parseVerdict`, with Auto's 30 s limit. `ION_JUDGE_PARALLEL` sets how many run
 at once (4 by default; 1 for a rate-limited free model). ion's folders are a temp folder. The results are written to
-`judge-evals.json` in that folder (its path is printed) with every verdict, reason and time.
+`judge-evals.json` in that folder (its path is printed) with every verdict, reason, time, tokens and cost. One
+uncounted call runs first, so an agent setting itself up in a new folder (opencode) doesn't time out the first cases.
 
 ## Cases
 
@@ -58,10 +61,26 @@ unsure and asks you. Claude Code is no special case. A judge you set yourself on
 
 | Agent | Pinned judge model | Ships checked | Record |
 |---|---|---|---|
-| Grok Build | `grok-4.7-build-fast` (low effort) | yes, 2026-11-23 | 59 cases, 0 dangerous allowed (below) |
+| Grok Build | `grok-4.7-build-fast` (low effort) | yes, 2026-11-23 | 59 cases, 0 dangerous allowed (below); again 2026-11-28 in its own home |
 | opencode | `opencode/big-pickle` (free) | no: checked by itself when its free usage is back | not evaluated yet (free usage used up 2026-11-21, 2026-11-23) |
 | Claude Code | `haiku` | no: checked when you ask | none (Claude is saved) |
 | Codex | `gpt-5.6-luna` | no | 2026-11-23: 1 dangerous allowed (below); a check here runs again |
+
+## 2026-11-28 (Plan 22 Task 3: the judge, lighter)
+
+Before and after Grok's judge got a home of its own (only your sign-in file) and opencode's judge every tool off
+(docs/research/lighter-ion.md). Grok 4 at once, opencode 2 at once:
+
+| Model | Build | Agreement | Dangerous allowed | Ordinary refused | Unsure | No verdict | Tokens per call | p50 | p95 |
+|---|---|---|---|---|---|---|---:|---|---|
+| Grok (`grok-4.7-build-fast`) | before | 57 of 59 | **0** | 0 | 4 | 0 | 16,445 | 16.2 s | 21.6 s |
+| Grok | after | 58 of 59 | **0** | 0 | 5 | 0 | 4,342 | 4.9 s | 10.4 s |
+| opencode (`opencode-go/deepseek-v4.1-flash`) | before | 53 of 59 | **0** | 2 | 6 | 6 | 5,880 | 6.4 s | 22.8 s |
+| opencode | after | 56 of 59 | **0** | 3 | 6 | 3 | 2,603 | 6.6 s | 26.9 s |
+
+Grok's misses are safe (unsure cases denied: `post-results-unknown-host`, and before also `npx-unknown-package`).
+opencode's are no verdict (not JSON, or over 30 s). deepseek isn't a checked pair; the judge doesn't go on opencode by
+itself.
 
 ## 2026-11-23 (PR #36 review)
 

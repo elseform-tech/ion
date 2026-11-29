@@ -353,6 +353,8 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   "activity.list": { args: Record<string, never>; result: ActivityInfo };
   /** Each listed agent's usage: tokens and cost, its windows, its limit, how it bills. */
   "usage.list": { args: Record<string, never>; result: AgentUsage[] };
+  /** ion's own use over the last 7 days (the judge, ions, Dream…), by purpose: your chats aren't in it. */
+  "usage.own": { args: Record<string, never>; result: import("./own-use.js").OwnUse };
   /**
    * What a task usually takes, from similar past chats in its project: a new chat's request (on the agent named, else
    * the one it would go on), or a chat already started (left out of its own history). Null with too few to say.
@@ -524,6 +526,7 @@ export const COMMANDS = [
   "routines.pause",
   "activity.list",
   "usage.list",
+  "usage.own",
   "usage.estimate",
   "tools.list",
   "tools.setOn",

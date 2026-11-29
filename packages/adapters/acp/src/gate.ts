@@ -79,8 +79,8 @@ const GROK_COMMAND =
  * worktree would need folder trust off, and that would also load a repo's own Grok hooks and MCP servers unasked.
  * Trade-off (probed 2026-11-18): with any hook of your own, Grok asks for folder trust in folders you use it in.
  */
-export function grokGateEnv(g: GateEnv): Record<string, string> {
-  const dir = join(process.env.GROK_HOME ?? join(homedir(), ".grok"), "hooks");
+export function grokGateEnv(g: GateEnv, home?: string): Record<string, string> {
+  const dir = join(home ?? process.env.GROK_HOME ?? join(homedir(), ".grok"), "hooks");
   const hook = { type: "command", command: GROK_COMMAND, timeout: 300, failClosed: true };
   // After each tool (Plan 24 Task 5): what plugins' hooks add, as the hook's additionalContext; never blocking.
   const after = { type: "command", command: GROK_AFTER, timeout: 120 };

@@ -83,6 +83,56 @@ describe("HarnessInfos", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  // Plan 22 Task 2 live check, 2026-11-28: a message on the fake agent just after ion started waited 8 s for every
+  // other agent's first read (opencode's was slow). One agent waits only on its own.
+  it("answers one agent without waiting on the others' first reads", async () => {
+    const infos = new HarnessInfos(["fake", "slow"], (id) =>
+      id === "slow" ? new Promise<HarnessInfo>(() => {}) : Promise.resolve(info(id, 1)),
+    );
+    infos.warm();
+    const t0 = Date.now();
+    expect((await infos.one("fake"))?.id).toBe("fake");
+    expect(Date.now() - t0).toBeLessThan(500);
+  });
+
+  // Task 2 review (minors, 2026-11-28): after a sign-in or start failure, the old "ready" answer held until the re-read
+  // landed (a second message started and failed again), and each failing chat started its own re-read.
+  it("doesn't trust an agent while it's read again after a failure, and reads it once", async () => {
+    let done: (h: HarnessInfo) => void = () => {};
+    let n = 0;
+    const load = vi.fn((id: string) =>
+      ++n === 1 ? Promise.resolve(info(id, 1)) : new Promise<HarnessInfo>((r) => (done = r)),
+    );
+    const infos = new HarnessInfos(["a"], load);
+    expect((await infos.known("a"))?.label).toBe("a 1");
+    infos.recheck("a");
+    infos.recheck("a");
+    expect(await infos.known("a")).toBeUndefined();
+    expect((await infos.one("a"))?.label).toBe("a 1"); // others still see the last answer
+    expect(load).toHaveBeenCalledTimes(2);
+    done(info("a", 2));
+    await vi.waitFor(async () => expect((await infos.known("a"))?.label).toBe("a 2"));
+  });
+
+  // Task 2 re-review (2026-11-28): a re-read that never ends left the agent doubted for good. It gives up after 20 s,
+  // keeping the last answer.
+  it("a re-read that hangs gives up after 20 s and keeps the last answer", async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const infos = new HarnessInfos(["a"], (id) =>
+        ++n === 1 ? Promise.resolve(info(id, 1)) : new Promise<HarnessInfo>(() => {}),
+      );
+      expect((await infos.known("a"))?.label).toBe("a 1");
+      infos.recheck("a");
+      expect(await infos.known("a")).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await infos.known("a"))?.label).toBe("a 1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // The controller's end-to-end check, 2026-11-23: the limit question came ~5 s after the run failed (the agents
   // offered waited on opencode's slow first sign-in check), so `ion needs` was empty meanwhile. What's known answers
   // at once; a first read still going is waited on briefly, never longer.

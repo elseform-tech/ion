@@ -2596,6 +2596,7 @@ export function sumLines(lines: Line[]) {
   <span class="t-w">●</span> storefront    Open pull request #482?
   <span class="t-w">●</span> mobile-app    App Store rejected 2 screenshots
   <span class="t-s">◐</span> payments-api  Webhook retry backoff             Opus 5.5 · High
+<span class="t-d">ion's own use this week: 120k tokens · judge 70% · ions 25% · Dream 5%</span>
 
 <span class="t-p">$</span> ion questions show mig
 Approve migration 0042?  <span class="t-d">Release · payments-api</span>
@@ -4099,7 +4100,10 @@ function renderHarnesses(){
     /* "Use its own tools" (the user, 2026-11-21: on by default); Grok's own hooks have no switch, so it says so.
        c.nosb: on a computer without an OS sandbox (Plan 18 Task 12), each agent's chats run without one: "Not sandboxed".
        c.rules: its own allow/deny rules ion goes by in its chats (Plan 18 Task 14), with how many. */
-    return `<div class="hrow"><canvas class="av" data-bot="${h}"></canvas><div>${esc(n)}${HMORE&&h==='grok'?'<span class="chip">Its own hooks run too</span>':''}<div class="s">${c.st==='on'?'<i class="okd"></i>':''}${esc(c.how)}</div>${HMORE&&(h==='grok'||h==='codex')?'<div class="s">Uses its own trust for project tools</div>':''}${c.nosb?'<div class="s">Not sandboxed</div>':''}${c.rules?`<div class="s">Uses its own allow/deny rules (${c.rules})</div>`:''}${jl}</div>${right}</div>`; }).join('');
+    return `<div class="hrow"><canvas class="av" data-bot="${h}"></canvas><div>${esc(n)}${HMORE&&h==='grok'?'<span class="chip">Its own hooks run too</span>':''}<div class="s">${c.st==='on'?'<i class="okd"></i>':''}${esc(c.how)}</div>${HMORE&&(h==='grok'||h==='codex')?'<div class="s">Uses its own trust for project tools</div>':''}${c.nosb?'<div class="s">Not sandboxed</div>':''}${c.rules?`<div class="s">Uses its own allow/deny rules (${c.rules})</div>`:''}${jl}</div>${right}</div>`; }).join('')
+    /* Plan 22 Task 1: what ion's own work cost this week (the judge, ions, Dream, answers, checks), by purpose, in one
+       quiet row under the agents; the same line ends `ion status`. None when ion used none. */
+    +'<div class="srow"><div class="g s">ion\'s own use this week: 120k tokens · judge 70% · ions 25% · Dream 5%</div></div>';
   hydrate(el); icons(el); renderIonModels();
 }
 /* The two model settings (the user, 2026-11-24), as the app draws them: "Ions think with" (Strongest first, the

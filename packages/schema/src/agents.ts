@@ -223,7 +223,7 @@ export type TaskEstimate =
   | { unit: "percent"; low: number; high: number; window: string };
 
 /** Tokens in few figures, with the unit only on the high end when both share it: "40", "120k", "1.2M". */
-function tokens(n: number): { n: string; unit: string } {
+export function tokenFigure(n: number): { n: string; unit: string } {
   // From 999.5k it rounds to a thousand k: "1M", never "1000k".
   if (n >= 999_500) return { n: String(Math.round(n / 100_000) / 10), unit: "M" };
   if (n >= 1000) return { n: String(Math.round(n / 1000)), unit: "k" };
@@ -249,7 +249,7 @@ export function estimateText(e: TaskEstimate): string {
     const pct = (n: number) => String(Math.max(1, Math.round(n)));
     return `usually ${span(pct(e.low), pct(e.high))}% of ${e.window}`;
   }
-  const [lo, hi] = [tokens(e.low), tokens(e.high)];
+  const [lo, hi] = [tokenFigure(e.low), tokenFigure(e.high)];
   const low = lo.unit === hi.unit ? lo.n : `${lo.n}${lo.unit}`;
   return `usually ${span(low, hi.n)}${hi.unit} tokens`;
 }

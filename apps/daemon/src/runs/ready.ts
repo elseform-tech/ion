@@ -1,7 +1,8 @@
 import type { HarnessEntry } from "../adapters/registry.js";
 import { loadUserConfig } from "@ion/config";
-import { EV } from "@ion/schema";
+import { EV, type HarnessInfo } from "@ion/schema";
 import { UserError } from "../api/errors.js";
+import { signedOutLine } from "./run-words.js";
 import type { Db, EventStore } from "../store/index.js";
 import { runMemory } from "../memory/switch.js";
 import { chatsView } from "../views/chats.js";
@@ -97,26 +98,76 @@ export const agentAsks = {
   count: (id: string): number => asks.get(id) ?? 0,
 };
 
+/** What ion knows of each agent without asking its CLI (HarnessInfos), and a re-read of one in the background. */
+export type KnownAgents = {
+  known: (id: string) => Promise<HarnessInfo | undefined>;
+  recheck: (id: string) => void;
+};
+
 /**
  * Whether an agent can take a message: installed, signed in, and (when one is named) the model is one it lists.
- * Asking its CLI costs seconds, so a check that passed holds for a while.
+ * What ion knows already is enough (Plan 22 Task 2: each message waited seconds on the agent's CLI otherwise); else
+ * its CLI is asked, and a check that passed holds for a while.
  */
 export class Readiness {
   private readonly until = new Map<string, number>();
+  /** CLI checks still going, by agent and model: a message meanwhile joins one, never starts another. */
+  private readonly asking = new Map<string, Promise<void>>();
 
-  async check(h: HarnessEntry, model?: string): Promise<void> {
+  async check(h: HarnessEntry, model?: string, agents?: KnownAgents): Promise<void> {
     if (signingOut.has(h.adapter.id)) throw new UserError(`${h.label} is signing out`);
+    if (await knownReady(agents, h.adapter.id, model)) return;
     const key = `${signIns}\u0000${h.label}\u0000${model ?? ""}`;
     if ((this.until.get(key) ?? 0) > Date.now()) return;
-    await ask(h, model);
+    const answer = await within(this.ask(key, h, model), ASK_MS);
+    // Ready, though what ion knew said otherwise (or slow to say): it's read again.
+    agents?.recheck(h.adapter.id);
+    // Slow but maybe fine (Claude's model list under load): the message goes ahead, and if the agent can't take it,
+    // its run's start says why in ion's words (Task 2 re-review).
+    if (answer === "late") return;
     this.until.set(key, Date.now() + READY_FOR_MS);
   }
+
+  private ask(key: string, h: HarnessEntry, model?: string): Promise<void> {
+    let going = this.asking.get(key);
+    if (!going) {
+      going = ask(h, model).finally(() => this.asking.delete(key));
+      this.asking.set(key, going);
+    }
+    return going;
+  }
+}
+
+/**
+ * How long a message waits on a CLI check before going ahead without it (Task 2 review: 32 s under load). The check
+ * isn't stopped (the agents' checks take no signal): it ends by its own limits, and a message meanwhile joins it.
+ */
+const ASK_MS = 15_000;
+
+/** `p`'s outcome, or "late" once `ms` have gone by (`p` may still fail later: that's ignored then). */
+async function within(p: Promise<void>, ms: number): Promise<void | "late"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((r) => {
+    timer = setTimeout(() => r("late"), ms);
+  });
+  p.catch(() => {});
+  try {
+    return await Promise.race([p, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Whether what ion knows says the agent is ready for this model (installed, signed in, the model listed). */
+async function knownReady(agents: KnownAgents | undefined, id: string, model?: string): Promise<boolean> {
+  const info = await agents?.known(id).catch(() => undefined);
+  if (!info?.installed || !info.signedIn) return false;
+  return !model || info.models.some((m) => m.id === model);
 }
 
 async function ask(h: HarnessEntry, model?: string): Promise<void> {
   if (!(await h.adapter.detect()).installed) throw new UserError(`${h.label} isn't installed`);
-  if (!(await h.adapter.auth.status()).signedIn)
-    throw new UserError(`${h.label} isn't signed in. Run: ${h.loginHint}`);
+  if (!(await h.adapter.auth.status()).signedIn) throw new UserError(signedOutLine(h));
   // A live model list is the harness's own: a name it doesn't list won't run.
   if (!model) return;
   const caps = await h.adapter.capabilities();

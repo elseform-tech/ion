@@ -1,4 +1,6 @@
-import type { ApprovalRequest } from "@ion/adapter-kit";
+import { homedir } from "node:os";
+import { type ApprovalRequest, projectRoots } from "@ion/adapter-kit";
+import { ionDirsOf } from "../access/index.js";
 import { ION_ION_TOOLS } from "@ion/schema";
 import { meansToRead, ruleFor, type RuleCtx } from "../access/rules.js";
 import { fetchVerdict, isWebNamed, isWebSearch, searchVerdict, type TurnWeb, type Verdict } from "./web.js";
@@ -72,4 +74,13 @@ function servedBy(req: ApprovalRequest, names: string[]): boolean {
   if (req.mcpServer) return req.mcpServer !== "ion" && lower.includes(req.mcpServer.toLowerCase());
   const tool = req.toolName.toLowerCase();
   return lower.some((s) => tool.startsWith(`mcp__${s}__`) || tool.startsWith(`${s}__`));
+}
+
+/** What an ion may read: its folder (a project's repo), never your secrets or ion's own files. */
+export function ionRules(d: { dataDir: string; configFile: string; home?: string }, cwd: string): RuleCtx {
+  return {
+    roots: projectRoots(cwd),
+    home: d.home ?? homedir(),
+    ionDirs: ionDirsOf(d),
+  };
 }

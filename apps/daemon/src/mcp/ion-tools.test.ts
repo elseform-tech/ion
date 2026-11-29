@@ -350,13 +350,39 @@ describe("ion tools", () => {
         name,
         arguments: { text: "Uses Stripe", ...(name === "set_profile" ? {} : note) },
       });
-      expect(r).toMatchObject({ isError: true, content: [{ text: "Not in a report" }] });
+      // Not even listed in a report since Plan 22 Task 4 (only the tools that read).
+      expect(r).toMatchObject({
+        isError: true,
+        content: [{ text: expect.stringContaining(`${name} not found`) }],
+      });
     }
     expect(memory.list(null, ["chats", "ions"]).map((m) => m.text)).toEqual(["Private note"]);
     expect(
       loadUserConfig(configFile).config.projects.find((p) => p.id === "shop")?.profileSuggestion,
     ).toBeUndefined();
     await s.close();
+  });
+
+  // Plan 22 Task 4 (2026-11-28, docs/research/lighter-ion.md): a report turn listed all of an ion's tools, though it
+  // writes nothing and starts nothing; every one it can't use went into its prompt. It gets only the ones that read.
+  it("a report turn gets only the tools that read", async () => {
+    for (const ionId of ["chief", "shop"]) {
+      const projects = ionId === "chief" ? ["app", "shop"] : ["shop"];
+      const r = await client(
+        grants.create({ kind: "ion", ionId, projects, turnId: `r-${ionId}`, report: true }),
+      );
+      expect((await r.listTools()).tools.map((t) => t.name).sort()).toEqual([
+        "chat_history",
+        "decisions",
+        "memory_index",
+        "memory_read",
+        "memory_search",
+        "open_needs",
+        "projects",
+        "search_chats",
+      ]);
+      await r.close();
+    }
   });
 
   it("a run's key opens no ion tools and an ion's key no run tools", async () => {
@@ -595,6 +621,9 @@ describe("what chats ions start run on, through an ion", () => {
     );
     expect(
       await report.callTool({ name: "set_chats_model", arguments: { projectId: "shop", harness: "codex" } }),
-    ).toMatchObject({ isError: true, content: [{ text: "Not in a report" }] });
+    ).toMatchObject({
+      isError: true,
+      content: [{ text: expect.stringContaining("set_chats_model not found") }],
+    });
   });
 });

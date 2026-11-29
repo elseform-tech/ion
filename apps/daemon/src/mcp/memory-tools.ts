@@ -45,9 +45,16 @@ const dueHelp = (now: Date) =>
  * ion's memory tools for a chat's run or an ion's turn: an index, search, reading a file, and writing or forgetting
  * one, each only over what the caller may see and write. Everything they return is labelled as data.
  */
-export function registerMemoryTools(server: McpServer, caller: Caller, d: Deps, limit: WriteLimit): void {
+export function registerMemoryTools(
+  server: McpServer,
+  caller: Caller,
+  d: Deps,
+  limit: WriteLimit | "read-only",
+): void {
   const m = new ScopedMemory(d.memory, caller);
   findTools(server, m);
+  // A turn that writes nothing (an ion's report) gets only the tools that read (Plan 22 Task 4).
+  if (limit === "read-only") return;
   const counted = countedBy(d.grants, limit);
   server.registerTool(
     "memory_write",

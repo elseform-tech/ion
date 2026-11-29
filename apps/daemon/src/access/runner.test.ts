@@ -36,8 +36,33 @@ const failing = {
   },
 };
 
+/** An agent signed out since ion read it: its start says so ("s"), or its turn fails on its own sign-in ("a"). */
+const signedOut = {
+  label: "S",
+  loginHint: "s login",
+  adapter: {
+    start: async () => {
+      throw new Error("S isn't signed in. Run: s login");
+    },
+  },
+};
+const authFails = {
+  ...failing,
+  adapter: {
+    start: async () => ({
+      ...(await failing.adapter.start()),
+      async *events() {
+        yield { type: EV.error, data: { code: "auth", retryable: false, message: "Not logged in" } };
+        yield { type: EV.runFinished, data: { status: "failed" } };
+      },
+    }),
+  },
+};
+
 vi.mock("../adapters/registry.js", () => ({
   getHarness: (id: string) =>
+    (id === "s" ? signedOut : null) ??
+    (id === "a" ? authFails : null) ??
     (id === "f" ? failing : null) ??
     (id === "x"
       ? {
@@ -137,6 +162,29 @@ describe("harnessRunner's answer", () => {
     await expect(
       harnessRunner({ ...o, sandbox: "none" })("hi", new AbortController().signal),
     ).rejects.toThrow("F is out of quota");
+  });
+});
+
+// Plan 22 final review (I1), 2026-11-28: a judge, check or quick-model call on an agent signed out since ion read it
+// failed, but only a chat's run had it read again, so ion went on picking it for minutes. Its own calls do too.
+describe("harnessRunner on a signed-out agent", () => {
+  it("has the agent read again when its start or its turn says it isn't signed in, and not otherwise", async () => {
+    const o = setup();
+    const recheck = vi.fn();
+    const run = (judge: string) => {
+      saveUserConfig(o.configFile, { ...DEFAULT_CONFIG, access: { ...DEFAULT_CONFIG.access, judge } });
+      return harnessRunner({ ...o, sandbox: "none", recheck })("hi", new AbortController().signal).catch(
+        () => "",
+      );
+    };
+    await run("s");
+    expect(recheck).toHaveBeenCalledWith("s");
+    await run("a");
+    expect(recheck).toHaveBeenCalledWith("a");
+    recheck.mockClear();
+    await run("f");
+    await run("x");
+    expect(recheck).not.toHaveBeenCalled();
   });
 });
 

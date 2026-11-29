@@ -8,6 +8,7 @@ import type { RunOwn } from "../tools/own-run.js";
 import type { RunAgent, RunServers } from "../tools/run-servers.js";
 import type { AskBlocked, AskingRun, BeforeTool } from "./approvals.js";
 import type { MemoryFiles } from "./history.js";
+import type { KnownAgents } from "./ready.js";
 import type { SandboxCtx } from "./sandbox.js";
 
 /** What the run manager is given: ion's config and data folders, and what each run's checks and tools come from. */
@@ -15,6 +16,8 @@ export type RunCtx = {
   configFile: string;
   dataDir: string;
   random?: () => number;
+  /** What ion knows of each agent (a message starts on it without asking the agent's CLI), and a re-read of one. */
+  agents?: KnownAgents;
   /** Auto access: rules, then the judge (a quick model). Without it, Auto denies. */
   access?: Access;
   /**

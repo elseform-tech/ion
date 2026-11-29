@@ -112,6 +112,8 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
   chatTools(server, ion);
   needsTools(server, ion);
   memoryTools(server, ion);
+  // A report writes nothing and starts nothing: only the tools that read go in its prompt (Plan 22 Task 4).
+  if (scope.report) return;
   threadTool(server, ion);
   registerChatsTool(server, {
     ...(d.confirm ? { confirm: d.confirm } : {}),
@@ -255,7 +257,7 @@ function memoryTools(server: McpServer, ion: Ion): void {
     ...{ id: scope.turnId, max: PER_TURN, tooMany: "That's enough memory for one turn" },
     refuse: () => notInReport(scope),
   };
-  registerMemoryTools(server, caller, d, limit);
+  registerMemoryTools(server, caller, d, scope.report ? "read-only" : limit);
 }
 
 /**

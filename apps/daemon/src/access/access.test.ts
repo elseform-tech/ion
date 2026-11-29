@@ -620,6 +620,28 @@ describe("harnessRunner for ion's own thinking", () => {
     ]);
   });
 
+  // Plan 22 Task 1 (2026-11-28): each of ion's own calls says what it was for: the judge, answering from your past
+  // answers (ion's brain), or ion's checks of an agent's judge model.
+  it("each of ion's own calls records its purpose", async () => {
+    process.env.ION_ALLOW_FAKE = "1";
+    const configFile = join(mkdtempSync(join(tmpdir(), "ion-quick-")), "config.toml");
+    saveUserConfig(configFile, {
+      ...DEFAULT_CONFIG,
+      ion: { ...DEFAULT_CONFIG.ion, quick: "fake" },
+      access: { ...DEFAULT_CONFIG.access, judge: "fake" },
+    });
+    const seen: string[] = [];
+    const record = (_h: string, e: { type: string }, _at: string, purpose: string) => {
+      if (e.type === "usage.reported") seen.push(purpose);
+    };
+    const o = { ...runner(configFile), record };
+    const signal = new AbortController().signal;
+    await harnessRunner(o)("usage", signal);
+    await harnessRunner(o, "brain")("usage", signal);
+    await harnessRunner(o, "judge", "checks")("usage", signal);
+    expect(seen).toEqual(["judge", "answers", "checks"]);
+  });
+
   // Review, 2026-11-19: when [ion] quick's agent isn't ready, ion thinks on another one.
   it("thinks on the agent it's given instead of [ion] quick", async () => {
     process.env.ION_ALLOW_FAKE = "1";

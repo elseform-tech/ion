@@ -30,6 +30,7 @@ type Row = {
   gate?: string | null;
   closed?: string;
   forgot?: string;
+  home?: string;
 };
 const rows = (log: string): Row[] =>
   readFileSync(log, "utf8")
@@ -99,6 +100,22 @@ describe("a bare start (ion's judge) on an ACP agent", () => {
         .map((r) => r.forgot)
         .sort(),
     ).toEqual(["s1", "s2"]);
+  });
+
+  // Task 3 review, 2026-11-28 (I1): the judge runs in a home of its own (Grok's GROK_HOME), but its sessions were
+  // deleted in your home, where they aren't: they piled up in the judge's. They're deleted where they are.
+  it("forgets each session in the judge's own home", async () => {
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
+    const log = join(cwd, "log");
+    process.env.FAKE_ACP_RECORD = log;
+    const own = {
+      ...judge,
+      id: "fake-bare-home",
+      bare: { ...judge.bare, env: (d: string) => ({ FAKE_AGENT_HOME: d }) },
+    };
+    await verdict(own, cwd, { bareHome: join(cwd, "home") });
+    await until(() => rows(log).some((r) => r.forgot));
+    expect(rows(log).find((r) => r.forgot)?.home).toBe(join(cwd, "home"));
   });
 
   // PR #25 review, 2026-11-22: every verdict gets its own folder (the warm agent opens each session there), and the

@@ -2,13 +2,15 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AdapterEvent, SandboxKind, Session, StartOpts } from "@ion/adapter-kit";
-import type { EffortLevel } from "@ion/schema";
+import type { EffortLevel, OwnPurpose } from "@ion/schema";
 import { loadUserConfig, type UserConfig } from "@ion/config";
 import { EV } from "@ion/schema";
 import { getHarness, placeProbes } from "../adapters/registry.js";
+import { agentGone } from "../runs/run-words.js";
 import { ownAgentSandbox, runSandbox } from "../runs/sandbox.js";
 import { envDropOf } from "../tools/env-drop.js";
 import { brainEffort } from "../ions/brain.js";
+import type { Recorder } from "../views/usage.js";
 
 /** Where ion's own agent processes (the judge, ion's quick model, sign-in and model checks) work: in its data folder. */
 const scratchOf = (dataDir: string): string => join(dataDir, "scratch");
@@ -37,13 +39,18 @@ export type RunnerOpts = {
   configFile: string;
   dataDir: string;
   sandbox?: SandboxKind;
-  /** Hears each event of a session with its agent's id (the daemon keeps its usage and limits: views/usage.ts). */
-  record?: (harness: string, e: AdapterEvent, startedAt: string) => void;
+  /**
+   * Hears each event of a session with its agent's id and what it was for (the daemon keeps its usage and limits:
+   * views/usage.ts).
+   */
+  record?: Recorder;
   /**
    * The agent to run on when your config names none ("": a fresh ion follows your agent order; Plan 21 audit,
    * 2026-11-23: it was Claude Code), as "<agent>[:<model>]"; undefined when none is ready.
    */
   firstOwn?: (which: Which) => Promise<string | undefined>;
+  /** Reads an agent again: its session found it signed out or gone (Plan 22 final review, I1). */
+  recheck?: (id: string) => void;
 };
 
 /**
@@ -82,11 +89,13 @@ async function specOf(c: UserConfig, which: Which, firstOwn: RunnerOpts["firstOw
  * ("quick": how ion chief and the project ions think); `agent` ("<harness>[:<model>]") instead, when given. It runs
  * in a fresh folder of ion's data folder (removed after), as a bare session (no tools where the harness allows it; every permission
  * denied), in a run's sandbox (final review, 2026-11-22: ion's folders denied, agents' configs read-only), and
- * returns its last message.
+ * returns its last message. What it spends is recorded with `purpose` (the judge's "judge", the brain's "answers"
+ * unless said: Plan 22 Task 1).
  */
 export function harnessRunner(
   o: RunnerOpts,
   which: Which = "judge",
+  purpose: OwnPurpose = which === "judge" ? "judge" : "answers",
 ): (prompt: string, signal: AbortSignal, agent?: string) => Promise<string> {
   return async (prompt, signal, agent) => {
     const c = loadUserConfig(o.configFile).config;
@@ -95,6 +104,10 @@ export function harnessRunner(
     if (!h) throw new Error(`Unknown harness: ${id}`);
     const f = foldersOf(o.dataDir, which, id);
     const dir = realpathSync(mkdtempSync(join(f.base, "s-")));
+    // Signed out or gone since ion read it: read again, so ion stops picking it (Plan 22 final review, I1).
+    const gone = (e: unknown) => {
+      if (e && typeof e === "object" && agentGone(e)) o.recheck?.(id);
+    };
     try {
       const session = await h.adapter.start({
         cwd: dir,
@@ -108,7 +121,13 @@ export function harnessRunner(
         decide: async () => "deny",
       });
       const startedAt = new Date().toISOString();
-      return await lastMessage(session, prompt, signal, (e) => o.record?.(id, e, startedAt));
+      return await lastMessage(session, prompt, signal, (e) => {
+        if (e.type === EV.error) gone(e.data);
+        o.record?.(id, e, startedAt, purpose);
+      });
+    } catch (e) {
+      gone(e);
+      throw e;
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

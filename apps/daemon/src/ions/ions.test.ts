@@ -79,7 +79,9 @@ describe("an ion thinks through a turn", () => {
       type: EV.ionHeard,
       data: { text: "Check the rounding bug everywhere" },
     });
-    expect(said("chief")).toEqual([{ text: "Asked 2 projects.", card: { kind: "threads", threads } }]);
+    expect(said("chief")).toEqual([
+      { text: "Asked 2 projects.", card: { kind: "threads", threads }, answers: expect.any(String) },
+    ]);
   });
 
   // The user, 2026-11-21: "/" in an ion's chat picks a skill the ion should use or pass on; the chat shows the chip.
@@ -102,7 +104,7 @@ describe("an ion thinks through a turn", () => {
     await ions().message("storefront", "what project am i in right now");
     expect(turn).toHaveBeenCalledWith("storefront", "what project am i in right now");
     expect(ask).not.toHaveBeenCalled();
-    expect(said("storefront")).toEqual([{ text: "You're in storefront." }]);
+    expect(said("storefront")).toEqual([{ text: "You're in storefront.", answers: expect.any(String) }]);
   });
 
   // Task review, 2026-11-19: a daemon line said mid-turn ended the turn's work in the app and took it. The reply
@@ -112,6 +114,17 @@ describe("an ion thinks through a turn", () => {
     await ions().message("storefront", "what project am i in");
     const reply = store.read({ chatId: "ion:storefront" }).find((e) => e.type === EV.ionSaid);
     expect(reply?.runId).toBe("turn_a");
+  });
+
+  // Task 4 scan, 2026-11-28: ion's summary told the ion's replies from its other lines by their place. A reply now
+  // records which message of yours it answers; a report says none.
+  it("an ion's reply records the message it answers", async () => {
+    turn.mockResolvedValueOnce({ reply: "You're in storefront.", threads: [], turnId: "turn_a" });
+    await ions().message("storefront", "what project am i in");
+    const talk = store.read({ chatId: "ion:storefront" });
+    const heard = talk.find((e) => e.type === EV.ionHeard);
+    const said = talk.find((e) => e.type === EV.ionSaid);
+    expect((said?.data as { answers?: string }).answers).toBe(heard?.id);
   });
 
   it("has no ion for default, nor for a project it doesn't know", async () => {

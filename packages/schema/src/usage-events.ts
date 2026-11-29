@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OWN_PURPOSES } from "./own-use.js";
 
 /** A count of tokens. */
 const tokens = z.number().int().min(0);
@@ -29,5 +30,7 @@ export const usageEventSchemas = {
     windows: z.array(UsageWindowSchema).max(8).optional(),
     /** The agent, for usage outside a chat's run (an ion's turn, the judge): ion stamps it. */
     harness: z.string().optional(),
+    /** What ion's own call was for (the judge, an ion's turn, Dream…): ion stamps it. A chat's run has none. */
+    purpose: z.enum(OWN_PURPOSES).optional(),
   }),
 };

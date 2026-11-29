@@ -3,7 +3,6 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type AdapterEvent,
   type ApprovalRequest,
   type HarnessAdapter,
   ION_SERVER,
@@ -18,6 +17,7 @@ import { closing } from "../ions/turn-end.js";
 import { ionRules } from "../ions/turn.js";
 import { CHECK_ION } from "../mcp/check-tool.js";
 import type { Grants, IonScope } from "../mcp/index.js";
+import type { Recorder } from "../views/usage.js";
 
 export { CHECK_ION };
 
@@ -38,7 +38,7 @@ type SmokeDeps = {
    * Hears each event of a check's session with its agent's id: what goes in the agent's usage, and a limit it hits
    * (its mark: Automatic and the next night skip it until it resets; recordTo, as ion's turns and the judge do).
    */
-  record?: (harness: string, e: AdapterEvent, startedAt: string) => void;
+  record?: Recorder;
   dataDir: string;
   configFile: string;
   grants: Grants;
@@ -206,7 +206,7 @@ export class AgentSmoke {
     const read = (async () => {
       await session.send({ text: PROMPT });
       for await (const e of session.events()) {
-        this.d.record?.(harness, e, startedAt);
+        this.d.record?.(harness, e, startedAt, "checks");
         if (e.type === EV.messageCompleted) end.reply = String((e.data as { text?: unknown }).text ?? "");
         if (e.type === EV.error) this.failed(end, e.data as { message?: unknown; limit?: unknown });
       }
