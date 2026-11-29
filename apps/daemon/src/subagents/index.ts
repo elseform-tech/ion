@@ -13,7 +13,7 @@ import { ownFolder } from "../ions/sessions.js";
 import type { Grants, RunScope } from "../mcp/grants.js";
 import type { Plugins } from "../tools/plugins/index.js";
 import { readSubagent, type Subagent } from "./file.js";
-import { readOnlyIn, subagentRules, subagentVerdict } from "./gate.js";
+import { ONLY_READS, readOnlyIn, subagentRules, subagentVerdict } from "./gate.js";
 
 export type { Subagent } from "./file.js";
 
@@ -56,7 +56,23 @@ export type SubagentsDeps = {
 };
 
 /** A subagent run while it goes: what its gate needs. */
-type Live = { adapter: HarnessAdapter; cwd: string; read: number; refused: string[] };
+type Live = { adapter: HarnessAdapter; cwd: string; read: number; refused: string[]; refusedAll: number };
+
+/** The most refusals kept per subagent run for its log line (each once); the rest are only counted. */
+const REFUSED_KEPT = 20;
+
+/**
+ * A refusal as kept for the log (commit security review, 2026-11-30): the tool's name as plain characters (at most 64)
+ * and ion's own reason (at most 120), never the agent's text.
+ */
+export const refusalLine = (toolName: string, reason: string | undefined): string =>
+  `${toolName.replace(/[^\w.:-]/g, "_").slice(0, 64)}: ${(reason ?? ONLY_READS).slice(0, 120)}`;
+
+/** Keeps a refusal: counted always, kept once and only the first REFUSED_KEPT. */
+export function noteRefused(l: Pick<Live, "refused" | "refusedAll">, line: string): void {
+  l.refusedAll++;
+  if (l.refused.length < REFUSED_KEPT && !l.refused.includes(line)) l.refused.push(line);
+}
 
 /** How a subagent run ended: what it last said, and why it stopped early, if it did. */
 type Heard = { last: string; failed: string; cost: number; stopped?: string };
@@ -131,7 +147,7 @@ export class Subagents {
     const home = this.d.home ?? homedir();
     const v = subagentVerdict(req, subagentRules(l.cwd, { home, ionDirs: ionDirsOf(this.d) }));
     if (v.decision === "allow") l.read++;
-    else l.refused.push(`${req.toolName}: ${v.reason ?? ""}`);
+    else noteRefused(l, refusalLine(req.toolName, v.reason));
     return v;
   }
 
@@ -150,7 +166,7 @@ export class Subagents {
   }): Promise<Heard> {
     const { caller, adapter } = o;
     const id = `sub_${randomUUID()}`;
-    const live: Live = { adapter, cwd: caller.cwd, read: 0, refused: [] };
+    const live: Live = { adapter, cwd: caller.cwd, read: 0, refused: [], refusedAll: 0 };
     const began = Date.now();
     this.live.set(id, live);
     const own = ownFolder(this.d.dataDir, "subagent", id);
@@ -258,11 +274,11 @@ export class Subagents {
 
 /** One line in the daemon's log per subagent run: how long, what it read and was refused, what it spent. */
 function said(o: { sub: Subagent; caller: Caller }, r: { live: Live; heard: Heard; ms: number }): void {
-  const refused = r.live.refused.length ? ` (${[...new Set(r.live.refused)].slice(0, 3).join("; ")})` : "";
+  const refused = r.live.refused.length ? ` (${r.live.refused.slice(0, 3).join("; ")})` : "";
   const stopped = r.heard.stopped ? `, stopped at ${r.heard.stopped}` : "";
   console.log(
     `subagent ${o.sub.name} on ${o.caller.harness} in ${o.caller.chatId}: ${(r.ms / 1000).toFixed(1)} s, ` +
-      `${r.live.read} reads allowed, ${r.live.refused.length} refused${refused}, $${r.heard.cost.toFixed(4)}${stopped}`,
+      `${r.live.read} reads allowed, ${r.live.refusedAll} refused${refused}, $${r.heard.cost.toFixed(4)}${stopped}`,
   );
 }
 
