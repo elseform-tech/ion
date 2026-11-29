@@ -993,3 +993,20 @@ describe("a command given as a list of words", () => {
     expect(await access.decide(at, list("cat", "a.txt"))).toMatchObject({ decision: "allow" });
   });
 });
+
+// Plan 27 live check, 2026-11-30: opencode names an edit's text `oldString`/`newString`; they were read as paths, so a
+// regex in the new code (`/[\\%_]/g`) made an edit of the chat's own file "Touches ion's own files".
+describe("an edit's text in opencode's words", () => {
+  it("isn't read as paths", () => {
+    const edit = (input: Record<string, unknown>): ApprovalRequest =>
+      ({ requestId: "1", toolId: "1", kind: "edit", toolName: "edit", input }) as ApprovalRequest;
+    const file = `${wt}/src/orders.js`;
+    expect(
+      ruleFor(edit({ filePath: file, oldString: "x", newString: "a.replace(/[\\\\%_]/g, x)" }), ctx),
+    ).toBeNull();
+    // Its path still counts.
+    expect(
+      ruleFor(edit({ filePath: "/data/daemon.json", oldString: "x", newString: "y" }), ctx)?.reason,
+    ).toBe("Touches ion's own files");
+  });
+});

@@ -96,6 +96,9 @@ const WRITTEN = new Set([
   "content",
   "new_string",
   "old_string",
+  // opencode's edit (Plan 27 live check, 2026-11-30).
+  "newString",
+  "oldString",
   "edits",
   "new_source",
   "text",
