@@ -14,8 +14,18 @@ import type { AllowedLine } from "@ion/schema";
 import { useCallback, useEffect, useState } from "react";
 
 /** Each kind of thing allowed, by its icon: a file written or read, a program started, a macOS service. */
-const KIND: Record<AllowedLine["op"], LucideIcon> = { write: Pencil, read: Eye, exec: Play, mach: Cog };
-const VERB: Record<AllowedLine["op"], string> = { write: "write", read: "read", exec: "start", mach: "use" };
+export const KIND: Record<AllowedLine["op"], LucideIcon> = {
+  write: Pencil,
+  read: Eye,
+  exec: Play,
+  mach: Cog,
+};
+export const VERB: Record<AllowedLine["op"], string> = {
+  write: "write",
+  read: "read",
+  exec: "start",
+  mach: "use",
+};
 const SCOPE: Record<AllowedLine["scope"], string> = { chat: "this chat", project: "project" };
 
 /** A long target cut in the middle, both ends kept (the full one on hover). */
@@ -42,14 +52,26 @@ function Who({ l }: { l: AllowedLine }) {
  * Settings): its Allow once items and its project's Always items, one line each, ✕ to take one back. Nothing when
  * there's none. Read again whenever the chat does something (`version`).
  */
-export function Allowed({ client, chatId, version }: { client: IonClient; chatId: string; version?: number }) {
+export function Allowed({
+  client,
+  chatId,
+  version,
+  shown = true,
+}: {
+  /** None: a panel with no chat (nothing to list). */
+  client: IonClient | undefined;
+  chatId: string | undefined;
+  version: number | undefined;
+  /** Its tab (Files) is the one shown. */
+  shown?: boolean;
+}) {
   const [lines, setLines] = useState<AllowedLine[]>([]);
   useEffect(() => setLines([]), [chatId]);
   const read = useCallback(() => {
-    void client.call("chat.allowed", { chatId }).then(setLines, () => {});
+    if (client && chatId) void client.call("chat.allowed", { chatId }).then(setLines, () => {});
   }, [client, chatId]);
   useEffect(read, [read, version]);
-  if (!lines.length) return null;
+  if (!lines.length || !shown || !client || !chatId) return null;
   const back = (l: AllowedLine) =>
     void client
       .call("chat.takeBack", { chatId, key: l.key, op: l.op, target: l.target, scope: l.scope })
@@ -71,7 +93,7 @@ export function Allowed({ client, chatId, version }: { client: IonClient; chatId
             <button
               className="ib"
               type="button"
-              title="Take back"
+              title="Take back (in effect from its next step)"
               aria-label={`Take back: ${full}`}
               onClick={() => back(l)}
             >

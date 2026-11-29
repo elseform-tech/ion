@@ -1,5 +1,5 @@
 import type { IonClient } from "@ion/client/browser";
-import { BookOpen, FileCog, type LucideIcon, PlugZap, Puzzle, ShieldOff, Webhook } from "@ion/design-system";
+import { BookOpen, FileCog, type LucideIcon, PlugZap, Puzzle, Webhook } from "@ion/design-system";
 import { type ReactNode, useState } from "react";
 import type { ToolsAt } from "../goto.js";
 import type { ToolsInfo } from "@ion/schema";
@@ -18,19 +18,17 @@ import { ImportAll, ImportLines } from "./ToolsImport.js";
 import { ErrorLine, HeadMark } from "./marks.js";
 import { Hooks } from "./ToolsHooks.js";
 import { Skills } from "./ToolsSkills.js";
-import { Sandbox } from "./ToolsSandbox.js";
 
-type Tab = "mcp" | "skills" | "plugins" | "hooks" | "sandbox";
+type Tab = "mcp" | "skills" | "plugins" | "hooks";
 /**
- * By kind (the user, 2026-11-21): Connections, Skills, Plugins, then Hooks (ion's own); then what you let past ion's
- * sandbox (the user, 2026-11-29).
+ * By kind (the user, 2026-11-21): Connections, Skills, Plugins, then Hooks (ion's own). What's allowed past ion's
+ * sandbox is in each chat's side panel, never here (the user, 2026-11-29).
  */
 const TABS: [Tab, string, LucideIcon][] = [
   ["mcp", "Connections", PlugZap],
   ["skills", "Skills", BookOpen],
   ["plugins", "Plugins", Puzzle],
   ["hooks", "Hooks", Webhook],
-  ["sandbox", "Sandbox", ShieldOff],
 ];
 
 /** Connections: what Import would bring in, a call that failed, then the servers. */
@@ -117,8 +115,7 @@ function OtherTabs(p: {
 }
 
 /** Hooks are ion's; Discover lists catalogs, not anyone's tools: no Whose chips there (the lab). */
-const chipsOn = (tab: Tab, view: PlugView) =>
-  tab !== "hooks" && tab !== "sandbox" && !(tab === "plugins" && view === "discover");
+const chipsOn = (tab: Tab, view: PlugView) => tab !== "hooks" && !(tab === "plugins" && view === "discover");
 
 /**
  * What Connections can't read (mcp.json, the keychain, an agent's config): one marker by the tab's buttons, each line
@@ -179,7 +176,6 @@ export function Tools({ client, data, at }: { client: IonClient; data: SettingsD
         />
       )}
       {info && <OtherTabs {...{ tab, client, info, set, data, whose, ui }} at={at ?? null} />}
-      {tab === "sandbox" && <Sandbox client={client} />}
     </div>
   );
 }

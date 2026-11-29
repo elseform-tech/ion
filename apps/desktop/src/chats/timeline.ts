@@ -1,4 +1,4 @@
-import { EV, type IonEvent, type ToolType } from "@ion/schema";
+import { EV, type IonEvent, type SandboxWants, type ToolType } from "@ion/schema";
 import { type Step, thinking, toolFinished, toolOutput, toolStarted, workEnded } from "./steps.js";
 
 type Choice = { label: string; consequence: string; recommended?: boolean };
@@ -43,6 +43,8 @@ export type Item =
       noRemember?: boolean;
       /** ion's question about its sandbox: its own options only, and what would run (security review, 2026-11-29). */
       sandbox?: boolean;
+      /** What ion's sandbox question is about: who wants to do what, every item (the app draws it). */
+      wants?: SandboxWants;
       expired?: boolean;
       answered?: string;
       /** Your answer's message is in the chat: it shows there, where you sent it, not under the question. */
@@ -176,6 +178,19 @@ function approval(t: Timeline, d: D): Timeline {
   return push(expire(t, str(d.requestId)), { kind: "ion", tone: "deny", text });
 }
 
+/** ion's sandbox question's items, when they're what ion sends (else the plain question is shown). */
+const wantsOf = (w: unknown): boolean => {
+  const v = w as { who?: unknown; items?: unknown } | undefined;
+  return (
+    typeof v?.who === "string" &&
+    Array.isArray(v.items) &&
+    v.items.length > 0 &&
+    v.items.every(
+      (i: { op?: unknown; target?: unknown }) => typeof i?.op === "string" && typeof i.target === "string",
+    )
+  );
+};
+
 function question(t: Timeline, d: D): Timeline {
   if (d.kind !== "ask" || !Array.isArray(d.choices)) return t;
   const item: Item = {
@@ -187,6 +202,7 @@ function question(t: Timeline, d: D): Timeline {
     ...(d.blocked === true ? { blocked: true } : {}),
     ...(d.noRemember === true ? { noRemember: true } : {}),
     ...(d.sandbox === true ? { sandbox: true } : {}),
+    ...(wantsOf(d.wants) ? { wants: d.wants as SandboxWants } : {}),
     ...(typeof (d.via as { note?: unknown } | undefined)?.note === "string"
       ? { note: (d.via as { note: string }).note }
       : {}),

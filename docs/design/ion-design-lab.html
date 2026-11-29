@@ -952,6 +952,7 @@ button.arow:hover{background:var(--hover)}
 .tmore{position:relative}.tmore .pmenu{top:50%;left:auto;right:calc(100% + 4px);transform:translateY(-50%);min-width:120px}
 .trow .s code{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* Tools → Sandbox: each thing you let past ion's sandbox, item by item (the user, 2026-11-29) */
+.qits{display:grid;gap:1px;margin:2px 0 4px;max-height:160px;overflow:auto}.qit{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;padding:1px 0}.qit .lucide{width:13px;height:13px;color:var(--muted);flex-shrink:0}.qit .tg{font-family:var(--mono);font-size:11.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.qit.risky .lucide,.qit.risky .tg{color:var(--wait)}
 .allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg,.qq .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);overflow:hidden;min-width:0;flex:1}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}.qhead .qq>.lucide{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
@@ -1672,7 +1673,9 @@ export function sumLines(lines: Line[]) {
                     <button type="button" class="qopt" title="Not asked again in this chat"><b>No</b><span>Not asked again in this chat</span></button>
                   </div>
                 </div>
-                <!-- a hook or a server asks the same way: "Log was blocked by ion's sandbox: write to ~/notes.txt. Allow
+                <!-- more than one item: the title is "opencode wants to:" and every item is a line under it (.qits > .qit:
+                     its kind's icon and the exact target in mono), a risky one in the warning colour; never "and N more"
+                     (commit security review, 2026-11-29). A hook or a server asks the same way: "Log was blocked by ion's sandbox: write to ~/notes.txt. Allow
                      these?", with the judge's reason under it ("ion's judge: not needed for npm test"). ion's folders are
                      never offered: "Log tried to reach ion's files: not allowed" is a line in the step. On Linux (no report
                      from the OS) #62's questions stay: "Let Log write outside the chat's folder?" and a server's two steps.

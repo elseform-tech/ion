@@ -1,6 +1,7 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
 import { ChevronDown, ChevronUp, Star } from "@ion/design-system";
-import { stripControl } from "@ion/schema";
+import { type SandboxWants, stripControl } from "@ion/schema";
+import { KIND, middle, VERB } from "./Allowed.js";
 import { type KeyboardEvent, useState } from "react";
 import type { Item } from "./timeline.js";
 
@@ -66,6 +67,47 @@ function Why({ text }: { text: string }) {
   );
 }
 
+/**
+ * ion's sandbox question's title (the user, 2026-11-29): "<icon> <who> wants to <verb> <target>", the target in mono,
+ * cut in the middle, full on hover; with more than one item, "<who> wants to:" and every item below.
+ */
+function WantsTitle({ w }: { w: SandboxWants }) {
+  const [first] = w.items;
+  if (w.items.length > 1 || !first) return <>{`${w.who} wants to:`}</>;
+  const Icon = KIND[first.op];
+  return (
+    <>
+      <Icon />
+      {`${w.who} wants to ${VERB[first.op]} `}
+      <span className="tg" title={first.target}>
+        {middle(first.target, 48)}
+      </span>
+    </>
+  );
+}
+
+/** Every item ion's sandbox question allows, one line each, a risky one in the warning colour (security review). */
+function WantsItems({ w }: { w: SandboxWants }) {
+  if (w.items.length < 2) return null;
+  return (
+    <div className="qits">
+      {w.items.map((i) => {
+        const Icon = KIND[i.op];
+        return (
+          <div
+            key={`${i.op} ${i.target}`}
+            className={`qit${i.risky ? " risky" : ""}`}
+            title={`${VERB[i.op]} ${i.target}`}
+          >
+            <Icon />
+            <span className="tg">{i.target}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** The open panel's body: a stopped call's reason and input, one line per option, your own words, and Always. */
 function Details(p: {
   q: Question;
@@ -77,6 +119,7 @@ function Details(p: {
   return (
     <div className="qd">
       {/* An agent's question carries its context itself; a call ion stopped shows what it would run. */}
+      {p.q.wants && <WantsItems w={p.q.wants} />}
       {(p.q.blocked || p.q.sandbox) && p.q.why && <Why text={p.q.why} />}
       {p.q.choices.map((c, i) => (
         <button
@@ -182,7 +225,7 @@ export function QuestionBar({ client, question: raw }: { client: IonClient; ques
     <div className="qbox" role="group" aria-label="Question">
       <div className="qhead">
         <span className="qq" title={question.question}>
-          {question.question}
+          {question.wants ? <WantsTitle w={question.wants} /> : question.question}
         </span>
         {!open && <BarButtons q={question} busy={busy} answer={send} />}
         <button

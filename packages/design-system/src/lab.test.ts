@@ -16,6 +16,8 @@ describe("lab.css", () => {
       // The user, 2026-11-29: what's allowed past ion's sandbox for a chat, one line each in its side panel.
       ".allowed{",
       ".alw{",
+      // Commit security review, 2026-11-29: every item a sandbox question allows, one line each.
+      ".qit{",
       ".rail{",
       ".rb{",
       ".side{",

@@ -231,7 +231,7 @@ export function ToolsPanel({ diff, error, focus, client, chatId, version }: Pane
       <Tabs tab={tab} onTab={setTab} live={chat !== null} />
       <div className="panel">
         {error && <div className="changes-empty">{error}</div>}
-        {chat && tab === "files" && <Allowed {...chat} {...(version !== undefined ? { version } : {})} />}
+        <Allowed client={client} chatId={chatId} version={version} shown={tab === "files"} />
         {inChat && <InChat made={made} onOpen={open} />}
         <ChangeTabs
           tab={tab}

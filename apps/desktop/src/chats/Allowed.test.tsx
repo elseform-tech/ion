@@ -39,7 +39,18 @@ describe("a chat's Allowed group", () => {
   });
 
   it("one line each: who, the target in mono (cut in the middle, full on hover), its scope; the line says it all", async () => {
-    const { c } = client([line({}), line({ key: "hook:h1@app", who: "Log", kind: "hook", op: "exec", target: "/bin/tf", shown: "/bin/tf", scope: "chat" })]);
+    const { c } = client([
+      line({}),
+      line({
+        key: "hook:h1@app",
+        who: "Log",
+        kind: "hook",
+        op: "exec",
+        target: "/bin/tf",
+        shown: "/bin/tf",
+        scope: "chat",
+      }),
+    ]);
     const { container } = render(<Allowed client={c} chatId="c1" version={0} />);
     const rows = await waitFor(() => {
       const r = container.querySelectorAll(".alw");

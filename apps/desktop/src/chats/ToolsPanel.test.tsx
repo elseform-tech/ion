@@ -135,9 +135,8 @@ describe("the Files tab's Allowed group", () => {
         scope: "chat",
       },
     ];
-    const call = vi.fn(async (cmd: string) =>
-      cmd === "chat.allowed" ? lines : cmd === "chat.artifacts" ? [] : { files: [] },
-    );
+    const answers: Record<string, unknown> = { "chat.allowed": lines, "chat.artifacts": [] };
+    const call = vi.fn(async (cmd: string) => answers[cmd] ?? { files: [] });
     const c = { call } as unknown as IonClient;
     const { container } = render(<ToolsPanel diff={{ files: [] }} error={null} client={c} chatId="c1" />);
     expect(container.querySelector(".allowed")).toBeNull();
