@@ -3,19 +3,14 @@ import { CircleCheck, Copy, RotateCw } from "@ion/design-system";
 import type { AgentStep, HarnessInfo } from "@ion/schema";
 import { useCallback, useEffect, useState } from "react";
 import { useAgentSignIn, useSignInsWaiting } from "../settings/AgentSignIn.js";
+import { copy } from "../toast.js";
 
 /** A command to type, and its Copy. */
 function Command({ text }: { text: string }) {
   return (
     <>
       <code>{text}</code>
-      <button
-        className="ib"
-        type="button"
-        title="Copy"
-        aria-label="Copy"
-        onClick={() => void navigator.clipboard?.writeText(text).catch(() => {})}
-      >
+      <button className="ib" type="button" title="Copy" aria-label="Copy" onClick={() => copy(text)}>
         <Copy />
       </button>
     </>

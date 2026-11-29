@@ -61,7 +61,9 @@ describe("Chats", () => {
     const c = client([chat("a", "storefront")]);
     const { container } = render(<Chats client={c} openId={null} setOpenId={() => {}} />);
     await screen.findAllByText("a");
-    fireEvent.click(container.querySelector(".proj")!);
+    expect(container.querySelector(".shead")).toBeTruthy();
+    // The user, 2026-11-29: projects are added from the sidebar's +.
+    fireEvent.click(screen.getByRole("button", { name: "Add project" }));
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     const box = screen.getByLabelText("Project name");
     fireEvent.change(box, { target: { value: "billing" } });

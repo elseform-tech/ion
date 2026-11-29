@@ -20,9 +20,10 @@ import type { HarnessInfo, PartReview, PluginPart, PluginPartKind, PluginUse } f
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { useCallError } from "../callError.js";
 import { ION_WHERE, partName, type PartRowData, tokensText, USE_NAMES } from "./plugins-data.js";
-import { AccessFields, Needs, useAccess } from "./server-access.js";
-import { OUTSIDE_TITLE } from "./tools-parts.js";
+import { AccessFields, NeedMark, Needs, useAccess } from "./server-access.js";
+import { OUTSIDE_LABEL, OUTSIDE_TITLE } from "./tools-parts.js";
 import { Switch } from "./Switch.js";
+import { ErrorLine, Mark } from "./marks.js";
 
 /**
  * One part of a plugin, as the lab's prow draws it (Plan 24 Task 6): its kind, its name (a hook by its event), a chip
@@ -108,10 +109,20 @@ export const Uses = ({ uses, fresh }: { uses: PluginUse[]; fresh?: boolean }) =>
 const cantRun = (p: PluginPart) =>
   Array.isArray(p.runsIn) && !p.runsIn.length ? (p.why ?? "Can't run here") : null;
 
-function chipOf(p: PluginPart): string | null {
-  if (cantRun(p)) return "Can't run here";
-  if (p.changed) return "Changed";
-  return p.stale ? "Not used lately" : null;
+/**
+ * What a part's state needs of you, as icons by its name (the user, 2026-11-29: icons with words on hover, not lines):
+ * it can't run here, it changed (Review), not used lately, the key or sign-in its server needs.
+ */
+function PartMarks({ p }: { p: PluginPart }) {
+  const cant = cantRun(p);
+  return (
+    <>
+      {cant && <Mark kind="cantRun" text={cant} />}
+      {!cant && p.changed && <Mark kind="changed" text="Changed: review it to turn it on" />}
+      {!cant && !p.changed && p.stale && <Mark kind="stale" text="Not used lately" />}
+      <NeedMark needs={p.needs} missing={p.missing} />
+    </>
+  );
 }
 
 /**
@@ -127,9 +138,12 @@ export function CantFully({ p, agents }: { p: PluginPart; agents: HarnessInfo[] 
         </span>
       )}
       {p.partial?.length ? (
-        <span className="part warn" title={p.why}>
-          Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
-        </span>
+        <Mark
+          kind="alert"
+          text={[`Can't fully run on ${p.partial.map((a) => labelOf(agents, a)).join(", ")}`, p.why]
+            .filter(Boolean)
+            .join(": ")}
+        />
       ) : null}
     </>
   );
@@ -148,22 +162,13 @@ function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
       <Uses uses={p.uses} />
       <Tokens tokens={p.tokens} agents={agents} />
       <CantFully p={p} agents={agents} />
-      {/* Every ${NAME} it uses is on its row once: the ones given here, the rest in "Needs a key". */}
+      {/* Every ${NAME} it uses is on its row once: the ones given here, the rest on its "Needs a key" mark. */}
       {given.length ? (
         <span className="part" title="Keys it uses">
           <KeyRound />
           <span className="mono">{given.join(", ")}</span>
         </span>
       ) : null}
-      {p.needs === "key" && p.missing?.length ? (
-        <span className="part warn">
-          Needs a key: <span className="mono">{p.missing.join(", ")}</span>
-        </span>
-      ) : null}
-      {p.needs === "sign in" || p.needs === "sign in again" ? (
-        <span className="part warn nw">Needs sign-in</span>
-      ) : null}
-      {cantRun(p) && <span className="part warn">{cantRun(p)}</span>}
     </>
   );
 }
@@ -214,7 +219,7 @@ function ServerPartRow(p: RowProps & { access: NonNullable<PartActs["access"]>; 
     <>
       <RowLine {...p} need={need} />
       <AccessFields open={a.open} missing={first.missing ?? []} saveKeys={a.saveKeys} signIn={a.signIn} />
-      {a.error && <div className="perr">{a.error}</div>}
+      <ErrorLine error={a.error} onClear={a.clear} />
     </>
   );
 }
@@ -223,7 +228,6 @@ function RowLine(p: RowProps & { need?: ReactNode }) {
   const first = p.row.parts[0]!;
   const [Icon, kind] = KIND[first.kind];
   const name = partName(first);
-  const chip = chipOf(first);
   return (
     <div className={p.flat ? "trow" : "trow sub"}>
       <span className="ti" title={kind}>
@@ -231,7 +235,7 @@ function RowLine(p: RowProps & { need?: ReactNode }) {
       </span>
       <div>
         <span className="tname">{name}</span>
-        {chip && <span className="chip">{chip}</span>}
+        <PartMarks p={first} />
         {p.plugin && (
           <span className="org">
             <span title="From a plugin">
@@ -271,13 +275,14 @@ function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: Rea
       )}
       {first.outside && p.acts.keepIn && (
         <button
-          className="ib"
+          className="ib out"
           type="button"
           title={OUTSIDE_TITLE[first.outside]}
           aria-label={`Keep ${p.name} in the sandbox`}
           onClick={() => p.acts.keepIn?.(first)}
         >
           <ShieldOff />
+          <span aria-hidden="true">{OUTSIDE_LABEL[first.outside]}</span>
         </button>
       )}
       {ionHook && p.acts.refuse && (
@@ -353,7 +358,7 @@ export function ReviewPanel(p: {
   done: (turned: boolean, r?: PartReview) => void;
 }) {
   const [review, setReview] = useState<PartReview | null>(null);
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const { client, plugin } = p;
   const id = p.part.id;
   useEffect(
@@ -363,7 +368,7 @@ export function ReviewPanel(p: {
   const unseen = !!review?.unseen;
   return (
     <div className="pdiff">
-      {error && <div className="warn">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
       {review && unseen && <div className="perr">{review.note}</div>}
       {review && (
         <>

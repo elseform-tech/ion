@@ -8,6 +8,7 @@ import { Discover, isLocal } from "./plugins-discover.js";
 import { type PluginsData, useCatalogs } from "./plugins-data.js";
 import type { Whose } from "./tools-own.js";
 import { Installed } from "./ToolsPlugins.js";
+import { ErrorLine } from "./marks.js";
 
 /** Installed or Discover, beside the kind tabs (the lab's Plugins seg). */
 export type PlugView = "installed" | "discover";
@@ -53,6 +54,7 @@ function AddUrl(p: {
   add: (url: string) => void;
   close: () => void;
   error: string | null;
+  clear: () => void;
   fetching: boolean;
 }) {
   const [url, setUrl] = useState("");
@@ -83,7 +85,7 @@ function AddUrl(p: {
           <X />
         </button>
       </div>
-      {p.error && <div className="perr">{p.error}</div>}
+      <ErrorLine error={p.error} onClear={p.clear} />
     </div>
   );
 }
@@ -101,7 +103,7 @@ export function PluginsTab(p: {
 }) {
   const cats = useCatalogs(p.client);
   const [asking, setAsking] = useState<InstalledPlugin | null>(null);
-  const [error, run0] = useCallError();
+  const [error, run0, clear] = useCallError();
   const [fetching, fetch] = useFetching(run0);
   const run = <T,>(call: Promise<T>, then: (r: T) => void) => fetch("url", call, then);
   const addPlugin = (source: string) =>
@@ -122,6 +124,7 @@ export function PluginsTab(p: {
           add={p.view === "discover" ? addCatalog : addPlugin}
           close={() => p.setAdding(false)}
           error={error}
+          clear={clear}
           fetching={!!fetching}
         />
       )}

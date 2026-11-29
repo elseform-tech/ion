@@ -2,15 +2,20 @@
 import type { IonClient } from "@ion/client/browser";
 import { ApiCallError } from "@ion/client/browser";
 import type { AgentStep, ChatInfo, HarnessInfo, ProjectInfo } from "@ion/schema";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chats } from "../chats/Chats.js";
 import { Composer } from "../chats/Composer.js";
 import { AgentSteps } from "./AgentSteps.js";
 import { FirstAnswer } from "./FirstAnswer.js";
-import { AddFolder, PickFolder } from "./PickFolder.js";
+import { FirstRun } from "./FirstRun.js";
+import { AddFolder } from "./PickFolder.js";
+import { clearToasts, Toasts } from "../toast.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearToasts();
+});
 
 const agent = (o: Partial<HarnessInfo> & { id: string; label: string }): HarnessInfo => ({
   installed: false,
@@ -73,13 +78,11 @@ describe("the first run", () => {
   it("first run shows only with no projects and no chats", async () => {
     render(<Chats client={ion({ firstRun: true })} openId={null} setOpenId={() => {}} />);
     expect(await screen.findByRole("heading", { name: "Start here" })).toBeTruthy();
-    expect(screen.getByText("Your agents")).toBeTruthy();
-    expect(screen.getAllByText("Pick a folder").length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Message")).toBeTruthy();
     // Three first messages; one fills the box.
-    fireEvent.click(screen.getByRole("button", { name: "What does this project do?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make a small tip calculator web page" }));
     expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe(
-      "What does this project do?",
+      "Make a small tip calculator web page",
     );
     // The tour, 2026-11-23: focus stayed on the picked message, so Enter picked it again instead of sending.
     expect(document.activeElement).toBe(screen.getByLabelText("Message"));
@@ -96,6 +99,51 @@ describe("the first run", () => {
 
 // Plan 21 audit, 2026-11-23: with no agent ready, Send stayed grey with no reason, and the agent picker said only "Not
 // installed", with no way to install one.
+// The user, 2026-11-29: ion has its own projects folder, so the first run is the message box: the first chat is in
+// No project, and a folder of yours is added from the sidebar's +.
+describe("the first run has no folder step", () => {
+  it("shows no folder step, and the first chat goes in No project", async () => {
+    const c = ion({ firstRun: true });
+    render(<Chats client={c} openId={null} setOpenId={() => {}} />);
+    await screen.findByRole("heading", { name: "Start here" });
+    expect(screen.queryByText("Pick a folder")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Folder" })).toBeNull();
+    // An agent is ready: the box is all there is.
+    expect(screen.queryByText("Your agents")).toBeNull();
+    expect((screen.getByRole("combobox", { name: "Project" }) as HTMLSelectElement).value).toBe("default");
+  });
+
+  // Tour, 2026-11-29: a folder opened from the sidebar's + during the first run left the box on No project.
+  it("a folder you open meanwhile is where the first chat goes", async () => {
+    const projects = [{ id: "tip-calc", path: "/f/tip-calc", starred: false }];
+    render(
+      <FirstRun
+        client={ion({ firstRun: true, projects })}
+        harnesses={[ready]}
+        projects={projects}
+        here="tip-calc"
+        onReload={() => {}}
+        onSent={() => {}}
+      />,
+    );
+    const pill = screen.getByRole("combobox", { name: "Project" }) as HTMLSelectElement;
+    expect(pill.value).toBe("tip-calc");
+    expect(pill.closest("label")?.className).toBe("pill q");
+  });
+
+  it("keeps your agents while none is ready", async () => {
+    render(
+      <Chats
+        client={ion({ firstRun: true, harnesses: [opencode, grok] })}
+        openId={null}
+        setOpenId={() => {}}
+      />,
+    );
+    expect(await screen.findByText("Your agents")).toBeTruthy();
+    expect(screen.queryByText("Pick a folder")).toBeNull();
+  });
+});
+
 describe("your agents on the first run", () => {
   // Review of Plan 21 Task 2, 2026-11-23: the app worked out each agent's step itself (a copy of the daemon's); the
   // rows come from start.status now.
@@ -171,7 +219,13 @@ describe("your folder", () => {
         : Promise.reject(new ApiCallError("confirm", "Set up git here? ion makes a first commit of 2 files")),
     );
     const onAdded = vi.fn();
-    render(<PickFolder add={add as never} onAdded={onAdded} />);
+    render(
+      <>
+        <AddFolder add={add as never} onAdded={onAdded} />
+        <Toasts />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open a folder" }));
     const box = screen.getByRole("textbox", { name: "Folder" });
     fireEvent.change(box, { target: { value: "/Users/me/tip-calc" } });
     fireEvent.keyDown(box, { key: "Enter" });
@@ -191,14 +245,19 @@ describe("your folder", () => {
 
   // The tour, review of Plan 21 Task 2, 2026-11-23: in the project menu, the git-setup line never showed: the path box
   // came back in its place.
-  it("the project menu's Add folder says what it set up", async () => {
+  it("the sidebar's Open a folder says what it set up, in a toast", async () => {
     const add = vi.fn((_p: string, confirm?: boolean) =>
       confirm
         ? Promise.resolve({ id: "big", path: "/b", starred: false, gitSetUp: { files: 1, left: 2 } })
         : Promise.reject(new ApiCallError("confirm", "Set up git here? ion makes a first commit of 1 file")),
     );
-    render(<AddFolder add={add as never} onAdded={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add folder" }));
+    render(
+      <>
+        <AddFolder add={add as never} onAdded={() => {}} />
+        <Toasts />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open a folder" }));
     const box = screen.getByRole("textbox", { name: "Folder" });
     fireEvent.change(box, { target: { value: "/b" } });
     fireEvent.keyDown(box, { key: "Enter" });
@@ -210,9 +269,9 @@ describe("your folder", () => {
     ).toBeTruthy();
   });
 
-  // Plan 21 audit, 2026-11-23: with a real project, a new chat still went to ion's empty `default`, and the first
-  // answer was "This project does not do anything yet".
-  it("a new chat goes in the project you used last, not default", async () => {
+  // The user, 2026-11-29: a new chat starts where you are: on All projects, No project (said in words, as you didn't
+  // pick it); inside a project in the sidebar, that project (a folder icon, its name on hover).
+  it("a new chat starts in the project the sidebar shows, else No project", async () => {
     const projects = [
       { id: "default", path: "/p/default", starred: false },
       { id: "shop", path: "/p/shop", starred: false },
@@ -223,9 +282,28 @@ describe("your folder", () => {
       chat("b", "site", "2026-11-19T10:00:00.000Z"),
     ];
     render(<Chats client={ion({ firstRun: false, projects, chats })} openId={null} setOpenId={() => {}} />);
-    await waitFor(() =>
-      expect((screen.getByRole("combobox", { name: "Project" }) as HTMLSelectElement).value).toBe("site"),
+    const pill = () => screen.getByRole("combobox", { name: "Project" }) as HTMLSelectElement;
+    await waitFor(() => expect(pill().value).toBe("default"));
+    expect(pill().closest("label")?.className).toBe("pill");
+    // Into shop in the sidebar: the new chat is there, quiet.
+    fireEvent.click(await screen.findByRole("button", { name: "All projects" }));
+    fireEvent.click(
+      within(document.querySelector(".pml") as HTMLElement).getByRole("button", { name: "shop" }),
     );
+    await waitFor(() => expect(pill().value).toBe("shop"));
+    expect(pill().closest("label")?.className).toBe("pill q");
+    expect(pill().closest("label")?.title).toBe("shop");
+    // Still yours to change.
+    fireEvent.change(pill(), { target: { value: "site" } });
+    expect(pill().value).toBe("site");
+  });
+
+  it("a follow-up has no project pill: a chat's project is fixed once it starts", async () => {
+    const chats = [chat("a", "shop", "2026-11-18T10:00:00.000Z")];
+    const projects = [{ id: "shop", path: "/p/shop", starred: false }];
+    render(<Chats client={ion({ firstRun: false, chats, projects })} openId="a" setOpenId={() => {}} />);
+    await screen.findByLabelText("Message");
+    expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull();
   });
 });
 

@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useCallError } from "../callError.js";
 import { Bars, effortLabel } from "../chats/BrainPopover.js";
+import { ErrorLine } from "./marks.js";
 
 const EFFORT_CYCLE: ("" | EffortLevel)[] = ["", "low", "medium", "high", "max"];
 
@@ -161,7 +162,7 @@ function AddRoutine(p: { client: IonClient; projectId: string; onAdded: () => vo
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={() => setError(null)} />
       <div className="acts2">
         <button className="btn pri" type="button" disabled={!name.trim() || !text.trim()} onClick={add}>
           Add
@@ -197,7 +198,7 @@ export function Routines(p: { client: IonClient; project: ProjectInfo; onChanged
     p.onChanged();
     readUp();
   };
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const call: Call = (cmd, args) =>
     run(p.client.call(cmd, { projectId: p.project.id, ...args } as never), changed);
   const list = p.project.routines ?? [];
@@ -208,7 +209,7 @@ export function Routines(p: { client: IonClient; project: ProjectInfo; onChanged
         {list.map((r) => (
           <RoutineRow key={r.id} r={r} next={up.find((u) => u.routineId === r.id)} call={call} />
         ))}
-        {error && <div className="perr">{error}</div>}
+        <ErrorLine error={error} onClear={clear} />
         {adding ? (
           <AddRoutine
             client={p.client}

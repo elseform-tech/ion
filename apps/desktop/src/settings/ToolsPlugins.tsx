@@ -26,6 +26,8 @@ import {
   whoseRows,
 } from "./tools-own.js";
 import { ToolRow } from "./tools-parts.js";
+import { ErrorLine, Mark } from "./marks.js";
+import { toast } from "../toast.js";
 
 /**
  * Settings → Tools → Plugins → Installed, as the lab's plugInstalled (Plan 24 Task 6): ion's plugins, each opening to
@@ -158,6 +160,9 @@ type RowProps = {
   run: Run;
 };
 
+const NEEDS_KEY = { kind: "key", text: "Needs a key" } as const;
+const NEEDS_SIGN_IN = { kind: "signIn", text: "Needs sign-in" } as const;
+
 /** The plugin's own row: name and chips, source and commit, kinds, Update, "n of m on", its menu, the chevron. */
 function PluginHead(
   p: RowProps & { open: boolean; toggle: () => void; showUpdate: () => void; updating: boolean },
@@ -173,9 +178,9 @@ function PluginHead(
       </span>
       <div>
         <span className="tname">{k.name}</span>
-        {k.parts.some((x) => x.changed) && <span className="chip">Changed</span>}
-        {k.update && <span className="chip">Update available</span>}
-        {need && <span className="chip">{need === "key" ? "Needs a key" : "Needs sign-in"}</span>}
+        {k.parts.some((x) => x.changed) && <Mark kind="changed" text="Changed: open it to review" />}
+        {k.update && <Mark kind="update" text="Update available" />}
+        {need && <Mark {...(need === "key" ? NEEDS_KEY : NEEDS_SIGN_IN)} />}
         <div className="s">
           <span className="part">{shortSource(k.source)}</span>
           <span
@@ -217,7 +222,12 @@ function HeadActs(p: RowProps & { showUpdate: () => void; on: number; all: numbe
       <PluginMenu
         name={k.name}
         onCheck={() => p.run(p.client.call("plugins.checkUpdates", {}), (all) => all.forEach(p.data.put))}
-        onRemove={() => p.run(p.client.call("plugins.remove", { name: k.name }), () => p.data.drop(k.name))}
+        onRemove={() =>
+          p.run(p.client.call("plugins.remove", { name: k.name }), () => {
+            p.data.drop(k.name);
+            toast("Removed");
+          })
+        }
       />
       <ChevronRight className="chev" />
     </div>
@@ -275,6 +285,7 @@ function PluginRow(p: RowProps) {
             p.run(p.client.call("plugins.update", { name: k.name }), (next) => {
               setUpd(false);
               p.data.put(next);
+              toast("Updated");
             })
           }
         />
@@ -361,12 +372,12 @@ export function Installed(p: {
   asking: InstalledPlugin | null;
   setAsking: (k: InstalledPlugin | null) => void;
 }) {
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const list = (p.data.list ?? []).filter((k) => k.name !== p.asking?.name);
   const mine = p.whose === "all" || p.whose === "ion";
   return (
     <>
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
       {p.asking && (
         <div className="group">
           <InstallAsk

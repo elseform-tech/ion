@@ -10,7 +10,6 @@ import { Resizer } from "./Resizer.js";
 import { Sidebar } from "./Sidebar.js";
 import { useLive } from "./live.js";
 import { FirstRun } from "../start/FirstRun.js";
-import { lastProject } from "../start/steps.js";
 import { FirstAnswer } from "../start/FirstAnswer.js";
 import type { Item } from "./timeline.js";
 import { NO_PROJECT, projectName } from "../projectName.js";
@@ -178,19 +177,23 @@ const projectOptions = (projects: ProjectInfo[]) => [
 ];
 
 /**
- * A new chat: which project it's in (the one you used last until you pick one: Plan 21 audit, 2026-11-23), then the
- * message box.
+ * A new chat: which project it's in, then the message box. It starts where you are (the user, 2026-11-29): the project
+ * the sidebar shows, else No project; its pill is a folder icon with the name on hover, in words only when it's
+ * somewhere you didn't choose (No project, with the sidebar on All projects).
  */
 function NewChat(props: {
   client: IonClient;
   projects: ProjectInfo[];
-  chats: ChatInfo[];
+  /** The project the sidebar shows (null: All projects). */
+  here: string | null;
   harnesses: HarnessInfo[];
   onSent: (chatId: string) => void;
   onBrainOpen: () => void;
 }) {
   const [picked, setProjectId] = useState<string | null>(null);
-  const projectId = picked ?? lastProject(props.chats, props.projects);
+  const here = props.here && props.projects.some((p) => p.id === props.here) ? props.here : null;
+  const projectId = picked ?? here ?? "default";
+  const quiet = picked !== null || here !== null;
   // Your first message, shown at once while ion makes the chat (ion can take a moment).
   const [sending, setSending] = useState<string | null>(null);
   // Don't remember: the chat gets no memory and writes none.
@@ -215,7 +218,12 @@ function NewChat(props: {
             onBrainOpen={props.onBrainOpen}
             to={{ projectId: projectId === "default" ? null : projectId }}
             running={null}
-            project={{ value: projectId, options: projectOptions(props.projects), onChange: setProjectId }}
+            project={{
+              value: projectId,
+              options: projectOptions(props.projects),
+              onChange: setProjectId,
+              quiet,
+            }}
             onSending={setSending}
             onSent={props.onSent}
             auto
@@ -232,6 +240,7 @@ function Fresh(p: {
   client: IonClient;
   live: ReturnType<typeof useLive>;
   first: boolean;
+  here: string | null;
   onSent: (chatId: string) => void;
 }) {
   const { client, live } = p;
@@ -240,15 +249,19 @@ function Fresh(p: {
       <FirstRun
         client={client}
         harnesses={live.harnesses}
+        projects={live.projects}
+        here={p.here}
         onReload={live.refreshHarnesses}
         onSent={p.onSent}
       />
     );
   return (
     <NewChat
+      // Moving to another project in the sidebar starts the box there again.
+      key={p.here ?? "all"}
       client={client}
       projects={live.projects}
-      chats={live.chats}
+      here={p.here}
       harnesses={live.harnesses}
       onBrainOpen={live.refreshHarnesses}
       onSent={p.onSent}
@@ -296,6 +309,8 @@ export function Chats({
   const panel = usePanel();
   const [first, endFirst, started] = useFirstRun(client, live.refreshProjects);
 
+  // The project the sidebar shows: a new chat starts there (the user, 2026-11-29).
+  const [here, setHere] = useState<string | null>(null);
   const chat = live.chats.find((c) => c.chatId === openId);
   const sent = (chatId: string) => {
     endFirst();
@@ -306,12 +321,8 @@ export function Chats({
       <aside className="side" aria-label="Chats">
         <Resizer name="--side-w" label="Sidebar width" initial={256} min={200} max={440} edge="right" />
         <Sidebar
-          chats={live.chats}
-          needs={live.needs}
-          projects={live.projects}
-          ions={live.ions}
-          open={openId}
-          onOpen={setOpenId}
+          {...{ chats: live.chats, needs: live.needs, projects: live.projects, ions: live.ions }}
+          {...{ open: openId, onOpen: setOpenId, project: here, onProject: setHere }}
           {...sidebarActions(client, { id: openId, set: setOpenId }, live.refreshProjects)}
         />
       </aside>
@@ -327,7 +338,7 @@ export function Chats({
             only={started}
           />
         ) : (
-          <Fresh client={client} live={live} first={first} onSent={sent} />
+          <Fresh client={client} live={live} first={first} here={here} onSent={sent} />
         )}
       </main>
     </>

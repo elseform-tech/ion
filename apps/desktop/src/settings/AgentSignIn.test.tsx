@@ -51,7 +51,7 @@ describe("Settings → Agents: signing in and out", () => {
 
   it("a signed-out agent shows Not signed in and Sign in", async () => {
     render(<Settings client={client(codex({ signedIn: false }))} onOpenIon={() => {}} />);
-    expect(await screen.findByText("Not signed in")).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Not signed in" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Sign out of Codex" })).toBeNull();
   });
@@ -99,7 +99,7 @@ describe("Settings → Agents: signing in and out", () => {
     render(
       <Settings client={client(codex({ signedIn: false, signInUnknown: true }))} onOpenIon={() => {}} />,
     );
-    expect(await screen.findByText("Couldn't tell if it's signed in")).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Couldn't tell if it's signed in" })).toBeTruthy();
   });
 
   it("reads the agents again when the window comes back (a sign-in made elsewhere shows)", async () => {

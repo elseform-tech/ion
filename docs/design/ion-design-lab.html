@@ -955,6 +955,14 @@ button.arow:hover{background:var(--hover)}
 .allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg,.qq .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);overflow:hidden;min-width:0;flex:1}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}.qhead .qq>.lucide{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
+/* Quiet settings (the user, 2026-11-29): a state is an icon with its words on hover; an error sits by its control with its close; a confirmation is a toast that leaves */
+.mark{display:inline-grid;place-items:center;margin-left:6px;color:var(--wait);vertical-align:-2px;cursor:default}.mark .lucide{width:14px;height:14px}.mark.q{color:var(--faint)}.slot .mark{margin-left:2px}.snav b .mark{margin-left:8px}.tabs2>.mark{margin-left:auto;margin-right:2px}.tabs2>.mark+.ib{margin-left:0}.hrow .okd{margin:0 0 0 7px}
+.perr.x{display:flex;align-items:center;gap:6px}.perr.x>span{flex:1;min-width:0}.perr.x .ib{width:20px;height:20px;flex-shrink:0;color:var(--faint)}.perr.x .ib .lucide{width:12px;height:12px}
+.toasts{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}.win .toasts.lab{position:absolute}.toast{pointer-events:auto;display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:10px;background:var(--win);color:var(--ink);font-size:12.5px;box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.18);animation:tin .18s ease-out}.toast .lucide{width:14px;height:14px;color:var(--good)}@keyframes tin{from{opacity:0;transform:translateY(6px)}}
+/* Projects (the user, 2026-11-29): the sidebar's + holds New project and Open a folder; a new chat's project is a folder icon, its name on hover, said in words only where you didn't choose it */
+.pwrap.padd{margin-right:0}.padd .pmenu{left:auto;right:0}.padd .pmenu .hsign,.padd .pmenu .fwait,.padd .pmenu>.perr{padding:4px 10px 6px}.pill.q{position:relative}.pill.q select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+/* Security review, 2026-11-29: a state that lowers protection keeps a short word in the warning colour; every mark is reachable by Tab, its words shown on focus too */
+.mark{position:relative}.mark:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}.mark:focus-visible::after{content:attr(data-tip);position:absolute;left:-6px;top:calc(100% + 6px);width:max-content;max-width:300px;white-space:pre-line;z-index:20;padding:5px 8px;border-radius:7px;background:var(--win);box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.25);font-size:12px;line-height:1.4;color:var(--ink);pointer-events:none}.mark.w{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--wait)}.ib.out{width:auto;display:inline-flex;align-items:center;gap:4px;padding:0 6px;font-size:12px;color:var(--wait)}
 /* Plan 24 Task 6: Plugins. Installed or Discover beside the kind tabs; a plugin row opens to its parts (indented under
    its name, each with its switch); where a part runs sits in the faces column; what it uses and its size on its line */
 .tabs2 .seg+.seg{margin-left:4px}
@@ -1329,6 +1337,8 @@ details a{color:var(--accent)}
           <div class="shead">
             <div class="pwrap"><button class="proj" type="button" data-pm="pmC" aria-haspopup="true" aria-expanded="false"><span class="projLbl">All projects</span><i data-lucide="chevrons-up-down"></i></button>
               <div class="pmenu" id="pmC" hidden></div></div>
+            <div class="pwrap padd"><button class="ib" type="button" title="Add project" aria-label="Add project" aria-haspopup="true" aria-expanded="false" data-padd><i data-lucide="plus"></i></button>
+              <div class="pmenu" id="pmA" hidden><button type="button" class="pnew"><i data-lucide="folder-plus"></i>New project</button><button type="button" class="pnew"><i data-lucide="folder-open"></i>Open a folder</button></div></div>
             <button class="ib" type="button" title="Library: files and media" data-go="library"><i data-lucide="images"></i></button>
             <button class="ib" type="button" title="New chat" data-go="new"><i data-lucide="square-pen"></i></button>
           </div>
@@ -1341,8 +1351,8 @@ details a{color:var(--accent)}
 
         <!-- Plan 21 (the user, 2026-11-22: "easier to use even for beginners"): the first run. Only with no projects and no
              chats (an existing user never sees it): your agents (ready, Install: or Sign in: with its command, Check
-             again), pick a folder (one that isn't a git repo gets ion's git setup, said in one line), then ask, with three
-             first messages. With no agent ready the box waits and says why. -->
+             again), then ask, with three first messages: the first chat is in No project (the user, 2026-11-29: projects
+             are added from the sidebar's +, New project or Open a folder, not here). With no agent ready the box waits and says why. -->
         <section class="chat" data-screen="first" style="grid-template-rows:48px minmax(0,1fr)" hidden>
           <div class="head"><span class="sp"></span></div>
           <div class="first"><div class="inner">
@@ -1357,16 +1367,11 @@ details a{color:var(--accent)}
               </div>
             </div>
             <div class="fstep">
-              <div class="fh2"><span class="n">2</span>Pick a folder</div>
-              <div class="ffolder"><button class="btn" type="button"><i data-lucide="folder-open"></i>Pick a folder</button><span class="chip"><i data-lucide="folder"></i>tip-calc</span></div>
-              <div class="quiet"><i data-lucide="info"></i>Git set up: your files are its first commit</div>
-            </div>
-            <div class="fstep">
-              <div class="fh2"><span class="n">3</span>Ask</div>
+              <div class="fh2"><span class="n">2</span>Ask</div>
               <div class="cbox big">
                 <span class="ph">Ask anything, or describe a change…</span>
                 <div class="bar">
-                  <button class="pill" type="button"><i data-lucide="folder"></i>tip-calc</button>
+                  <button class="pill" type="button" title="No project"><i data-lucide="folder"></i>No project</button>
                   <button class="pill bpill" type="button" data-brain="new" aria-haspopup="dialog" title="Claude Code · Opus 5.5 · Medium effort"></button>
                   <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
                   <span class="sp"></span>
@@ -1387,7 +1392,7 @@ details a{color:var(--accent)}
               <span class="ph">Ask anything, or describe a change…</span>
               <div class="bar">
                 <button class="ib" type="button" title="Attach"><i data-lucide="plus"></i></button>
-                <button class="pill" type="button"><i data-lucide="folder"></i>storefront</button>
+                <button class="pill q" type="button" title="storefront" aria-label="Project: storefront"><i data-lucide="folder"></i></button>
                 <!-- Plan 20 Task 4: once you've typed, the hover also says what such a task usually takes (5+ similar past chats) -->
                 <button class="pill bpill" type="button" data-brain="new" aria-haspopup="dialog" title="Claude Code · Opus 5.5 · Medium effort&#10;usually 40–120k tokens"></button>
                 <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
@@ -1760,7 +1765,7 @@ export function sumLines(lines: Line[]) {
             <div class="cbox big">
               <span class="ph">Ask anything, or describe a change…</span>
               <div class="bar">
-                <button class="pill" type="button"><i data-lucide="folder"></i>storefront</button>
+                <button class="pill q" type="button" title="storefront" aria-label="Project: storefront"><i data-lucide="folder"></i></button>
                 <button class="pill bpill" type="button" data-brain="usage" aria-haspopup="dialog" title="Automatic · Default effort&#10;usually 40–120k tokens"></button>
                 <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
                 <span class="sp"></span>
@@ -3317,12 +3322,17 @@ const IMPORTS=[]; /* quiet (the user, 2026-11-21): agents bring their own; Impor
 const SHOWN=[['github','From Claude Code','gh-mcp serve',['GITHUB_TOKEN']],['repotool','From shop’s .mcp.json','repo-mcp --serve',[],true]];
 /* where a row came from: a chat's agent added it with ion's commands (its source, else Unknown source; the chat) */
 const torg=x=>x&&x.plug?`<span class="org"><span title="From a plugin"><i data-lucide="puzzle"></i>${esc(x.plug)}</span></span>`:x&&(x.by||x.src)?`<span class="org">${x.src?`<button class="ib" type="button" title="${esc(x.src)}" aria-label="Source"><i data-lucide="link"></i></button>`:'<span>Unknown source</span>'}${x.by?`<span title="Added by a chat"><i data-lucide="message-square"></i>${esc(x.by)}</span>`:''}</span>`:'';
-const trow=(ic,n,chip,line,mid,end,x)=>`<div class="trow${x&&x.id===toolAt?' at':''}"><span class="ti"><i data-lucide="${ic}"></i></span><div><span class="tname">${esc(n)}</span>${chip?`<span class="chip">${chip}</span>`:''}${torg(x)}${line?`<div class="s">${line}</div>`:''}</div><span class="hsup">${mid||''}</span><div class="acts2">${end||''}</div></div>`;
+/* Quiet settings (the user, 2026-11-29): a state that needs you is an icon with its words on hover, never a line */
+const mk=(ic,t,q,w)=>`<span class="mark${w?' w':q?' q':''}" role="img" aria-label="${esc(t)}" title="${esc(t)}" data-tip="${esc(t)}" tabindex="0"><i data-lucide="${ic}"></i>${w?`<span aria-hidden="true">${esc(w)}</span>`:''}</span>`;
+const MKCHIP={Changed:['file-diff','Changed since you turned it on'],'Can’t check':['lock','Can’t check: the keychain is locked'],'Can’t reach':['unplug','Can’t reach']};
+const tchip=c=>!c?'':c.startsWith('<span class="')?c:MKCHIP[c]?mk(...MKCHIP[c]):/^<span title="/.test(c)?mk('git-compare','Differs: '+c.match(/title="([^"]*)"/)[1]):`<span class="chip">${c}</span>`;
+const trow=(ic,n,chip,line,mid,end,x)=>`<div class="trow${x&&x.id===toolAt?' at':''}"><span class="ti"><i data-lucide="${ic}"></i></span><div><span class="tname">${esc(n)}</span>${tchip(chip)}${torg(x)}${line?`<div class="s">${line}</div>`:''}</div><span class="hsup">${mid||''}</span><div class="acts2">${end||''}</div></div>`;
 /* let out of the sandbox (Always): the icon, and on hover what it reaches, plainly (security review, 2026-11-29): a hook
    writes outside the chat's folder; a server runs in a looser sandbox (ion's files still out of reach) or none; a
    click puts it back (asked again if blocked) */
 const OUTT={write:'Writes outside the chat’s folder: click to keep it in',loose:'Looser sandbox: click to put it back',none:'No sandbox: it could read ion’s own files. Click to put it back'};
-const tout=(key,x)=>x.out?`<button class="ib" type="button" title="${OUTT[x.out]}" aria-label="Keep ${esc(x.n||pname(x))} in the sandbox" data-tout="${key}"><i data-lucide="shield-off"></i></button>`:'';
+const OUTL={write:'Writes outside',loose:'Looser sandbox',none:'No sandbox'};
+const tout=(key,x)=>x.out?`<button class="ib out" type="button" title="${OUTT[x.out]}" aria-label="Keep ${esc(x.n||pname(x))} in the sandbox" data-tout="${key}"><i data-lucide="shield-off"></i><span aria-hidden="true">${OUTL[x.out]||'Outside'}</span></button>`:'';
 const tsw=(k,x)=>`<button type="button" class="sw${x.on?' on':''}" role="switch" data-tool="${k}:${x.id}" aria-label="${esc(x.n)}" aria-checked="${!!x.on}"></button>`;
 /* Plan 24 Task 6: a plugin part's row, its plugin's row, the Installed and Discover views */
 /* ion's real agents (the user, 2026-11-28: no made-up ones); opencode has no face in the lab, so it isn't drawn */
@@ -3337,11 +3347,11 @@ const pagents=x=>x.w==='all'?AG4:x.w||[];
 const ptok=x=>x.sz?`<span class="part" title="${pagents(x).map((a,i)=>`${LIB[a].name} ${(x.sz+(i?0:.1)).toFixed(1)}k`).join(' · ')}">${x.sz.toFixed(1)}k tokens</span>`:'';
 const pline=x=>[x.m?`<span class="part mono">${esc(x.m)}</span>`:'',x.line?`<span class="part">${x.line}</span>`:'',
   ...(x.u||[]).map(u=>`<span class="part use"><i data-lucide="${PUSE[u][0]}"></i>${PUSE[u][1]}</span>`),ptok(x),x.conv?'<span class="part" title="Its other rules run on every agent">Rules on the conversation: Claude Code only</span>':'',
-  x.cant?`<span class="part warn" title="${esc(x.why)}">Can’t fully run on ${x.cant.map(a=>LIB[a].name).join(', ')}</span>`:'',pneed(x),x.cantrun?`<span class="part warn">${esc(x.cantrun)}</span>`:''].join('');
-const pchip=x=>x.cantrun?'Can’t run here':x.st==='changed'?'Changed':x.stale?'Not used lately':null;
-const pneed=x=>x.need==='Sign in'?'<span class="part warn">Needs sign-in</span>':x.need?`<span class="part warn">Needs a key: <span class="mono">${x.key}</span></span>`:'';
+  x.cant?mk('circle-alert',`Can’t fully run on ${x.cant.map(a=>LIB[a].name).join(', ')}: ${x.why}`):''].join('');
+const pchip=x=>(x.cantrun?mk('ban',x.cantrun):x.st==='changed'?mk('file-diff','Changed: review it to turn it on'):x.stale?mk('hourglass','Not used lately',1):'')+pneed(x);
+const pneed=x=>x.need==='Sign in'?mk('log-in','Needs sign-in'):x.need?mk('key-round',`Needs a key: ${x.key}`):'';
 /* a part: its switch (off at first); a before-tool hook also has Refuse if it fails (off); a changed one asks for review */
-const prow=(key,x,plug)=>`<div class="trow sub"><span class="ti" title="${PKIND[x.k][1]}"><i data-lucide="${PKIND[x.k][0]}"></i></span><div><span class="tname">${esc(pname(x))}</span>${pchip(x)?`<span class="chip">${pchip(x)}</span>`:''}${plug?`<span class="org"><span title="From a plugin"><i data-lucide="puzzle"></i>${esc(plug)}</span></span>`:''}<div class="s">${pline(x)}</div></div><span class="hsup">${x.cantrun?'':pwhere(x)}</span><div class="acts2">${x.cantrun?'':`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}`}${x.st==='changed'?`<button class="btn" type="button" data-preview="${key}">Review</button>`:''}${tout('p:'+key,x)}${'refuse' in x?`<span class="swl" title="Refuse the call if this hook fails"><i data-lucide="shield-x"></i><button type="button" class="sw${x.refuse?' on':''}" role="switch" aria-label="Refuse if it fails" aria-checked="${!!x.refuse}" data-prefuse="${key}"></button></span>`:''}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${key}"${x.st==='changed'?' disabled':''}></button></div></div>`.replace(/<button type="button" class="sw[^>]*data-ppart[^>]*><\/button>/,m=>x.cantrun?'':m);
+const prow=(key,x,plug)=>`<div class="trow sub"><span class="ti" title="${PKIND[x.k][1]}"><i data-lucide="${PKIND[x.k][0]}"></i></span><div><span class="tname">${esc(pname(x))}</span>${pchip(x)}${plug?`<span class="org"><span title="From a plugin"><i data-lucide="puzzle"></i>${esc(plug)}</span></span>`:''}<div class="s">${pline(x)}</div></div><span class="hsup">${x.cantrun?'':pwhere(x)}</span><div class="acts2">${x.cantrun?'':`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}`}${x.st==='changed'?`<button class="btn" type="button" data-preview="${key}">Review</button>`:''}${tout('p:'+key,x)}${'refuse' in x?`<span class="swl" title="Refuse the call if this hook fails"><i data-lucide="shield-x"></i><button type="button" class="sw${x.refuse?' on':''}" role="switch" aria-label="Refuse if it fails" aria-checked="${!!x.refuse}" data-prefuse="${key}"></button></span>`:''}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${key}"${x.st==='changed'?' disabled':''}></button></div></div>`.replace(/<button type="button" class="sw[^>]*data-ppart[^>]*><\/button>/,m=>x.cantrun?'':m);
 /* Review: the part's changed files against the commit installed, and anything it newly uses; then turn it on as it is now */
 const pdiff=key=>`<div class="pdiff"><div><span class="warn">New: runs Node</span> · against <span class="mono">22f0b46</span></div><div class="pf">hooks/session-start.sh</div><pre><span class="del">-cat "\${CLAUDE_PLUGIN_ROOT}/skills/using-superpowers/SKILL.md"</span>
 <span class="add">+node "\${CLAUDE_PLUGIN_ROOT}/hooks/context.mjs"</span>
@@ -3351,7 +3361,7 @@ const pcounts=(k)=>Object.entries(k).map(([kind,n])=>`<span class="kc" title="${
 const pkinds=p=>{ const k={}; p.parts.forEach(x=>k[x.k]=(k[x.k]||0)+(x.cnt||1)); if(p.hidden) k.skill+=p.hidden; return k; };
 function plugRow(p){
   const open=plugOpen.has(p.id)&&plugUpd!==p.id, on=p.parts.filter(x=>x.on).length, all=p.parts.length+(p.hidden||0), changed=p.parts.some(x=>x.st==='changed');
-  return `<div class="trow plug${open?' open':''}" data-popen="${p.id}" aria-expanded="${open}"><span class="ti"><i data-lucide="puzzle"></i></span><div><span class="tname">${esc(p.n)}</span>${changed?'<span class="chip">Changed</span>':''}${p.upd?'<span class="chip">Update available</span>':''}${p.parts.some(x=>x.need)?`<span class="chip">${p.parts.find(x=>x.need).need==='Sign in'?'Needs sign-in':'Needs a key'}</span>`:''}<div class="s"><span class="part">${esc(p.src)}</span><span class="part mono" title="Pinned commit">${p.sha}</span></div></div><span class="hsup">${pcounts(pkinds(p))}</span><div class="acts2">${p.upd&&plugUpd!==p.id?`<button class="btn" type="button" data-pupd="${p.id}">Update</button>`:''}<span class="s">${on} of ${all} on</span><div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(p.n)}"><i data-lucide="ellipsis"></i></button></div><i class="chev" data-lucide="chevron-right"></i></div></div>`
+  return `<div class="trow plug${open?' open':''}" data-popen="${p.id}" aria-expanded="${open}"><span class="ti"><i data-lucide="puzzle"></i></span><div><span class="tname">${esc(p.n)}</span>${changed?mk('file-diff','Changed: open it to review'):''}${p.upd?mk('circle-arrow-up','Update available'):''}${p.parts.some(x=>x.need)?(p.parts.find(x=>x.need).need==='Sign in'?mk('log-in','Needs sign-in'):mk('key-round','Needs a key')):''}<div class="s"><span class="part">${esc(p.src)}</span><span class="part mono" title="Pinned commit">${p.sha}</span></div></div><span class="hsup">${pcounts(pkinds(p))}</span><div class="acts2">${p.upd&&plugUpd!==p.id?`<button class="btn" type="button" data-pupd="${p.id}">Update</button>`:''}<span class="s">${on} of ${all} on</span><div class="tmore"><button class="ib" type="button" title="More" aria-label="More for ${esc(p.n)}"><i data-lucide="ellipsis"></i></button></div><i class="chev" data-lucide="chevron-right"></i></div></div>`
     +(plugUpd===p.id?p.upd.parts.map(x=>`<div class="trow sub"><span class="ti" title="${PKIND[x.k][1]}"><i data-lucide="${PKIND[x.k][0]}"></i></span><div><span class="tname">${esc(x.n)}</span><span class="chip">${x.ch}</span><div class="s">${x.line?`<span class="part">${x.line}</span>`:''}${(x.add||[]).map(u=>`<span class="part use warn"><i data-lucide="${PUSE[u][0]}"></i>New: ${PUSE[u][1]}</span>`).join('')}${x.ch==='Removed'?'':ptok(x)}</div></div><span class="hsup">${x.ch==='Removed'?'':pwhere(x)}</span><div class="acts2">${x.ch==='Removed'?'':'<span class="s">Starts off</span>'}</div></div>`).join('')+`<div class="srow inst"><span class="g mono">${p.sha} → ${p.upd.sha}</span><button class="btn" type="button" data-pupd="">Cancel</button><button class="btn pri" type="button" data-pupd="">Update</button></div>`:'')
     +(open?p.parts.map(x=>prow(`${p.id}:${x.id}`,x)+(plugReview===`${p.id}:${x.id}`?pdiff(`${p.id}:${x.id}`):'')).join('')+(p.hidden?`<button type="button" class="srow more">${p.hidden} more skills</button>`:''):'');
 }
@@ -3383,9 +3393,9 @@ const plugParts=k=>PLUGINS.flatMap(p=>p.parts.filter(x=>x.k===k).map(x=>[p,x]));
 const plugElse=(k,ic)=>plugParts(k).map(([p,x])=>trow(ic,pname(x),pchip(x),pline(x),tfaces(['ion']),`${x.need?`<button class="btn" type="button">${x.need}</button>`:''}${tout(`p:${p.id}:${x.id}`,x)}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(pname(x))}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`,{plug:p.n})).join('');
 const plugHooks=ev=>plugParts('hook').filter(([,x])=>x.ev===ev&&!x.w&&!x.cantrun).map(([p,x])=>trow('puzzle',p.n,pchip(x),[x.m?`<span class="part mono">${esc(x.m)}</span>`:'',...(x.u||[]).map(u=>`<span class="part use"><i data-lucide="${PUSE[u][0]}"></i>${PUSE[u][1]}</span>`),ptok(x),x.conv?'<span class="part" title="Its other rules run on every agent">Rules on the conversation: Claude Code only</span>':'',x.cant?`<span class="part warn" title="${esc(x.why)}">Can’t fully run on ${x.cant.map(a=>LIB[a].name).join(', ')}</span>`:''].join(''),'',`${tout(`p:${p.id}:${x.id}`,x)}<button type="button" class="sw${x.on?' on':''}" role="switch" aria-label="${esc(p.n)}" aria-checked="${!!x.on}" data-ppart="${p.id}:${x.id}"></button>`)).join('');
 const TBODY={
-  mcp:()=>TOOLS.mcp.map(s=>({...s,who:s.id==='playwright'?['ion','claude']:['ion']})).filter(twho).map(s=>trow('plug-zap',s.n,s.st,s.w,tfaces(s.who),`${s.need?`<button class="btn" type="button" data-need="${s.id}">${s.need}</button>`:''}${tout('mcp:'+s.id,s)}${tsw('mcp',s)}`,s)
+  mcp:()=>TOOLS.mcp.map(s=>({...s,who:s.id==='playwright'?['ion','claude']:['ion']})).filter(twho).map(s=>trow('plug-zap',s.n,(s.st?tchip(s.st):'')+(s.need?(/Sign in/.test(s.need)?mk('log-in','Needs sign-in'):mk('key-round','Needs a key')):''),s.w,tfaces(s.who),`${s.need?`<button class="btn" type="button" data-need="${s.id}">${s.need}</button>`:''}${tout('mcp:'+s.id,s)}${tsw('mcp',s)}`,s)
     +(keyOpen===s.id?`<div class="srow">${s.keys.map(k=>`<input class="fin mono" type="password" autocomplete="off" placeholder="${k}" aria-label="${k}">`).join('')}</div>`:'')
-    +(s.client?'<div class="srow"><input class="fin mono" placeholder="Client ID" aria-label="Client ID"><input class="fin mono" type="password" placeholder="Client secret" aria-label="Client secret"></div><div class="perr">This server needs a client ID. Register ion with http://127.0.0.1:4100/oauth/callback</div>':'')).join('')
+    +(s.client?'<div class="srow"><input class="fin mono" placeholder="Client ID" aria-label="Client ID"><input class="fin mono" type="password" placeholder="Client secret" aria-label="Client secret"></div><div class="perr x" role="alert"><span>This server needs a client ID. Register ion with http://127.0.0.1:4100/oauth/callback</span><button class="ib" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button></div>':'')).join('')
     +(toolWho==='all'||toolWho==='ion'?plugElse('mcp','plug-zap'):'')
     +TOOLS.ownMcp.filter(twho).map(x=>town('plug-zap',x)).join('')
     /* a repo's own .mcp.json (security review, 2026-11-21: the repo wrote it, not you): a switch, off until you turn it on */
@@ -3406,9 +3416,10 @@ function renderTools(){
   const el=document.getElementById('sTools'); if(!el) return;
   const who=[['all','All'],['ion','ion'],...HARNESSES.filter(h=>HCONN[h].st==='on').map(h=>[h,LIB[h].name])];
   const chips=toolTab==='hooks'||(toolTab==='plugins'&&plugView==='discover')?'':`<span class="seg sm whose" role="group" aria-label="Whose">${who.map(([id,l])=>`<button type="button" class="${toolWho===id?'on':''}" data-twho="${id}" title="${esc(l)}" aria-label="${esc(l)}">${id==='all'?'<i data-lucide="layers"></i>':id==='ion'?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':`<canvas class="av" data-bot="${id}" aria-hidden="true"></canvas>`}</button>`).join('')}</span>`;
-  const lines=toolTab==='mcp'?'<div class="perr">mcp.json: line 12 isn’t valid JSON; showing the last good list</div><div class="perr">ion can’t read your keychain</div>':'';
+  /* a confirmation (Saved, Copied, Added): a toast at the window's edge that leaves after about 3 s, at most three */
+  const lines=toolTab==='mcp'?'<div class="toasts lab" role="status" aria-live="polite"><div class="toast"><i data-lucide="check"></i>Key saved</div></div>':''; const tmark=toolTab==='mcp'?mk('circle-alert','mcp.json: line 12 isn’t valid JSON; showing the last good list\nion can’t read your keychain'):'';
   el.innerHTML=`<div>
-    <div class="tabs2"><span class="seg sm">${[['mcp','Connections','plug-zap'],['skills','Skills','book-open'],['plugins','Plugins','puzzle'],['hooks','Hooks','webhook']].map(([id,l,ic])=>`<button type="button" class="${toolTab===id?'on':''}" data-ttab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${toolTab==='plugins'?`<span class="seg sm" role="group" aria-label="Plugins">${[['installed','Installed','package-check'],['discover','Discover','compass']].map(([id,l,ic])=>`<button type="button" class="${plugView===id?'on':''}" data-pview="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span><button class="ib" type="button" data-catadd title="${plugView==='discover'?'Add catalog':'Add from URL'}" aria-label="${plugView==='discover'?'Add catalog':'Add from URL'}"><i data-lucide="plus"></i></button>`:''}${toolTab==='mcp'?'<button class="ib" type="button" title="Use on every agent" aria-label="Use on every agent"><i data-lucide="import"></i></button><button class="ib" type="button" title="Open config file" aria-label="Open config file"><i data-lucide="file-cog"></i></button>':''}</div>${chips}
+    <div class="tabs2"><span class="seg sm">${[['mcp','Connections','plug-zap'],['skills','Skills','book-open'],['plugins','Plugins','puzzle'],['hooks','Hooks','webhook']].map(([id,l,ic])=>`<button type="button" class="${toolTab===id?'on':''}" data-ttab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${toolTab==='plugins'?`<span class="seg sm" role="group" aria-label="Plugins">${[['installed','Installed','package-check'],['discover','Discover','compass']].map(([id,l,ic])=>`<button type="button" class="${plugView===id?'on':''}" data-pview="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span><button class="ib" type="button" data-catadd title="${plugView==='discover'?'Add catalog':'Add from URL'}" aria-label="${plugView==='discover'?'Add catalog':'Add from URL'}"><i data-lucide="plus"></i></button>`:''}${toolTab==='mcp'?tmark+'<button class="ib" type="button" title="Use on every agent" aria-label="Use on every agent"><i data-lucide="import"></i></button><button class="ib" type="button" title="Open config file" aria-label="Open config file"><i data-lucide="file-cog"></i></button>':''}</div>${chips}
     ${toolTab==='mcp'?IMPORTS.map(l=>`<div class="srow imp"><span class="g">${l}</span><button class="btn" type="button">Import</button><button class="ib" type="button" title="Dismiss" aria-label="Dismiss"><i data-lucide="x"></i></button></div>`).join('')+`<div class="group">${SHOWN.map(([n,src,run,keys,repo])=>trow('plug-zap',n,src,`<code title="${esc(run)}">${esc(run)}</code>`,'',keys.map(k=>`<span class="chip" title="Needs a key">${k}</span>`).join('')+(repo?`<button class="btn" type="button" aria-label="Import ${n}">Import</button>`:''))).join('')}<div class="srow"><span class="g"></span><button class="btn" type="button">Import these</button><button class="ib" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${lines}${toolTab==='plugins'&&catAdd?`<div class="group"><div class="srow"><input class="fin mono" placeholder="${plugView==='discover'?'Catalog URL':'Plugin URL'}" aria-label="URL"><button class="btn" type="button">Add</button><button class="ib" type="button" data-catadd title="Close" aria-label="Close"><i data-lucide="x"></i></button></div></div>`:''}${toolTab==='plugins'?TBODY.plugins():`<div class="group">${TBODY[toolTab]()}</div>`}</div>`;
   hydrate(el); icons(el);
 }
@@ -3484,8 +3495,8 @@ function renderMemory(){
   const el=document.getElementById('sMem'); if(!el) return;
   const f=memOpen&&MEMF.find(x=>x.p===memOpen);
   if(f){ el.innerHTML=memFile(f); icons(el); return; }
-  const tabs=`<div class="tabs2"><span class="seg sm" role="group" aria-label="Memory">${[['all','Memory','notebook-text'],['todos','To-dos','list-todo']].map(([id,l,ic])=>`<button type="button" class="${memTab===id?'on':''}" data-mtab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${mib('folder-open','Open memory folder','')}</div>`;
-  const broken=MBROKEN.map(l=>`<div class="perr">${esc(l)}</div>`).join('');
+  const tabs=`<div class="tabs2"><span class="seg sm" role="group" aria-label="Memory">${[['all','Memory','notebook-text'],['todos','To-dos','list-todo']].map(([id,l,ic])=>`<button type="button" class="${memTab===id?'on':''}" data-mtab="${id}" title="${l}" aria-label="${l}"><i data-lucide="${ic}"></i></button>`).join('')}</span>${MBROKEN.length?mk('circle-alert',MBROKEN.join('\n')):''}${mib('folder-open','Open memory folder','')}</div>`;
+  const broken='';
   if(memTab==='todos'){
     const open=openTodos(), done=MEMF.filter(x=>x.t==='todo'&&x.st==='done');
     el.innerHTML=`<div>${tabs}${broken}<div class="group">${open.map(todoRow).join('')}${done.length?`<div class="srow"><button class="mfold" type="button" data-mfold aria-expanded="${memDoneOpen}"><i data-lucide="${memDoneOpen?'chevron-down':'chevron-right'}"></i> Done · ${done.length}</button></div>`:''}${memDoneOpen?done.map(todoRow).join(''):''}</div></div>`;
@@ -3895,13 +3906,15 @@ function setProj(p){
 /* one project context for the whole app: the Chats and Ions switchers share it */
 const closeMenus=()=>document.querySelectorAll('.pmenu').forEach(m=>{ m.hidden=true; document.querySelector(`[data-pm="${m.id}"]`)?.setAttribute('aria-expanded','false'); });
 function renderPMenu(m,q=''){
-  if(!m.querySelector('.pmi')){ m.innerHTML=`<div class="pmi"><i data-lucide="search"></i><input type="text" placeholder="Find a project" aria-label="Find a project" autocomplete="off"></div><div class="pml"></div><button type="button" class="pnew"><i data-lucide="folder-plus"></i>New project</button><button type="button" class="pnew"><i data-lucide="folder-open"></i>Add folder</button>`; icons(m);
+  if(!m.querySelector('.pmi')){ m.innerHTML=`<div class="pmi"><i data-lucide="search"></i><input type="text" placeholder="Find a project" aria-label="Find a project" autocomplete="off"></div><div class="pml"></div>`; icons(m);
     const inp=m.querySelector('input'); inp.addEventListener('input',()=>renderPMenu(m,inp.value)); inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ const b=m.querySelector('.pml [data-setproj]'); if(b) b.click(); } }); }
   const ql=q.trim().toLowerCase(), list=[...PROJECTS].sort((a,b)=>STARRED.has(b)-STARRED.has(a)).filter(p=>!ql||p.includes(ql));
   m.querySelector('.pml').innerHTML=(ql?'':`<button type="button" data-setproj="*" class="${curProj==='*'?'on':''}"><i data-lucide="layers"></i>All projects${curProj==='*'?'<i data-lucide="check" class="ck"></i>':''}</button>`)+
     list.map(p=>{ const nd=needsIn(p).length; return `<button type="button" data-setproj="${esc(p)}" class="${p===curProj?'on':''}"><i data-lucide="${STARRED.has(p)?'star':'folder'}"${STARRED.has(p)?' class="stari"':''}></i>${esc(p)}${nd?`<span class="nb">${nd}</span>`:''}${p===curProj?'<i data-lucide="check" class="ck"></i>':''}</button>`; }).join('')||'<div class="pempty">No project matches</div>';
   icons(m.querySelector('.pml'));
 }
+/* the sidebar's +: New project, Open a folder (the user, 2026-11-29: projects aren't a first-run step) */
+document.querySelector('[data-padd]')?.addEventListener('click',e=>{ e.stopPropagation(); const m=document.getElementById('pmA'), o=m.hidden; closeMenus(); m.hidden=!o; e.currentTarget.setAttribute('aria-expanded',String(o)); });
 document.querySelectorAll('[data-pm]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); const m=document.getElementById(b.dataset.pm), o=m.hidden; closeMenus(); if(o){ m.innerHTML=''; renderPMenu(m); m.hidden=false; b.setAttribute('aria-expanded','true'); setTimeout(()=>m.querySelector('input')?.focus(),0); } }));
 document.addEventListener('click',e=>{ if(!e.target.closest('.pmenu')) closeMenus(); });
 
@@ -4178,7 +4191,7 @@ function renderHarnesses(){
     /* Plan 21 Task 4: each switch, Check as judge and "Uses its own trust" wait under More (shown once not as they start) */
     const sw=(HMORE||AVOID[h]?`<span class="swl" title="Avoid unless I ask"><i data-lucide="circle-pause"></i><button type="button" class="sw${AVOID[h]?' on':''}" role="switch" aria-checked="${!!AVOID[h]}" aria-label="${esc(n)}: avoid unless I ask" data-avoid="${h}"></button></span>`:'')+(HMORE?`<span class="swl" title="Use its own tools"><i data-lucide="wrench"></i><button type="button" class="sw${c.st==='on'?' on':''}" role="switch" aria-checked="${c.st==='on'}" aria-label="${esc(n)}: use its own tools"></button></span>`:'');
     /* The judge is automatic (checked on your Mac): a quiet line, or a small "Check as judge" (free agents: by themselves). */
-    const jl=c.st!=='on'?'':JUDGE_CHECKED[h]?'<div class="s">Checked as judge</div>':JCHECKING[h]?'<div class="s">Checking as judge…</div>':!HMORE?'':`<div class="s"><button class="lnk" type="button" data-jcheck="${h}" title="Runs ion's judge cases on its judge model; uses your plan">Check as judge</button></div>`;
+    const jl=c.st!=='on'?'':JUDGE_CHECKED[h]?mk('shield-check','Checked as judge\nThe judge decides Auto’s calls that ion isn’t sure about',1):JCHECKING[h]?'<div class="s">Checking as judge…</div>':!HMORE?'':`<div class="s"><button class="lnk" type="button" data-jcheck="${h}" title="Runs ion's judge cases on its judge model; uses your plan">Check as judge</button></div>`;
     const act=c.st==='on'?`<button type="button" class="ib" data-hout="${h}" title="Sign out" aria-label="Sign out of ${esc(n)}"><i data-lucide="log-out"></i></button>`
       : c.st==='off'?`<button class="btn" type="button" data-hconnect="${h}">Sign in</button>`
       : c.st==='busy'?`<button class="ib" type="button" data-hno="${h}" title="Cancel" aria-label="Cancel sign-in"><i data-lucide="x"></i></button>`
@@ -4186,14 +4199,14 @@ function renderHarnesses(){
     const right=(c.st==='on'
       ? `<div class="meter${c.lim||c.use>=80?' hi':''}"><span>${c.line.split(' · ').map(x=>`<span class="mp">${esc(x)}</span>`).join(' · ')}</span>${c.use!=null?`<div class="tr"><i style="width:${c.use}%"></i></div>`:''}</div>`
       : '<span></span>')+`<span class="hacts">${act}${sw}</span>`
-      +(c.err?`<div class="hsign perr">${esc(c.err)}</div>`
+      +(c.err?`<div class="hsign perr" role="alert"><span class="g">${esc(c.err)}</span><button class="ib" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button></div>`
       : c.ask?`<div class="hsign"><span class="g">Sign out of ${esc(n)}? This signs ${esc(n)} out on this Mac, not just in ion.</span><button class="btn" type="button" data-hno="${h}">Cancel</button><button class="btn pri" type="button" data-hyes="${h}">Sign out</button></div>`
       : c.st==='busy'?`<div class="hsign"><i class="spin"></i><span>Finish in your browser</span><span class="hpart"><button class="ib" type="button" title="Open" aria-label="Open sign-in page"><i data-lucide="external-link"></i></button><button class="ib" type="button" title="Copy" aria-label="Copy"><i data-lucide="copy"></i></button></span><span class="hpart"><code class="hcode">FNAS-DDR6</code><button class="ib" type="button" title="Copy" aria-label="Copy"><i data-lucide="copy"></i></button></span></div>`
       : c.cmd?`<div class="hsign"><code>${esc(c.cmd)}</code><button class="ib" type="button" title="Copy" aria-label="Copy"><i data-lucide="copy"></i></button></div>`:'');
     /* "Use its own tools" (the user, 2026-11-21: on by default); Grok's own hooks have no switch, so it says so.
        c.nosb: on a computer without an OS sandbox (Plan 18 Task 12), each agent's chats run without one: "Not sandboxed".
        c.rules: its own allow/deny rules ion goes by in its chats (Plan 18 Task 14), with how many. */
-    return `<div class="hrow"><canvas class="av" data-bot="${h}"></canvas><div>${esc(n)}${HMORE&&h==='grok'?'<span class="chip">Its own hooks run too</span>':''}<div class="s">${c.st==='on'?'<i class="okd"></i>':''}${esc(c.how)}</div>${HMORE&&(h==='grok'||h==='codex')?'<div class="s">Uses its own trust for project tools</div>':''}${c.nosb?'<div class="s">Not sandboxed</div>':''}${c.rules?`<div class="s">Uses its own allow/deny rules (${c.rules})</div>`:''}${jl}</div>${right}</div>`; }).join('')
+    return `<div class="hrow"><canvas class="av" data-bot="${h}"></canvas><div>${esc(n)}${c.st==='on'?'<i class="okd" role="img" aria-label="Signed in" title="Signed in"></i>':c.st==='off'?mk('log-in',c.how):c.st==='busy'?'':mk('info',c.how||'Not installed',1)}${HMORE&&h==='grok'?mk('info','Its own hooks run too',1):''}${HMORE&&(h==='grok'||h==='codex')?mk('info','Uses its own trust for project tools',1):''}${c.nosb?mk('shield-off','Not sandboxed: its chats run without the OS sandbox',0,'Not sandboxed'):''}${c.rules?mk('info',`Uses its own allow/deny rules (${c.rules})`,1):''}${jl}</div>${right}</div>`; }).join('')
     /* Plan 22 Task 1: what ion's own work cost this week (the judge, ions, Dream, answers, checks), by purpose, in one
        quiet row under the agents; the same line ends `ion status`. None when ion used none. */
     +'<div class="srow"><div class="g s">ion\'s own use this week: 120k tokens · judge 70% · ions 25% · Dream 5%</div></div>';

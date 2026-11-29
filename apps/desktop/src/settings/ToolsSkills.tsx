@@ -8,6 +8,7 @@ import { type Part, partOf, stateOf, type TabProps, ToolRow } from "./tools-part
 import { Faces, fromOf, type Merged, merge, OwnRow, offIn, type Whose, whoseRows } from "./tools-own.js";
 import { projectName } from "../projectName.js";
 import type { ReactNode } from "react";
+import { ErrorLine } from "./marks.js";
 
 /**
  * Its description, and its size in an agent's prompt (Plan 22 Task 5, in Plan 24 Task 6: its name and description are
@@ -25,7 +26,7 @@ const about = (s: SkillInfo) => (
 /** One of ion's skills (ion passes it to Claude Code when on): who has it, by face, and its switch. */
 function SkillRow(p: { s: SkillInfo; r: Merged<SkillInfo>; part: Part; agents: HarnessInfo[] }) {
   const { s, part } = p;
-  const [error, run] = useCallError();
+  const [error, run, clear] = useCallError();
   const ion = Object.values(s.support).includes("ion");
   const state = ion ? stateOf(s, part.locked) : null;
   const chip = state ?? (p.r.differs ? "Differs" : null);
@@ -51,7 +52,7 @@ function SkillRow(p: { s: SkillInfo; r: Merged<SkillInfo>; part: Part; agents: H
           ) : null
         }
       />
-      {error && <div className="perr">{error}</div>}
+      <ErrorLine error={error} onClear={clear} />
     </>
   );
 }

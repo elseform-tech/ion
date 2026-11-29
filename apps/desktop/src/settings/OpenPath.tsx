@@ -1,10 +1,10 @@
-import { Check, type LucideIcon } from "@ion/design-system";
-import { useState } from "react";
+import type { LucideIcon } from "@ion/design-system";
 import { openFile } from "../opener.js";
+import { toast } from "../toast.js";
 
 /**
  * Opens a file or folder of ion's (your mcp.json, the memory folder, a memory file) in its app; outside the app it
- * copies the path (and says so with a check). `onFail`: whether the system wouldn't open it.
+ * copies the path (and says so in a toast). `onFail`: whether the system wouldn't open it.
  */
 export function OpenPath(p: {
   path: string;
@@ -12,21 +12,17 @@ export function OpenPath(p: {
   icon: LucideIcon;
   onFail: (failed: boolean) => void;
 }) {
-  const [copied, setCopied] = useState(false);
-  const name = copied ? "Path copied" : p.name;
-  const Icon = copied ? Check : p.icon;
+  const Icon = p.icon;
   return (
     <button
       className="ib"
       type="button"
-      title={name}
-      aria-label={name}
+      title={p.name}
+      aria-label={p.name}
       onClick={() =>
         void openFile(p.path).then((r) => {
           p.onFail(r === "failed");
-          if (r !== "copied") return;
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
+          if (r === "copied") toast("Path copied");
         })
       }
     >

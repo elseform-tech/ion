@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { why } from "../callError.js";
 import { CANT_OPEN, openLink } from "../opener.js";
 import { ready } from "./data.js";
+import { copy } from "../toast.js";
 
 /** What's open under an agent's row: ion's question before it goes on, a command to type, or why the last try failed. */
 type Open = null | { ask: string; go: () => Promise<unknown> } | { command: string } | { error: string };
@@ -24,13 +25,7 @@ export function useSignInsWaiting(harnesses: HarnessInfo[], reload: () => void):
 
 function CopyButton({ text }: { text: string }) {
   return (
-    <button
-      className="ib"
-      type="button"
-      title="Copy"
-      aria-label="Copy"
-      onClick={() => void navigator.clipboard?.writeText(text).catch(() => {})}
-    >
+    <button className="ib" type="button" title="Copy" aria-label="Copy" onClick={() => copy(text)}>
       <Copy />
     </button>
   );
@@ -76,7 +71,15 @@ function Panel(p: {
   busy: boolean;
 }) {
   const o = p.open;
-  if ("error" in o) return <div className="hsign perr">{o.error}</div>;
+  if ("error" in o)
+    return (
+      <div className="hsign perr" role="alert">
+        <span className="g">{o.error}</span>
+        <button className="ib" type="button" title="Close" aria-label="Close" onClick={p.onClose}>
+          <X />
+        </button>
+      </div>
+    );
   if ("command" in o)
     return (
       <div className="hsign">
@@ -163,6 +166,11 @@ export function useAgentSignIn(client: IonClient, h: HarnessInfo, reload: () => 
       else failed(e);
     });
   };
+  // Why the last try failed goes once the agent is signed in after all (the user, 2026-11-29: nothing lingers).
+  const signedIn = ready(h);
+  useEffect(() => {
+    if (signedIn) setOpen((o) => (o && "error" in o ? null : o));
+  }, [signedIn]);
   const signIn = () => ask((confirm) => client.call("harness.login", { id: h.id, confirm }));
   const signOut = () => ask((confirm) => client.call("harness.logout", { id: h.id, confirm }));
   const cancel = () => void client.call("harness.cancelLogin", { id: h.id }).then(reload, reload);

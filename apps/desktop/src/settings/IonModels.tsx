@@ -2,6 +2,7 @@ import { Brain, Gauge, MessagesSquare, Sparkles, Zap } from "@ion/design-system"
 import type { EffortLevel, SettingsInfo, SettingsPatch } from "@ion/schema";
 import type { SettingsData } from "./data.js";
 import { ModelRow } from "./ModelMenu.js";
+import { ErrorLine } from "./marks.js";
 
 /** Effort choices: "" is the default (High for ions' thinking, the agent's own for chats). */
 const EFFORTS = [
@@ -115,6 +116,7 @@ export function IonModels(p: {
   data: SettingsData;
   set: (patch: SettingsPatch) => void;
   error: string | null;
+  clear: () => void;
 }) {
   const s = p.data.settings;
   return (
@@ -140,7 +142,7 @@ export function IonModels(p: {
           onPick={(effort) => p.set({ effort })}
         />
         <ChatsRows data={p.data} set={p.set} />
-        {p.error && <div className="perr">{p.error}</div>}
+        <ErrorLine error={p.error} onClear={p.clear} />
       </div>
     </div>
   );
