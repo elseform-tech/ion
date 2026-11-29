@@ -18,12 +18,14 @@ import { parseJsonc, readSmallFile } from "@ion/adapter-kit";
  * opencode's own config, carried into a file of ion's. With "Use its own tools" on (the user, 2026-11-21: agents bring
  * their own), your servers (`mcp`), skill folders, agents, commands and instructions come along; never your plugins
  * (the `plugin` list, your config folder's plugin files: hook code; the user, 2026-11-29, a worker chat gets what
- * ion's Plugins page has on, nothing more), only ion's gate plugin. Off: only ion's tools (the user, 2026-11-21: "Only ion's, plus Import"). opencode loads servers and
- * plugins from its own config folder (`$XDG_CONFIG_HOME/opencode`: opencode.json(c), config.json, plugin/), from
- * `~/.opencode`, and from OPENCODE_CONFIG / OPENCODE_CONFIG_DIR. Its `--pure` drops every plugin, ion's gate too, and
- * an inline config can't take servers or plugins away (it merges; plugins add up), checked on opencode 1.18.8. So
- * ion points XDG_CONFIG_HOME at an empty folder of its own, carries what your config says besides servers and plugins
- * inline, and turns `~/.opencode`'s servers off by name. Your own files are only read, never changed.
+ * ion's Plugins page has on, nothing more), only ion's gate plugin. Off: only ion's tools (the user, 2026-11-21: "Only
+ * ion's, plus Import"). opencode loads servers and plugins from its own config folder (`$XDG_CONFIG_HOME/opencode`:
+ * opencode.json(c), config.json, plugin/), from `~/.opencode`, and from OPENCODE_CONFIG / OPENCODE_CONFIG_DIR. Its
+ * `--pure` drops every plugin, ion's gate too, and an inline config can't take servers or plugins away (it merges;
+ * plugins add up), checked on opencode 1.18.8. So ion points XDG_CONFIG_HOME at a folder of its own, and opencode's own
+ * home (OPENCODE_TEST_HOME, where it finds `~/.opencode`) at the same folder, which has no `.opencode` (the user,
+ * 2026-11-29: ~/.opencode/plugin loaded in every chat), and carries what both your configs say besides servers and
+ * plugins in ion's file. Your own files are only read, never changed.
  */
 
 const MAX = 1024 * 1024;
@@ -46,6 +48,8 @@ function readConfig(path: string): Record<string, unknown> {
 
 /** Your config folder for opencode, as opencode finds it. */
 export const userConfigHome = (): string => process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+/** Your config folders for opencode, in the order opencode lets them win: its config folder, then `~/.opencode`. */
+const userConfigDirs = (): string[] => [join(userConfigHome(), "opencode"), join(homedir(), ".opencode")];
 
 /** Without its plugins (hook code; the user, 2026-11-29: never carried into ion's chats). */
 function withoutPlugins(c: Record<string, unknown>): Record<string, unknown> {
@@ -73,6 +77,57 @@ export function ownSkillPaths(base: Record<string, unknown>): string[] {
   // Never Claude Code's (~/.claude/skills): another agent's skills come only as ion turns them on (the user, 2026-11-29).
   const home = [join(userConfigHome(), "opencode", "skills"), join(homedir(), ".agents", "skills")];
   return [...new Set([...home, ...yours.filter((p): p is string => typeof p === "string")])];
+}
+
+/** A skills folder as opencode reads it (`~/…` from your home, else as written). */
+const expanded = (p: string) => (p.startsWith("~/") ? join(homedir(), p.slice(2)) : p);
+
+/**
+ * Its own skill folders less the skills left out (the user, 2026-11-29: ion's wins on a shared name): a folder holding
+ * one becomes each of its other skills' folders (opencode reads a folder's skills wherever SKILL.md is, so a skill's
+ * own folder is a path too).
+ */
+function ownSkillPathsLess(paths: string[], leaveOut: string[]): string[] {
+  if (!leaveOut.length) return paths;
+  const out = new Set(leaveOut.map((p) => resolve(p)));
+  return paths.flatMap((p) => {
+    const dir = resolve(expanded(p));
+    if (![...out].some((l) => dirname(l) === dir)) return [p];
+    let names: string[] = [];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      return [];
+    }
+    return names.map((n) => join(dir, n)).filter((x) => !out.has(x) && !n0(x));
+  });
+}
+
+/** A dotfile: opencode doesn't read a skill there. */
+const n0 = (p: string) => p.slice(p.lastIndexOf("/") + 1).startsWith(".");
+
+/**
+ * What a chat's opencode is told inline for ion's wins (the user, 2026-11-29): its own servers named like one ion
+ * gives over ACP turned off (opencode merges by name), and its own skill folders less the skills left out, after the
+ * run's plugin folder (`dir`). Nothing when there's nothing to say.
+ */
+export function precedenceInline(
+  dir: string | undefined,
+  own: boolean,
+  o: { servers: string[]; leaveOut: string[] },
+): Record<string, unknown> {
+  const base = own ? carriedConfig(true) : {};
+  const mine = own ? ownSkillPaths(base) : [];
+  const kept = ownSkillPathsLess(mine, o.leaveOut);
+  const ion = dir ? [join(dir, "skills")] : [];
+  const changed = kept.length !== mine.length || kept.some((p, i) => p !== mine[i]);
+  const skills = dir || changed ? { skills: { paths: [...ion, ...kept] } } : {};
+  // Every server opencode loads of its own: the config ion builds from your config folder's and ~/.opencode's
+  // (commit security review, 2026-11-29; #74 carries both into ion's file).
+  const theirs = isObject(base.mcp) ? Object.keys(base.mcp) : [];
+  const off = o.servers.filter((n) => theirs.includes(n));
+  const mcp = off.length ? { mcp: Object.fromEntries(off.map((n) => [n, { enabled: false }])) } : {};
+  return { ...skills, ...mcp };
 }
 
 /** Shallow merge, one level into objects (what opencode merges deeply, enough for its top-level sections). */
@@ -106,14 +161,14 @@ function carried(c: Record<string, unknown>, dir: string, own: boolean): Record<
 }
 
 /**
- * The base of the config ion writes for opencode: what your opencode config says (your folder's files, then an inline
- * config in ion's environment). Without your own tools, servers and plugins are left out and `~/.opencode`'s servers
- * (which still load) are each turned off.
+ * The base of the config ion writes for opencode: what your opencode config says (your config folder's files, then
+ * `~/.opencode`'s, then an inline config in ion's environment). Without your own tools, servers and skill folders are
+ * left out; plugins always are.
  */
 export function carriedConfig(own = false): Record<string, unknown> {
-  const dir = join(userConfigHome(), "opencode");
   let base: Record<string, unknown> = {};
-  for (const f of FILES) base = merge(base, carried(readConfig(join(dir, f)), dir, own));
+  for (const dir of userConfigDirs())
+    for (const f of FILES) base = merge(base, carried(readConfig(join(dir, f)), dir, own));
   let inline: unknown = null;
   try {
     inline = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? "{}");
@@ -123,16 +178,7 @@ export function carriedConfig(own = false): Record<string, unknown> {
   if (isObject(inline)) {
     base = merge(base, own ? withoutPlugins(inline) : withoutTools(inline));
   }
-  return own ? base : withLegacyOff(base);
-}
-
-/** `~/.opencode`'s servers (which still load) each turned off. */
-function withLegacyOff(base: Record<string, unknown>): Record<string, unknown> {
-  const legacy = FILES.map((f) => readConfig(join(homedir(), ".opencode", f)).mcp).filter(isObject);
-  const names = [...new Set(legacy.flatMap((m) => Object.keys(m)))];
-  return names.length
-    ? { ...base, mcp: Object.fromEntries(names.map((n) => [n, { enabled: false }])) }
-    : base;
+  return base;
 }
 
 /** ion's own folder in your cache folder (`$XDG_CACHE_HOME/ion`, else `~/.cache/ion`). */
@@ -226,6 +272,8 @@ export function writeIonConfig(
   const dir = join(home, "opencode");
   for (const name of readdirSync(dir))
     if (!KEEP.has(name)) rmSync(join(dir, name), { recursive: true, force: true });
+  // The folder is opencode's home too (OPENCODE_TEST_HOME): a .opencode in it would load like ~/.opencode.
+  rmSync(join(home, ".opencode"), { recursive: true, force: true });
   onlyPluginPackage(join(dir, "package.json"));
   if (own || noWeb) takePluginPackage(dir, join(ionConfigHome(false), "opencode"));
   writeWhole(join(dir, ".gitignore"), GITIGNORE);

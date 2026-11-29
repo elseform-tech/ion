@@ -367,7 +367,7 @@ nothing); `GROK_CONFIG`/`GROK_CONFIG_PATH` can't set `[plugins]`; `[plugins] dis
 | Grok Build | ion's run plugin (`--plugin-dir`), ion's servers and hooks; with your own tools, your `config.toml` servers, `~/.grok/skills` and `~/.agents/skills` | A home ion makes for each run (`GROK_HOME` in `<data>/scratch/agent-homes/<run>`, gone at its end): `~/.grok` linked in entry by entry (sessions, so a chat continues; caches, logs, bundled skills) except its config, hooks, skills, plugins, installed plugins, catalogs, folder trust and sign-in (`GROK_AUTH_PATH` stays yours); ion's `config.toml`, yours less `[plugins]`, `[marketplace]`, `[hooks]` (and servers and skills with the switch off), every Claude Code plugin in `[plugins] disabled` by name, Claude Code's, Cursor's and Codex's skill folders in `[skills] ignore`; ion's gate hook. `packages/adapters/acp/src/grok-home.ts` |
 | Claude Code | ion's run plugin only; with your own tools, your servers | `settingSources: []` already kept its settings out; ion no longer passes your enabled plugins (nor their servers) |
 | Codex | ion's skill root; with your own tools, your servers | `features.plugins=false` on every chat, not only with the switch off |
-| opencode | ion's gate plugin; with your own tools, your servers and skill folders (never `~/.claude/skills`) | your config's `plugin` list and plugin files are never carried; `~/.opencode/plugin` still loads (opencode has no switch for it short of moving `HOME`; none here) |
+| opencode | ion's gate plugin; with your own tools, your servers and skill folders (never `~/.claude/skills`) | your config's `plugin` list and plugin files are never carried; nor is `~/.opencode` read at all (`OPENCODE_TEST_HOME` moves opencode's own home to ion's folder for it, 2026-11-29; what its config says besides plugins is carried like your config folder's) |
 
 Settings → Tools → Plugins → In your agents: every row is dimmed (it doesn't load in ion's chats) with "Use in all
 agents" for Claude Code's or "Off in ion" for another agent's; "Also in ion" when ion has its copy, which is what runs.
@@ -389,3 +389,38 @@ Checked live on Grok (`grok-4.7`, Full access, fresh ion home, 2026-11-29):
   path inside a variable), and the chat ran on normally; its atomic saves' temp files in the top folder are refused
   too, with no effect on the chat;
 - the run's home was gone once the run ended.
+
+### One rule on every agent: ion's wins (the user, 2026-11-29)
+
+When ion's tool and an agent's own tool share a name, ion's is used and the agent's own is left out of that chat. Your
+Connection still beats a plugin's server of the same name (a plugin's is left out, said once in the chat). Plugin
+skills stay named after their plugin (`<plugin>-<skill>`), so they never share a name with yours.
+
+| Agent | A server of ion's and one of its own, same name | A skill of ion's (on) and one of its own, same name |
+|---|---|---|
+| Claude Code | ion's comes first in the run's list; its own (ion runs it too) is dropped by name | its run plugin holds ion's, not its own |
+| Codex | its own turned off (`enabled = false`); ion's goes beside it as `ion-<name>` (the first key no server has), named as ion's in the chat and at ion's gate. Codex merges a thread's server into its own by name: ion's url over its stdio server refused the thread ("url is not supported for stdio", codex-cli 0.153.2). A config ion can't read refuses a chat that gets servers | its own `SKILL.md` off in `skills.config` by path (adds to yours; checked: an extra root's skill of that name stays on) |
+| Grok Build | left out of the chat's home's `config.toml` | the chat's home links each of `~/.grok/skills` but that one |
+| opencode | turned off inline (`mcp.<name>.enabled = false`), `~/.opencode`'s too; ion's is added over ACP | its own folder is passed skill by skill, less that one (opencode loads two of one name in no set order) |
+
+Only while the agent brings its own ("Use its own tools"); with it off nothing of its own loads anyway. "/" and "@"
+list ion's first, then the agent's own; of a name both have, ion's, and a pick hands over ion's. Settings → Tools marks
+the agent's own row (an info icon): "Also in Codex's own setup; ion's is used". ion's skills folder for opencode
+follows `XDG_CONFIG_HOME`, as opencode reads it.
+
+**"Use ion's tools"** (Settings → Tools, by the tabs; `ion settings ion-tools on|off`): one switch for every agent's
+chats, on by default. Off, no chat gets any of Settings → Tools: no Connections or plugin servers, no skills or plugin
+skills, no hooks or plugins' hooks, none of ion's in "/" and "@". ion's own server for runs (history, memory, ask,
+decisions), its gate and its sandbox stay; an agent's own follow its "Use its own tools". Both off: the agent runs with
+nothing extra.
+
+Checked live (fresh ion home, a made-up `probe` server answering `ION-MARKER-6612` in ion and `OWN-…` in the agent's
+own config, a `probe-skill` in ion and in the agent's own folder, 2026-11-29):
+
+- opencode (`opencode-go/deepseek-v4.1-flash`): `probe_marker` → `ION-MARKER-6612`; asked for `probe-skill` → none
+  (its own left out); picked with "/" → `ION-SKILL-WORD-55`. With ion's skill off, the same question found its own
+  (`OWN-SKILL-OPENCODE-77`): the leaving out is what hid it.
+- Grok (`grok-4.7-build-fast`): `probe__marker` → `ION-MARKER-6612`; `probe-skill` → none; picked → `ION-SKILL-WORD-55`.
+- opencode, "Use ion's tools" off: `probe_marker` → `OWN-OPENCODE-1180`, its own skill, and ion's own tools
+  (`ion_memory_search`, `ion_chat_history`, `ion_ask`…); both switches off: no probe, no skill, ion's own tools only.
+- No error in daemon.log or the chats' events.

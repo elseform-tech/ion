@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { availableParallelism, homedir } from "node:os";
+import { homedir } from "node:os";
 import {
   type ApprovalRequest,
   type GateCall,
@@ -7,7 +7,6 @@ import {
   ResumeFailed,
   type Session,
 } from "@ion/adapter-kit";
-import { loadUserConfig } from "@ion/config";
 import { type Commands, EV } from "@ion/schema";
 import { getHarness, type HarnessEntry } from "../adapters/registry.js";
 import { agentAsks, byIon, chatCreated, chatFor, memoryOfRun, notRemembered, Readiness } from "./ready.js";
@@ -16,7 +15,7 @@ import { UserError } from "../api/errors.js";
 import { ionDirsOf } from "../access/index.js";
 import type { NeedsService } from "../needs/index.js";
 import type { Db, EventStore } from "../store/index.js";
-import { createRunQueue, maxRuns, type Queued } from "../scheduler/index.js";
+import { createRunQueue, type Queued } from "../scheduler/index.js";
 import { type AskOpts, type How, howOf, launchOpts, queuedLines, sentData, waitLine } from "./queued.js";
 import { resumeOpts, withKept } from "./kept.js";
 import { chatsView } from "../views/chats.js";
@@ -28,6 +27,7 @@ import { summarize } from "./brief.js";
 import type { GateAnswer } from "../gate/index.js";
 import { Approvals } from "./approvals.js";
 import { afterOf, type FollowUp, FollowUps, followUpAsk, promptHooks, tryContext } from "./plugin-runs.js";
+import { ionToolsOff, limitIn, type RunTools } from "./config-reads.js";
 import type { RunCtx } from "./run-ctx.js";
 import type { Between } from "./retry.js";
 import { keep, pause, planRetry, type RetryState, type RunError, type TryEnd } from "./retry.js";
@@ -79,12 +79,9 @@ type Launch = {
   // its agent is given, what ion's gateway serves (local ones ion runs, stopped when it ends), and what the agent's
   // process may not inherit from ion's environment (your keys' names and values); its agent's own tools ("Use its own
   // tools"), read at its start. & its keys (from launch to its end).
-} & Partial<Given & { own: OwnForRun }> &
+} & Partial<Given & { own: OwnForRun } & RunTools> &
   RunKeys &
   LaunchSandbox;
-
-const limitIn = (file: string) =>
-  maxRuns(loadUserConfig(file).config.resources.max_runs, availableParallelism());
 
 /** Starts runs on harnesses in each chat's own worktree, and stores everything they emit. One run per chat. */
 export class RunManager {
@@ -216,6 +213,8 @@ export class RunManager {
     this.queued.delete(l.runId);
     const memory = memoryOfRun(this.ctx.configFile, this.db, l);
     if (memory) l.memory = memory;
+    // "Use ion's tools" off (the user, 2026-11-29): none of Settings → Tools for this run, read once at its start.
+    Object.assign(l, ionToolsOff(this.ctx.configFile));
     Object.assign(l, runKeys(this.ctx.mcp?.grants, l, !!(this.ctx.gate && l.h.adapter.gateCall)));
     this.launches.set(l.runId, l);
     const b: Between = { chatId: l.chatId, interrupt: false };
@@ -456,7 +455,7 @@ export class RunManager {
       ...(l.pluginContext ? { context: l.pluginContext } : {}),
       ...(l.pluginDir ? { pluginDir: l.pluginDir } : {}),
       // With a home of ion's for an agent that loads what it finds by itself (Grok): only what ion gives it loads.
-      ...ownOpts(l.own, this.ctx.dataDir, l.runId),
+      ...ownOpts(l, this.ctx.dataDir),
       signal: new AbortController().signal,
       decide: (req: ApprovalRequest) => this.approvals.decide(l, req, roots),
       holding: this.approvals.holding(l.runId),

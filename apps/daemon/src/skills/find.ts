@@ -42,7 +42,7 @@ export type FoundSkill = {
   files: SkillFile[];
 };
 
-/** Agents' own folders' environment: `CODEX_HOME`, `GROK_HOME` (each else its folder in your home). */
+/** Agents' own folders' environment: `CODEX_HOME`, `GROK_HOME`, `XDG_CONFIG_HOME` (each else its folder in your home). */
 export type AgentsEnv = Record<string, string | undefined>;
 
 /**
@@ -52,7 +52,8 @@ export type AgentsEnv = Record<string, string | undefined>;
 const inHome = (home: string, env: AgentsEnv): [SkillWhose, string][] => [
   ["claude", join(home, ".claude/skills")],
   ["codex", join(env.CODEX_HOME || join(home, ".codex"), "skills")],
-  ["opencode", join(home, ".config/opencode/skills")],
+  // opencode reads its config folder where XDG_CONFIG_HOME says, as ion's adapter does (live check, 2026-11-29).
+  ["opencode", join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "skills")],
   ["grok", join(env.GROK_HOME || join(home, ".grok"), "skills")],
   ["shared", join(home, ".agents/skills")],
 ];

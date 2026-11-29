@@ -20,6 +20,7 @@ export const settings: SettingsInfo = {
     projects: { shop: "needs" },
   },
   ownTools: { "claude-code": true, "grok-build": true },
+  ionTools: true,
   dream: { mode: "off", agent: null },
   memory: { on: true, projects: { shop: true } },
   agentOrder: ["opencode", "grok-build", "codex", "claude-code"],

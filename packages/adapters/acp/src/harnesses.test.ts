@@ -172,8 +172,50 @@ describe("only ion's tools in ion's chats", () => {
     expect(config.model).toBe("a/b");
     expect(config.plugin).toEqual([OPENCODE_PLUGIN]);
     expect(config.permission).toMatchObject({ edit: "ask", bash: "ask", webfetch: "ask" });
-    // ~/.opencode still loads in opencode: its servers are turned off by name.
-    expect(config.mcp).toEqual({ legacy: { enabled: false } });
+    // ~/.opencode doesn't load (OPENCODE_TEST_HOME), so its servers stay out with the rest.
+    expect(config.mcp).toBeUndefined();
+  });
+
+  // The user, 2026-11-29 (found in #72): ~/.opencode/plugin and the plugins in ~/.opencode's config loaded in every ion
+  // chat, whatever ion's Plugins page said. opencode finds ~/.opencode by its own home, which OPENCODE_TEST_HOME moves
+  // (opencode 1.18.8: `Global.Path.home`, used only for that lookup, "~" in paths, and its API's path; its sign-in is in
+  // its data folder): ion points it at its own folder for opencode, which has no .opencode. HOME stays yours.
+  it("never loads ~/.opencode: its plugin folder, its config's plugins", () => {
+    const h = opencodeHome();
+    mkdirSync(join(h.home, ".opencode", "plugin"));
+    writeFileSync(join(h.home, ".opencode", "plugin", "probe.js"), "export const P = async () => ({})");
+    writeFileSync(
+      join(h.home, ".opencode", "opencode.json"),
+      JSON.stringify({
+        plugin: ["oc-legacy"],
+        mcp: { legacy: { type: "local", command: ["x"] } },
+        theme: "old",
+      }),
+    );
+    for (const own of [false, true]) {
+      const { env, config } = started(h, {}, own);
+      expect(env.OPENCODE_TEST_HOME).toBe(env.XDG_CONFIG_HOME);
+      expect(existsSync(join(env.OPENCODE_TEST_HOME!, ".opencode"))).toBe(false);
+      expect(env.HOME).toBeUndefined();
+      expect(config.plugin).toEqual([OPENCODE_PLUGIN]);
+      // What ~/.opencode's config says besides plugins is carried as your own config folder's is.
+      expect(config.theme).toBe("old");
+      if (own) expect(config.mcp.legacy).toEqual({ type: "local", command: ["x"] });
+      else expect(config.mcp).toBeUndefined();
+    }
+    const vars = { HOME: h.home, XDG_CONFIG_HOME: h.xdg, XDG_CACHE_HOME: h.cache, ION_HOME: undefined };
+    const noWeb = withEnv(vars, () => OPENCODE.noWeb?.({ own: false }));
+    expect(noWeb?.env.OPENCODE_TEST_HOME).toBe(noWeb?.env.XDG_CONFIG_HOME);
+    const bare = withEnv(vars, () => OPENCODE.bare?.env());
+    expect(bare?.OPENCODE_TEST_HOME).toBe(bare?.XDG_CONFIG_HOME);
+  });
+
+  it("a .opencode planted in ion's folder for opencode is removed at start", () => {
+    const h = opencodeHome();
+    const first = started(h).env.XDG_CONFIG_HOME!;
+    mkdirSync(join(first, ".opencode", "plugin"), { recursive: true });
+    started(h);
+    expect(existsSync(join(first, ".opencode"))).toBe(false);
   });
 
   // Task review, 2026-11-21: carried in OPENCODE_CONFIG_CONTENT, your provider keys reached every process opencode
@@ -188,7 +230,7 @@ describe("only ion's tools in ion's chats", () => {
     expect(env.ION_GATE_URL).toBe("http://127.0.0.1:1/gate/k");
     expect(config.provider.anthropic.options.apiKey).toBe(KEY);
     expect(config).toMatchObject({ theme: "t" });
-    expect(config.mcp.x).toBeUndefined();
+    expect(config.mcp?.x).toBeUndefined();
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(statSync(join(file, "..")).mode & 0o777).toBe(0o700);
   });
@@ -287,9 +329,10 @@ describe("only ion's tools in ion's chats", () => {
       "CURSOR_SKILLS",
     ])
       expect(env[`GROK_${k}_ENABLED`]).toBe("false");
-    // The user, 2026-11-29: a Grok chat runs in a home of ion's (grok-home.ts), so nothing of its own loads unasked.
+    // The user, 2026-11-29: a Grok chat runs in a home of ion's (grok-home.ts), so nothing of its own loads unasked;
+    // an opencode chat never loads ~/.opencode now either.
     expect(GROK_BUILD.ownTools).toBeUndefined();
-    expect(OPENCODE.ownTools).toBe(true);
+    expect(OPENCODE.ownTools).toBeUndefined();
   });
 });
 
@@ -312,8 +355,10 @@ describe("agents bring their own tools", () => {
     // A folder of its own, so a chat with its own tools and ion's judge never rewrite each other's file.
     expect(env.XDG_CONFIG_HOME).toBe(join(h.cache, "ion", "opencode", "default-own"));
     expect(config.plugin).toEqual([OPENCODE_PLUGIN]);
+    // ~/.opencode's servers come in ion's file now that opencode doesn't read that folder (the user, 2026-11-29).
     expect(config.mcp).toEqual({
       everything: { type: "local", command: ["npx", "-y", "@modelcontextprotocol/server-everything"] },
+      legacy: { type: "local" },
     });
     expect(config.command.ship).toEqual({ template: "ship it" });
     expect(config.agent.review.prompt).toBe(`{file:${join(dir, "prompts", "review.md")}}`);
@@ -327,7 +372,7 @@ describe("agents bring their own tools", () => {
     const { config, env } = started(h, {}, false);
     expect(env.XDG_CONFIG_HOME).toBe(join(h.cache, "ion", "opencode", "default"));
     expect(config.plugin).toEqual([OPENCODE_PLUGIN]);
-    expect(config.mcp).toEqual({ legacy: { enabled: false } });
+    expect(config.mcp).toBeUndefined();
   });
 
   it("a folder of its own takes opencode's plugin package from the other, so a first chat needn't wait", () => {
@@ -350,7 +395,7 @@ describe("agents bring their own tools", () => {
     for (const k of ["CLAUDE_HOOKS", "CURSOR_HOOKS", "CLAUDE_SKILLS", "CURSOR_SKILLS"])
       expect(env[`GROK_${k}_ENABLED`]).toBe("false");
     expect(GROK_BUILD.ownHooks).toBeUndefined();
-    expect(OPENCODE.ownHooks).toBe(true);
+    expect(OPENCODE.ownHooks).toBeUndefined();
   });
 });
 
@@ -376,8 +421,13 @@ describe("opencode's skills", () => {
 // Task review, 2026-11-21: Settings said "Off in ion" for what an agent still loads. Each agent says what its switch
 // really turns off, by kind, and whether it trusts a project's own tools by itself.
 describe("what each switch really turns off", () => {
-  it("opencode: its servers and skills, not every plugin; Grok: all of it, and its own trust", () => {
-    expect(OPENCODE.ownOff).toEqual({ servers: true, skills: true, plugins: false });
+  // The user, 2026-11-29: ~/.opencode's plugins no longer load, so opencode's switch turns all of it off too.
+  it("opencode and Grok: all of it; Grok trusts by itself", () => {
+    expect(OPENCODE.ownOff ?? { servers: true, skills: true, plugins: true }).toEqual({
+      servers: true,
+      skills: true,
+      plugins: true,
+    });
     expect(GROK_BUILD.ownOff).toEqual({ servers: true, skills: true, plugins: true });
     expect(GROK_BUILD.ownTrust).toBe(true);
     expect(OPENCODE.ownTrust).toBeUndefined();
@@ -665,5 +715,54 @@ describe("each agent's start options carry ion's skill roots", () => {
     expect(paths(true)).toEqual(
       expect.arrayContaining(["/d/skills/r1/skills", join(h.home, ".agents", "skills")]),
     );
+  });
+});
+
+// The user, 2026-11-29: one rule on every agent, ion's wins. opencode merges a server ion gives it over ACP into its
+// own by name and loads two skills of one name in no set order, so a server of its own named like one of ion's is
+// turned off for the chat, and a skill of its own named like one of ion's that's on is left out of the folders it reads.
+describe("opencode: ion's wins on a shared name", () => {
+  it("turns its own same-name server off and leaves its own same-name skill out; the rest of its own come", () => {
+    const h = opencodeHome();
+    const mine = join(h.xdg, "opencode", "skills");
+    for (const n of ["probe", "other"]) {
+      mkdirSync(join(mine, n), { recursive: true });
+      writeFileSync(join(mine, n, "SKILL.md"), `---\nname: ${n}\n---\n`);
+    }
+    const vars = {
+      HOME: h.home,
+      XDG_CONFIG_HOME: h.xdg,
+      XDG_CACHE_HOME: h.cache,
+      OPENCODE_CONFIG_CONTENT: undefined,
+    };
+    const inline = (dir: string | undefined, own: boolean) => {
+      const o = { servers: ["ion", "everything"], leaveOut: [join(mine, "probe")] };
+      const env = withEnv(vars, () => OPENCODE.skills?.(dir, own, OPENCODE.args, o).env ?? {});
+      return JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}") as {
+        skills?: { paths?: string[] };
+        mcp?: Record<string, unknown>;
+      };
+    };
+    const on = inline("/d/skills/r1", true);
+    expect(on.mcp).toEqual({ everything: { enabled: false } });
+    expect(on.skills?.paths).toEqual([
+      "/d/skills/r1/skills",
+      join(mine, "other"),
+      join(h.home, ".agents", "skills"),
+    ]);
+    // Without a plugin folder of ion's, the same.
+    expect(inline(undefined, true).skills?.paths).toEqual([
+      join(mine, "other"),
+      join(h.home, ".agents", "skills"),
+    ]);
+    // Its own tools off: nothing of its own to leave out.
+    expect(inline(undefined, false)).toEqual({});
+    // Commit security review, 2026-11-29: ~/.opencode's servers load too; one named like ion's is turned off as well.
+    const legacy = withEnv(vars, () =>
+      OPENCODE.skills?.(undefined, true, OPENCODE.args, { servers: ["legacy"], leaveOut: [] }),
+    );
+    expect(JSON.parse(legacy?.env?.OPENCODE_CONFIG_CONTENT ?? "{}").mcp).toEqual({
+      legacy: { enabled: false },
+    });
   });
 });

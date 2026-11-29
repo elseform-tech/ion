@@ -8,7 +8,14 @@ import type { Skills } from "./index.js";
 
 /** A chat run's skills: made at its start for its agent and project, removed when it ends. */
 export type RunSkills = {
-  forRun(r: { runId: string; harness: string; projectId: string }): Promise<string | null>;
+  forRun(r: {
+    runId: string;
+    harness: string;
+    projectId: string;
+    ionTools?: boolean;
+  }): Promise<string | null>;
+  /** The agent's own skill folders a chat leaves out: ion's of the same name win (the user, 2026-11-29). */
+  leftOut?(r: { harness: string; projectId: string }): Promise<string[]>;
   remove(runId: string): Promise<void>;
 };
 
@@ -56,24 +63,47 @@ export function runSkillsOf(skills: Skills, configFile: string, plugins?: Plugin
   return {
     async forRun(r) {
       const fromIon = takesSkills(r.harness);
-      const extra = await pluginSkills(plugins, r.harness, skills.home);
+      // "Use ion's tools" off (the user, 2026-11-29): no skill or plugin skill of ion's; an agent's own still come.
+      const ion = r.ionTools !== false;
+      const extra = ion ? await pluginSkills(plugins, r.harness, skills.home) : [];
       if (!fromIon && !extra.length) return null;
       const { config } = loadUserConfig(configFile);
       const projectDir = config.projects.find((p) => p.id === r.projectId)?.path ?? null;
       const own = ownToolsOn(config, r.harness);
-      const on = config.tools.skills.on;
+      const on = ion ? config.tools.skills.on : [];
       return skills.forRun({ runId: r.runId, on, projectDir, own, fromIon, plugins: extra });
+    },
+    async leftOut(r) {
+      const { config } = loadUserConfig(configFile);
+      // Its own skills come only with its own tools on: nothing to leave out otherwise.
+      if (!ownToolsOn(config, r.harness)) return [];
+      const projectDir = config.projects.find((p) => p.id === r.projectId)?.path ?? null;
+      return skills.leftOut({ on: config.tools.skills.on, projectDir, agent: r.harness });
     },
     remove: (runId) => skills.remove(runId),
   };
 }
 
+/** A run's agent's own skills left out (ion's of the same name win); none when ion can't tell, said in the log. */
+export const leftOutFor = (
+  skills: RunSkills | undefined,
+  l: { projectId: string; h: { adapter: { id: string } } },
+): Promise<string[]> =>
+  (skills?.leftOut?.({ harness: l.h.adapter.id, projectId: l.projectId }) ?? Promise.resolve([])).catch(
+    (e: Error) => {
+      console.warn(`skills: which of a run's agent's own skills ion's win over couldn't be read: ${e.name}`);
+      return [];
+    },
+  );
+
 /** A run's skills plugin; one ion can't make is said in the daemon's log and the run goes on without it. */
 export const skillsFor = (
   skills: RunSkills | undefined,
-  l: { runId: string; projectId: string; h: { adapter: { id: string } } },
+  l: { runId: string; projectId: string; h: { adapter: { id: string } }; noIonTools?: true },
 ) =>
-  skills?.forRun({ runId: l.runId, harness: l.h.adapter.id, projectId: l.projectId }).catch((e: Error) => {
-    console.warn(`skills: a run's skills couldn't be given: ${e.name}`);
-    return null;
-  });
+  skills
+    ?.forRun({ runId: l.runId, harness: l.h.adapter.id, projectId: l.projectId, ionTools: !l.noIonTools })
+    .catch((e: Error) => {
+      console.warn(`skills: a run's skills couldn't be given: ${e.name}`);
+      return null;
+    });

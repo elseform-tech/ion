@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { labCss } from "../scripts/copy-lab.mjs";
 
 const here = import.meta.dirname;
 const lab = readFileSync(join(here, "lab.css"), "utf8");
@@ -58,6 +59,12 @@ describe("lab.css", () => {
       ".pmenu{",
     ];
     for (const sel of selectors) expect(lab.includes(sel), sel).toBe(true);
+  });
+
+  // The user, 2026-11-29: copy-lab's fixed line ranges went stale as the lab grew, so lab.css was edited by hand (#64,
+  // #65). The script finds each block by its first and last lines now, and its copy must be this file, byte for byte.
+  it("is what copy-lab makes from the lab today", () => {
+    expect(labCss()).toBe(lab);
   });
 
   it("copies each rule exactly as the lab has it", () => {

@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ApprovalRequest } from "@ion/adapter-kit";
+import { ION_ION_TOOLS, ION_RUN_TOOLS } from "@ion/schema";
 import { realish } from "../runs/policy.js";
 import { ionFolders } from "../runs/sandbox.js";
 import { printsEnvironment } from "./env-dump.js";
@@ -270,8 +271,21 @@ export function waryData(req: ApprovalRequest, c: RuleCtx, reason: string): Wary
   return { reason, scripts, decoded: decodedIn(command) };
 }
 
+/** ion's own tools by exact name, as each agent names them (`ion__ask`; `mcp__ion__ask`), on ion's own server. */
+const ION_TOOL = new RegExp(
+  `^(mcp__)?ion__(${[...new Set([...ION_RUN_TOOLS, ...ION_ION_TOOLS])].join("|")})$`,
+);
+/**
+ * A call of ion's own tools (Grok live check, 2026-11-29: a question to you naming ~/.grok/config.toml was refused as
+ * "Touches ion's own files"). They reach only ion's server, by the run's key, never a file their words name: what
+ * they say isn't a path the call touches. No other server can be named "ion" (mcp-file.ts).
+ */
+const ionsOwnTool = (req: ApprovalRequest) =>
+  req.kind === "mcp" && req.mcpServer === "ion" && ION_TOOL.test(req.toolName);
+
 /** What ion knows is unsafe, in every mode: your secrets, the run's key, ion's own files, an environment dump. */
 function refusal(req0: ApprovalRequest, c: RuleCtx): Hard | null {
+  if (ionsOwnTool(req0)) return null;
   if (touchesKeychain(req0, c)) return SECRETS;
   const command = commandText(req0);
   if (runKeyChange(command) === "drops") return RUN_KEY;

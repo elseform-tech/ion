@@ -6,6 +6,7 @@ import {
   NOTIFY_LEVELS,
   projectRemembered,
   setMemory,
+  ionToolsOn,
   type UserConfig,
   youRemembered,
 } from "@ion/config";
@@ -40,6 +41,7 @@ export function generalOf(c: UserConfig): Omit<SettingsInfo, keyof IonSettings |
       on: youRemembered(c),
       projects: Object.fromEntries(c.projects.map((p) => [p.id, projectRemembered(c, p.id)])),
     },
+    ionTools: ionToolsOn(c),
     agentOrder: agentOrder(c.routing.order),
     prefer: c.routing.order,
     chats: c.ion.chats ?? "",
@@ -167,5 +169,6 @@ export function applyGeneral(was: UserConfig, patch: SettingsPatch): UserConfig 
     memory: dreamPatch(c.memory, patch.dream),
     routing: merged(c.routing, { order: patch.agentOrder }, { order }),
     composer: composerPatch(c, patch.lastPick),
+    tools: patch.ionTools === undefined ? c.tools : { ...c.tools, ionTools: flag(patch.ionTools) },
   };
 }

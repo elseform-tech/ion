@@ -157,6 +157,28 @@ describe("claude-code session", () => {
     });
   });
 
+  // The user, 2026-11-29: one rule on every agent, ion's wins. ion's servers come first in a run's list and Claude
+  // Code's own (ion runs them too) after; of two with one name, the first, ion's, is the one Claude Code gets.
+  it("of a server of ion's and one of Claude Code's own with the same name, gives ion's", async () => {
+    const calls: FakeQueryCall[] = [];
+    const s = await make(calls).start({
+      cwd,
+      model: null,
+      effort: null,
+      mcpServers: [
+        { name: "probe", transport: "http", url: "http://127.0.0.1:9/mcp/s/probe", headers: {} },
+        { name: "probe", transport: "http", url: "http://127.0.0.1:9/mcp/s/own-probe", headers: {} },
+      ],
+      signal: new AbortController().signal,
+      decide: async () => "allow",
+    });
+    await s.close();
+    const o = calls.at(-1)?.options as { mcpServers: Record<string, unknown>; env: Record<string, string> };
+    expect(Object.keys(o.mcpServers)).toEqual(["probe"]);
+    expect(o.env.ION_MCP_U0).toBe("http://127.0.0.1:9/mcp/s/probe");
+    expect(Object.values(o.env)).not.toContain("http://127.0.0.1:9/mcp/s/own-probe");
+  });
+
   // Final review, 2026-11-21: every server reaches an agent as ion's URL (ion runs local ones), so adapters take http.
   it("takes remote servers (your local ones come as ion's URLs)", () => {
     expect(make().mcpTransports).toEqual({ http: true });

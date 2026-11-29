@@ -91,10 +91,14 @@ const otherSkills = (home: string, own: boolean) => [
   ...(own ? [] : [join(home, ".agents", "skills")]),
 ];
 
-/** ion's config.toml for a chat's Grok: yours less what loads plugins and hooks; Claude Code's plugins off by name. */
-function chatConfig(o: { grok: string; home: string; own: boolean }): string {
+/**
+ * ion's config.toml for a chat's Grok: yours less what loads plugins and hooks; Claude Code's plugins off by name; your
+ * servers named like one of ion's left out (the user, 2026-11-29: ion's wins).
+ */
+function chatConfig(o: { grok: string; home: string; own: boolean; servers: string[] }): string {
   const c = yourConfig(join(o.grok, "config.toml"));
   for (const k of [...NEVER, ...(o.own ? [] : OWN)]) delete c[k];
+  if (isObj(c.mcp_servers)) for (const n of o.servers) delete c.mcp_servers[n];
   const skills = isObj(c.skills) ? c.skills : {};
   const ignore = Array.isArray(skills.ignore) ? skills.ignore.filter((x) => typeof x === "string") : [];
   c.skills = { ...skills, ignore: [...new Set([...ignore, ...otherSkills(o.home, o.own)])] };
@@ -103,12 +107,37 @@ function chatConfig(o: { grok: string; home: string; own: boolean }): string {
 }
 
 /**
+ * `servers`: the names of the servers ion gives the run (its own Grok servers by those names are left out);
+ * `leaveOut`: its own skill folders named like a skill of ion's that's on (the user, 2026-11-29: ion's wins).
+ */
+type ChatHomeOpts = {
+  own: boolean;
+  gate?: GateEnv;
+  grok?: string;
+  home?: string;
+  servers?: string[];
+  leaveOut?: string[];
+};
+
+/** Your ~/.grok/skills as a folder of ion's: each skill linked in, less the ones left out. */
+function linkSkills(from: string, to: string, skipped: Set<string>): void {
+  mkdirSync(to, { mode: 0o700 });
+  let names: string[] = [];
+  try {
+    names = readdirSync(from);
+  } catch {
+    // not a folder: no skills of its own
+  }
+  for (const n of names.filter((x) => !skipped.has(join(from, x)))) symlinkSync(join(from, n), join(to, n));
+}
+
+/**
  * Makes a chat run's Grok home in `dir` (ion's folder for this run; made fresh at each start, a retry's too) and says
  * its environment and what of it the run's sandbox may read and write.
  */
 export function grokChatHome(
   dir: string,
-  o: { own: boolean; gate?: GateEnv; grok?: string; home?: string },
+  o: ChatHomeOpts,
 ): { env: Record<string, string>; paths: Partial<SandboxPaths> } {
   const grok = o.grok ?? grokHome();
   const user = o.home ?? homedir();
@@ -121,8 +150,15 @@ export function grokChatHome(
   } catch {
     // no Grok folder yet: Grok makes what it needs in this one
   }
-  for (const name of names.filter((n) => !leftOut(n, o.own))) symlinkSync(join(grok, name), join(home, name));
-  writeFresh(join(home, "config.toml"), chatConfig({ grok, home: user, own: o.own }));
+  const skipped = new Set(o.leaveOut ?? []);
+  for (const name of names.filter((n) => !leftOut(n, o.own))) {
+    if (name === "skills" && skipped.size) linkSkills(join(grok, name), join(home, name), skipped);
+    else symlinkSync(join(grok, name), join(home, name));
+  }
+  writeFresh(
+    join(home, "config.toml"),
+    chatConfig({ grok, home: user, own: o.own, servers: o.servers ?? [] }),
+  );
   // Grok locks its plugin list at every start: the folder is there, so only the lock is written.
   mkdirSync(join(home, "installed-plugins"), { mode: 0o700 });
   if (o.gate) grokGateEnv(o.gate, home);
