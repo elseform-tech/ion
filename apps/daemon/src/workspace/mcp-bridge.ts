@@ -1,5 +1,5 @@
 import { chmodSync, mkdirSync, rmSync } from "node:fs";
-import { type McpSpec, type RunSandbox, sandboxed, withPaths } from "@ion/adapter-kit";
+import { type McpSpec, type RunSandbox, sandboxed } from "@ion/adapter-kit";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
   ErrorCode,
@@ -10,6 +10,16 @@ import {
   type ServerCapabilities,
 } from "@modelcontextprotocol/sdk/types.js";
 import { GroupTransport } from "./group-transport.js";
+import {
+  type BridgeOutside,
+  boxOf,
+  browserAborted,
+  type Level,
+  levelOf,
+  looseEnv,
+  nextStep,
+  stepsOf,
+} from "./bridge-outside.js";
 
 /** One of your local servers, as mcp.json runs it (its `${NAME}`s filled). */
 export type StdioSpec = McpSpec & { transport: "stdio" };
@@ -17,8 +27,15 @@ export type StdioSpec = McpSpec & { transport: "stdio" };
 /** A local server as ion's gateway reaches it: a message (already gated) in, its answer out; null: none is owed. */
 type LocalServer = { send(message: unknown): Promise<unknown> };
 
-/** A run's local servers: each by its name, and stopping them all (at the run's end, or when ion stops). */
-export type RunBridges = { get(name: string): LocalServer | null; close(): Promise<void> };
+/**
+ * A run's local servers: each by its name, and stopping them all (at the run's end, or when ion stops); `retry`: the
+ * servers asked about under this key start again on their next request (you let them out of the sandbox).
+ */
+export type RunBridges = {
+  get(name: string): LocalServer | null;
+  close(): Promise<void>;
+  retry(key: string): void;
+};
 
 /** Why a server went: it never started, stopped by itself, or sent ion too much at once (ion stopped it). */
 export type Why = "start" | "crash" | "noisy";
@@ -39,7 +56,12 @@ export type BridgeOpts = {
   groups?: string;
   /** The OS sandbox its servers run in (ion's folders denied); each may also read and write its own folder. */
   sandbox?: RunSandbox;
+  /** Letting a server out of ion's sandbox, step by step, as you allow it (2026-11-29; bridge-outside.ts). */
+  outside?: BridgeOutside;
 };
+
+/** Stopping this soon after it started counts as not starting (in the sandbox: ion asks). */
+const EARLY_MS = 10_000;
 
 /** Starting (the process and its MCP handshake), at most this long: `npx` may download the server first. */
 const START_MS = 60_000;
@@ -106,6 +128,10 @@ function folderMaker(folder: string): () => void {
   };
 }
 
+/** A tool's error whose launch log says the browser it started aborted. */
+const abortSaid = (r: { isError?: unknown; content?: unknown }): boolean =>
+  r.isError === true && browserAborted(JSON.stringify(r.content ?? ""));
+
 const idOf = (m: Message): Id | null => (typeof m.id === "string" || typeof m.id === "number" ? m.id : null);
 
 /** The server's capabilities less what ion doesn't pass on: list changes, subscriptions and logs. */
@@ -147,6 +173,9 @@ class Local implements LocalServer {
   private transport: GroupTransport | undefined;
   private ending = false;
   private gone: Why | null = null;
+  /** How it was started, as you allowed; when it started. */
+  private level: Level = "in";
+  private startedAt = 0;
   /** The request going on now: the next waits for it. */
   private queue: Promise<unknown> = Promise.resolve();
   /** The agent's requests going on or waiting, by the agent's id: its cancel aborts them. */
@@ -175,7 +204,26 @@ class Local implements LocalServer {
   private fail(why: Why): void {
     if (this.ending || this.gone) return;
     this.gone = why;
+    const early = why === "start" || (why === "crash" && Date.now() - this.startedAt < EARLY_MS);
+    if (early) this.blocked(true);
     this.o.stopped(this.spec.name, why);
+  }
+
+  /** The sandbox may be what stopped it: ion asks about the next step (`byProcess`: its own process's evidence). */
+  private blocked(byProcess: boolean): void {
+    const next = this.o.sandbox && this.o.outside ? nextStep(this.level, this.spec, byProcess) : null;
+    if (next) this.o.outside?.blocked(next);
+  }
+
+  /** Allowed outside the sandbox: stopped, and started again (outside) on the next request. */
+  retry(): void {
+    if (this.ending) return;
+    const old = this.transport;
+    for (const a of this.running.values()) a.abort("Cancelled");
+    this.transport = undefined;
+    this.started = undefined;
+    this.gone = null;
+    void old?.close();
   }
 
   /** Where it runs: ion's own folder for the run; a repo's server you allowed here, the project's own folder. */
@@ -191,29 +239,31 @@ class Local implements LocalServer {
       return null;
     }
     // In the sandbox (Plan 18 Task 12): away from ion's folders, in its own (where ion starts it); a plugin's server
-    // may read its plugin's folder.
-    const run = sandboxed(
-      withPaths(this.o.sandbox, { write: [this.o.folder], read: this.spec.read ?? [] }),
-      this.spec.command,
-      this.spec.args,
-    );
+    // may read its plugin's folder. Looser or none as you allowed (2026-11-29), still in its own folder.
+    this.level = await levelOf(this.spec, this.o);
+    const box = boxOf(this.level, this.o.sandbox, { write: [this.o.folder], read: this.spec.read ?? [] });
+    const run = sandboxed(box, this.spec.command, this.spec.args);
+    this.startedAt = Date.now();
     const t = new GroupTransport({
       command: run.command,
       args: run.args,
-      env: serverEnv(this.spec, this.cwd()),
+      env: { ...serverEnv(this.spec, this.cwd()), ...looseEnv(this.level) },
       cwd: this.cwd(),
       ...(this.o.groups ? { groups: this.o.groups } : {}),
     });
     this.transport = t;
     const client = new Client({ name: "ion", version: "1.0.0" }, { capabilities: {} });
     let up = false;
-    client.onclose = () => this.fail(up ? this.stoppedWhy : "start");
+    // Only this start's: one stopped for a retry says nothing.
+    client.onclose = () => {
+      if (this.transport === t) this.fail(up ? this.stoppedWhy : "start");
+    };
     try {
       await client.connect(t, { timeout: START_MS });
       up = true;
       return this.ending ? null : client;
     } catch {
-      this.fail("start");
+      if (this.transport === t) this.fail("start");
       await t.close();
       return null;
     }
@@ -243,6 +293,7 @@ class Local implements LocalServer {
       try {
         if (abort.signal.aborted) return rpcError(id, -32800, "Cancelled");
         const result = await c.request(req, ResultSchema, { timeout: CALL_MS, signal: abort.signal });
+        if (abortSaid(result as { isError?: unknown; content?: unknown })) this.blocked(false);
         return { jsonrpc: "2.0", id, result };
       } catch (e) {
         return this.failed(id, e, abort.signal.aborted);
@@ -260,6 +311,7 @@ class Local implements LocalServer {
     // The connection closed mid-request (it crashed): said once, like any stop.
     if (e instanceof McpError && e.code === ErrorCode.ConnectionClosed) this.fail(this.stoppedWhy);
     if (this.gone || this.ending) return rpcError(id, -32000, this.down);
+    if (e instanceof McpError && browserAborted(e.message)) this.blocked(false);
     return e instanceof McpError ? this.said(id, e) : rpcError(id, -32000, `${this.spec.name} didn't answer`);
   }
 
@@ -296,9 +348,17 @@ class Local implements LocalServer {
  */
 export function bridgesFor(specs: StdioSpec[], o: BridgeOpts): RunBridges {
   const make = folderMaker(o.folder);
-  const servers = new Map(specs.map((s) => [s.name, new Local(withWorktree(s, o.worktree), o, make)]));
+  const all = specs.map((s) => ({
+    key: stepsOf(s).loose.key,
+    name: s.name,
+    l: new Local(withWorktree(s, o.worktree), o, make),
+  }));
+  const servers = new Map(all.map((x) => [x.name, x.l]));
   return {
     get: (name) => servers.get(name) ?? null,
+    retry: (key) => {
+      for (const x of all) if (x.key === key) x.l.retry();
+    },
     async close() {
       await Promise.all([...servers.values()].map((s) => s.close()));
       if (servers.size) rmSync(o.folder, { recursive: true, force: true });

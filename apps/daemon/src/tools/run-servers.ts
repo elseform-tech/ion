@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isStandardEnv, type McpSpec, type McpTransports } from "@ion/adapter-kit";
 import { loadUserConfig } from "@ion/config";
 import type { OAuth } from "../secrets/oauth.js";
@@ -82,8 +83,16 @@ export async function specOf(
   if ("keychain" in filled) return without(shown, `ion can't read your keychain for ${shown}`);
   if (!("server" in filled)) return without(shown, `${shown} needs a key`);
   const f = filled.server;
-  return f.transport === "http" && s.transport === "http" ? signedIn(d, s, f, shown) : { ...f };
+  if (f.transport === "http" && s.transport === "http") return signedIn(d, s, f, shown);
+  // What ion asks about when its sandbox blocks it (the user, 2026-11-29): by name, tied to what mcp.json runs.
+  return { ...f, ...(f.transport === "stdio" ? { letOut: ownLetOut(s) } : {}) };
 }
+
+/** Your server as ion asks about letting it out of the sandbox: by its name, tied to what mcp.json says it runs. */
+export const ownLetOut = (s: McpServer): { key: string; hash: string } => ({
+  key: `server:${s.name}`,
+  hash: createHash("sha256").update(JSON.stringify(s)).digest("hex").slice(0, 32),
+});
 
 /** Values long enough to redact without hiding ordinary words. */
 export const SECRET_MIN = 8;

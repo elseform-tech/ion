@@ -138,6 +138,7 @@
     "tools.addHook",
     "tools.updateHook",
     "tools.removeHook",
+    "tools.keepInSandbox",
     "tools.signIn",
     "tools.signOut",
     "tools.search",

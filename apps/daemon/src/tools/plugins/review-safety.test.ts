@@ -101,7 +101,8 @@ describe("a catalog's counts", () => {
     expect((await home().plugins.catalog(src.dir)).plugins[0]!.counts).toBeUndefined();
     const ok = shop({ name: "kit", source: "./kit" }, (root) => kit(join(root, "kit")));
     expect((await home().plugins.catalog(ok.dir)).plugins[0]!.counts).toMatchObject({ skill: 1 });
-  });
+    // It writes 2,100 files and commits them: 3.5 s alone, past 5 s when the machine is busy (CI, 2026-11-29).
+  }, 30_000);
 });
 
 /** A marketplace folder (no git needed: read as fetched). */

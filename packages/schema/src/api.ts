@@ -1,7 +1,7 @@
 import type { EffortLevel } from "./capabilities.js";
 import type { ActivityInfo } from "./activity.js";
 import type { IonEvent } from "./events.js";
-import type { ToolsCommands } from "./tools-api.js";
+import { TOOLS_COMMANDS, type ToolsCommands } from "./tools-api.js";
 import { PLUGIN_COMMANDS, type PluginCommands } from "./plugins.js";
 import type { DreamInfo, DreamMode, MemoryChangeInfo, MemoryFileInfo, MemoryInfo } from "./memory.js";
 import type { MemorySee, MemoryType } from "./memory.js";
@@ -383,6 +383,8 @@ export type NeedInfo = {
   blocked?: boolean;
   /** Its answer can't be remembered (the action's input was cut): no Remember. */
   noRemember?: true;
+  /** ion's own question about its sandbox (a hook's write, a server's start): nothing follows its answer in the chat. */
+  sandbox?: true;
   /** In an ion thread: the project's ion's one line of context. */
   via?: { note: string };
   raisedAt: string;
@@ -531,26 +533,7 @@ export const COMMANDS = [
   "usage.list",
   "usage.own",
   "usage.estimate",
-  "tools.list",
-  "tools.setOn",
-  "tools.setKey",
-  "tools.addHook",
-  "tools.updateHook",
-  "tools.removeHook",
-  "tools.signIn",
-  "tools.signOut",
-  "tools.search",
-  "tools.add",
-  "tools.verify",
-  "tools.doctor",
-  "tools.remove",
-  "tools.items",
-  "tools.importable",
-  "tools.import",
-  "tools.dismissImport",
-  "tools.picks",
-  "tools.serverTools",
-  "tools.setIonUse",
+  ...TOOLS_COMMANDS,
   ...PLUGIN_COMMANDS,
 ] as const;
 

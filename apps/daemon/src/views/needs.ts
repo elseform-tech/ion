@@ -94,13 +94,15 @@ type NeedRow = Omit<NeedInfo, "choices" | "blocked" | "via"> & {
   choices: string | null;
   blocked: number;
   note: string | null;
+  dedupeKey: string;
 };
 
 function rows(db: Db, where: string, args: string[]): NeedInfo[] {
   const sql = `SELECT need_id AS needId, chat_id AS chatId, run_id AS runId, project_id AS projectId, kind, summary, detail,
-               raised_at AS raisedAt, choices, blocked, note FROM view_needs WHERE ${where} ORDER BY rowid`;
-  return (db.prepare(sql).all(...args) as NeedRow[]).map(({ choices, blocked, note, ...n }) => ({
+               raised_at AS raisedAt, choices, blocked, note, dedupe_key AS dedupeKey FROM view_needs WHERE ${where} ORDER BY rowid`;
+  return (db.prepare(sql).all(...args) as NeedRow[]).map(({ choices, blocked, note, dedupeKey, ...n }) => ({
     ...n,
+    ...(dedupeKey.startsWith("sandbox:") ? { sandbox: true as const } : {}),
     ...(choices ? { choices: JSON.parse(choices) } : {}),
     ...(blocked ? { blocked: true } : {}),
     ...(blocked === 2 ? { noRemember: true as const } : {}),

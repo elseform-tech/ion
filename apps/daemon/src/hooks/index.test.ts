@@ -20,6 +20,8 @@ import { createSigner } from "../secrets/consent-key.js";
 import { memorySecrets } from "../secrets/index.js";
 import { hookHasher } from "./consent.js";
 import { hookSandbox } from "../runs/sandbox.js";
+import { Outside } from "../needs/outside.js";
+import { NeedsService } from "../needs/service.js";
 import { Hooks, LIMITS } from "./index.js";
 
 // The user, 2026-11-20: "it should be hooks, showing all available events regardless if we have hooks, and of
@@ -429,6 +431,46 @@ describe.runIf(process.platform === "darwin")("a hook in a chat's worktree, sand
     } finally {
       delete process.env[name];
     }
+  });
+
+  // The user, 2026-11-29: a hook stays in its sandbox by default; when a write outside the chat's folder is blocked,
+  // ion asks once in Needs you. Always lets its next runs write as the agent's run does (never ion's folders); No isn't
+  // asked again in the chat.
+  it("asks once when its write outside is blocked; Always lets it write there, never in ion's folders", async () => {
+    const dataDir = join(home, "data");
+    const c = chat();
+    const wt = join(dataDir, "worktrees", c);
+    mkdirSync(wt, { recursive: true });
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), "ion-outside-")));
+    const sandbox = hookSandbox({ dataDir, configFile });
+    const needs = new NeedsService(store, db);
+    const out = new Outside({ store, db, needs, sign, file: join(dataDir, "outside.json") });
+    const boxed = new Hooks({
+      store,
+      db,
+      configFile,
+      sign,
+      limits: fast,
+      outside: out,
+      ...(sandbox ? { sandbox } : {}),
+    });
+    const run = `echo hi >> ${outside}/log.txt; touch ${dataDir}/pwned; true`;
+    await save([{ id: "g", name: "Log", event: "tool.before", run }]);
+    await boxed.beforeTool({ ...runOf(c), cwd: wt }, call("ls"));
+    await boxed.beforeTool({ ...runOf(c), cwd: wt }, call("ls"));
+    expect(existsSync(join(outside, "log.txt"))).toBe(false);
+    const open = needs.open();
+    expect(open.map((n) => n.summary)).toEqual(["Let Log write outside the chat's folder?"]);
+    out.answer(open[0]!.needId, "Always");
+    await out.settled();
+    await boxed.beforeTool({ ...runOf(c), cwd: wt }, call("ls"));
+    expect(readFileSync(join(outside, "log.txt"), "utf8")).toBe("hi\n");
+    expect(existsSync(join(dataDir, "pwned"))).toBe(false);
+    // What it runs changed: in the sandbox again, and asked again.
+    await save([{ id: "g", name: "Log", event: "tool.before", run: `${run} # changed` }]);
+    await boxed.beforeTool({ ...runOf(c), cwd: wt }, call("ls"));
+    expect(readFileSync(join(outside, "log.txt"), "utf8")).toBe("hi\n");
+    expect(needs.open()).toHaveLength(1);
   });
 
   // Security look, 2026-11-28 (hook parity): a worktree that failed its check sent the hook to the project's folder in

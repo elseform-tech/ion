@@ -31,18 +31,26 @@ export function ownWorktree(cwd: string, chatId: string | null, sb: RunSandbox):
 /**
  * A hook's sandbox in the chat's worktree, which may run code the agent planted there (automated scan, 2026-11-28):
  * no more than the agent's own run gets. It writes the worktree and a temp folder of its own (TMPDIR), nothing else;
- * reads what the run reads (ion's folders denied). With no worktree (the chat's failed its check), its temp folder
- * only. `done` removes the temp folder.
+ * reads what the run reads (ion's folders denied). `outside`: you let it out (the user, 2026-11-29: asked when it was
+ * blocked): it writes as the run does, anywhere but ion's folders and the agents' config. With no worktree (the
+ * chat's failed its check), its temp folder only, let out or not. `done` removes the temp folder.
  */
 export function worktreeSandbox(
   sb: RunSandbox,
   worktree: string | null,
+  outside = false,
 ): { sandbox: RunSandbox; tmp: string; done: (lingering?: boolean) => void } {
   const made = join(sb.dataDir, "hook-tmp", randomUUID());
   mkdirSync(made, { recursive: true, mode: 0o700 });
   const tmp = realpathSync.native(made);
   return {
-    sandbox: { ...sb, paths: { ...sb.paths, write: worktree ? [worktree, tmp] : [tmp], writeOnly: true } },
+    sandbox: {
+      ...sb,
+      paths:
+        worktree && outside
+          ? { ...sb.paths, write: [worktree, tmp] }
+          : { ...sb.paths, write: worktree ? [worktree, tmp] : [tmp], writeOnly: true },
+    },
     tmp,
     done: (lingering?: boolean) => removeTemp(tmp, join(sb.dataDir, "hook-tmp"), lingering),
   };

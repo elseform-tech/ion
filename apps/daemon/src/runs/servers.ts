@@ -4,6 +4,7 @@ import { EV } from "@ion/schema";
 import type { HarnessEntry } from "../adapters/registry.js";
 import type { EventStore } from "../store/index.js";
 import { type LocalUpstream, type Upstream, upstreamOf } from "../gateway/index.js";
+import type { Outside } from "../needs/outside.js";
 import { bridgesFor, type RunBridges, type StdioSpec, type Why } from "../workspace/mcp-bridge.js";
 import { type RunAgent, type RunServers, SECRET_MIN } from "../tools/run-servers.js";
 import { MCP_GROUPS } from "../workspace/server-groups.js";
@@ -88,12 +89,29 @@ export type Given = Omit<ReturnType<typeof throughIon>, "local"> & { bridges: Ru
  */
 export function givenToRun(
   store: EventStore,
-  l: { chatId: string; runId: string; cwd: string },
+  l: { chatId: string; runId: string; cwd: string; projectId?: string },
   yours: Omit<RunServers, "skipped">,
-  o: { ion: { url: string; key: string } | null; redact: Redact; dataDir: string; configFile?: string },
+  o: {
+    ion: { url: string; key: string } | null;
+    redact: Redact;
+    dataDir: string;
+    configFile?: string;
+    /** Asks when the sandbox blocks a server; what you let out (the user, 2026-11-29). */
+    outside?: Pick<Outside, "allowed" | "used" | "blocked" | "onAllow">;
+  },
 ): Given {
   const { local, ...given } = throughIon(yours, o.ion);
+  const out = o.outside;
   const bridges = bridgesFor(local, {
+    ...(out
+      ? {
+          outside: {
+            allowed: (t) => out.allowed(inProject(t, l), l.chatId),
+            used: (k) => out.used(inProject({ key: k }, l).key, l.chatId),
+            blocked: (t) => void out.blocked(inProject(t, l), l).catch(() => {}),
+          },
+        }
+      : {}),
     folder: join(o.dataDir, MCP_RUN, l.runId),
     worktree: l.cwd,
     stopped: (name, why) => sayOnce(store, l, [{ id: name, text: `${name} ${GONE[why]}` }]),
@@ -102,7 +120,23 @@ export function givenToRun(
     ...sandboxOf(o),
   });
   for (const s of local) given.upstreams.set(s.name, bridges.get(s.name) as LocalUpstream);
-  return { ...given, bridges };
+  // You let one out while the run goes on: this chat's starts again, outside, on its next request (not other chats').
+  const retry = (key: string, chatId: string) =>
+    chatId === l.chatId && bridges.retry(key.replace(/@[^@]*$/, "").replace(/#none$/, ""));
+  const off = out && local.length ? out.onAllow(retry) : () => {};
+  const close = async () => {
+    off();
+    await bridges.close();
+  };
+  return { ...given, bridges: { ...bridges, close } };
+}
+
+/**
+ * Your server as ion asks about it in this chat's project (security review, 2026-11-29: an Always is for one project);
+ * a plugin's keeps its part's key, tied to its hash.
+ */
+function inProject<T extends { key: string }>(t: T, l: { projectId?: string }): T {
+  return t.key.startsWith("server:") ? { ...t, key: `${t.key}@${l.projectId ?? "-"}` } : t;
 }
 
 /** Local servers run in the OS sandbox, away from ion's folders (when ion knows its config's folder). */

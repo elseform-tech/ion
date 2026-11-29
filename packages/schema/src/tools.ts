@@ -35,7 +35,23 @@ export type HookLast = { ok: boolean; at: string; code: number | null; tail: str
 
 /** A hook as the Tools page shows it. `new`: added in ion's config by hand, never turned on in the app; `changed`:
  * what it runs (or when) changed in the config since you turned it on. Either way it's off until you turn it on. */
-export type HookInfo = HookTool & { new?: true; changed?: true; last?: HookLast; origin?: ToolOrigin };
+/**
+ * `outside`: you let it write outside the chat's folder (Always, when ion asked after its sandbox blocked it; the
+ * user, 2026-11-29), as it runs now; taken back with `tools.keepInSandbox` and `hook:<id>`.
+ */
+export type HookInfo = HookTool & {
+  new?: true;
+  changed?: true;
+  last?: HookLast;
+  origin?: ToolOrigin;
+  outside?: OutsideLevel;
+};
+
+/**
+ * What you let a hook or a server do beyond ion's sandbox (Always; security review, 2026-11-29): a hook writes outside
+ * the chat's folder; a server runs in a looser sandbox (ion's own files still out of reach), or in none.
+ */
+export type OutsideLevel = "write" | "loose" | "none";
 
 /** One ion event, with its plain name, ion's own hook on it (if any), and your hooks on it. */
 export type HookGroup = {
@@ -96,6 +112,8 @@ export type McpToolInfo = McpTool & {
   /** The `${NAME}`s with no key and nothing in ion's environment (names only). */
   missing?: string[];
   origin?: ToolOrigin;
+  /** You let it run in a looser sandbox, or none (Always, as it runs now); taken back with `server:<name>`. */
+  outside?: OutsideLevel;
 };
 
 /** What each agent can take from ion: remote servers, local servers, skills. */

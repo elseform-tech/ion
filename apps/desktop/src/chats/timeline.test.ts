@@ -288,6 +288,23 @@ describe("timeline", () => {
 
   // The user, 2026-11-21: "for the question box, after answering, it should appear inline as part of the
   // conversation with the question and answer".
+  // Security review, 2026-11-29: ion's question about its sandbox is marked so, and its card shows what would run.
+  it("ion's sandbox question carries its mark and what would run", () => {
+    const choices = [{ label: "Allow once", consequence: "Its next run only" }];
+    const t = play(
+      ev("need.raised", {
+        needId: "n9",
+        kind: "ask",
+        summary: "Run pw with no sandbox? It could read ion's own files.",
+        detail: "npx -y pw@1.0.0",
+        choices,
+        noRemember: true,
+        sandbox: true,
+      }),
+    );
+    expect(t.items[0]).toMatchObject({ kind: "question", sandbox: true, why: "npx -y pw@1.0.0" });
+  });
+
   it("an answered question shows in the chat with your answer", () => {
     const choices = [
       { label: "Keep xs", consequence: "Nothing changes" },

@@ -2,7 +2,10 @@ import { loadUserConfig, type UserConfig } from "@ion/config";
 import type { Commands, SkillInfo, ToolsInfo } from "@ion/schema";
 import { toolSupport } from "../adapters/registry.js";
 import { CANT_READ_KEYCHAIN, keyAccount } from "../secrets/index.js";
-import { EXPOSED, refsOf, type Tools } from "../tools/index.js";
+import { EXPOSED, type McpServer, refsOf, type Tools } from "../tools/index.js";
+import { ownLetOut } from "../tools/run-servers.js";
+import { ownThing } from "../hooks/outside.js";
+import { serverLevel } from "../needs/outside.js";
 import type { Ctx, Handlers } from "./commands.js";
 import { projectDirs, withOrigins } from "./tools-entries.js";
 import { UserError } from "./errors.js";
@@ -20,8 +23,41 @@ import { ownToolsOf, refsIn, repoKey, repoMaterial, repoServers, runsRepoCode } 
 
 const KEY_NAME = /^[A-Za-z_]\w{0,63}$/;
 const MAX_KEY = 16_384;
+/**
+ * Your hooks and servers you let out of ion's sandbox (Always, as each runs now; the user, 2026-11-29) say so on their
+ * rows.
+ */
+async function withOutside(
+  ctx: Pick<Ctx, "outside">,
+  info: ToolsInfo,
+  servers: McpServer[],
+): Promise<ToolsInfo> {
+  const out = ctx.outside;
+  if (!out) return info;
+  const hooks = await Promise.all(
+    info.hooks.map(async (g) => ({
+      ...g,
+      hooks: await Promise.all(
+        g.hooks.map(async (h) => {
+          const hash = ownThing(h, null).hash;
+          return (await out.alwaysAny(`hook:${h.id}`, hash)) ? { ...h, outside: "write" as const } : h;
+        }),
+      ),
+    })),
+  );
+  const mcp = await Promise.all(
+    info.mcp.map(async (m) => {
+      const s = servers.find((x) => x.name === m.id);
+      const l = s?.transport === "stdio" ? ownLetOut(s) : null;
+      const level = l ? await serverLevel(out, l.key, l.hash) : null;
+      return level ? { ...m, outside: level } : m;
+    }),
+  );
+  return { ...info, hooks, mcp };
+}
+
 async function toolsInfo(
-  ctx: Pick<Ctx, "tools" | "oauth" | "configFile" | "hooks" | "skills" | "added" | "db" | "seen">,
+  ctx: Pick<Ctx, "tools" | "oauth" | "configFile" | "hooks" | "skills" | "added" | "db" | "seen" | "outside">,
 ): Promise<ToolsInfo> {
   const { tools } = ctx;
   const r = tools.read();
@@ -45,7 +81,7 @@ async function toolsInfo(
     support: toolSupport(),
     own,
   };
-  return withOrigins(ctx, info, r.servers);
+  return withOrigins(ctx, await withOutside(ctx, info, r.servers), r.servers);
 }
 
 /**
@@ -176,8 +212,16 @@ export const toolsHandlers: Pick<
   | "tools.picks"
   | "tools.serverTools"
   | "tools.setIonUse"
+  | "tools.keepInSandbox"
 > = {
   "tools.list": (_a, ctx) => toolsInfo(ctx),
+  // An Always taken back: in the sandbox again (yours alone: a chat's agent can't call it, run-calls.ts).
+  "tools.keepInSandbox": (a, ctx) => {
+    const key = typeof a.key === "string" ? a.key : "";
+    if (!/^(hook|server|plugin):/.test(key)) throw new UserError("Name the hook or server");
+    ctx.outside?.forget(key);
+    return { ok: true as const };
+  },
   "tools.picks": (a, ctx) => picksFor(ctx, a),
   "tools.serverTools": (a, ctx) => serverTools(ctx, String(a.id ?? "")),
   "tools.setIonUse": (a, ctx) => turnIonUse(ctx, a),

@@ -54,6 +54,7 @@ import type { Skills } from "../skills/index.js";
 import { openStore } from "./open-store.js";
 import { answersOf, followAsk } from "./answers.js";
 import type { MemoryFiles } from "../memory/index.js";
+import { Outside } from "../needs/outside.js";
 
 /** The scope of a run that ion asks you about. */
 const runScopeOf = (r: AskingRun): RunScope => ({
@@ -382,6 +383,8 @@ function openState(
   const { tools, oauth, skills, forRuns, cli, ionBin, ...served } = connectionsOf(opts, { store, db }, late);
   const { servers, chatServers } = served;
   const needs = new NeedsService(store, db);
+  // Asked when ion's sandbox blocks a hook's write or a server's start; what you let out (the user, 2026-11-29).
+  const outside = Outside.at({ store, db, needs, sign: tools.sign, dataDir: opts.dataDir });
   const grants = createGrants();
   // The judge, ion's quick model (low-decision work), ion's brain at Medium, and ion's checks of judge models.
   const { own, judge: quick, brain, judges } = ownModels(opts, { db, store }, record);
@@ -390,7 +393,7 @@ function openState(
   sweepNeeds(needs, ionQuestions);
   const unsure = new UnsureLog(join(opts.dataDir, "unsure.json"));
   const access = autoAccess(own, quick, late, unsure);
-  const hooks = startHooks({ store, db, opts, tools }, { grants, base, ...(ionBin ? { bin: ionBin } : {}) });
+  const hooks = startHooks({ store, db, opts, tools, outside }, { grants, base, bin: ionBin });
   // Your servers for ions' turns: only what reads, as Auto's judge agrees (the user, 2026-11-21).
   const ownNames = (agent: string) => ownServerNames({ tools, skills, configFile: opts.configFile }, agent);
   const onUnsure = (c: GateCall) => {
@@ -404,7 +407,7 @@ function openState(
   const sandbox = startOwnAgents(opts, startSandbox(opts));
   const runs = new RunManager(
     store,
-    { ...runCtx, access, ionBin, sandbox, servers: chatServers, ...forRuns },
+    { ...runCtx, access, ionBin, sandbox, servers: chatServers, outside, ...forRuns },
     needs,
     db,
   );
@@ -419,7 +422,7 @@ function openState(
   const suggestions = chiefSuggestions({ store, db, configFile: opts.configFile, runs, routines, memory });
   const base0 = {
     ...{ configFile: opts.configFile, dataDir: opts.dataDir, startedAt: Date.now(), version: VERSION },
-    ...{ tools, oauth, unsure, ionServers, memory, dreams, handoffs, judges },
+    ...{ tools, oauth, unsure, ionServers, memory, dreams, handoffs, judges, outside },
     agentChecks: checksBeside(dreams, (tidying) =>
       agentChecking({ store, db, ...opts, grants, base, judges, tidying }),
     ),

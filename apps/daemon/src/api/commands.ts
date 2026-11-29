@@ -68,6 +68,7 @@ import { readAgentRules, ruleCount } from "../access/agent-rules.js";
 import { orderIn, routed, usageNow } from "./routing.js";
 import { estimateFor } from "./estimate.js";
 import type { Handoffs } from "../runs/limit-handoff.js";
+import type { Outside } from "../needs/outside.js";
 
 export { UserError } from "./errors.js";
 
@@ -140,6 +141,8 @@ export type Ctx = {
   caller?: RunScope;
   /** When a chat's agent hits its limit: ion's question, the handoff or the wait. */
   handoffs?: Handoffs;
+  /** ion's question when its sandbox blocked a hook or a server, and what you let out (the user, 2026-11-29). */
+  outside?: Outside;
   configFile: string;
   /** ion's data folder (a folder of yours is never added inside it). */
   dataDir?: string;
@@ -216,6 +219,8 @@ export const handlers: Handlers = {
     const needId = String(a.needId ?? "");
     // ion's own question when a chat's agent hit its limit: Continue, Wait or Always.
     if (ctx.handoffs?.owns(needId)) await ctx.handoffs.answer(needId, pick, scope);
+    // ion's question when its sandbox blocked a hook or a server: Allow once, Always or No.
+    else if (ctx.outside?.owns(needId)) ctx.outside.answer(needId, pick);
     else await ctx.decisions.answer(needId, pick, scope);
     return { ok: true as const };
   },

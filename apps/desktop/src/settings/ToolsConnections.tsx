@@ -6,7 +6,7 @@ import { useCallError } from "../callError.js";
 import { AccessFields, Needs, useAccess } from "./server-access.js";
 import { Switch } from "./Switch.js";
 import { ServerToolsList } from "./ToolsServerTools.js";
-import { short, stateOf, ToolRow } from "./tools-parts.js";
+import { OutsideMark, reread, short, stateOf, ToolRow } from "./tools-parts.js";
 import { Faces, fromOf, type Merged, merge, OwnRow, offIn, type Whose, whoseRows } from "./tools-own.js";
 import { projectsFile } from "../projectName.js";
 
@@ -91,6 +91,15 @@ function ServerRow({ s, part, r }: { s: McpToolInfo; part: Part; r: Merged<McpTo
               onKey={() => setOpen(open === "key" ? null : "key")}
             />
             <ToolsButton s={s} open={tools} onClick={() => setTools(!tools)} />
+            {s.outside && (
+              <OutsideMark
+                name={s.name}
+                k={`server:${s.id}`}
+                level={s.outside}
+                client={part.client}
+                done={reread(part)}
+              />
+            )}
             <Switch
               label={s.name}
               on={s.on}

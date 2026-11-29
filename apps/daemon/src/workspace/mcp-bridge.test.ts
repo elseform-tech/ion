@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGateway } from "../gateway/index.js";
 import { createGrants } from "../mcp/index.js";
 import { redactor } from "../runs/servers.js";
-import { bridgesFor, type RunBridges } from "./mcp-bridge.js";
+import { type BridgeOpts, bridgesFor, type RunBridges } from "./mcp-bridge.js";
 
 // The user, 2026-11-20 (asked for ion as the gateway, "In Plan 18 now"): ion runs your local MCP servers itself, for
 // each chat's run, and serves them through its gateway, so agents never start them or see their env.
@@ -42,6 +42,7 @@ type Extra = {
   redact?: <T>(d: T) => T;
   groups?: string;
   sandbox?: (data: string) => RunSandbox;
+  outside?: BridgeOpts["outside"];
 };
 
 function bridge(env: Record<string, string> = {}, x: Extra = {}) {
@@ -56,6 +57,7 @@ function bridge(env: Record<string, string> = {}, x: Extra = {}) {
     ...(x.redact ? { redact: x.redact } : {}),
     ...(x.groups ? { groups: x.groups } : {}),
     ...(x.sandbox ? { sandbox: x.sandbox(data) } : {}),
+    ...(x.outside ? { outside: x.outside } : {}),
   });
   open.push(b);
   return { b, stopped, folder, worktree, data };
@@ -488,5 +490,57 @@ describe.skipIf(sandboxKind() !== "seatbelt")("a local server in the sandbox", (
     const read = async (path: string) => (await tool(b, "read", { path })).result!.content![0]!.text;
     expect(await read(join(dir, "s.txt"))).toBe("plugin\n");
     expect(await read(join(probe.data, "daemon.json"))).toBe("failed: EPERM");
+  });
+
+  // The user, 2026-11-29: playwright's server starts, but Chrome aborts (SIGABRT) inside ion's sandbox. Security
+  // review, 2026-11-29: "outside" dropped every limit, on a trigger the agent could steer. ion asks in two steps, on
+  // what the server's own process did: it couldn't start, or stopped at once. First a looser sandbox (ion's folders
+  // still out of reach); only if it still can't start, no sandbox, saying so and what it runs.
+  it("can't start: asked to loosen it (ion's folders still denied), then for no sandbox, with what it runs", async () => {
+    const asked: { key: string; none?: true; line?: string }[] = [];
+    const allowed = new Set<string>();
+    const outside = {
+      allowed: async (t: { key: string }) => allowed.has(t.key),
+      used: () => {},
+      blocked: (t: { key: string; none?: true; line?: string }) => void asked.push(t),
+    };
+    const start = (f: string) =>
+      `require("fs").readFileSync(${JSON.stringify(f)}); import(require("url").pathToFileURL(${JSON.stringify(TINY)}).href)`;
+    const probe = realpathSync(mkdtempSync(join(tmpdir(), "ion-bridge-data-")));
+    const marker = join(probe, "marker.txt");
+    writeFileSync(marker, "x");
+    const { b, folder } = bridge(
+      {},
+      { sandbox: () => sandbox(probe), outside, over: { args: ["-e", start(marker)] } },
+    );
+    expect((await send(b, "initialize")).error).toBeDefined();
+    expect(asked.map((t) => t.key)).toEqual(["server:tiny"]);
+    allowed.add("server:tiny");
+    b.retry("server:tiny");
+    // Looser, ion's folders are still out of reach: it still can't start, and ion asks for no sandbox.
+    expect((await send(b, "initialize", {}, 2)).error).toBeDefined();
+    expect(asked.map((t) => t.key)).toEqual(["server:tiny", "server:tiny#none"]);
+    expect(asked[1]).toMatchObject({ none: true, line: expect.stringContaining(process.execPath) });
+    allowed.add("server:tiny#none");
+    b.retry("server:tiny");
+    expect(said(await tool(b, "whoami")).cwd).toBe(folder);
+    expect(asked).toHaveLength(2);
+  });
+
+  // Security review, 2026-11-29: any tool error mentioning "Operation not permitted" or "sandbox" raised the question,
+  // and a tool's error text can carry what the agent sent. Only a browser's own abort line offers the looser sandbox
+  // (never no sandbox); text the agent could send ("Operation not permitted", "sandbox") offers nothing.
+  it("a tool's error offers at most the looser sandbox, and only on a browser's abort", async () => {
+    const asked: string[] = [];
+    const outside = {
+      allowed: async () => false,
+      used: () => {},
+      blocked: (t: { key: string }) => void asked.push(t.key),
+    };
+    const { b } = bridge({}, { sandbox, outside });
+    await tool(b, "fail", { text: "open /x/vault: Operation not permitted (sandbox)" });
+    expect(asked).toEqual([]);
+    await tool(b, "fail", { text: "<process did exit: exitCode=null, signal=SIGABRT>" });
+    expect(asked).toEqual(["server:tiny"]);
   });
 });

@@ -11,6 +11,7 @@ import {
   type LucideIcon,
   PlugZap,
   Puzzle,
+  ShieldOff,
   ShieldX,
   SquareTerminal,
   Webhook,
@@ -20,6 +21,7 @@ import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { useCallError } from "../callError.js";
 import { ION_WHERE, partName, type PartRowData, tokensText, USE_NAMES } from "./plugins-data.js";
 import { AccessFields, Needs, useAccess } from "./server-access.js";
+import { OUTSIDE_TITLE } from "./tools-parts.js";
 import { Switch } from "./Switch.js";
 
 /**
@@ -112,13 +114,24 @@ function chipOf(p: PluginPart): string | null {
   return p.stale ? "Not used lately" : null;
 }
 
-/** "Can't fully run on Codex, …": the agents a part can't fully run on, and why on hover; nothing when none. */
+/**
+ * "Can't fully run on Codex, …": the agents a part can't fully run on, and why on hover (a warning); a hook whose
+ * rules on the conversation fire on Claude Code only, a muted note (the user, 2026-11-29); nothing when neither.
+ */
 export function CantFully({ p, agents }: { p: PluginPart; agents: HarnessInfo[] }) {
-  if (!p.partial?.length) return null;
   return (
-    <span className="part warn" title={p.why}>
-      Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
-    </span>
+    <>
+      {p.conversation && (
+        <span className="part" title="Its other rules run on every agent">
+          Rules on the conversation: Claude Code only
+        </span>
+      )}
+      {p.partial?.length ? (
+        <span className="part warn" title={p.why}>
+          Can't fully run on {p.partial.map((a) => labelOf(agents, a)).join(", ")}
+        </span>
+      ) : null}
+    </>
   );
 }
 
@@ -162,6 +175,8 @@ function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
 export type PartActs = {
   turn: (parts: PluginPart[], on: boolean) => void;
   refuse?: (p: PluginPart, on: boolean) => void;
+  /** A part let out of ion's sandbox (Always), kept in again (the user, 2026-11-29). */
+  keepIn?: (p: PluginPart) => void;
   review?: (p: PluginPart) => void;
   access?: { client: IonClient; saved: () => void };
 };
@@ -252,6 +267,17 @@ function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: Rea
       {first.changed && p.acts.review && (
         <button className="btn" type="button" onClick={() => p.acts.review?.(first)}>
           Review
+        </button>
+      )}
+      {first.outside && p.acts.keepIn && (
+        <button
+          className="ib"
+          type="button"
+          title={OUTSIDE_TITLE[first.outside]}
+          aria-label={`Keep ${p.name} in the sandbox`}
+          onClick={() => p.acts.keepIn?.(first)}
+        >
+          <ShieldOff />
         </button>
       )}
       {ionHook && p.acts.refuse && (

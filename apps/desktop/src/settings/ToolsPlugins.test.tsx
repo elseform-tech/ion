@@ -58,12 +58,7 @@ const hookify = (o: Partial<InstalledPlugin> = {}): InstalledPlugin => ({
       matcher: "Bash|Edit",
       on: true,
     }),
-    part("hook:Stop", {
-      runsIn: "ion",
-      uses: ["python"],
-      event: "Stop",
-      partial: ["codex", "grok-build", "opencode"],
-    }),
+    part("hook:Stop", { runsIn: "ion", uses: ["python"], event: "Stop", conversation: true }),
     part("skill:writing-rules", { on: true, tokens: { "claude-code": 1800, codex: 1800 }, stale: true }),
     part("command:hookify", { runsIn: ["claude-code", "grok-build"], tokens: { "claude-code": 60 } }),
     part("command:hookify:list", { runsIn: ["claude-code", "grok-build"] }),
@@ -159,9 +154,11 @@ describe("Settings → Tools → Plugins: installed", () => {
     expect(within(pre).getByText("Bash|Edit")).toBeTruthy();
     expect(within(pre).getByText("runs Python")).toBeTruthy();
     expect(within(pre).getByText("ion, before each tool call")).toBeTruthy();
-    expect(
-      within(row("A turn ends")).getByText("Can't fully run on Codex, Grok Build, opencode"),
-    ).toBeTruthy();
+    // The user, 2026-11-29: hookify's rules on the conversation fire on Claude Code only, its Bash and file rules
+    // everywhere: a muted note, not a warning; the warning stays for a part that truly can't run on an agent.
+    const note = within(row("A turn ends")).getByText("Rules on the conversation: Claude Code only");
+    expect(note.className).not.toContain("warn");
+    expect(within(row("A turn ends")).queryByText(/Can't fully run/)).toBeNull();
     expect(within(row("writing-rules")).getByText("Every agent")).toBeTruthy();
     expect(within(row("docs")).getByText("Needs a key:")).toBeTruthy();
     // Security review, 2026-11-29: every ${NAME} it uses is on its row once, given or not (tour: not twice).
@@ -270,6 +267,33 @@ describe("Settings → Tools → Plugins: installed", () => {
     expect(within(row("writing-rules")).queryByRole("switch", { name: "Refuse if it fails" })).toBeNull();
     // Tour, 2026-11-29: a turn's end can't refuse anything, so it has no such switch.
     expect(within(row("A turn ends")).queryByRole("switch", { name: "Refuse if it fails" })).toBeNull();
+  });
+
+  // The user, 2026-11-29: a plugin's part you let out of ion's sandbox (Always) says so; a click keeps it in again.
+  it("a part let out of the sandbox shows it, and a click keeps it in", async () => {
+    const out = hookify();
+    out.parts = out.parts.map((x) => {
+      if (x.id === "hook:PreToolUse") return { ...x, outside: "write" as const };
+      return x.id === "mcp:docs" ? { ...x, outside: "loose" as const } : x;
+    });
+    const d = daemon({
+      list: [out],
+      answer: (cmd) => (cmd === "tools.keepInSandbox" ? { ok: true } : undefined),
+    });
+    await show(d);
+    fireEvent.click(await findRow("hookify"));
+    expect(within(row("writing-rules")).queryByRole("button", { name: /in the sandbox/ })).toBeNull();
+    expect(
+      within(row("docs")).getByRole("button", { name: "Keep docs in the sandbox" }).getAttribute("title"),
+    ).toBe("Looser sandbox: click to put it back");
+    fireEvent.click(
+      within(row("Before a tool runs")).getByRole("button", {
+        name: "Keep Before a tool runs in the sandbox",
+      }),
+    );
+    await waitFor(() =>
+      expect(d.call).toHaveBeenCalledWith("tools.keepInSandbox", { key: "plugin:hookify:hook:PreToolUse" }),
+    );
   });
 
   it("Changed: Review shows the diff and new uses, then turns it on as it is now", async () => {
@@ -574,7 +598,7 @@ describe("Settings → Tools → Hooks with plugins", () => {
     );
     // Plan 24 Task 7 live check, 2026-11-29: the Plugins tab said hookify's turn-end hook can't fully run outside
     // Claude Code; its row under Hooks didn't (the lab's plugHooks does).
-    expect(within(plugRows[1]!).getByText("Can't fully run on Codex, Grok Build, opencode")).toBeTruthy();
+    expect(within(plugRows[1]!).getByText("Rules on the conversation: Claude Code only")).toBeTruthy();
   });
 });
 

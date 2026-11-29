@@ -96,6 +96,23 @@ describe("the sandbox's rules", () => {
     ).toBe(true);
   });
 
+  // Security review, 2026-11-29: a server you let have a looser sandbox (a browser needs LaunchServices' lookup to
+  // start) keeps every other rule: ion's folders denied, app launching (lsd) and Apple Events refused.
+  it("a looser sandbox allows only LaunchServices' lookup; withPaths keeps it", () => {
+    const loose = seatbeltProfile({ ...FIXED, launchServices: true });
+    expect(loose).not.toContain('"com.apple.coreservices.launchservicesd"');
+    expect(loose).toContain('(global-name-prefix "com.apple.lsd.")');
+    expect(loose).toContain("(deny appleevent-send)");
+    expect(loose).toContain("(deny file-read* file-write*");
+    expect(seatbeltProfile(FIXED)).toContain('"com.apple.coreservices.launchservicesd"');
+    const sb = {
+      kind: "seatbelt" as const,
+      paths: { ...FIXED, launchServices: true as const },
+      dataDir: "/d",
+    };
+    expect(withPaths(sb, { read: ["/r"] })?.paths.launchServices).toBe(true);
+  });
+
   it("adds an agent's own paths", () => {
     const sb = withPaths({ kind: "seatbelt", paths: FIXED, dataDir: "/d" }, { noWrite: ["/h/.grok/hooks"] });
     expect(sb?.paths.noWrite).toEqual([...FIXED.noWrite, "/h/.grok/hooks"]);
@@ -402,6 +419,18 @@ describe.skipIf(!real)("a run in the real sandbox (macOS)", () => {
     expect([osa.status, osa.stdout]).not.toEqual([0, "Finder\n"]);
     expect(osa.status).not.toBe(0);
     expect(run("node -e 'console.log(1)' && git --version && python3 -c 'print(2)'").status).toBe(0);
+  }, 30_000);
+
+  // Security review, 2026-11-29: the looser sandbox lets a browser look LaunchServices up, but still can't start an
+  // app (which would run outside the sandbox).
+  it("looser, still can't start an app", () => {
+    const keep = sb;
+    sb = { ...sb, paths: { ...sb.paths, launchServices: true } };
+    try {
+      expect(run("open -g -j /System/Applications/Chess.app").status).not.toBe(0);
+    } finally {
+      sb = keep;
+    }
   }, 30_000);
 
   // Security review, 2026-11-21: renaming the folder above an agent's config moved it out from under the rule

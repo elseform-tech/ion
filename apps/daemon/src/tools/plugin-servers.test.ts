@@ -58,6 +58,8 @@ describe("a plugin's MCP servers", () => {
         args: [`${folder}/server.mjs`],
         env: { DATA: join(dataDir, "plugin-data", "ion", "echo") },
         read: [folder],
+        // The user, 2026-11-29: blocked by the sandbox, ion asks about it by its part, tied to its files' hash.
+        letOut: { key: "plugin:echo:mcp:echo", hash: expect.stringMatching(/./) },
       },
     ]);
     expect(got.refs).toEqual(["ECHO_TOKEN"]);
