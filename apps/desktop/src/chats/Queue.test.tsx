@@ -226,7 +226,8 @@ describe("the queue in a chat", () => {
       expect(d.call).toHaveBeenCalledWith("queue.add", {
         to: { chatId: "c1" },
         text: "later",
-        brain: { model: "opus" },
+        // No model either: ion keeps the chat's own (Plan 24 live check, 2026-11-29).
+        brain: {},
       }),
     );
   });

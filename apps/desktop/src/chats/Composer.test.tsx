@@ -122,7 +122,10 @@ describe("Composer", () => {
   it("shows access as an icon, named on hover and picked from a list", () => {
     const { container } = compose([fake]);
     const pick = screen.getByLabelText("Access") as HTMLSelectElement;
-    expect(pick.closest(".pill")?.getAttribute("title")).toBe("Project's access");
+    // Plan 24 live check, 2026-11-29: a new chat's pill said "Project's access", though projects have no access of
+    // their own any more (it meant Auto). It says Auto, and offers only Auto and Full access.
+    expect(pick.closest(".pill")?.getAttribute("title")).toBe("Auto");
+    expect([...pick.options].map((o) => o.text)).toEqual(["Auto", "Full access"]);
     expect(pick.closest(".pill")?.querySelector("svg")).not.toBeNull();
     fireEvent.change(pick, { target: { value: "full" } });
     expect(container.querySelector(".pill.full")?.getAttribute("title")).toBe("Full access");
@@ -354,6 +357,33 @@ describe("Composer", () => {
         model: "grok-code-fast",
         effort: "high",
       }),
+    );
+  });
+
+  // Plan 24 live check, 2026-11-29: a Reply went on the agent's default model in Auto, not the chat's own model in Full
+  // access. The chat's brain arrives after the box is drawn (its events load): the pills show it, and a reply that
+  // picks nothing names no model or access, so ion keeps the chat's own.
+  it("a reply shows the chat's own model and access, and keeps them", async () => {
+    const call = vi.fn(async () => ({ chatId: "c9", runId: "r2" }));
+    const box = (current: { model: string | null; effort: string | null; access?: string | null }) => (
+      <Composer
+        client={chatClient(call)}
+        harnesses={[fake, grok]}
+        to={{ chatId: "c12" }}
+        running={null}
+        harness="grok-build"
+        current={current}
+        onSent={() => {}}
+      />
+    );
+    const { rerender } = render(box({ model: null, effort: null }));
+    rerender(box({ model: "grok-code", effort: "high", access: "full" }));
+    expect(pill().getAttribute("aria-label")).toContain("High");
+    expect(screen.getByLabelText("Access")).toHaveProperty("value", "full");
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "go on" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith("ask", { text: "go on", chatId: "c12", harness: "grok-build" }),
     );
   });
 

@@ -773,6 +773,22 @@ describe("a thread's end", () => {
     expect(turn.mock.calls.filter((c) => c[2]?.noThreads)).toHaveLength(1);
   });
 
+  // Plan 24 live check, 2026-11-29: the ion evals' followup-done and followup-question gave "no answer" on every
+  // agent. A plain report was said inside the thread's run.finished, so whoever listened after ion heard it first
+  // and the thread's end after it: the app and the evals saw the report come before the thread ended.
+  it("a plain report comes after the thread's end, for every listener", async () => {
+    const i = ions();
+    await started(i, "storefront");
+    const order: string[] = [];
+    store.onAppend((e) => {
+      if (e.type === EV.runFinished || (e.type === EV.ionSaid && e.chatId === "ion:storefront"))
+        order.push(e.type);
+    });
+    end("done", "Nothing to change: the totals were right.", { plain: true });
+    await vi.waitFor(() => expect(order).toContain(EV.ionSaid));
+    expect(order.slice(0, 2)).toEqual([EV.runFinished, EV.ionSaid]);
+  });
+
   it("says plainly when a thread didn't finish and its ion can't say it", async () => {
     const i = ions();
     await started(i, "storefront");

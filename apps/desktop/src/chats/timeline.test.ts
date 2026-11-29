@@ -438,6 +438,14 @@ describe("timeline", () => {
     expect(t.items).toEqual([{ kind: "added", tool: "mcp", name: "github" }]);
   });
 
+  // Plan 24 live check, 2026-11-29: a reply's access pill showed the default, not the chat's Full access.
+  it("keeps the access the chat's last run was queued with", () => {
+    expect(play(ev("run.queued", { access: "full" }), ev("run.finished", { status: "done" })).access).toBe(
+      "full",
+    );
+    expect(play(ev("run.queued", { access: "full" }), ev("run.queued", {})).access).toBe("full");
+  });
+
   it("knows the run that's going, from queued until it finishes", () => {
     expect(play(ev("run.queued", {})).running).toBe("r1");
     expect(play(ev("run.queued", {}), ev("run.started", {})).running).toBe("r1");

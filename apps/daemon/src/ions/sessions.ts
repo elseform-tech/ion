@@ -22,15 +22,20 @@ export function resumeOf(db: Db, ionId: string, harness: string, projects: strin
   return s?.harness === harness && same ? s.nativeId : undefined;
 }
 
-/** A session the agent can't resume (gone, expired) is started anew. */
+/**
+ * A session the agent can't resume (gone, expired) is started anew. `before`: what the resumed session had cost so
+ * far (an agent reporting running totals reports the turn's own as the difference).
+ */
 export async function startSession(
   adapter: HarnessAdapter,
   opts: StartOpts,
   resume: string | undefined,
+  before?: number,
 ): Promise<{ session: Session; resumed: boolean }> {
   if (!resume) return { session: await adapter.start(opts), resumed: false };
   try {
-    return { session: await adapter.start({ ...opts, resume }), resumed: true };
+    const cost = before === undefined ? {} : { costBefore: before };
+    return { session: await adapter.start({ ...opts, resume, ...cost }), resumed: true };
   } catch (e) {
     if (e instanceof ResumeFailed) return { session: await adapter.start(opts), resumed: false };
     throw e;

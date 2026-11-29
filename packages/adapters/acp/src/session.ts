@@ -207,11 +207,16 @@ function trackTools(u: Record<string, unknown>, quiet: Quiet): void {
  * for an agent whose result counts the whole turn (`full`; opencode's counts only its last step).
  */
 function usageEvent(
-  run: { model: string; full?: boolean },
+  run: { model: string; full?: boolean; costBefore?: number },
   costUsd: number | null,
   usage: Usage | null,
 ): AdapterEvent {
   const total = run.full && usage ? { totalTokens: usage.inputTokens + usage.outputTokens } : {};
+  // A running total (opencode's): the run's own cost is what it added; the total is kept for the next run.
+  const totalled = run.costBefore !== undefined && costUsd !== null;
+  const cost = totalled
+    ? { costUsd: Math.max(0, costUsd - (run.costBefore ?? 0)), sessionCostUsd: costUsd }
+    : { costUsd: costUsd ?? usage?.costUsd ?? null };
   return {
     type: EV.usageReported,
     data: {
@@ -219,7 +224,7 @@ function usageEvent(
       inputTokens: usage?.inputTokens ?? 0,
       outputTokens: usage?.outputTokens ?? 0,
       ...total,
-      costUsd: costUsd ?? usage?.costUsd ?? null,
+      ...cost,
     },
   };
 }
@@ -230,11 +235,17 @@ const quietFailure = (why: string, limited?: boolean): Failure =>
     ? { code: "usage_limit", retryable: false, message: why, limit: {} }
     : { code: "agent", retryable: false, message: why };
 
-export function startAcpSession(
-  c: Connection,
-  opts: StartOpts,
-  run: { harness: string; model: string; silent?: { ms: number; why: string }; fullTokens?: boolean },
-): Session {
+/** The run as the adapter starts it: its agent, model, silence rule, and how it counts tokens and cost. */
+type AcpRun = {
+  harness: string;
+  model: string;
+  silent?: { ms: number; why: string };
+  fullTokens?: boolean;
+  /** Set for an agent that reports the session's running cost: what the session had cost before this run. */
+  costBefore?: number;
+};
+
+export function startAcpSession(c: Connection, opts: StartOpts, run: AcpRun): Session {
   const events = createEventQueue<AdapterEvent>();
   const state = createAcpState(projectRoots(opts.cwd));
   let finished = false;
@@ -248,7 +259,13 @@ export function startAcpSession(
     if (finished) return;
     if (failure) emit({ type: EV.error, data: failure });
     if (state.costUsd !== null || usage)
-      emit(usageEvent({ model: run.model, full: run.fullTokens }, state.costUsd, usage));
+      emit(
+        usageEvent(
+          { model: run.model, full: run.fullTokens, costBefore: run.costBefore },
+          state.costUsd,
+          usage,
+        ),
+      );
     emit({ type: EV.runFinished, data: { status } });
     finished = true;
     events.end();

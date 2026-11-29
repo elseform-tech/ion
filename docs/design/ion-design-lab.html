@@ -776,6 +776,8 @@ button.arow:hover{background:var(--hover)}
 
 /* brain picker */
 .bpill{gap:6px;padding:4px 8px}
+/* The access pill (Plan 24 live check, 2026-11-29): a shield, named on hover; Auto, or Full access in --wait. A reply's shows its chat's own. */
+.apill.full{color:var(--wait)}
 .bpill .bsep{color:var(--faint)}
 .bpill .bchev{width:12px;height:12px;color:var(--faint)}
 .ebars{display:inline-flex;align-items:flex-end;gap:1.5px;height:11px}
@@ -1364,6 +1366,7 @@ details a{color:var(--accent)}
                 <div class="bar">
                   <button class="pill" type="button"><i data-lucide="folder"></i>tip-calc</button>
                   <button class="pill bpill" type="button" data-brain="new" aria-haspopup="dialog" title="Claude Code · Opus 5.5 · Medium effort"></button>
+                  <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
                   <span class="sp"></span>
                   <button class="send" type="button" title="Send"><i data-lucide="arrow-up"></i></button>
                 </div>
@@ -1385,6 +1388,7 @@ details a{color:var(--accent)}
                 <button class="pill" type="button"><i data-lucide="folder"></i>storefront</button>
                 <!-- Plan 20 Task 4: once you've typed, the hover also says what such a task usually takes (5+ similar past chats) -->
                 <button class="pill bpill" type="button" data-brain="new" aria-haspopup="dialog" title="Claude Code · Opus 5.5 · Medium effort&#10;usually 40–120k tokens"></button>
+                <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
                 <span class="sp"></span>
                 <button class="send" type="button" title="Send"><i data-lucide="arrow-up"></i></button>
               </div>
@@ -1466,6 +1470,7 @@ export function sumLines(lines: Line[]) {
                   <div class="bar">
                     <button class="ib" type="button" title="Attach files, images or recordings"><i data-lucide="paperclip"></i></button>
                     <button class="pill bpill" type="button" data-brain="code" aria-haspopup="dialog"></button>
+                    <button class="pill apill full" type="button" title="Full access"><i data-lucide="shield-off"></i></button>
                     <span class="sp"></span>
                     <button class="send" type="button" title="Send"><i data-lucide="arrow-up"></i></button>
                   </div>
@@ -1579,6 +1584,7 @@ export function sumLines(lines: Line[]) {
                   <div class="bar">
                     <button class="ib" type="button" title="Attach"><i data-lucide="plus"></i></button>
                     <button class="pill bpill" type="button" data-brain="chat" aria-haspopup="dialog"></button>
+                    <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
                     <span class="sp"></span>
                     <button class="send" type="button" title="Send"><i data-lucide="arrow-up"></i></button>
                   </div>
@@ -1620,6 +1626,7 @@ export function sumLines(lines: Line[]) {
                   <textarea aria-label="Message" placeholder="Reply…" rows="1" disabled id="askMsg"></textarea>
                   <div class="bar">
                     <button class="pill bpill" type="button" data-brain="code" aria-haspopup="dialog"></button>
+                    <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
                     <span class="sp"></span>
                     <button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>
                   </div>
@@ -1699,6 +1706,7 @@ export function sumLines(lines: Line[]) {
                   <textarea aria-label="Message" placeholder="Reply…" rows="1" disabled></textarea>
                   <div class="bar">
                     <button class="pill bpill" type="button" data-brain="code" aria-haspopup="dialog"></button>
+                    <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
                     <span class="sp"></span>
                     <button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>
                   </div>
@@ -1726,6 +1734,7 @@ export function sumLines(lines: Line[]) {
                   <textarea aria-label="Message" placeholder="Reply…" rows="1"></textarea>
                   <div class="bar">
                     <button class="pill bpill" type="button" data-brain="code" aria-haspopup="dialog"></button>
+                    <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
                     <span class="sp"></span>
                     <button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>
                   </div>
@@ -1745,6 +1754,7 @@ export function sumLines(lines: Line[]) {
               <div class="bar">
                 <button class="pill" type="button"><i data-lucide="folder"></i>storefront</button>
                 <button class="pill bpill" type="button" data-brain="usage" aria-haspopup="dialog" title="Automatic · Default effort&#10;usually 40–120k tokens"></button>
+                <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
                 <span class="sp"></span>
                 <button class="send" type="button" title="Send"><i data-lucide="arrow-up"></i></button>
               </div>
@@ -1766,6 +1776,7 @@ export function sumLines(lines: Line[]) {
                   <textarea aria-label="Message" placeholder="Reply…" rows="1"></textarea>
                   <div class="bar">
                     <button class="pill bpill" type="button" data-brain="routed" aria-haspopup="dialog" title="On Codex — Claude Code is near its limit"></button>
+                    <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
                     <span class="sp"></span>
                     <button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>
                   </div>

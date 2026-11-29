@@ -163,6 +163,8 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
     {
       ...{ harness: h.id, model, silent: silenceOf(h) },
       ...(h.fullTokens ? { fullTokens: true } : {}),
+      // A new session's total is all this run's; a resumed one's less what it had cost.
+      ...(h.costTotal ? { costBefore: opts.resume ? (opts.costBefore ?? 0) : 0 } : {}),
     },
   );
 }

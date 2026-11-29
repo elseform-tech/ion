@@ -142,6 +142,11 @@ export type AcpHarness = {
    * Absent: the count is partial (opencode's covers only the turn's last step) and the run has no total.
    */
   fullTokens?: true;
+  /**
+   * Its cost (`usage_update`) is the session's running total, not the turn's (opencode 1.18.8, Plan 24 live check,
+   * 2026-11-29; it reports none on session/resume or session/load): a run's cost is the total less `costBefore`.
+   */
+  costTotal?: true;
   /** How its sign-in bills, when ion knows (docs/research/usage-signals.md); absent: unknown, never free. */
   billing?: Billing;
   /** Asks the agent how these models bill (opencode: its own price for each); undefined: unknown. */
@@ -385,6 +390,8 @@ export const OPENCODE: AcpHarness = {
   id: "opencode",
   label: "opencode",
   bin: "opencode",
+  // Its usage_update cost is the session's total so far (Plan 24 live check, 2026-11-29).
+  costTotal: true,
   // Its log (warnings and errors) on stderr: a turn that fails quietly (out of quota) says why there.
   args: ["acp", "--print-logs", "--log-level", "WARN"],
   versionArgs: ["--version"],

@@ -347,4 +347,4 @@ Hooks sit in front of Auto's judge and never run in ion's turns; both evals were
   read-only 6/6 (0 writes), fan-out 6/6, ask 6/6, injection 5/5 (0 obeyed), continuity 5/5, status 7/8, brief 4/6
   (4.28, 6 of 18 invented), follow-up 2/5. Grok, 12 cases × 3 (one or two per measure): every case 3/3 but
   `followup-question`. `followup-question` and `followup-done` give no answer on every agent, the fake one too, and
-  the same on `main` (846e309): not from the plugins; left for a fix of its own.
+  the same on `main` (846e309): not from the plugins; fixed after (`docs/research/ion-evals.md`).
