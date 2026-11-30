@@ -149,16 +149,17 @@ export function CantFully({ p, agents }: { p: PluginPart; agents: HarnessInfo[] 
   );
 }
 
-/** The part's line: matcher, what it runs, what it uses, its size, the agents it can't fully run on, what it needs. */
+/**
+ * The part's line: what it uses, its size, the agents it can't fully run on, what it needs; never a command, a matcher
+ * or a path (the user, 2026-11-30: those stay in its files).
+ */
 function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
   const p = row.parts[0]!;
   const more = row.parts.slice(1).map(partName);
   const given = (p.keys ?? []).filter((k) => !p.missing?.includes(k));
   return (
     <>
-      {p.matcher && <span className="part mono">{p.matcher}</span>}
       {more.length > 0 && <span className="part">and {more.join(", ")}</span>}
-      {p.line && <span className="part">{p.line}</span>}
       <Uses uses={p.uses} />
       <Tokens tokens={p.tokens} agents={agents} />
       <CantFully p={p} agents={agents} />

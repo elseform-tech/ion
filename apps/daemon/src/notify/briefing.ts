@@ -1,5 +1,5 @@
 import { DEFAULT_PROJECT, type ProjectEntry, type UserConfig } from "@ion/config";
-import { EV, nextRun, stripControl, timeLabel } from "@ion/schema";
+import { EV, nextRun, plainText, stripControl, timeLabel } from "@ion/schema";
 import { dreamLines } from "../memory/dream.js";
 import type { MemoryFiles } from "../memory/index.js";
 import { chiefSuggestions, chiefTodos, dayLabel, sharedIds } from "../memory/todos.js";
@@ -72,7 +72,7 @@ function needing(db: Db, projects: Map<string, ProjectEntry>): string[] {
   const open = needsView.open(db).filter((n) => readable(projects, n.projectId));
   if (open.length === 0) return [];
   const count = open.length === 1 ? "1 thing needs you" : `${open.length} things need you`;
-  return [sentence(`${count}: ${listed(open.map((n) => quoted(n.summary)))}`)];
+  return [sentence(`${count}: ${listed(open.map((n) => quoted(plainText(n.summary))))}`)];
 }
 
 /** Routines still to run today, in time order: "Today: Morning check at 9:00 in Storefront." */

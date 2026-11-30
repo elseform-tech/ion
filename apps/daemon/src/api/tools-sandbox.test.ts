@@ -102,7 +102,7 @@ describe("an Always's project", () => {
     const at = { chatId: "c1", runId: "r1", projectId: "app", access: "auto" as const, request: "x" };
     const odd = { key: "server:pw@evil", hash: "h", name: "pw@evil", kind: "server" as const };
     await asks.decide(odd, [{ op: "write", target: "/y", risky: "r" }], [], at);
-    asks.answer(needs.open().find((n) => n.summary.startsWith("pw@evil"))!.needId, "Always");
+    asks.answer(needs.open().find((n) => n.summary.startsWith("**pw@evil**"))!.needId, "Always");
     await asks.settled();
     const all = await sandboxHandlers["tools.sandboxAllowed"]({}, ctx);
     // Kept in project "app", but its key doesn't say so: no project shown, never "evil".

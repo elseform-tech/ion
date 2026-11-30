@@ -163,7 +163,7 @@ export class Decisions {
    */
   askBlocked(s: RunScope, b: Blocked): Promise<Held> {
     if (!b.cut) this.closeTimedOut(s.chatId, keyHash(b.key));
-    const q = blockedQuestion(b);
+    const q = blockedQuestion(b, s.projectId);
     const needId = this.d.needs.raiseAsk({
       chatId: s.chatId,
       runId: s.runId,

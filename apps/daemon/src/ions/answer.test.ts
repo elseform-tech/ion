@@ -26,7 +26,7 @@ beforeEach(() => {
     ...{ needId: "n1", requestId: "q1", kind: "ask", detail: null, dedupeKey: "k1" },
     summary: "Allow `npm publish` for the payments SDK?",
     choices: [
-      { label: "Allow", consequence: "" },
+      { label: "Allow", consequence: "It's published now.", recommended: true },
       { label: "Deny", consequence: "" },
     ],
   };
@@ -54,7 +54,10 @@ describe("a question's card in an ion's thread", () => {
     expect(questionCard(n)).toEqual({
       ...{ kind: "question", needId: "n1", chatId: "c1", projectId: "pay" },
       question: "Allow `npm publish` for the payments SDK?",
-      choices: ["Allow", "Deny"],
+      // The question box redesign (the user, 2026-11-30): each option's one line and Recommended, as in the chat; none
+      // invented where the agent gave none; an agent's question takes your own words.
+      choices: [{ label: "Allow", consequence: "It's published now.", recommended: true }, { label: "Deny" }],
+      typed: true,
     });
   });
 });

@@ -151,7 +151,8 @@ describe("Settings → Tools → Plugins: installed", () => {
     await show(daemon());
     fireEvent.click(await findRow("hookify"));
     const pre = row("Before a tool runs");
-    expect(within(pre).getByText("Bash|Edit")).toBeTruthy();
+    // The user, 2026-11-30: Settings → Tools shows no commands or paths; a row is its name, icon, agents and state marks.
+    expect(pre.textContent).not.toContain("Bash|Edit");
     expect(within(pre).getByText("runs Python")).toBeTruthy();
     expect(within(pre).getByText("ion, before each tool call")).toBeTruthy();
     // The user, 2026-11-29: hookify's rules on the conversation fire on Claude Code only, its Bash and file rules
@@ -608,7 +609,8 @@ describe("Settings → Tools → Hooks with plugins", () => {
 
 // Plan 22 Task 5, folded into Plan 24 Task 6: each agent's own tools show their size in the prompt; none is turned off.
 describe("Settings → Tools → Skills: sizes", () => {
-  it("an agent's own skill shows its size", async () => {
+  // The user, 2026-11-30: Settings → Tools shows no commands or paths; a row is its name, icon, agents and state marks.
+  it("an agent's own skill shows no size or description line, its description on hover", async () => {
     const skill = {
       id: "~/.codex/skills/a11y",
       name: "a11y",
@@ -624,7 +626,12 @@ describe("Settings → Tools → Skills: sizes", () => {
       answer: (cmd) => (cmd === "tools.list" ? { ...info(), skills: [skill] } : undefined),
     });
     await show(d, "Skills");
-    expect(within(await findRow("a11y")).getByText("15 tokens")).toBeTruthy();
+    const r = await findRow("a11y");
+    expect(r.textContent).not.toContain("tokens");
+    expect(r.textContent).not.toContain("~/.codex");
+    expect(within(r).getByText("a11y", { selector: ".tname" }).getAttribute("title")).toBe(
+      "Checks changed screens for contrast and focus order",
+    );
     expect(within(row("a11y")).queryByRole("switch")).toBeNull();
   });
 });

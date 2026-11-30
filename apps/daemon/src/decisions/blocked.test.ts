@@ -1,33 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { blockedAnswer, blockedQuestion } from "./blocked.js";
+import { actionOf, blockedAnswer, blockedQuestion } from "./blocked.js";
 
 // The user, 2026-11-21: a guess (a script ion can't read, decoded text that runs) asks you instead of refusing; the
 // question says ion is wary, not that it stopped the call.
 describe("blockedQuestion", () => {
   const b = { requestId: "q", summary: "./main", reason: "it runs a file this command creates", key: "k" };
+  // The question box redesign (the user, 2026-11-30): ion's reason is in the question, after the action's pill.
+  const said = (x: Parameters<typeof blockedQuestion>[0]) => blockedQuestion(x).question;
   // The user, 2026-11-21: the question says why in plain words: risky, or not sure.
   it("says ion thinks it's risky when the judge said no, and that it isn't sure when the judge was unsure", () => {
-    expect(blockedQuestion(b).why).toBe("ion thinks this is risky: it runs a file this command creates");
-    expect(blockedQuestion({ ...b, unsure: true }).why).toBe(
-      "ion isn't sure: it runs a file this command creates",
+    expect(said(b)).toBe("Allow `./main`? ion thinks this is risky: it runs a file this command creates.");
+    expect(said({ ...b, unsure: true })).toBe(
+      "Allow `./main`? ion isn't sure: it runs a file this command creates.",
     );
   });
   // Task review, 2026-11-21: a judge that couldn't decide isn't "risky". Final review, 2026-11-22: it read "ion
   // couldn't decide: ion couldn't decide in time"; the reason already says it, so it's said once.
   it("says ion couldn't decide when the judge gave no verdict, once", () => {
-    expect(blockedQuestion({ ...b, undecided: true, reason: "ion couldn't decide in time" }).why).toBe(
-      "ion couldn't decide in time",
+    expect(said({ ...b, undecided: true, reason: "ion couldn't decide in time" })).toBe(
+      "Allow `./main`? ion couldn't decide in time.",
     );
-    expect(
-      blockedQuestion({ ...b, undecided: true, reason: "ion couldn't decide: Grok isn't signed in" }).why,
-    ).toBe("ion couldn't decide: Grok isn't signed in");
-    expect(blockedQuestion({ ...b, undecided: true, reason: "ion couldn't decide" }).why).toBe(
-      "ion couldn't decide",
+    expect(said({ ...b, undecided: true, reason: "ion couldn't decide: Grok isn't signed in" })).toBe(
+      "Allow `./main`? ion couldn't decide: Grok isn't signed in.",
+    );
+    expect(said({ ...b, undecided: true, reason: "ion couldn't decide" })).toBe(
+      "Allow `./main`? ion couldn't decide.",
     );
   });
   it("says ion is wary of it for a guess", () => {
-    expect(blockedQuestion({ ...b, wary: true }).why).toBe(
-      "ion is wary of this: it runs a file this command creates",
+    expect(said({ ...b, wary: true })).toBe(
+      "Allow `./main`? ion is wary of this: it runs a file this command creates.",
     );
   });
 
@@ -35,11 +37,11 @@ describe("blockedQuestion", () => {
   // creates { "command": … }"). The command is the question's title; only the reason follows it.
   it("shows only the reason when the input is just the command in the title", () => {
     const input = JSON.stringify({ command: "./main", description: "Run it" }, null, 2);
-    expect(blockedQuestion({ ...b, wary: true, input }).why).toBe(
-      "ion is wary of this: it runs a file this command creates",
+    expect(said({ ...b, wary: true, input })).toBe(
+      "Allow `./main`? ion is wary of this: it runs a file this command creates.",
     );
-    expect(blockedQuestion({ ...b, input }).why).toBe(
-      "ion thinks this is risky: it runs a file this command creates",
+    expect(said({ ...b, input })).toBe(
+      "Allow `./main`? ion thinks this is risky: it runs a file this command creates.",
     );
   });
   it("still shows an input that says more than the title (an edit's text, a cut one)", () => {
@@ -49,6 +51,35 @@ describe("blockedQuestion", () => {
     expect(blockedQuestion({ ...b, input: bg }).why).toContain("run_in_background");
     const cut = '{\n  "command": "./main …\n… (cut)';
     expect(blockedQuestion({ ...b, input: cut, cut: true }).why).toContain("(cut)");
+    expect(blockedQuestion({ ...b, input: JSON.stringify({ command: "./main" }) }).why).toBeUndefined();
+  });
+
+  // The question box redesign (the user, 2026-11-30): Remember was a checkbox under the options; now each option says
+  // what it does, with one line on its trade-off, and the question fits in about 4 lines.
+  it("offers Allow, Always allow in the project and Don't allow, each with its one line", () => {
+    const q = blockedQuestion(b, "storefront");
+    expect(q.choices.map((c) => c.label)).toEqual(["Allow", "Always allow in storefront", "Don't allow"]);
+    expect(q.choices.every((c) => c.consequence.length > 0 && c.consequence.length < 70)).toBe(true);
+    expect(blockedQuestion(b, "default").choices[1]?.label).toBe("Always allow here");
+    expect(blockedAnswer("Always allow in storefront", false)).toEqual({
+      allow: true,
+      scope: "project",
+      remember: true,
+    });
+    expect(blockedAnswer("Allow", false)).toEqual({ allow: true, scope: null, remember: false });
+  });
+  it("never offers Always for a cut input", () => {
+    const q = blockedQuestion({ ...b, cut: true, input: "{ … (cut)" }, "storefront");
+    expect(q.choices.map((c) => c.label)).toEqual(["Allow", "Don't allow"]);
+  });
+  it("cuts a long reason at a word so the question fits", () => {
+    const q = said({ ...b, reason: `it ${"does a thing ".repeat(40)}` });
+    expect(q.length).toBeLessThan(270);
+    expect(q.endsWith("thing…") || q.endsWith("a…") || q.endsWith("does…")).toBe(true);
+  });
+  it("reads the action back from the question, as asked now and before", () => {
+    expect(actionOf(said({ ...b, summary: "echo `date`" }))).toBe("echo `date`");
+    expect(actionOf("Allow this? npm publish")).toBe("npm publish");
   });
 });
 

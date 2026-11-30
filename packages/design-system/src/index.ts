@@ -118,6 +118,10 @@ export {
   Lock,
   LogIn,
   Unplug,
+  // The question box (the user, 2026-11-30)
+  CircleHelp,
+  CornerDownLeft,
+  PenLine,
 } from "lucide-react";
 export { Avatar, type BotState } from "./Avatar.js";
 export { botFor } from "./bots.js";

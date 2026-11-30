@@ -435,7 +435,7 @@ describe.runIf(process.platform === "darwin")("a plugin's hook in ion's hook san
     await ask(h, r, bash("ls"), [p]);
     expect(existsSync(join(outside, "log.txt"))).toBe(false);
     expect(needs.open().map((x) => x.summary)).toEqual([
-      "Let kit's PreToolUse hook write outside the chat's folder?",
+      "Let **kit's PreToolUse hook** write outside the chat's folder? ion's sandbox blocked it.",
     ]);
     out.answer(needs.open()[0]!.needId, "Allow once");
     await ask(h, r, bash("ls"), [p]);

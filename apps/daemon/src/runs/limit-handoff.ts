@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { clockOf, type DecisionScope, EV, type HandoffLimit, type IonEvent } from "@ion/schema";
+import { bold, clockOf, type DecisionScope, EV, type HandoffLimit, type IonEvent } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import type { NeedsService } from "../needs/index.js";
 import type { Waits } from "../scheduler/index.js";
@@ -292,9 +292,12 @@ export class Handoffs {
     const reset = said.resetsAt ? ` (resets ${clockOf(said.resetsAt, now)})` : "";
     const on = l.waitOn === l.from ? "" : ` on ${L(l.waitOn)}`;
     const wait = { label: WAIT, consequence: `ion goes on at ${clockOf(l.until, now)}${on}.` };
+    // The question box redesign (the user, 2026-11-30): the agents in bold.
     const question = l.to
-      ? `${L(l.from)} hit its limit${reset}. Continue on ${L(l.to)}, or wait?`
-      : [`${L(l.from)} hit its limit${reset}. No other agent is free.`, said.setUp].filter(Boolean).join(" ");
+      ? `${bold(L(l.from))} hit its limit${reset}. Continue on ${bold(L(l.to))}, or wait?`
+      : [`${bold(L(l.from))} hit its limit${reset}. No other agent is free.`, said.setUp]
+          .filter(Boolean)
+          .join(" ");
     const choices = l.to
       ? [
           {

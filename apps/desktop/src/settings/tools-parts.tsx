@@ -106,6 +106,8 @@ export function ToolRow(p: {
   name: string;
   chip?: string | null;
   line?: ReactNode;
+  /** Words on hover of the name (a skill's description: rows show no more than their name and state). */
+  nameTitle?: string;
   mid?: ReactNode;
   end?: ReactNode;
   origin?: ToolOrigin;
@@ -135,7 +137,9 @@ export function ToolRow(p: {
         <Icon />
       </span>
       <div>
-        <span className="tname">{p.name}</span>
+        <span className="tname" title={p.nameTitle}>
+          {p.name}
+        </span>
         {p.fresh && <span className="chip">New</span>}
         <ChipOrMark chip={p.chip} title={p.chipTitle} />
         {p.marks}

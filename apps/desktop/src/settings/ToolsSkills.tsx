@@ -1,6 +1,5 @@
 import { BookOpen } from "@ion/design-system";
-import { type HarnessInfo, promptTokens, type SkillInfo } from "@ion/schema";
-import { tokensText } from "./plugins-data.js";
+import type { HarnessInfo, SkillInfo } from "@ion/schema";
 import { useCallError } from "../callError.js";
 import type { SettingsData } from "./data.js";
 import { Switch } from "./Switch.js";
@@ -20,19 +19,6 @@ import { projectName } from "../projectName.js";
 import type { ReactNode } from "react";
 import { ErrorLine } from "./marks.js";
 
-/**
- * Its description, and its size in an agent's prompt (Plan 22 Task 5, in Plan 24 Task 6: its name and description are
- * what every agent loads). Shown only; nothing is turned off for it.
- */
-const about = (s: SkillInfo) => (
-  <>
-    <span className="clamp" title={s.description}>
-      {s.description}
-    </span>
-    <span className="part">{tokensText(promptTokens(`${s.name}: ${s.description}`))} tokens</span>
-  </>
-);
-
 /** One of ion's skills (ion passes it to Claude Code when on): who has it, by face, and its switch. */
 function SkillRow(p: { s: SkillInfo; r: Merged<SkillInfo>; part: Part; agents: HarnessInfo[] }) {
   const { s, part } = p;
@@ -51,7 +37,7 @@ function SkillRow(p: { s: SkillInfo; r: Merged<SkillInfo>; part: Part; agents: H
         {...(s.project ? { origin: fromOf(`${projectName(s.project)}'s skills`) } : {})}
         at={part.at === s.name}
         mid={<Faces who={p.r.agents} agents={p.agents} />}
-        line={about(s)}
+        nameTitle={s.description}
         end={
           ion ? (
             <Switch
@@ -99,7 +85,7 @@ export function Skills(p: TabProps & { data: SettingsData; whose: Whose; extra?:
             off={offIn(r, p.info.own, "skills", agents)}
             // Its own files, named like one of ion's that's on: ion's is used (the same files are one row).
             marks={<ShadowMark all={all} r={r} agents={agents} />}
-            line={s ? about(s) : null}
+            {...(s?.description ? { nameTitle: s.description } : {})}
           />
         );
       })}

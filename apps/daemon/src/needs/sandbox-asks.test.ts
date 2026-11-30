@@ -149,13 +149,16 @@ describe("Auto: the judge decides what fits the call it allowed", () => {
     await o.decide(hook, [write("/Users/me/notes.txt")], [], at("auto"));
     const open = needs.open();
     expect(open).toHaveLength(1);
+    // The question box redesign (the user, 2026-11-30): who in bold, the target in a pill, why in the question, in
+    // about 4 lines; each option says what it does.
     expect(open[0]).toMatchObject({
-      summary: "Log wants to write ~/notes.txt",
-      detail: "ion's judge: reads secrets",
+      summary:
+        "**Log** wants to write `~/notes.txt`, which ion's sandbox blocked. ion's judge: reads secrets.",
+      detail: null,
     });
-    expect(open[0]!.choices!.map((c) => c.label)).toEqual(["Allow once", "Always", "No"]);
+    expect(open[0]!.choices!.map((c) => c.label)).toEqual(["Allow once", "Always in app", "No"]);
     // Tour, 2026-11-29: Settings has no list now (taken back in the chat's panel or `ion sandbox`).
-    expect(open[0]!.choices![1]!.consequence).toBe("This project, until what it runs changes");
+    expect(open[0]!.choices![1]!.consequence).toBe("Every chat here, until what it runs changes.");
   });
 
   // The user, 2026-11-29: the question says who wants to do what (exact target), the rest counted; the app draws the
@@ -175,7 +178,10 @@ describe("Auto: the judge decides what fits the call it allowed", () => {
       at("auto"),
     );
     const n = needs.open()[0]!;
-    expect(n.summary).toBe("Log wants to: write ~/.codex/config.toml, write ~/a.txt, start /bin/tf");
+    expect(n.summary).toBe(
+      "**Log** wants to write `~/.codex/config.toml` and `~/a.txt`, and start `/bin/tf`, which ion's sandbox blocked." +
+        " It changes Codex's settings.",
+    );
     const raised = store.read({ chatId: "c1", types: [EV.needRaised] })[0]!.data as { wants?: unknown };
     expect(raised.wants).toEqual({
       who: "Log",
@@ -188,7 +194,9 @@ describe("Auto: the judge decides what fits the call it allowed", () => {
       ],
     });
     await fresh().decide({ ...hook, key: "hook:h2@app" }, [write("/Users/me/b.txt")], [], at("auto", "c2"));
-    expect(needs.open().find((x) => x.chatId === "c2")!.summary).toBe("Log wants to write ~/b.txt");
+    expect(needs.open().find((x) => x.chatId === "c2")!.summary).toBe(
+      "**Log** wants to write `~/b.txt`, which ion's sandbox blocked. ion's judge: reads secrets.",
+    );
   });
 
   it("never grants Always: nothing is kept in ion's file after a judge's allow", async () => {
@@ -222,7 +230,7 @@ describe("in both modes", () => {
       expect(judged).toEqual([]);
       const open = needs.open();
       expect(open).toHaveLength(1);
-      expect(open[0]!.detail).toBe("changes Codex's settings, which run every time");
+      expect(open[0]!.summary).toContain("It changes Codex's settings, which run every time.");
       expect(await o.allowedItems(hook, "c1")).toEqual([]);
     });
 
@@ -388,7 +396,9 @@ describe("your answers", () => {
       [],
       at("auto"),
     );
-    expect(needs.open()[0]!.choices![0]!.consequence).toBe("This chat, from its next run");
+    expect(needs.open()[0]!.choices![0]!.consequence).toBe(
+      "This chat, from its next run; asks again elsewhere.",
+    );
   });
 
   it("allowing tells who restarts (a server in that chat)", async () => {

@@ -9,7 +9,14 @@ import {
   Pin,
   Square,
 } from "@ion/design-system";
-import type { ChatInfo, IonCard, IonEvent, IonInfo, NeedInfo } from "@ion/schema";
+import {
+  type ChatInfo,
+  type IonCard,
+  type IonEvent,
+  type IonInfo,
+  type NeedInfo,
+  plainText,
+} from "@ion/schema";
 import { useEffect, useState } from "react";
 import { IonAvatar } from "./IonAvatar.js";
 import { IonHead } from "./IonHead.js";
@@ -80,7 +87,7 @@ function Pins({ needs, onOpenChat }: { needs: NeedInfo[]; onOpenChat: (chatId: s
         <b>Needs you</b>
         <span className="ct">{needs.length}</span>
         <span className="sep" />
-        <span className="peek">{first.summary}</span>
+        <span className="peek">{plainText(first.summary)}</span>
         <span className="sp" />
         <ChevronDown />
       </button>
@@ -100,7 +107,7 @@ function Pins({ needs, onOpenChat }: { needs: NeedInfo[]; onOpenChat: (chatId: s
         <div className="pin" key={n.needId}>
           <MessageSquare />
           <span className="g">
-            <b>{n.summary}</b>
+            <b>{plainText(n.summary)}</b>
             <small>{n.projectId && projectName(n.projectId)}</small>
           </span>
           <span />
@@ -176,7 +183,7 @@ function Suggest({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "s
       {...p}
       suggestionId={card.suggestionId}
       title={card.choice}
-      sub={card.question}
+      sub={plainText(card.question)}
       no="No"
       yes="Keep"
       took="Always, for this project"
@@ -193,7 +200,7 @@ function Confirm({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "c
     <AnswerCard
       {...p}
       suggestionId={card.suggestionId}
-      title={card.question}
+      title={plainText(card.question)}
       no="Not now"
       yes={card.yes}
       took={DONE[card.yes] ?? "Done"}

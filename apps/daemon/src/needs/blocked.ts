@@ -1,5 +1,6 @@
 import { basename, dirname } from "node:path";
 import { ALLOWED_SERVICES, type SandboxAllow } from "@ion/adapter-kit";
+import { bold, code } from "@ion/schema";
 import type { Denial } from "../workspace/denials.js";
 
 /**
@@ -174,10 +175,27 @@ export function wantsOf(
     target: shownTarget(i, w),
     ...(i.risky ? { risky: true as const } : {}),
   }));
-  const words = each.map((i) => `${VERBS[i.op]} ${i.target}`);
-  const line =
-    words.length === 1 ? `${who.name} wants to ${words[0]}` : `${who.name} wants to: ${words.join(", ")}`;
-  return { line, wants: { who: who.name, kind: who.kind, items: each } };
+  return {
+    line: `${bold(who.name)} wants to ${byVerb(each)}`,
+    wants: { who: who.name, kind: who.kind, items: each },
+  };
+}
+
+/** "a, b and c": a list in plain words. */
+const listed = (xs: string[]) =>
+  xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
+
+/**
+ * The items as one sentence, each target in a pill, grouped by verb (the question box redesign, the user,
+ * 2026-11-30): "write `~/a` and `~/b`, and start `/bin/tf`". Every item, none hidden (commit security review,
+ * 2026-11-29).
+ */
+function byVerb(items: { op: Item["op"]; target: string }[]): string {
+  const verbs = [...new Set(items.map((i) => VERBS[i.op]))];
+  const groups = verbs.map(
+    (v) => `${v} ${listed(items.filter((i) => VERBS[i.op] === v).map((i) => code(i.target)))}`,
+  );
+  return groups.length < 2 ? (groups[0] ?? "") : `${groups.slice(0, -1).join(", ")}, and ${groups.at(-1)}`;
 }
 
 /** The items in plain words, the first `max` of them and how many more. */

@@ -7,7 +7,7 @@ import {
   type UserConfig,
 } from "@ion/config";
 import { type Backoff, backoff } from "@ion/adapter-kit";
-import { EV, type IonEvent, type NeedInfo, type NotifyKind } from "@ion/schema";
+import { EV, type IonEvent, type NeedInfo, type NotifyKind, plainText } from "@ion/schema";
 import type { MemoryFiles } from "../memory/index.js";
 import { sharedIds } from "../memory/todos.js";
 import { REMIND_AT, remindIfDue } from "../scheduler/reminders.js";
@@ -61,7 +61,11 @@ function itemOf(d: Log, e: IonEvent): Item | null {
   if (e.type === EV.needRaised) {
     const d = e.data as { summary: string; blocked?: boolean; heldFor?: string };
     if (d.heldFor) return null;
-    return { ...base, kind: d.blocked ? "urgent" : "needs", body: line(d.summary) || "A question for you" };
+    return {
+      ...base,
+      kind: d.blocked ? "urgent" : "needs",
+      body: line(plainText(d.summary)) || "A question for you",
+    };
   }
   if (!chat || e.type !== EV.runFinished || endedByIon(d.store, e.runId) || endedOnLimit(d.store, e.runId))
     return null;
@@ -112,7 +116,12 @@ const things = (n: number) => (n === 1 ? "1 thing needs you" : `${n} things need
 const needItem = (n: NeedInfo): Item | null =>
   n.chatId.startsWith("ion:")
     ? null
-    : { kind: n.blocked ? "urgent" : "needs", projectId: n.projectId, chatId: n.chatId, body: n.summary };
+    : {
+        kind: n.blocked ? "urgent" : "needs",
+        projectId: n.projectId,
+        chatId: n.chatId,
+        body: plainText(n.summary),
+      };
 
 /**
  * What quiet hours held, counted when they end: needs still open and runs that gave up, raised in the window after

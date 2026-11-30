@@ -311,6 +311,32 @@ describe("Composer", () => {
     expect(box.disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
   });
+  // The question box redesign (the user, 2026-11-30): while a question is open the message box is dimmed and its
+  // pills out of reach (number keys go to the question), but Stop still works.
+  it("dims the box and its pills while a question waits, and Stop still works", () => {
+    const call = vi.fn(async () => ({ ok: true }));
+    const { container } = render(
+      <Composer
+        client={chatClient(call)}
+        harnesses={[fake]}
+        to={{ chatId: "c1" }}
+        running="r1"
+        locked
+        onSent={() => {}}
+      />,
+    );
+    expect(container.querySelector(".cbox")!.classList.contains("locked")).toBe(true);
+    expect(container.querySelector(".cbox .lk")!.hasAttribute("inert")).toBe(true);
+    const stop = screen.getByRole("button", { name: "Stop" });
+    expect(stop.closest("[inert]")).toBeNull();
+    fireEvent.click(stop);
+    expect(call).toHaveBeenCalledWith("run.interrupt", { runId: "r1" });
+  });
+  it("isn't dimmed with no question", () => {
+    const { container } = compose([fake], vi.fn() as never);
+    expect(container.querySelector(".cbox")!.classList.contains("locked")).toBe(false);
+    expect(container.querySelector(".cbox .lk")!.hasAttribute("inert")).toBe(false);
+  });
 
   // UX tour: a message took seconds to leave the box; it leaves at once, and comes back if ion says no.
   it("clears the box as soon as you send, and puts your words back if ion refuses", async () => {

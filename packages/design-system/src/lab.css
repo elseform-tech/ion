@@ -680,8 +680,7 @@ button.arow:hover{background:var(--hover)}
 .tmore{position:relative}.tmore .pmenu{top:50%;left:auto;right:calc(100% + 4px);transform:translateY(-50%);min-width:120px}
 .trow .s code{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* Tools → Sandbox: each thing you let past ion's sandbox, item by item (the user, 2026-11-29) */
-.qits{display:grid;gap:1px;margin:2px 0 4px;max-height:160px;overflow:auto}.qit{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;padding:1px 0}.qit .lucide{width:13px;height:13px;color:var(--muted);flex-shrink:0}.qit .tg{font-family:var(--mono);font-size:11.5px;color:var(--ink)}.qit.risky .lucide,.qit.risky .tg{color:var(--wait)}
-.allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg,.qq .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);flex:1}.tg{display:inline-flex;min-width:0;max-width:100%;overflow:hidden;vertical-align:bottom}.tg .h{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.tg .t{flex-shrink:0;white-space:nowrap}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}.qhead .qq>.lucide{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
+.allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);flex:1}.tg{display:inline-flex;min-width:0;max-width:100%;overflow:hidden;vertical-align:bottom}.tg .h{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.tg .t{flex-shrink:0;white-space:nowrap}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
 /* Quiet settings (the user, 2026-11-29): a state is an icon with its words on hover; an error sits by its control with its close; a confirmation is a toast that leaves */
@@ -761,6 +760,50 @@ button.arow:hover{background:var(--hover)}
 .qline .why{flex-shrink:1;max-width:45%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--faint);margin:0 6px}
 .qline .ib{width:26px;height:26px}
 .qline .ib .lucide{width:14px;height:14px}
+
+/* lab: the question box above the message box and in ion chief's thread; the message box locked while it waits */
+/* the question box (the user, 2026-11-30): a plain border and a soft shadow, an accent question mark, the question in
+   plain sentences (who or what in bold, a path or a command in a tinted mono pill; never scrolled, never cut), numbered
+   options each with one muted line on its trade-off (the recommended one tinted, with a solid tag), and a "Type here…"
+   field when it takes your words. Click, or press a number twice (once arms it); arrows and Enter; Esc folds it. While
+   it waits the message box is dimmed and out of reach; Stop still works. The same box in ion chief's thread (.qcard). */
+.qbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;background:var(--win);box-shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px -12px rgba(30,40,120,.55);font-size:13px;min-width:0}
+.qbox .qhead{display:flex;gap:8px;align-items:flex-start;min-width:0}
+.qbox .qhead>.lucide-circle-help{flex:none;width:18px;height:18px;margin-top:2px;color:var(--accent)}
+.qtext{margin:0;flex:1;min-width:0;font-size:14.5px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere}
+.qtext b{font-weight:600;color:var(--hl)}
+.qtext code,.qa .qq code{font-family:var(--mono);font-size:.9em;color:var(--hl);background:var(--hl-bg);padding:1px 6px;border-radius:6px}
+.qtext code.risky{color:var(--wait);background:rgba(240,174,76,.12)}
+.qbox.shut .qtext{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qbox .qhead .ib{width:24px;height:24px;margin:-1px -4px 0 0}.qbox .qhead .ib .lucide{width:14px;height:14px}
+.qnote{color:var(--muted);font-size:12.5px;padding-left:26px;margin-top:-6px}
+.qdetail{margin-left:26px;font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--code);border-radius:8px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
+.qdetail.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.qopts{display:grid;gap:4px;list-style:none;margin:0;padding:0 0 0 26px}
+.qopt{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--win);font:inherit;font-size:13px;color:var(--ink);text-align:left}
+.qopt .n{grid-row:span 2;width:22px;height:22px;border-radius:999px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--hl-bg);color:var(--hl);font-variant-numeric:tabular-nums}
+.qopt .lab{font-weight:500;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;overflow-wrap:anywhere}
+.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qopt .rec{font-size:11px;font-weight:600;color:var(--win);background:var(--accent);border-radius:999px;padding:0 7px}
+.qopt:hover{border-color:var(--accent)}
+.qopt.recd{background:var(--hl-bg);border-color:transparent}.qopt.recd:hover{border-color:var(--accent)}
+.qopt.armed{border-color:var(--accent);background:var(--accent-soft)}.qopt.armed .n{background:var(--accent);color:var(--win)}
+.qopt.chosen{border-color:var(--accent);background:var(--accent);color:var(--win)}.qopt.chosen .n{background:var(--win);color:var(--accent)}
+.qopt.chosen .why,.qopt.chosen .rec{color:var(--win);background:transparent}
+.qopt[disabled]{cursor:default}.qopt[disabled]:not(.chosen){opacity:.6}
+@media (prefers-reduced-motion:no-preference){.qopt{transition:background .12s,border-color .12s}}
+.qtype{margin-left:26px;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:5px 8px;background:var(--win);cursor:text}
+.qtype:focus-within{border-color:var(--accent)}
+.qtype>.lucide{flex:none;width:15px;height:15px;color:var(--muted)}
+.qtype input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;padding:2px 0;outline:none}
+.qtype input::placeholder{color:var(--muted)}
+.qtype .k{border:1px solid var(--line);border-radius:5px;padding:1px 3px;width:20px;height:17px}
+.qcard{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;max-width:620px}
+.qcard canvas{width:44px;height:44px}
+.qbox.done{box-shadow:none;gap:6px}.qbox.done .qtext{font-size:13.5px}
+.qdone{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}.qdone .lucide{width:14px;height:14px;color:var(--good)}
+.cbox .lk{display:contents}
+.cbox.locked textarea,.cbox.locked .lk>*{opacity:.45;pointer-events:none}
 
 /* lab: settings: chats at once, times, a shortcut's keys */
 /* settings: General's chats at once (Auto or a number), times typed in a row, a shortcut's keys */
