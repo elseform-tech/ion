@@ -457,7 +457,8 @@ const HANDLERS: Record<string, Handler> = {
  */
 function handoff(t: Timeline, d: D): Timeline {
   if (d.kind === "routed") return { ...t, routed: str(d.text), routedTo: str(d.to) || null };
-  const now = d.kind === "continued" ? { ...t, routed: null, routedTo: null } : t;
+  const on = d.kind === "continued" || d.kind === "recovered";
+  const now = on ? { ...t, routed: null, routedTo: null } : t;
   return push(now, { kind: "ion", tone: "note", text: str(d.text) });
 }
 

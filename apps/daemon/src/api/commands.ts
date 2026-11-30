@@ -71,6 +71,7 @@ import { readAgentRules, ruleCount } from "../access/agent-rules.js";
 import { orderIn, routed, usageNow } from "./routing.js";
 import { estimateFor } from "./estimate.js";
 import type { Handoffs } from "../runs/limit-handoff.js";
+import type { Recoveries } from "../runs/recover.js";
 import type { Outside } from "../needs/outside.js";
 import type { SandboxAsks } from "../needs/sandbox-asks.js";
 
@@ -147,6 +148,8 @@ export type Ctx = {
   caller?: RunScope;
   /** When a chat's agent hits its limit: ion's question, the handoff or the wait. */
   handoffs?: Handoffs;
+  /** A chat an ion started that broke: on the next agent (Plan 26). */
+  recoveries?: Recoveries;
   /** ion's question when its sandbox blocked a hook or a server, and what you let out (the user, 2026-11-29). */
   outside?: Outside;
   /** ion's sandbox decisions and questions (the user, 2026-11-29). */

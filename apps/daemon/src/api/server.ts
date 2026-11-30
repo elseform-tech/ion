@@ -55,6 +55,7 @@ import type { Net } from "../secrets/oauth-net.js";
 import type { Skills } from "../skills/index.js";
 import { openStore } from "./open-store.js";
 import { answersOf, followAsk } from "./answers.js";
+import type { Recoveries } from "../runs/recover.js";
 import type { MemoryFiles } from "../memory/index.js";
 import type { RunAt } from "../needs/blocked-watch.js";
 import { Outside } from "../needs/outside.js";
@@ -279,9 +280,10 @@ function startIons(
     base: () => string;
     ionServers: IonServers;
     memory: MemoryFiles;
+    recoveries: Recoveries;
   },
 ): { ions: Ions; turns: IonTurns; dreams: Dreams } {
-  const { dataDir, grants, base, ionServers, memory, ...deps } = d;
+  const { dataDir, grants, base, ionServers, memory, recoveries, ...deps } = d;
   const ag = ionAgents();
   // Turns start threads through the ions, and the ions think through turns: the ions are made just below.
   const late: { ions?: Ions } = {};
@@ -300,6 +302,8 @@ function startIons(
     routed(d, ag.agents, { projectId, ...o, thread: true });
   const ions = new Ions({ ...deps, turns, agents: ag.agents, agent: ag.agent, route });
   late.ions = ions;
+  // A thread that broke with nothing left to go on with: its ion says how it ended (Plan 26 Task 3g).
+  recoveries.onGaveUp((chatId, status) => ions.reportEnd(chatId, status));
   // A message ion stopped before answering is answered now, so no ion chat shows "Thinking" forever.
   ions.answerUnanswered();
   // ion's dream: it tidies memory overnight, as one of ion's turns (Settings → Memory).
@@ -350,6 +354,7 @@ async function stopWork(ctx: Ctx, turns: IonTurns): Promise<void> {
   await stopSignIns();
   ctx.ions.stop();
   ctx.handoffs?.stop();
+  ctx.recoveries?.stop();
   await ctx.oauth.close();
   await turns.shutdown();
   await ctx.agentChecks?.checks.close();
@@ -416,6 +421,12 @@ function sandboxWiring(
   };
 }
 
+/** A call Auto's judge wasn't sure of, kept for its log; said once in the daemon's log when it's new. */
+function noteUnsure(unsure: UnsureLog, c: GateCall): void {
+  const note = unsure.add({ ...c, input: c.input });
+  if (note) console.warn(note);
+}
+
 /** The data folder, the event store and the services every connection shares. */
 function openState(
   opts: { dataDir: string; configFile: string; secrets?: Secrets; net?: Net; home?: string },
@@ -424,8 +435,8 @@ function openState(
   const { db, store, memory, record } = openStore(opts.dataDir);
   // Made after the run manager it needs; the judge, the gate and runs' questions reach it through this holder.
   const late: { decisions?: Decisions } = {};
-  const { tools, oauth, skills, forRuns, cli, ionBin, ...served } = connectionsOf(opts, { store, db }, late);
-  const { servers, chatServers } = served;
+  const conn = connectionsOf(opts, { store, db }, late);
+  const { tools, oauth, skills, forRuns, cli, ionBin, servers, chatServers } = conn;
   const needs = new NeedsService(store, db);
   const grants = createGrants();
   // The judge, ion's quick model (low-decision work), ion's brain at Medium, and ion's checks of judge models.
@@ -439,10 +450,7 @@ function openState(
   const hooks = startHooks({ store, db, opts, tools, ...sb.forHooks }, { grants, base, bin: ionBin });
   // Your servers for ions' turns: only what reads, as Auto's judge agrees (the user, 2026-11-21).
   const ownNames = (agent: string) => ownServerNames({ tools, skills, configFile: opts.configFile }, agent);
-  const onUnsure = (c: GateCall) => {
-    const note = unsure.add({ ...c, input: c.input });
-    if (note) console.warn(note);
-  };
+  const onUnsure = (c: GateCall) => noteUnsure(unsure, c);
   const ionServers = new IonServers({ ...opts, servers, judge: judgeOn(own, quick), ownNames, onUnsure });
   const picks = { tools, skills, ionServers };
   const runCtx = runCtxOf({ opts, base, late, grants, plugins: pluginHooks(hooks, cli), picks, memory });
@@ -455,18 +463,19 @@ function openState(
     db,
   );
   sb.runs.at = (runId) => runs.runAt(runId);
-  // Your answers to agents' questions, and ion's question when a chat's agent hits its limit.
+  // Your answers to agents' questions, ion's question at a chat's agent's limit, and its broken worker chats going on.
   // Answering an agent's question from your decisions is judgement work: ion's brain (PR #36 re-review, 2026-11-23).
   const answers = { store, db, needs, runs, configFile: opts.configFile, quick: brain, ion: ionQuestions };
-  const { decisions, handoffs } = answersOf(answers);
+  const { decisions, handoffs, recoveries } = answersOf(answers);
   late.decisions = decisions;
-  const { ions, turns, dreams } = startIons({ store, db, ...opts, runs, grants, base, ionServers, memory });
+  const at = { runs, grants, base, ionServers, memory, recoveries };
+  const { ions, turns, dreams } = startIons({ store, db, ...opts, ...at });
   // A routine's time came (or you ran it now): its ion starts its thread.
   const routines = new Routines({ store, db, configFile: opts.configFile, start: ions.routine.bind(ions) });
   const suggestions = chiefSuggestions({ store, db, configFile: opts.configFile, runs, routines, memory });
   const base0 = {
     ...{ configFile: opts.configFile, dataDir: opts.dataDir, startedAt: Date.now(), version: VERSION },
-    ...{ tools, oauth, unsure, ionServers, memory, dreams, handoffs, judges, ...sb.forCtx },
+    ...{ tools, oauth, unsure, ionServers, memory, dreams, handoffs, recoveries, judges, ...sb.forCtx },
     agentChecks: checksBeside(dreams, (tidying) =>
       agentChecking({ store, db, ...opts, grants, base, judges, tidying }),
     ),

@@ -8,6 +8,7 @@ import type { IonQuestions } from "../ions/questions.js";
 import type { NeedsService } from "../needs/index.js";
 import type { RunManager } from "../runs/manager.js";
 import { Handoffs } from "../runs/limit-handoff.js";
+import { Recoveries } from "../runs/recover.js";
 import { Waits } from "../scheduler/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { diffOfChat, harnessInfos } from "./commands.js";
@@ -99,12 +100,28 @@ function limitHandoffs(d: Deps): Handoffs {
 }
 
 /**
+ * A chat an ion started that fails, stalls or isn't done goes on the next ready agent with ion's brief (Plan 26 Task
+ * 3g): the same agents a limit offers, in your order; unattended, so on Auto.
+ */
+function recoveriesOf(d: Deps): Recoveries {
+  return new Recoveries({
+    ...{ store: d.store, db: d.db, label: agentLabel },
+    ready: async () => handoffTargets(d.configFile, await readyForLimit(harnessInfos)),
+    start: async (a, o) =>
+      (await d.runs.ask({ ...a, access: "auto" }, { request: o.request, handoff: true })).runId,
+    changed: async (chatId) => (await diffOfChat(d, chatId)).files,
+    interrupt: (runId) => d.runs.interrupt(runId),
+  });
+}
+
+/**
  * What answers questions in chats: your answer to an agent's goes back into its chat as the next message, on the
  * chat's agent (Decisions); ion's own when a chat's agent hit its limit continues on another or waits (Handoffs).
  */
 export function answersOf(d: Deps & { quick: Parameters<typeof createMatcher>[0]; ion: IonQuestions }): {
   decisions: Decisions;
   handoffs: Handoffs;
+  recoveries: Recoveries;
 } {
   const { runs } = d;
   const decisions = new Decisions({
@@ -116,5 +133,5 @@ export function answersOf(d: Deps & { quick: Parameters<typeof createMatcher>[0]
         .runId,
     requestOf: (runId) => runs.requestOf(runId),
   });
-  return { decisions, handoffs: limitHandoffs(d) };
+  return { decisions, handoffs: limitHandoffs(d), recoveries: recoveriesOf(d) };
 }

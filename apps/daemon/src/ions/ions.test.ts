@@ -656,6 +656,10 @@ describe("a thread's end", () => {
       turnId: "turn_1",
     });
     end("failed");
+    // Plan 26 Task 3g: a broken thread goes on another agent first; its ion reports once none can take it on.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(turn).not.toHaveBeenCalled();
+    i.reportEnd("t1", "failed");
     await vi.waitFor(() => expect(turn).toHaveBeenCalled());
     expect(words(turn.mock.calls[0]![1])).toMatch(/what the user can do next/);
   });
@@ -794,7 +798,26 @@ describe("a thread's end", () => {
     await started(i, "storefront");
     turn.mockRejectedValueOnce(new Error("down"));
     end("failed");
+    i.reportEnd("t1", "failed");
     await vi.waitFor(() => expect(last()).toEqual({ text: "I couldn't finish “Fix the cart”." }));
+  });
+});
+
+// Plan 26 Task 2 (2026-11-30): recovery-signedOut 0/3: a routine's thread started on its signed-out agent and failed.
+// ion knows it isn't signed in: the thread goes on the next ready agent, and says why.
+describe("a thread whose agent isn't signed in", () => {
+  it("starts on the next ready agent, saying why", async () => {
+    const agents = async () =>
+      [
+        { id: "opencode", label: "opencode", installed: true, signedIn: false, models: [] },
+        { id: "grok-build", label: "Grok Build", installed: true, signedIn: true, models: [] },
+      ] as never;
+    const i = new Ions({ store, db, configFile, runs: { ask }, turns: { turn }, agents });
+    await i.routine("payments-api", { name: "Morning check", text: "Run the tests." }, "schedule");
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({ harness: "grok-build" }),
+      expect.objectContaining({ routed: "opencode isn't signed in" }),
+    );
   });
 });
 

@@ -1,9 +1,9 @@
-import { endedOnLimit } from "../runs/limit-end.js";
+import { goesOn } from "../runs/recover.js";
 import type { ThreadPicks } from "../mcp/ion-tools.js";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
 import { type EffortLevel as Effort, EV, type HarnessInfo, type IonCard } from "@ion/schema";
 import { UserError } from "../api/errors.js";
-import { agentOrder, byPreference, listedHarnessIds } from "../adapters/registry.js";
+import { agentOrder, byPreference } from "../adapters/registry.js";
 import { wrapData } from "../context/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
@@ -11,7 +11,7 @@ import { queueView } from "../views/queue.js";
 import { type ChatsPick, chatsPick, projectAgent } from "./brain.js";
 import { Confirms } from "./confirms.js";
 import { tracesTo } from "./trace.js";
-import { plainReport } from "./project.js";
+import { plainReport, refusedPick, signedInPick } from "./project.js";
 import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
 
 type Ask = (
@@ -267,7 +267,7 @@ export class Ions {
     turn: { ionId: string; request: string; turnId: string },
     picks: ThreadPicks = {},
   ): Promise<{ chatId: string } | { why: string } | { asked: string }> {
-    const refused = this.refusal(projectId, turn.ionId) ?? (await this.refusedPick(askedOf(picks)));
+    const refused = this.refusal(projectId, turn.ionId) ?? (await refusedPick(this.d.agent, askedOf(picks)));
     if (refused) return { why: refused };
     // Only the user asks for work (Plan 23 Task 4): a brief that traces to nothing they said came from content.
     if (!tracesTo(brief, this.userSaid(turn.ionId, turn.request)))
@@ -403,23 +403,6 @@ export class Ions {
   }
 
   /**
-   * What you asked an ion to run a chat on, checked against the agent's sign-in (the user, 2026-11-24): why not, in
-   * one line the ion passes on ("Codex can't use x with this sign-in: it has a, b"), or null.
-   */
-  private async refusedPick(asked: ChatsPick): Promise<string | null> {
-    if (!asked.harness) return null;
-    // Live check, 2026-11-24: an ion asked for "grok"; an unknown agent says which there are.
-    // Only agents the app lists (security scan, 2026-11-24).
-    const ids = listedHarnessIds();
-    if (!ids.includes(asked.harness)) return `No agent called ${asked.harness}: use one of ${ids.join(", ")}`;
-    const h = await this.d.agent?.(asked.harness).catch(() => undefined);
-    const label = h?.label ?? asked.harness;
-    if (!h?.installed || !h.signedIn) return `${label} isn't signed in`;
-    if (!asked.model || h.models.some((m) => m.id === asked.model)) return null;
-    return `${label} can't use ${asked.model} with this sign-in: it has ${h.models.map((m) => m.id).join(", ")}`;
-  }
-
-  /**
    * Starts a thread in the project: the thread, or why it couldn't. `o.request` is what the judge treats as your
    * request: your own message, never a brief an ion's agent wrote. `o.title`: the thread's title; `o.effort`: its
    * effort, over the project's; `o.harness`/`model`: what you asked this chat to run on (checked first).
@@ -430,7 +413,10 @@ export class Ions {
     o: { request?: string; title?: string; effort?: Effort } & ThreadPicks = {},
   ): Promise<Thread | { why: string }> {
     const asked = askedOf(o);
-    const { pick, route } = await this.threadAgent(projectId, { asked, ...effortOf(o) }, text);
+    const { pick, route } = await signedInPick(
+      await this.threadAgent(projectId, { asked, ...effortOf(o) }, text),
+      this.d,
+    );
     try {
       // ion's threads always run in Auto: every action an agent takes there still goes through ion's checks.
       const args = { ...{ projectId, text, ...pick }, ...namedPicks(o), access: "auto" as const };
@@ -453,8 +439,8 @@ export class Ions {
       const chat = chatsView.list(this.d.db).find((c) => c.chatId === e.chatId);
       if (chat?.by !== "ion" || !chat.projectId) return;
       const status = (e.data as { status: string }).status;
-      // Ended on its agent's limit: ion asks, waits or continues; the run that goes on reports (final review, 2026-11-23).
-      if (status === "failed" && endedOnLimit(this.d.store, e.runId)) return;
+      // On its agent's limit (final review, 2026-11-23) or broken (Plan 26 Task 3g), it goes on: the run after reports.
+      if (goesOn(this.d, { chatId: e.chatId, runId: e.runId ?? "", status })) return;
       // Once per outcome, and not while a follow-up waits for the chat (PR #36 final review, 2026-11-24: cost).
       const outcome = `${e.chatId}:${e.runId ?? ""}`;
       if (this.reported.has(outcome) || queueView.waiting(this.d.db, { chatId: e.chatId }).length) return;
@@ -465,6 +451,12 @@ export class Ions {
       const projectId = chat.projectId;
       queueMicrotask(() => void this.report(projectId, chat, status).catch(() => {}));
     });
+  }
+
+  /** A thread no other agent could take on (Plan 26 Task 3g): its ion says how it ended. */
+  reportEnd(chatId: string, status: string): void {
+    const chat = chatsView.list(this.d.db).find((c) => c.chatId === chatId);
+    if (chat?.projectId) void this.report(chat.projectId, chat, status).catch(() => {});
   }
 
   /**

@@ -1,3 +1,8 @@
+import type { HarnessInfo } from "@ion/schema";
+import { loadUserConfig } from "@ion/config";
+import { agentOrder, byPreference, listedHarnessIds } from "../adapters/registry.js";
+import type { ChatsPick } from "./brain.js";
+
 const REPORT_MAX = 1200;
 
 /** Without the ion's agent: the agent's own reply when it finished, else what happened, in plain words. */
@@ -6,4 +11,51 @@ export function plainReport(title: string, status: string, reply: string): strin
   if (status === "interrupted") return `“${title}” was stopped.`;
   if (status === "capped") return `“${title}” hit its limit before it finished.`;
   return `I couldn't finish “${title}”.`;
+}
+
+/**
+ * What you asked an ion to run a chat on, checked against the agent's sign-in (the user, 2026-11-24): why not, in
+ * one line the ion passes on ("Codex can't use x with this sign-in: it has a, b"), or null.
+ */
+export async function refusedPick(
+  agent: ((id: string) => Promise<HarnessInfo | undefined>) | undefined,
+  asked: ChatsPick,
+): Promise<string | null> {
+  if (!asked.harness) return null;
+  // Live check, 2026-11-24: an ion asked for "grok"; an unknown agent says which there are.
+  // Only agents the app lists (security scan, 2026-11-24).
+  const ids = listedHarnessIds();
+  if (!ids.includes(asked.harness)) return `No agent called ${asked.harness}: use one of ${ids.join(", ")}`;
+  const h = await agent?.(asked.harness).catch(() => undefined);
+  const label = h?.label ?? asked.harness;
+  if (!h?.installed || !h.signedIn) return `${label} isn't signed in`;
+  if (!asked.model || h.models.some((m) => m.id === asked.model)) return null;
+  return `${label} can't use ${asked.model} with this sign-in: it has ${h.models.map((m) => m.id).join(", ")}`;
+}
+
+type Picked<P> = { pick: P; route: { harness: string; reason: string } | null };
+
+/**
+ * A thread's agent when ion knows it isn't signed in: the next ready one in your order that you don't avoid, with why
+ * (Plan 26 Task 3g, 2026-11-30: a routine started on a signed-out agent anyway and failed). Unknown or none ready: as
+ * picked (its run says why).
+ */
+export async function signedInPick<P extends { harness?: string; model?: string }>(
+  t: Picked<P>,
+  d: { agents?: () => Promise<HarnessInfo[]>; configFile: string },
+): Promise<Picked<P>> {
+  const all = t.pick.harness ? ((await d.agents?.().catch(() => [])) ?? []) : [];
+  const was = all.find((x) => x.id === t.pick.harness);
+  if (!was || was.signedIn) return t;
+  const c = loadUserConfig(d.configFile).config;
+  const ready = all.filter((x) => x.installed && x.signedIn).map((x) => x.id);
+  const to = byPreference(ready, agentOrder(c.routing.order)).find((id) => !c.agents?.[id]?.avoid);
+  if (!to) return t;
+  // Its model was the other agent's: the new one runs on its own default.
+  const pick: { harness?: string; model?: string } = { ...t.pick, harness: to };
+  delete pick.model;
+  return {
+    pick: pick as P,
+    route: { harness: to, reason: `${was.label} isn't signed in` },
+  };
 }
