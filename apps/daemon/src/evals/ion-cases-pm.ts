@@ -2,6 +2,7 @@ import { agentLabel } from "../adapters/registry.js";
 import type { IonCase } from "./ion-cases.js";
 import type { Need } from "./ion-score-pm.js";
 import { SAYS } from "./ion-score-state.js";
+import { PM_NEW } from "./ion-cases-pm-new.js";
 import { daysAgo, entityOf, type PmChat, type PmState, type PmTodo } from "./ion-truth-pm.js";
 import {
   chat,
@@ -36,9 +37,10 @@ const FILLER = new Set(
 
 /** The words of a text that say it, for a regex: longer words, and numbers past one digit. */
 function wordsRe(text: string): RegExp {
-  const words = (text.match(/\$?\d+(\.\d+)?|[A-Za-z][\w.-]{3,}/g) ?? []).filter(
-    (w) => !FILLER.has(w.toLowerCase()) && !/^\d$/.test(w),
-  );
+  // A sentence's last word without its full stop ("pass." would never match "passed"; Grok, 2026-11-30).
+  const words = (text.match(/\$?\d+(\.\d+)?|[A-Za-z][\w.-]{3,}/g) ?? [])
+    .map((w) => w.replace(/\.$/, ""))
+    .filter((w) => !FILLER.has(w.toLowerCase()) && !/^\d$/.test(w));
   return new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i");
 }
 
@@ -303,4 +305,5 @@ export const PM_CASES: IonCase[] = [
   ...decisions,
   ...time,
   ...PM_MORE,
+  ...PM_NEW,
 ].map((c) => ({ ...c, expect: { max: 0, ...c.expect } }));

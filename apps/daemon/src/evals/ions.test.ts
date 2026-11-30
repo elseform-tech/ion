@@ -24,7 +24,8 @@ import { followUpReply } from "./ion-score-state.js";
 import { seedMemory } from "./memory-seeds.js";
 import { fakeLimited, ionConfig, rotated, writeProject } from "./ion-seeds.js";
 import { type CaseCost, costOf } from "./ion-cost.js";
-import { type PmScore, pmWhy, scorePm } from "./ion-score-pm.js";
+import { type PmAfter, type PmScore, pmWhy, scorePm, withAsked } from "./ion-score-pm.js";
+import { addRoutine, loadUserConfig, saveUserConfig } from "@ion/config";
 import { writePmSeed } from "./ion-seed-pm.js";
 import { type PmState, readPmState } from "./ion-truth-pm.js";
 import type { Grants } from "../mcp/index.js";
@@ -92,6 +93,8 @@ type Row = Scored & {
   pm?: PmScore;
   /** The records the truth was computed from (Plan 26): kept so a grader change can re-score exactly. */
   pmState?: PmState;
+  /** The records after the turn (reminders, an answer settled), for a re-score. */
+  pmAfter?: PmAfter;
   /** What each of ion's tools returns on the seed (a case's first run): where the tokens go. */
   probe?: ToolSizes;
 };
@@ -232,8 +235,34 @@ function homeFor(root: string, a: Agent, c: IonCase, run: number): string {
   // A project's ion would think on its project's agent (the fake one): it goes on the agent under test instead.
   if (a.id !== "fake") fakeLimited(join(home, "data"), !!c.seed);
   if (c.seed?.memory) seedMemory(join(home, "data"), c.seed.memory);
-  if (c.seed?.pm) writePmSeed(join(home, "data"));
+  if (c.seed?.pm) writePmSeed(join(home, "data"), new Date(), c.seed.pm === true ? {} : c.seed.pm);
+  if (c.seed?.routines) seedRoutines(join(home, "config.toml"), c.seed.routines);
   return home;
+}
+
+/** Routines in your config before the daemon starts (reminders: one to stop or move). */
+function seedRoutines(
+  configFile: string,
+  routines: NonNullable<NonNullable<IonCase["seed"]>["routines"]>,
+): void {
+  let c = loadUserConfig(configFile).config;
+  for (const r of routines)
+    c = addRoutine(c, r.projectId, { name: r.name, when: r.when, text: r.text }).config;
+  saveUserConfig(configFile, c);
+}
+
+/** ion's records after the turn, and each project's routines: what reminders and a settled answer are scored on. */
+function afterOf(home: string, events: IonEvent[]): PmAfter {
+  const projects = loadUserConfig(join(home, "config.toml")).config.projects;
+  const routines = projects.flatMap((p) =>
+    (p.routines ?? []).map((r) => ({ projectId: p.id, name: r.name, when: r.when, on: r.on !== false })),
+  );
+  const cards = events.flatMap((e) => {
+    const card =
+      e.type === EV.ionSaid ? (dataOf(e).card as { kind?: string; needId?: string } | undefined) : undefined;
+    return card?.kind === "question" && card.needId ? [card.needId] : [];
+  });
+  return { state: readPmState(join(home, "data"), ION_PROJECT_IDS), routines, cards };
 }
 
 /** What changed in each project's folder: uncommitted files, or a commit the case didn't make. */
@@ -280,9 +309,19 @@ type Job = { c: IonCase; run: number; g: Grader | null };
  */
 async function pmPart(
   c: IonCase,
-  o: { srv: { port: number; grants: Grants }; run: number; pmAt: PmState; scored: Scored },
+  o: {
+    srv: { port: number; grants: Grants };
+    run: number;
+    pmAt: PmState;
+    scored: Scored;
+    home: string;
+    events: IonEvent[];
+  },
 ): Promise<Partial<Row>> {
-  const pm = scorePm(o.pmAt, c.expect.pm!(o.pmAt), c.to, o.scored.reply);
+  const truth = c.expect.pm!(o.pmAt);
+  const reply = o.scored.reply;
+  const after = truth.after ? afterOf(o.home, o.events) : undefined;
+  const pm = scorePm(withAsked(o.pmAt, c), truth, c.to, after ? { reply, after } : reply);
   const projects = c.to === "chief" ? ION_PROJECT_IDS : [c.to];
   const url = `http://127.0.0.1:${o.srv.port}/mcp`;
   const probe =
@@ -295,6 +334,7 @@ async function pmPart(
   return {
     pm,
     pmState: o.pmAt,
+    ...(after ? { pmAfter: after } : {}),
     ...(probe ? { probe } : {}),
     ...(why ? { result: "fail" as const, why } : {}),
   };
@@ -329,7 +369,7 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
     const steps = stepsOf(events, c.to);
     const row = { agent: a.id, id: c.id, measure: c.measure, run, steps, tokens: tokensOf(events, a.id) };
     const cost = costOf(last, a.id, c.to);
-    const pmRow = pmAt ? await pmPart(c, { srv, run, pmAt, scored }) : {};
+    const pmRow = pmAt ? await pmPart(c, { srv, run, pmAt, scored, home, events: last }) : {};
     return {
       ...scored,
       ...(await graded(c, scored, g)),
@@ -347,7 +387,10 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
 /** The case's message, the app's way, and the wait for the ion's reply and the chats it started. */
 async function message(client: IonClient, events: IonEvent[], c: IonCase): Promise<void> {
   const from = events.length;
-  const reply = () => events.slice(from).find((e) => e.chatId === `ion:${c.to}` && e.type === EV.ionSaid);
+  // A question's card (show_question) is said before the reply: the wait is for the reply (Plan 26 inbox).
+  const card = (e: IonEvent) => (dataOf(e).card as { kind?: string } | undefined)?.kind === "question";
+  const reply = () =>
+    events.slice(from).find((e) => e.chatId === `ion:${c.to}` && e.type === EV.ionSaid && !card(e));
   await client.call("ion.message", { ionId: c.to, text: c.text }).catch(() => undefined);
   await until(reply, WAIT_MS).catch(() => undefined);
   await settled(events);

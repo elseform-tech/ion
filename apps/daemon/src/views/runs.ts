@@ -9,6 +9,10 @@ export type RunRow = {
   model: string | null;
   startedAt: string | null;
   finishedAt: string | null;
+  /** What its tries' reports added up to, in dollars (null: none said). */
+  cost: number | null;
+  /** The last error it reported (its words), if any. */
+  error: string | null;
 };
 
 export type RunSince = {
@@ -20,6 +24,51 @@ export type RunSince = {
 };
 
 const ended = new Set<string>(RUN_END_STATUSES);
+
+type Apply = (db: Db, e: IonEvent, d: Record<string, unknown>) => void;
+
+const started: Apply = (db, e, d) => {
+  const run = e.type === EV.runStarted;
+  db.prepare(
+    `INSERT INTO view_runs (run_id, chat_id, status, harness, model, started_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (run_id) DO UPDATE SET status = excluded.status,
+       harness = coalesce(excluded.harness, harness), model = coalesce(excluded.model, model),
+       started_at = coalesce(excluded.started_at, started_at)`,
+  ).run(
+    e.runId,
+    e.chatId,
+    run ? "running" : "queued",
+    (d.harness as string) ?? null,
+    (d.model as string) ?? null,
+    run ? e.ts : null,
+  );
+};
+
+/** What each event does to its run's row. */
+const ON: Partial<Record<string, Apply>> = {
+  [EV.runQueued]: started,
+  [EV.runStarted]: started,
+  [EV.usageReported]: (db, e, d) => {
+    if (typeof d.costUsd === "number")
+      db.prepare("UPDATE view_runs SET cost = coalesce(cost, 0) + ? WHERE run_id = ?").run(
+        d.costUsd,
+        e.runId,
+      );
+  },
+  // Its last error, in its words (Plan 26 Task 3: why a run failed reaches ions).
+  [EV.error]: (db, e, d) => {
+    if (typeof d.message === "string")
+      db.prepare("UPDATE view_runs SET error = ? WHERE run_id = ?").run(d.message.slice(0, 500), e.runId);
+  },
+  [EV.runFinished]: (db, e, d) => {
+    if (ended.has(d.status as string))
+      db.prepare("UPDATE view_runs SET status = ?, finished_at = ? WHERE run_id = ?").run(
+        d.status,
+        e.ts,
+        e.runId,
+      );
+  },
+};
 
 /** One row per run: its latest status. */
 /** Some chats' runs over the last 30 days: how many, how many succeeded, their cost, and runs per day (oldest first). */
@@ -35,46 +84,20 @@ export const runsView: View & {
   since(db: Db, chatIds: string[], since: string): RunSince[];
 } = {
   name: "runs",
-  version: 2,
+  // 3: each run's last error (Plan 26 Task 3: a failure's reason reaches ions).
+  version: 3,
   tables: ["view_runs"],
   migrate(db) {
     db.exec(`CREATE TABLE IF NOT EXISTS view_runs (
       run_id TEXT PRIMARY KEY, chat_id TEXT, status TEXT NOT NULL,
-      harness TEXT, model TEXT, started_at TEXT, finished_at TEXT, cost REAL)`);
+      harness TEXT, model TEXT, started_at TEXT, finished_at TEXT, cost REAL, error TEXT)`);
     db.exec("CREATE INDEX IF NOT EXISTS view_runs_chat ON view_runs (chat_id)");
   },
   reset(db) {
     db.exec("DELETE FROM view_runs");
   },
   apply(db, e: IonEvent) {
-    if (!e.runId) return;
-    const d = e.data as Record<string, unknown>;
-    if (e.type === EV.runQueued || e.type === EV.runStarted) {
-      db.prepare(
-        `INSERT INTO view_runs (run_id, chat_id, status, harness, model, started_at) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (run_id) DO UPDATE SET status = excluded.status,
-           harness = coalesce(excluded.harness, harness), model = coalesce(excluded.model, model),
-           started_at = coalesce(excluded.started_at, started_at)`,
-      ).run(
-        e.runId,
-        e.chatId,
-        e.type === EV.runStarted ? "running" : "queued",
-        (d.harness as string) ?? null,
-        (d.model as string) ?? null,
-        e.type === EV.runStarted ? e.ts : null,
-      );
-    } else if (e.type === EV.usageReported && typeof d.costUsd === "number") {
-      db.prepare("UPDATE view_runs SET cost = coalesce(cost, 0) + ? WHERE run_id = ?").run(
-        d.costUsd,
-        e.runId,
-      );
-    } else if (e.type === EV.runFinished && ended.has(d.status as string)) {
-      db.prepare("UPDATE view_runs SET status = ?, finished_at = ? WHERE run_id = ?").run(
-        d.status,
-        e.ts,
-        e.runId,
-      );
-    }
+    if (e.runId) ON[e.type]?.(db, e, e.data as Record<string, unknown>);
   },
   stats(db, chatIds, now) {
     const since = new Date(now.getTime() - DAYS * DAY_MS).toISOString();
@@ -112,7 +135,7 @@ export const runsView: View & {
     return db
       .prepare(
         `SELECT run_id AS runId, chat_id AS chatId, status, harness, model, started_at AS startedAt,
-                finished_at AS finishedAt FROM view_runs ORDER BY run_id`,
+                finished_at AS finishedAt, cost, error FROM view_runs ORDER BY run_id`,
       )
       .all() as RunRow[];
   },

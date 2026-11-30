@@ -5,12 +5,13 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { DEFAULT_CONFIG, loadUserConfig, saveUserConfig } from "@ion/config";
-import type { NewEvent, SkillInfo } from "@ion/schema";
+import { ION_ION_TOOLS, type NewEvent, type SkillInfo } from "@ion/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFiles } from "../memory/index.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import type { McpServer } from "../tools/index.js";
 import { allViews } from "../views/index.js";
+import { needsView } from "../views/needs.js";
 import { ionInstructions } from "../ions/instructions.js";
 import { createGrants, createMcpHandler, type Grants } from "./index.js";
 
@@ -74,6 +75,10 @@ function yourToolsFixture(dirs: string[]) {
 
 const put = (e: Omit<NewEvent, "origin">) => store.append({ origin: "daemon", ...e } as NewEvent);
 const ALL = ["app", "shop", "private", "default"];
+const need = (needId: string, summary: string) => ({
+  ...{ needId, requestId: `q-${needId}`, kind: "ask", summary, detail: null, dedupeKey: needId },
+  choices: [{ label: "Allow", consequence: "" }],
+});
 
 beforeEach(async () => {
   db = openDb(":memory:");
@@ -147,6 +152,62 @@ describe("ion tools", () => {
     expect(tools.map((t) => t.name)).toEqual(["check"]);
     expect(text(await c.callTool({ name: "check", arguments: {} }))).toBe("f00d");
     await c.close();
+  });
+
+  // Plan 26 live run, 2026-11-30 (opencode): chat_list was refused at ion's gate ("An ion only reads; a chat does the
+  // work"): a tool ions get that the gate's list doesn't name. Every tool an ion's key lists is one the gate lets through.
+  it("every tool an ion gets is one ion's gate knows", async () => {
+    for (const c of [await chief(), await shopIon()]) {
+      for (const t of (await c.listTools()).tools) expect(ION_ION_TOOLS, t.name).toContain(t.name);
+      await c.close();
+    }
+  });
+
+  // Plan 26 eval finding, 2026-11-30: ion chief started a new chat to run what an approval waited on. Commit review,
+  // 2026-11-30: an ion must never answer one from its reading of your words ("don't allow that", "should I allow it?",
+  // another item named would have approved). show_question shows the item's own card in the ion's thread; nothing is
+  // settled by the ion, only in a project it may see, never in a report.
+  it("show_question shows a question's card and settles nothing, in a project it may see only", async () => {
+    put({ chatId: "c2", runId: "r9", type: "need.raised", data: need("n2", "Allow npm publish?") });
+    put({ chatId: "c3", runId: "r8", type: "need.raised", data: need("n3", "Allow deploy?") });
+    const show = vi.fn();
+    const handle = createMcpHandler({
+      store,
+      db,
+      grants,
+      memory,
+      configFile,
+      startThread,
+      showQuestion: show,
+    });
+    const srv = createServer((req, res) => void handle(req, res));
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const port = (srv.address() as { port: number }).port;
+    const call = async (k: string, args: Record<string, unknown>) => {
+      const c = new Client({ name: "t", version: "0" });
+      const headers = { Authorization: `Bearer ${k}` };
+      await c.connect(
+        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+          requestInit: { headers },
+        }),
+      );
+      const r = await c.callTool({ name: "show_question", arguments: args });
+      await c.close();
+      return r;
+    };
+    const chiefKey = grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId: "a1" });
+    expect(text(await call(chiefKey, { needId: "n2" }))).toContain("click");
+    expect(show).toHaveBeenCalledWith("chief", "n2");
+    expect(await call(chiefKey, { needId: "n3" })).toMatchObject(NOT_ALLOWED);
+    const report = grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId: "a2", report: true });
+    expect((await call(report, { needId: "n2" })) as { isError?: boolean }).toMatchObject({ isError: true });
+    expect(show).toHaveBeenCalledTimes(1);
+    // Whatever the ion was told ("don't allow that", "should I allow it?"), nothing is answered: both still wait.
+    expect(needsView.open(db).map((n) => n.needId)).toEqual(expect.arrayContaining(["n2", "n3"]));
+    const names = (await (await chief()).listTools()).tools.map((t) => t.name);
+    expect(names.filter((n) => /answer|settle|resolve/.test(n))).toEqual([]);
+    srv.closeAllConnections();
+    await new Promise((r) => srv.close(r));
   });
 
   it("ion chief's key lists only projects shared with ion, never default", async () => {
@@ -271,6 +332,12 @@ describe("ion tools", () => {
     expect(await c.callTool({ name: "open_needs", arguments: { projectId: "app" } })).toMatchObject(
       NOT_ALLOWED,
     );
+    // chat_list (Plan 26 Task 3): its own chats only.
+    expect(text(await c.callTool({ name: "chat_list", arguments: {} }))).toContain('"Two"');
+    expect(text(await c.callTool({ name: "chat_list", arguments: {} }))).not.toContain('"One"');
+    expect(await c.callTool({ name: "chat_list", arguments: { projectId: "app" } })).toMatchObject(
+      NOT_ALLOWED,
+    );
     await c.close();
   });
 
@@ -373,6 +440,7 @@ describe("ion tools", () => {
       );
       expect((await r.listTools()).tools.map((t) => t.name).sort()).toEqual([
         "chat_history",
+        "chat_list",
         "decisions",
         "memory_index",
         "memory_read",
@@ -395,6 +463,7 @@ describe("ion tools", () => {
     const names = (await c.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
       "chat_history",
+      "chat_list",
       "decisions",
       "memory_forget",
       "memory_index",
@@ -407,6 +476,7 @@ describe("ion tools", () => {
       "propose_hook",
       "search_chats",
       "set_chats_model",
+      "show_question",
       "start_thread",
       "tools",
     ]);

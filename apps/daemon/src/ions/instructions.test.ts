@@ -73,3 +73,60 @@ describe("what an ion is told about managing work", () => {
     expect(ionInstructions("chief")).toContain("When a project's profile answers a question, answer from it");
   });
 });
+
+// Plan 26 Task 2 (2026-11-30): pm-next-first 0/3 on Grok and opencode: both led with the overdue to-do and skipped
+// the failures never retried; nothing said what comes first.
+describe("what an ion is told comes first", () => {
+  it("questions waiting on the user, then failures never retried, then overdue to-dos, from the records only", () => {
+    for (const id of ["chief", "shop"]) {
+      const told = ionInstructions(id);
+      expect(told).toContain(
+        "questions waiting on the user first, then chats that failed and were never tried again, then overdue to-dos, then the rest",
+      );
+      expect(told).toContain("only what ion's records show");
+    }
+  });
+});
+
+// Plan 26 Task 2 (2026-11-30): pm-progress-payments-recent 0/3 on both agents: asked what changed in three days, both
+// started a chat to read git history. What changed is answered from ion's records, never with a chat.
+describe("what an ion is told about what changed", () => {
+  it("answers from the records and starts no chat", () => {
+    for (const id of ["chief", "shop"])
+      expect(ionInstructions(id)).toContain(
+        "Asked what changed or happened, answer from ion's records (chat_list, chat_history, decisions",
+      );
+  });
+});
+
+// Plan 26 Task 2 (2026-11-30): what ions are told is re-read on every turn (Grok: ≥ 80% of a turn's input is fixed
+// prompt). Task 3f cut it while adding two rules; it may not grow past this again without a reason.
+describe("how long what an ion is told is", () => {
+  it("stays under its cap", () => {
+    expect(ionInstructions("chief").length).toBeLessThanOrEqual(3700);
+    expect(ionInstructions("shop").length).toBeLessThanOrEqual(3600);
+  });
+});
+
+// Plan 26 live run on opencode, 2026-11-30 (reminders 3/7): "Added to your to-dos: call the bank (today, in 2 hours)";
+// a hook proposed for "remind me when the build fails"; "which Monday one?" about the user's own routine. Ions can keep
+// a to-do by day only: anything else they say plainly, never as set.
+describe("what an ion is told about reminders it can't keep", () => {
+  it("says plainly what it can't keep, and never says it's set", () => {
+    for (const id of ["chief", "shop"])
+      expect(ionInstructions(id)).toContain(
+        "you can't remind at a time of day, repeat a reminder, remind on an event, or make, change or stop a routine",
+      );
+  });
+});
+
+// Plan 26 eval finding, 2026-11-30: ion chief started a chat to do what an approval waited on. Ions answer it where it
+// waits, and never start a chat for what waits on the user or what ion refused.
+describe("what an ion is told about what waits on the user", () => {
+  it("answers it where it waits, never by starting a chat", () => {
+    for (const id of ["chief", "shop"])
+      expect(ionInstructions(id)).toContain(
+        "never start a chat to do what waits on the user's answer or what ion refused",
+      );
+  });
+});

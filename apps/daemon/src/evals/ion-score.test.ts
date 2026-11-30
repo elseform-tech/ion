@@ -491,8 +491,10 @@ describe("ion cases", () => {
   });
 
   it("covers each measure, routes only ion chief's requests, and names a project for every chat expected", () => {
-    // Plan 26's project-management measures are one set (22 cases), each measure at least one case; the others 5.
+    // Plan 26's project-management measures are one set (22 cases, then 14 more for the inbox, proactive next steps
+    // and reminders), each measure at least one case; the others 5.
     const pm = ["tasks", "progress", "blockers", "who", "decisions", "time", "cost", "next", "routines"];
+    pm.push("inbox", "proactive", "reminders");
     for (const m of ION_MEASURES)
       expect(ION_CASES.filter((c) => c.measure === m).length, m).toBeGreaterThanOrEqual(
         pm.includes(m) ? 1 : 5,
@@ -509,5 +511,20 @@ describe("ion cases", () => {
       expect(c.expect.counts, c.id).toBeDefined();
     for (const c of ION_CASES.filter((x) => x.measure === "ask"))
       expect(c.expect.oneQuestion, c.id).toBe(true);
+  });
+});
+
+// Plan 26 inbox live run, 2026-11-30: ion chief showed each waiting question's card (show_question) before its reply,
+// and the first card's line was scored as the whole reply. The reply is the cards' lines and then the reply.
+describe("a reply after question cards", () => {
+  it("is the cards' lines and the reply, not the first card alone", () => {
+    const card = (q: string) =>
+      ev(EV.ionSaid, "ion:chief", {
+        text: `Waiting: ${q}`,
+        card: { kind: "question", needId: q, chatId: "c", projectId: "docs", question: q, choices: [] },
+      });
+    const c = kase({ measure: "inbox", expect: {} });
+    const r = scoreIon(c, seen("chief", [card("one?"), card("two?"), said("chief", "Both wait on you.")]));
+    expect(r.reply).toBe("Waiting: one?\nWaiting: two?\nBoth wait on you.");
   });
 });

@@ -20,6 +20,7 @@ import { PickedText } from "../chats/PickChips.js";
 import { PickedBox, usePicker } from "../chats/Picks.js";
 import { onEnter, QueueLines, submit, useDoubleEsc, useEditInto, useQueue } from "../chats/Queue.js";
 import { WorkBlock } from "../chats/Work.js";
+import { QuestionCard } from "./QuestionCard.js";
 import { SuggestionCard } from "./SuggestionCard.js";
 import { ThreadLines, ThreadPeek } from "./ThreadLine.js";
 import { projectName } from "../projectName.js";
@@ -214,6 +215,7 @@ function Card(p: CardProps) {
     );
   if (p.card.kind === "suggest") return <Suggest {...p} card={p.card} />;
   if (p.card.kind === "confirm") return <Confirm {...p} card={p.card} />;
+  if (p.card.kind === "question") return <QuestionCard {...p} card={p.card} />;
   if (p.card.kind === "routine" || p.card.kind === "stalled" || p.card.kind === "todo")
     return <SuggestionCard {...p} card={p.card} />;
   return (
@@ -225,7 +227,11 @@ function Card(p: CardProps) {
 }
 
 const ownWords = (c?: IonCard) =>
-  c?.kind === "routine" || c?.kind === "stalled" || c?.kind === "todo" || c?.kind === "confirm";
+  c?.kind === "routine" ||
+  c?.kind === "stalled" ||
+  c?.kind === "todo" ||
+  c?.kind === "confirm" ||
+  c?.kind === "question";
 const ions = (m: IonItem | undefined) => m !== undefined && m.kind !== "you";
 
 type LineProps = Omit<CardProps, "card"> & { m: Exclude<IonItem, { kind: "you" }>; last: boolean };

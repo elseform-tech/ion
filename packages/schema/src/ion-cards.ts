@@ -61,6 +61,16 @@ export const IonCardSchema = z.discriminatedUnion("kind", [
     question: z.string().min(1),
     yes: z.string().min(1),
   }),
+  // Plan 26 eval finding, 2026-11-30: a question waiting on you, shown in an ion's thread when you ask about it, with
+  // its own choices; your click answers it where it waits (need.answer), never the ion.
+  z.object({
+    kind: z.literal("question"),
+    needId: z.string(),
+    chatId: z.string(),
+    projectId: z.string(),
+    question: z.string().min(1),
+    choices: z.array(z.string().min(1)).max(4),
+  }),
   z.object({
     kind: z.literal("todo"),
     suggestionId: z.string(),

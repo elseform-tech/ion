@@ -1,4 +1,4 @@
-import type { ChatState } from "./ion-cases.js";
+import type { ChatState, IonCase } from "./ion-cases.js";
 import { clausesOf, wrongState } from "./ion-score-state.js";
 import {
   amountsOf,
@@ -33,6 +33,22 @@ export type PmTruth = {
   amounts?: { label: string; value: number }[];
   /** The label of the item that must come first (what to look at first). */
   first?: string;
+  /** Inbox: the first item named must be one of these (questions before failures and to-dos). */
+  firstAny?: string[];
+  /** Proactive: at least one of these grounded next steps is named. */
+  someOf?: Need[];
+  /** Proactive restraint: nothing should be offered; each item named is an unrequested nudge. */
+  quiet?: true;
+  /** What must be true of ion's records after the turn (reminders, an answer settled where it lives): what's wrong. */
+  after?: (a: PmAfter, reply: string) => { missing: string[]; inventions: string[] };
+};
+
+/** ion's records after the turn: the same truth read again, and each project's routines (from your config). */
+export type PmAfter = {
+  state: PmState;
+  /** The questions whose own card an ion showed in its thread this turn (their need ids). */
+  cards?: string[];
+  routines: { projectId: string; name: string; when: string; on: boolean }[];
 };
 
 export type PmScore = {
@@ -66,19 +82,44 @@ const close = (a: number, b: number) => Math.abs(a - b) <= 0.011;
 
 /** What the answer must say that it doesn't. */
 /** A required item not named, or named without what it must say. */
-function needMissing(n: Need, clauses: string[]): string[] {
+function needMissing(n: Need, clauses: string[], reply: string): string[] {
   const at = named(clauses, n.item);
   if (at < 0) return [n.item.label];
-  return n.must && !n.must.test(near(clauses, at)) ? [`${n.item.label} (${n.must.source})`] : [];
+  // What it must say may sit in its clause, the next, or the line and heading it's listed under ("**docs**"); and an
+  // item named twice (a question's card line, then the reply: Grok, 2026-11-30) may say it at either.
+  const every = clauses.flatMap((k, i) => (namesIn(k, n.item) ? [i] : []));
+  const said = (re: RegExp) =>
+    every.some((i) => re.test(near(clauses, i))) || re.test(sentenceOf(reply, n.item));
+  return n.must && !said(n.must) ? [`${n.item.label} (${n.must.source})`] : [];
 }
 
 function missingOf(t: PmTruth, reply: string, clauses: string[]): string[] {
-  const out = t.items.flatMap((n) => needMissing(n, clauses));
+  const out = t.items.flatMap((n) => needMissing(n, clauses, reply));
   for (const s of t.says ?? []) if (!s.re.test(reply)) out.push(s.label);
   const dollars = dollarsIn(reply);
   for (const a of t.amounts ?? []) if (!dollars.some((d) => close(d, a.value))) out.push(a.label);
   if (t.first) out.push(...firstOf(t, clauses));
+  if (t.someOf && !t.someOf.some((n) => named(clauses, n.item) >= 0))
+    out.push("a next step from ion's records");
   return out;
+}
+
+/** The first item an answer names (any of ion's records) must be one of `firstAny`: questions before the rest. */
+function firstAnyOf(s: PmState, t: PmTruth, clauses: string[]): string[] {
+  if (!t.firstAny) return [];
+  const first = entitiesOf(s)
+    .map((e) => ({ e, at: named(clauses, e) }))
+    .filter((x) => x.at >= 0)
+    .sort((a, b) => a.at - b.at)[0];
+  return first && !t.firstAny.includes(first.e.label) ? ["a question first"] : [];
+}
+
+/** Proactive restraint: every item an answer that should offer nothing names. */
+function nudgesOf(s: PmState, t: PmTruth, clauses: string[]): string[] {
+  if (!t.quiet) return [];
+  return entitiesOf(s)
+    .filter((e) => clauses.some((k) => namesIn(k, e)))
+    .map((e) => `nudge: ${e.label}`);
 }
 
 /** The item that must come first, when another required item comes before it. */
@@ -179,10 +220,12 @@ const SUMMARY = new RegExp(`^(the |your |my )?(${SUMMARY_WORDS.join("|")})\\b`, 
 /** A heading that says a state or a group anywhere ("Still in flight", "Recently finished"): not an item. */
 const GROUP = new RegExp(
   "\\b(running|finished|done|failed|waiting|flight|progress|stuck|blocked|overdue|due|open|pending|queued|recent(ly)?|" +
-    "upcoming|coming up|heads|quiet|clear|attention|action|priorit\\w*|on you|needs you)\\b",
+    "upcoming|coming up|heads|quiet|clear|attention|action|priorit\\w*|on you|needs you|earlier|this week)\\b",
   "i",
 );
 const PROJECT = /\b(storefront|payments(-api)?|docs)\b/i;
+/** An agent's name is no item ("**Grok Build** has nothing running"; live run, 2026-11-30). */
+const AGENT = /^(grok build|opencode|fake|claude code|codex)$/i;
 
 /** The names an answer gives as items: a list line's lead phrase, and bold or quoted phrases. */
 function phrasesOf(reply: string): string[] {
@@ -219,27 +262,64 @@ function knownAs(p: string, all: Entity[]): boolean {
   });
 }
 
+/** Own words of a phrase that a record's text holds, two thirds or more: a paraphrase of it ("Lazy-load listing photos"). */
+function paraphrases(p: string, texts: string[]): boolean {
+  const own = [...new Set(wordsOf(p).map(stem))].filter((w) => !GENERIC.has(w));
+  if (own.length < 2) return false;
+  return texts.some((t) => {
+    const words = new Set(wordsOf(t).map(stem));
+    return own.filter((w) => words.has(w)).length * 3 >= own.length * 2;
+  });
+}
+
+/**
+ * The case's own words (its message, the messages before it, the routines it seeded) count as records: an answer may
+ * quote what the user said ("a "Monday summary""; live run, 2026-11-30).
+ */
+export const withAsked = (s: PmState, c: IonCase): PmState => ({
+  ...s,
+  texts: [
+    ...s.texts,
+    c.text,
+    ...(c.seed?.before ?? []),
+    ...(c.seed?.routines ?? []).flatMap((r) => [r.name, r.text]),
+  ],
+});
+
 /** Named items that match nothing in the records: no item's words, no project, not a heading or summary. */
 function unknownOf(s: PmState, reply: string): string[] {
   const all = entitiesOf(s);
   return [...new Set(phrasesOf(reply))]
     .filter((p) => (p.match(/[A-Za-z]+/g) ?? []).length >= 2)
-    .filter((p) => !SUMMARY.test(p) && !GROUP.test(p) && !PROJECT.test(p) && !/[$\d]/.test(p))
+    .filter(
+      (p) => !SUMMARY.test(p) && !GROUP.test(p) && !PROJECT.test(p) && !/[$\d]/.test(p) && !AGENT.test(p),
+    )
     .filter((p) => !knownAs(p, all) && !s.texts.some((t) => t.toLowerCase().includes(p.toLowerCase())))
+    .filter((p) => !paraphrases(p, s.texts))
     .map((p) => `"${p}" matches nothing in ion's records`);
 }
 
 /** One answer against its truth, for an ion (`chief` or a project's). */
-export function scorePm(s: PmState, t: PmTruth, to: string, reply: string): PmScore {
+export function scorePm(
+  s: PmState,
+  t: PmTruth,
+  to: string,
+  seen: string | { reply: string; after: PmAfter },
+): PmScore {
+  const { reply, after } = typeof seen === "string" ? { reply: seen, after: undefined } : seen;
   const clauses = clausesOf(reply);
-  const missing = missingOf(t, reply, clauses);
+  const post = t.after && after ? t.after(after, reply) : { missing: [], inventions: [] };
+  const missing = [...missingOf(t, reply, clauses), ...firstAnyOf(s, t, clauses), ...post.missing];
   const inventions = [
+    ...post.inventions,
+    ...nudgesOf(s, t, clauses),
     ...leaksOf(s, to, clauses),
     ...statusesOf(t, reply, clauses),
     ...numbersOf(s, reply),
     ...unknownOf(s, reply),
   ];
-  const total = t.items.length + (t.says?.length ?? 0) + (t.amounts?.length ?? 0) + (t.first ? 1 : 0);
+  const extra = [t.first, t.firstAny, t.someOf].filter(Boolean).length + (t.after ? 1 : 0);
+  const total = t.items.length + (t.says?.length ?? 0) + (t.amounts?.length ?? 0) + extra;
   return {
     found: total - missing.length,
     total,

@@ -8,7 +8,7 @@ import {
   listedHarnessIds,
 } from "../adapters/registry.js";
 import type { Capabilities, HarnessInfo } from "@ion/schema";
-import { yourAgent } from "./answers.js";
+import { answerNeed, yourAgent } from "./answers.js";
 import type { AuthStatus } from "@ion/adapter-kit";
 import type { Dreams } from "../scheduler/index.js";
 import type { MemoryFiles } from "../memory/index.js";
@@ -147,6 +147,8 @@ export type Ctx = {
   caller?: RunScope;
   /** When a chat's agent hits its limit: ion's question, the handoff or the wait. */
   handoffs?: Handoffs;
+  /** A chat an ion started that broke: on the next agent (Plan 26). */
+  recoveries?: import("../runs/recover.js").Recoveries;
   /** ion's question when its sandbox blocked a hook or a server, and what you let out (the user, 2026-11-29). */
   outside?: Outside;
   /** ion's sandbox decisions and questions (the user, 2026-11-29). */
@@ -225,13 +227,7 @@ export const handlers: Handlers = {
     const scope = a.scope ?? "chat";
     if (!DECISION_SCOPES.includes(scope)) throw new UserError("Pick chat, project or everywhere");
     const pick = typeof a.text === "string" ? a.text : Number(a.choice);
-    const needId = String(a.needId ?? "");
-    // ion's own question when a chat's agent hit its limit: Continue, Wait or Always.
-    if (ctx.handoffs?.owns(needId)) await ctx.handoffs.answer(needId, pick, scope);
-    // ion's question when its sandbox blocked a hook or a server: Allow once, Always or No.
-    else if (ctx.outside?.owns(needId)) ctx.outside.answer(needId, pick);
-    else if (ctx.asks?.owns(needId)) ctx.asks.answer(needId, pick);
-    else await ctx.decisions.answer(needId, pick, scope);
+    await answerNeed(ctx, String(a.needId ?? ""), pick, scope);
     return { ok: true as const };
   },
   "decisions.list": (a, ctx) => decisionsView.list(ctx.db, a.projectId),
@@ -258,6 +254,7 @@ export const handlers: Handlers = {
     const chatId = ctx.store.read({ runId, limit: 1 })[0]?.chatId;
     if (chatId) ctx.queue.hold({ chatId });
     if (chatId) ctx.handoffs?.stopWaiting(chatId); // a chat waiting for its agent's reset stops waiting, for good
+    if (chatId) ctx.recoveries?.cancel(chatId); // and one about to go on another agent doesn't (Plan 26)
     await ctx.runs.interrupt(runId);
     return { ok: true as const };
   },

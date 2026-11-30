@@ -65,7 +65,7 @@ function endLine(s: State, status: string, ts: string): Rendered {
 function handoffLine(s: State, d: D): Rendered {
   if (d.kind === "routed") return quiet;
   const text = line(s, `· ${clean(d.text)}`);
-  if (d.kind === "continued") return { text, follow: true };
+  if (d.kind === "continued" || d.kind === "recovered") return { text, follow: true };
   if (d.kind === "waiting") return { text, end: { status: "waiting", code: 0 } };
   if (d.kind === "failed") return { text, end: { status: "failed", code: 1 } };
   return { text };

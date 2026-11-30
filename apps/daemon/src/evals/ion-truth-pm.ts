@@ -44,8 +44,13 @@ type PmDecision = {
   at: string;
 };
 
+/** A question waiting on the user (Plan 26 inbox): its chat, project and words. */
+type PmQuestion = { needId: string; chatId: string; projectId: string; summary: string };
+
 export type PmState = {
   now: Date;
+  /** Questions still waiting on the user. */
+  questions: PmQuestion[];
   projects: string[];
   chats: PmChat[];
   todos: PmTodo[];
@@ -93,16 +98,18 @@ function runsOf(events: IonEvent[]): PmRun[] {
   return [...runs.values()];
 }
 
-/** The needs still open, by chat. */
-function openNeeds(events: IonEvent[]): Set<string> {
-  const open = new Map<string, string>();
+/** The needs still open (not held behind another), with their chat and words. */
+function openNeedsOf(events: IonEvent[]): Map<string, { chatId: string; summary: string }> {
+  const open = new Map<string, { chatId: string; summary: string }>();
   for (const e of events) {
     const d = dataOf(e);
-    if (e.type === EV.needRaised && e.chatId) open.set(String(d.needId), e.chatId);
+    if (e.type === EV.needRaised && e.chatId && !d.heldFor)
+      open.set(String(d.needId), { chatId: e.chatId, summary: String(d.summary) });
     if (e.type === EV.needResolved) open.delete(String(d.needId));
   }
-  return new Set(open.values());
+  return open;
 }
+const openNeeds = (events: IonEvent[]) => new Set([...openNeedsOf(events).values()].map((n) => n.chatId));
 
 function stateOf(runs: PmRun[], asking: boolean): ChatState {
   if (asking) return "question";
@@ -178,8 +185,13 @@ export function pmStateOf(o: {
     .flatMap((e) => ["text", "message", "summary", "question", "choice"].map((k) => dataOf(e)[k]))
     .filter((x): x is string => typeof x === "string")
     .concat(o.memory.flatMap((m) => [m.name, m.text]));
+  const chats = chatsOf(o.events);
+  const questions = [...openNeedsOf(o.events)].map(([needId, n]) => ({
+    ...{ needId, chatId: n.chatId, summary: n.summary },
+    projectId: chats.find((c) => c.chatId === n.chatId)?.projectId ?? "",
+  }));
   return {
-    ...{ now: o.now, projects: o.projects, chats: chatsOf(o.events), todos },
+    ...{ now: o.now, projects: o.projects, chats, todos, questions },
     ...{ decisions: decisionsOf(o.events), texts },
   };
 }

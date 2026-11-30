@@ -35,6 +35,7 @@ export async function probeTools(
     const decisions = await Promise.all(o.projects.map((p) => call("decisions", { projectId: p })));
     return {
       projects: await call("projects", {}),
+      chat_list: await call("chat_list", {}),
       open_needs: await call("open_needs", {}),
       memory_index: await call("memory_index", {}),
       search_chats: await call("search_chats", { query }),

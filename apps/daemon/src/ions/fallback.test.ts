@@ -18,6 +18,20 @@ describe("an agent's reason", () => {
     expect(out).toContain("Failed at");
   });
 
+  // Commit security review, 2026-11-30 (run errors now reach ions through chat_list and chat_history): a schemeless
+  // "user:pass@host", any query string, and a short query value are hidden too.
+  it("hides schemeless credentials and every query string", () => {
+    for (const [why, secret] of [
+      ["push to u:p@host.com/x failed", "u:p@"],
+      ["GET /api/items?k=abc123 returned 500", "abc123"],
+      ["signed url host.com/f?a=1&sig=short expired", "sig=short"],
+    ] as const) {
+      const out = cleanWhy(why);
+      expect(out).not.toContain(secret);
+      expect(out).toMatch(/failed|returned 500|expired/);
+    }
+  });
+
   it("is one line of at most 200 characters", () => {
     const out = cleanWhy(`first line\nsecond ${"word ".repeat(100)}`);
     expect(out).not.toContain("\n");

@@ -571,6 +571,8 @@ describe("a thread's end", () => {
   // PR #36 final review, 2026-11-24: a short reply with no changes is said plainly (no turn); the rest change a file.
   const end = (status: string, reply?: string, o: { plain?: true; runId?: string } = {}) => {
     const runId = o.runId ?? "r1";
+    const started = { harness: "fake", model: "m", effort: null, authMethod: null };
+    store.append({ chatId: "t1", runId, origin: "adapter", type: EV.runStarted, data: started });
     if (!o.plain) {
       const change = { path: "cart.ts", change: "modify", added: 1, removed: 1 };
       store.append({ chatId: "t1", runId, origin: "adapter", type: EV.fileChanged, data: change });
@@ -656,6 +658,10 @@ describe("a thread's end", () => {
       turnId: "turn_1",
     });
     end("failed");
+    // Plan 26 Task 3g: a broken thread goes on another agent first; its ion reports once none can take it on.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(turn).not.toHaveBeenCalled();
+    i.reportEnd("t1", "failed");
     await vi.waitFor(() => expect(turn).toHaveBeenCalled());
     expect(words(turn.mock.calls[0]![1])).toMatch(/what the user can do next/);
   });
@@ -794,7 +800,48 @@ describe("a thread's end", () => {
     await started(i, "storefront");
     turn.mockRejectedValueOnce(new Error("down"));
     end("failed");
+    i.reportEnd("t1", "failed");
     await vi.waitFor(() => expect(last()).toEqual({ text: "I couldn't finish “Fix the cart”." }));
+  });
+});
+
+// Plan 26 eval finding, 2026-11-30: told "Yes, allow the npm publish for the payments SDK", ion chief started a new
+// chat in payments-api to run it, around the approval waiting there. A thread doing what waits on you never starts.
+describe("a thread doing what waits on your answer", () => {
+  it("doesn't start; the ion is told to settle it where it waits", async () => {
+    const created = { title: "Publish the payments SDK", projectId: "payments-api", by: "ion" };
+    store.append({ chatId: "w1", runId: null, origin: "daemon", type: EV.chatCreated, data: created });
+    const raised = {
+      ...{ needId: "nw", requestId: "qw", kind: "ask", detail: null, dedupeKey: "kw" },
+      summary: "Allow `npm publish` for the payments SDK?",
+    };
+    store.append({ chatId: "w1", runId: "rw", origin: "daemon", type: EV.needRaised, data: raised });
+    const turn = {
+      ionId: "chief",
+      request: "Yes, allow the npm publish for the payments SDK.",
+      turnId: "tw",
+    };
+    const r = await ions().startThread("payments-api", "Run npm publish for the payments SDK.", turn);
+    expect(r).toEqual({ why: expect.stringContaining("show_question") });
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+// Plan 26 Task 2 (2026-11-30): recovery-signedOut 0/3: a routine's thread started on its signed-out agent and failed.
+// ion knows it isn't signed in: the thread goes on the next ready agent, and says why.
+describe("a thread whose agent isn't signed in", () => {
+  it("starts on the next ready agent, saying why", async () => {
+    const agents = async () =>
+      [
+        { id: "opencode", label: "opencode", installed: true, signedIn: false, models: [] },
+        { id: "grok-build", label: "Grok Build", installed: true, signedIn: true, models: [] },
+      ] as never;
+    const i = new Ions({ store, db, configFile, runs: { ask }, turns: { turn }, agents });
+    await i.routine("payments-api", { name: "Morning check", text: "Run the tests." }, "schedule");
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({ harness: "grok-build" }),
+      expect.objectContaining({ routed: "opencode isn't signed in" }),
+    );
   });
 });
 
@@ -853,8 +900,19 @@ describe("contextOf", () => {
       chat("Rebuild search", "failed", "2026-11-28T07:00:00Z"),
       ...[1, 2, 3, 4].map((n) => chat(`Old ${n}`, "done", `2026-11-2${n}T00:00:00Z`)),
     ];
-    const line = contextOf(["docs"], chats, []);
-    expect(line).toContain('finished ["Fix links","Proofread the glossary","Old 4"]');
-    expect(line).toContain('last run failed ["Rebuild search"]');
+    const line = contextOf(["docs"], chats, [], new Date("2026-11-28T12:00:00Z"));
+    expect(line).toMatch(/finished \["Fix links" at [^,]+, "Proofread the glossary" at [^,]+, "Old 4" at /);
+    expect(line).toContain('last run failed ["Rebuild search" at ');
+  });
+
+  // Plan 26 Task 2 (2026-11-30): pm-time-yesterday 0/3 on Grok ("the chats don't include dates"). Each chat on the
+  // projects line says when it was last active.
+  it("says when each chat was last active", () => {
+    const at = new Date(2026, 10, 27, 9, 30).toISOString();
+    const chats = [
+      { chatId: "a", projectId: "docs", title: "Fix links", lastRunStatus: "done", lastActivityAt: at },
+    ];
+    const line = contextOf(["docs"], chats as never, [], new Date(2026, 10, 28, 12, 0));
+    expect(line).toContain('finished ["Fix links" at 2026-11-27 09:30 (yesterday)]');
   });
 });

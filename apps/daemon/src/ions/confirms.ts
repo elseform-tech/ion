@@ -30,6 +30,11 @@ export class Confirms {
     return suggestionId;
   }
 
+  /** A question waiting on you, as its own card in the ion's thread (Plan 26): your click answers it where it waits. */
+  show(ionId: string, card: Extract<IonCard, { kind: "question" }>): void {
+    this.d.say(ionId, `Waiting in ${card.projectId}: ${card.question}`, card);
+  }
+
   owns(id: string): boolean {
     return this.waiting.has(id);
   }

@@ -15,6 +15,7 @@ import type { Decisions } from "../decisions/index.js";
 import { askTools } from "./ask.js";
 import { registerMemoryTools } from "./memory-tools.js";
 import { guard, ok, q } from "./result.js";
+import { whenOf } from "./when.js";
 import type { Grants, RunScope } from "./grants.js";
 import type { Subagents } from "../subagents/index.js";
 
@@ -33,16 +34,23 @@ export type Deps = {
 export const SEARCH_MAX = 20;
 const HIT_CHARS = 500;
 
+/** A chat's last `limit` messages, one line each. */
+export const historyLines = (db: Db, chatId: string, limit: number) =>
+  messagesView
+    .history(db, chatId, HISTORY_CHARS)
+    .slice(-limit)
+    .map((m) => `${m.role}: ${q(m.text)}`);
+
 /** A chat's last `limit` messages, as data. */
-export const historyData = (db: Db, chatId: string, limit: number) => {
-  const lines = messagesView.history(db, chatId, HISTORY_CHARS).slice(-limit);
-  return ok(wrapData(`chat ${chatId}`, lines.map((m) => `${m.role}: ${q(m.text)}`).join("\n")));
-};
+const historyData = (db: Db, chatId: string, limit: number) =>
+  ok(wrapData(`chat ${chatId}`, historyLines(db, chatId, limit).join("\n")));
 export const searchData = (hits: SearchHit[]) =>
   ok(
     wrapData(
       "search results",
-      hits.map((h) => `${h.chatId} ${h.role}: ${q(h.text.slice(0, HIT_CHARS))}`).join("\n"),
+      hits
+        .map((h) => `${h.chatId} ${h.role} at ${whenOf(h.ts, new Date())}: ${q(h.text.slice(0, HIT_CHARS))}`)
+        .join("\n"),
     ),
   );
 export const needsData = (needs: NeedInfo[]) =>

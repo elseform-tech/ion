@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { connect, type IonClient } from "@ion/client";
 import { EV, type IonEvent } from "@ion/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { harnessInfos } from "../api/commands.js";
 import { startServer } from "../api/server.js";
 import { isolate, pathWithout, pause, until } from "./eval-env.js";
 import {
@@ -219,6 +220,9 @@ async function runCase(root: string, a: Agent, c: Case, run: number): Promise<Ro
   const order = c.recovery ? ["fake", a.id] : [a.id, ...(other ? [other] : [])];
   const home = homeFor(root, a, { c, run }, { harness, order });
   if (c.recovery === "signedOut") process.env.ION_FAKE_SIGNED_OUT = "1";
+  // ion keeps what it knows of each agent for the whole process: read the fake one again, so the signed-out case's
+  // answer doesn't carry into the next case (Plan 26 live run, 2026-11-30: later cases started on the next agent).
+  await harnessInfos.refresh("fake");
   const srv = await startServer({
     dataDir: join(home, "data"),
     configFile: join(home, "config.toml"),
@@ -266,6 +270,8 @@ describe.skipIf(live.length === 0)("recovery and switch", { timeout: 6 * 3_600_0
     process.env.ION_HOME = join(dir, "home");
     process.env.ION_ALLOW_FAKE = "1";
     process.env.ION_FAKE_SLOW_S = "900";
+    // A hang is noticed within the recovery's 3 minutes (Plan 26 Task 3g; ion's own default is 15 minutes).
+    process.env.ION_STALL_S = "45";
     const keep = new Set(live.map((a) => a.id));
     const bins: Record<string, string> = {
       opencode: "opencode",
