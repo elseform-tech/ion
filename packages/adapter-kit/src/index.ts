@@ -76,3 +76,12 @@ export {
   seatbeltProfile,
   withPaths,
 } from "./sandbox.js";
+export {
+  type Backoff,
+  type BackoffOpts,
+  backoff,
+  jitterDelay,
+  type Random,
+  seededRandom,
+  withJitterAbove,
+} from "./backoff.js";
