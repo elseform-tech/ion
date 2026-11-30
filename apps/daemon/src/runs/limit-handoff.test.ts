@@ -752,6 +752,28 @@ describe("Handoffs", () => {
     expect(started[1]).toMatchObject({ chatId: "t2", request: "Update the docs" });
   });
 
+  // Plan 26 Grok follow-up, 2026-11-30: a chat ion moved on gave Auto's judge an empty request when the run that hit
+  // the limit was itself a move (ion no longer had its request), so a harmless read was asked. The move's line keeps
+  // the request; the next move is judged by it, never by ion's brief.
+  it("a second move in an ion thread is judged with the ion's request, kept from the first", async () => {
+    onLimit = "continue";
+    add({
+      chatId: "t1",
+      runId: null,
+      type: EV.chatCreated,
+      data: { title: "t", projectId: "repo", by: "ion" },
+    });
+    requests = { run_t1: "Fix the login bug" };
+    hitLimit("t1", "claude-code", inAnHour(), { byIon: true });
+    await until(() => started[0]);
+    expect(started[0]).toMatchObject({ harness: "codex", request: "Fix the login bug" });
+    // The run that went on hit codex's limit; ion no longer has its request (or it was a move's empty one).
+    requests = { run_t1b: "" };
+    hitLimit("t1", "codex", inAnHour(), { runId: "run_t1b", byIon: true });
+    await until(() => started[1]);
+    expect(started[1]).toMatchObject({ harness: "grok-build", request: "Fix the login bug" });
+  });
+
   // Final review, 2026-11-23 (minor 2): Stop ending a wait is kept: a restart doesn't take it up again.
   it("Stop ends a wait for good", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });

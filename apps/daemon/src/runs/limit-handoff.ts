@@ -10,6 +10,7 @@ import { needsView } from "../views/needs.js";
 import { runsView } from "../views/runs.js";
 import { believedReset, usageView } from "../views/usage.js";
 import { CHECK_FIRST, chatBrief, type FileStat } from "./brief.js";
+import { movedRequest } from "./moved-request.js";
 
 /** "Always continue on <agent> here": a decision for the project, kept with this key (the agent's id after it). */
 const ALWAYS = "handoff:";
@@ -373,20 +374,10 @@ export class Handoffs {
     return access ? { access } : {};
   }
 
-  /**
-   * What Auto's judge weighs on the run that goes on: the limited run's request when ion has it; else your first
-   * message, but never in a thread ion started (its first message is the ion's own brief): none there, stricter.
-   */
+  /** What Auto's judge weighs on the run that goes on (moved-request.ts): never the ion's brief. */
   private request(chatId: string, events: IonEvent[], had: string | undefined): string {
-    if (had !== undefined) return had;
-    if (chatsView.list(this.d.db).find((c) => c.chatId === chatId)?.by === "ion") return "";
-    const first = events.find(
-      (e) =>
-        e.type === EV.messageSent &&
-        !(e.data as { handoff?: true; plugin?: unknown }).handoff &&
-        !(e.data as { plugin?: unknown }).plugin,
-    );
-    return String((first?.data as { text?: string } | undefined)?.text ?? "");
+    const byIon = chatsView.list(this.d.db).find((c) => c.chatId === chatId)?.by === "ion";
+    return movedRequest(events, { had, byIon });
   }
 
   private async continueOn(
@@ -405,13 +396,16 @@ export class Handoffs {
     const onAuto = !o.needId && was.access === "full" ? " (Auto)" : "";
     const adds = o.words ? `\n\nThe user adds: ${JSON.stringify(o.words)}` : "";
     const text = `${chatBrief(events, files)}\n\n${L(from)} stopped at its usage limit; carry on with the work in this worktree.${adds}`;
+    const request = this.request(chatId, events, o.request);
     await this.d.start(
       { chatId, harness: to, text, ...access },
-      { request: this.request(chatId, events, o.request), ...(o.needId ? { answers: o.needId } : {}) },
+      { request, ...(o.needId ? { answers: o.needId } : {}) },
     );
     const auto = o.auto ? " · always" : "";
+    // The request stays on the line: a later move is judged by it (Plan 26 Grok follow-up, 2026-11-30).
     const line = {
       ...{ kind: "continued", text: `Continued on ${L(to)}${onAuto} — ${L(from)} hit its limit${auto}`, to },
+      ...(request ? { request } : {}),
     };
     this.d.store.append({ chatId, runId: null, origin: "daemon", type: EV.chatHandoff, data: line });
   }

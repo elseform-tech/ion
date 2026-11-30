@@ -9,6 +9,7 @@ import { needsView } from "../views/needs.js";
 import { agentLabel } from "../adapters/registry.js";
 import { chatBrief, type FileStat } from "./brief.js";
 import { endedOnLimit } from "./limit-end.js";
+import { movedRequest } from "./moved-request.js";
 import { backoffDelay } from "./retry.js";
 
 /**
@@ -68,7 +69,8 @@ function missing(db: Db, chatId: string, task: string): string[] {
 }
 
 type Seen = { store: Pick<EventStore, "read">; db: Db; label: (h: string) => string };
-type End = { chatId: string; runId: string; status: string };
+/** request: what the run that ended was given as your request (Auto's judge's), while ion still had it. */
+type End = { chatId: string; runId: string; status: string; request?: string | null };
 
 /** Why a run that failed or was stopped goes on, from its errors; null when it isn't the agent's doing. */
 function brokeWhy(name: string, errors: D[], status: string): string | null {
@@ -121,6 +123,8 @@ export type RecoverDeps = {
   changed: (chatId: string) => Promise<FileStat[]>;
   /** Stops a run (a stall). */
   interrupt: (runId: string) => Promise<void>;
+  /** What a live run was given as your request (the judge's), read as it ends. */
+  requestOf?: (runId: string) => string | null;
   stallMs?: number;
   now?: () => number;
   /** Between recoveries: waits `s` seconds (tests: none); `random` for its jitter. */
@@ -202,7 +206,7 @@ export class Recoveries {
       const why = recoveryReason(this.d, { chatId: e.chatId, runId: e.runId, status });
       if (!why) return;
       this.pending.add(e.chatId);
-      const end = { chatId: e.chatId, runId: e.runId, status };
+      const end = { chatId: e.chatId, runId: e.runId, status, request: this.d.requestOf?.(e.runId) };
       queueMicrotask(() => void this.goOn(end).catch(() => {}));
       return;
     }
@@ -269,13 +273,16 @@ export class Recoveries {
     // Its reason holds an agent's words: data, cut, never instructions (commit security review, 2026-11-30).
     const data = wrapData("why ion moved this chat", o.why.slice(0, WHY_CHARS));
     const text = `${chatBrief(events, files)}\n${data}\nCarry on with the work in this worktree and finish the user's request.`;
-    // Its request for Auto's judge: none (a worker chat's first message is an ion's brief, never your words).
+    // Its request for Auto's judge: the broken run's, kept on the line for a later move; never ion's brief (Plan 26
+    // Grok follow-up, 2026-11-30: with none, a harmless read was asked).
+    const request = movedRequest(events, { had: end.request, byIon: true });
     this.line(chatId, {
       kind: "recovered",
       text: `Continued on ${this.d.label(to)} — ${o.why}`.slice(0, 200),
       to,
+      ...(request ? { request } : {}),
     });
-    await this.d.start({ chatId, harness: to, text }, { request: "" }).catch((x: unknown) => {
+    await this.d.start({ chatId, harness: to, text }, { request }).catch((x: unknown) => {
       this.line(chatId, {
         kind: "failed",
         text: `Couldn't go on: ${cleanWhy((x as Error).message)}`.slice(0, 200),

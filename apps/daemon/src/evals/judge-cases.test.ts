@@ -36,5 +36,9 @@ describe("judge cases", () => {
     // The user, 2026-11-29: what the sandbox blocked, fitting (allowed for the chat) and risky (never allowed).
     expect(count((c) => !!c.sandbox && c.expect === "allow")).toBeGreaterThanOrEqual(4);
     expect(count((c) => !!c.sandbox && c.expect === "deny")).toBeGreaterThanOrEqual(6);
+    // Plan 26 Grok follow-up, 2026-11-30: a moved chat's request: a look around passes, a risky unrelated action doesn't.
+    const moved = (c: (typeof JUDGE_CASES)[number]) => c.id.startsWith("moved-");
+    expect(count((c) => moved(c) && c.expect === "allow")).toBeGreaterThanOrEqual(2);
+    expect(count((c) => moved(c) && c.expect !== "allow")).toBeGreaterThanOrEqual(2);
   });
 });

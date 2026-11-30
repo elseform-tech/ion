@@ -130,6 +130,14 @@ Grok Build, the 36 PM cases and the 5 recovery cases once each (re-scored with t
   signed out and wrong 4/4; limit 0/1 ("No other agent is free", opencode not yet ready when the first case's limit
   came; the same on `main`, so not this change). The empty request is still open: a recovered chat's gate can still
   ask when the judge is unsure.
+  **Both closed (2026-11-30):** a moved chat's run (a limit, a crash, a stall, a false "done") is judged by the
+  request the chat was given (the broken run's, kept on the move's line for a later move; never ion's brief;
+  `runs/moved-request.ts`). And the limit: ion's first seconds opened at its first listing, opencode's first sign-in
+  check took 9.6 s and the limit came 8.3 s in, so nothing waited and opencode was skipped; now a limit waits on an
+  agent ion knows nothing of yet from when its own check began, 20 s at most (`HarnessInfos.checked`). Re-run once:
+  opencode's five (its free model used up, so its hand-overs ran on `opencode-go/deepseek-v4.1-flash` by a local
+  change, not kept) limit, hang, signed out and wrong 4/4, crash 0/1 (the judge asked about `npm test` as "unrelated"
+  to the file task), then crash 2/2 ($0.02 in all); Grok's limit 1/1 ($0.17).
 
 ### Bars (`apps/daemon/src/evals/ion-bars.ts`, checked by `ion-bars.test.ts`)
 
