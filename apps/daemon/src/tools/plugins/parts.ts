@@ -13,7 +13,7 @@ import { movingOf, type Moving } from "./moving.js";
 
 /** The agents ion runs (their harness ids). */
 const AGENT_IDS = ["claude-code", "codex", "grok-build", "opencode"];
-/** Commands and subagents: Claude Code natively, and Grok, which reads a plugin's (research, live). */
+/** Commands: Claude Code natively, and Grok, which reads a plugin's (research, live). */
 const CLAUDE_GROK = ["claude-code", "grok-build"];
 /** The hook events ion runs for every agent (research: Recommendation). */
 const ION_EVENTS = new Set(["PreToolUse", "PostToolUse", "UserPromptSubmit", "SessionStart", "Stop"]);
@@ -114,6 +114,13 @@ export function skillHashOf(
   return hashFiles(at.source, source, inner);
 }
 
+/**
+ * A subagent part's hash from the bytes read for a run (`rel`: its file in ion's copy, `agents/<name>.md`) and its file
+ * in the plugin as fetched: what a run gets is checked against what you turned on, as a skill's is.
+ */
+export const agentHashOf = (at: { source: string; copy: string }, rel: string, bytes: Buffer): string =>
+  hashFiles(at.source, [rel], hashBytes([{ rel, bytes }]));
+
 const SKILL_MD = /^skill\.md$/i;
 
 /**
@@ -157,7 +164,10 @@ function skillParts(source: string, copy: string): ReadPart[] {
     });
 }
 
-/** Commands or subagents in ion's copy: each markdown file, native to Claude Code and Grok. */
+/**
+ * Commands or subagents in ion's copy: each markdown file. Commands are native to Claude Code and Grok; a subagent runs
+ * on every agent (Plan 27): natively on Claude Code, Grok and opencode, through ion's `subagent` tool on Codex.
+ */
 function markdownParts(source: string, copy: string, kind: "command" | "agent"): ReadPart[] {
   const dir = join(copy, `${kind}s`);
   return filesIn(copy, dir)
@@ -167,7 +177,7 @@ function markdownParts(source: string, copy: string, kind: "command" | "agent"):
         .slice(kind.length + 2)
         .replace(/\.md$/i, "")
         .replaceAll("/", ":")}`,
-      ...{ kind, runsIn: CLAUDE_GROK, uses: [] },
+      ...{ kind, runsIn: kind === "agent" ? AGENT_IDS : CLAUDE_GROK, uses: [] },
       ...{ hash: bothHash(source, copy, { copy: [f], source: [f] }), folder: join(copy, f) },
     }));
 }

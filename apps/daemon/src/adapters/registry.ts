@@ -285,6 +285,16 @@ const PLUGIN_SKILLS = new Set(["claude-code", "codex", "grok-build", "opencode"]
 /** Whether ion gives this agent the plugin skills you turned on. */
 export const takesPluginSkills = (id: string): boolean => PLUGIN_SKILLS.has(id);
 
+/**
+ * Which agents run a plugin's subagents themselves (Plan 27), from the run's plugin folder: Claude Code (SDK plugins),
+ * Grok (`--plugin-dir`), opencode (its `agent` config, inline). Codex has none: it calls them through ion's `subagent`
+ * tool.
+ */
+const PLUGIN_AGENTS = new Set(["claude-code", "grok-build", "opencode"]);
+
+/** Whether this agent runs the plugins' subagents you turned on itself. */
+export const takesPluginAgents = (id: string): boolean => PLUGIN_AGENTS.has(id);
+
 /** Whether ion passes skills to this agent (a plugin folder per run). */
 export const takesSkills = (id: string): boolean => SKILLS.has(id);
 

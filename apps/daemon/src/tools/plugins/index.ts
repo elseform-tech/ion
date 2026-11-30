@@ -32,7 +32,7 @@ import {
 import { hashTree, statTree } from "./tree.js";
 import { applyUpdate, checkOne, type Updates, updatesOf } from "./updates.js";
 
-export type { Latest, McpPart, SkillPart } from "./shelf.js";
+export type { AgentPart, Latest, McpPart, SkillPart } from "./shelf.js";
 export type { SandboxFor } from "./install.js";
 import type { McpPart, RunPlugins } from "./shelf.js";
 
@@ -254,11 +254,19 @@ async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlu
     ? []
     : all.filter((p) => p.kind === "skill" && here(p)).map((p) => ({ ...place(p), kind: "skill" as const }));
   const hooks = all.filter((p) => p.kind === "hook" && p.runsIn === "ion" && p.hook);
-  const native = all.filter((p) => p.kind !== "skill" && p.kind !== "mcp" && p.runsIn !== "ion" && here(p));
+  const native = all.filter(
+    (p) => !["skill", "mcp", "agent"].includes(p.kind) && p.runsIn !== "ion" && here(p),
+  );
   return {
     // No plugin skills on an ion's turn either (Task 2 ruling): ion's own turns stay plain.
     skillRoots: skills.map((p) => p.folder),
     skills,
+    // Nor subagents (Plan 27, Review Focus 4): ions stay without plugins.
+    agents: ionTurn
+      ? []
+      : all
+          .filter((p) => p.kind === "agent" && here(p))
+          .map((p) => ({ ...place(p), kind: "agent" as const })),
     // Nor its servers: an ion's turn has only your own, read-only (Plan 24 Task 6 builder, 2026-11-29).
     mcp: ionTurn
       ? []

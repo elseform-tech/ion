@@ -59,6 +59,29 @@ describe("ion's copy of a plugin", () => {
     });
   });
 
+  // Plan 27 live check, 2026-11-30: pr-review-toolkit's silent-failure-hunter (claude-plugins-official 0fbfda5) was
+  // left out: its one-line description holds ": " (`Context: Daisy`), which strict YAML refuses and Claude Code reads.
+  // One key per line, each a plain word once, is read as plain text; hooks still go; anything else still left out.
+  it("reads one-line keys whose values strict YAML refuses, as plain text, hooks still dropped", async () => {
+    const { home, root } = plugin();
+    const desc = 'Use this agent after code.\\n<example>\\nContext: Daisy has "quotes": yes\\n</example>';
+    put(
+      join(root, "agents", "hunter.md"),
+      `---\nname: hunter\ndescription: ${desc}\nmodel: inherit\nHooks: x: y\n---\nHunt.`,
+    );
+    put(join(root, "agents", "nested.md"), "---\nname: n\ndescription: a: b\n  more: c\n---\nN.");
+    const lines: string[] = [];
+    const to = join(home, "copy");
+    await copyWithoutHooks(root, to, "kit", lines);
+    const md = readFileSync(join(to, "agents", "hunter.md"), "utf8");
+    expect(md).toContain("name: hunter");
+    expect(md).toContain("Context: Daisy has");
+    expect(md).not.toMatch(/hooks/i);
+    expect(md.endsWith("---\nHunt.")).toBe(true);
+    expect(existsSync(join(to, "agents", "nested.md"))).toBe(false);
+    expect(lines).toEqual(["kit: agents/nested.md left out (its front matter can't be read)"]);
+  });
+
   it("a link must stay inside the plugin, and markdown deeper than the walk is left out", async () => {
     const { home, root } = plugin();
     put(join(home, "outside.md"), "---\nhooks: {}\n---\nOut.");

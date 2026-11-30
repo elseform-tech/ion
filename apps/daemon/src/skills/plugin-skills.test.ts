@@ -64,8 +64,8 @@ describe("plugin skills in a run", () => {
     for (const id of ["skill:rules", "hook:PreToolUse", "command:kit", "agent:analyzer"])
       await plugins.setPart("kit", id, true);
     const dir = (await run.forRun({ runId: "r1", harness: "grok-build", projectId: "app" }))!;
-    // Only a manifest and the skills: no hooks, commands, subagents or servers ion didn't give it.
-    expect(readdirSync(dir).sort()).toEqual([".claude-plugin", "skills"]);
+    // Only a manifest, the skills and (Plan 27) the subagents on: no hooks, commands or servers ion didn't give it.
+    expect(readdirSync(dir).sort()).toEqual([".claude-plugin", "agents", "skills"]);
     expect(readdirSync(join(dir, "skills"))).toEqual(["kit-rules"]);
     expect(existsSync(join(dir, "hooks"))).toBe(false);
     expect(Object.keys(JSON.parse(readFileSync(join(dir, ".claude-plugin", "plugin.json"), "utf8")))).toEqual(
@@ -186,5 +186,33 @@ describe("plugin skills in a run", () => {
     });
     expect(readdirSync(join(dir!, "skills"))).toEqual(["pdf"]);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/plugin skills couldn't be read/));
+  });
+});
+
+// Plan 27: a plugin's subagent you turned on reaches each agent its own way: Claude Code, Grok and opencode from the
+// run's plugin folder (`agents/`), read-only and on the worker's model; Codex through ion's `subagent` tool, not here.
+describe("plugin subagents in a run", () => {
+  it("each agent that runs subagents itself gets the ones on, in its run's plugin folder", async () => {
+    const { plugins, run } = setup();
+    await plugins.add(repo().dir);
+    await plugins.setPart("kit", "agent:analyzer", true);
+    for (const [i, harness] of ["claude-code", "grok-build", "opencode"].entries()) {
+      const dir = await run.forRun({ runId: `a${i}`, harness, projectId: "app" });
+      const md = readFileSync(join(dir!, "agents", "kit-analyzer.md"), "utf8");
+      expect(md, harness).toContain("name: kit-analyzer\n");
+      expect(md).toContain("tools: Read, Grep, Glob\n");
+      expect(md).toContain("Look.");
+    }
+    // Codex has no subagents of its own: no folder for it (it calls them through ion).
+    expect(await run.forRun({ runId: "ac", harness: "codex", projectId: "app" })).toBeNull();
+  });
+
+  it("a subagent that's off isn't given", async () => {
+    const { plugins, run } = setup();
+    await plugins.add(repo().dir);
+    expect(await run.forRun({ runId: "a1", harness: "opencode", projectId: "app" })).toBeNull();
+    await plugins.setPart("kit", "skill:rules", true);
+    const dir = await run.forRun({ runId: "a2", harness: "opencode", projectId: "app" });
+    expect(existsSync(join(dir!, "agents"))).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { loadUserConfig, ownToolsOn } from "@ion/config";
-import { takesPluginSkills, takesSkills } from "../adapters/registry.js";
+import { takesPluginAgents, takesPluginSkills, takesSkills } from "../adapters/registry.js";
+import { readSubagent, type Subagent } from "../subagents/file.js";
 import { basename, dirname, join } from "node:path";
 import type { Plugins, SkillPart } from "../tools/plugins/index.js";
 import { skillHashOf } from "../tools/plugins/parts.js";
@@ -44,14 +45,19 @@ async function pluginSkills(
   plugins: Plugins | undefined,
   harness: string,
   home: string,
-): Promise<FoundSkill[]> {
-  if (!plugins || !takesPluginSkills(harness)) return [];
+): Promise<{ skills: FoundSkill[]; agents: Subagent[] }> {
+  if (!plugins || !takesPluginSkills(harness)) return { skills: [], agents: [] };
   try {
-    const { skills } = await plugins.forRun(harness, false);
-    return skills.map((p) => copied(p, home)).filter((s): s is FoundSkill => s !== null);
+    const run = await plugins.forRun(harness, false);
+    const skills = run.skills.map((p) => copied(p, home)).filter((s): s is FoundSkill => s !== null);
+    // Subagents on, for an agent that runs them itself (Plan 27); Codex calls them through ion's `subagent` tool.
+    const agents = takesPluginAgents(harness)
+      ? run.agents.map(readSubagent).filter((a): a is Subagent => a !== null)
+      : [];
+    return { skills, agents };
   } catch (e) {
     console.warn(`skills: plugin skills couldn't be read: ${(e as Error).name}`);
-    return [];
+    return { skills: [], agents: [] };
   }
 }
 
@@ -65,13 +71,14 @@ export function runSkillsOf(skills: Skills, configFile: string, plugins?: Plugin
       const fromIon = takesSkills(r.harness);
       // "Use ion's tools" off (the user, 2026-11-29): no skill or plugin skill of ion's; an agent's own still come.
       const ion = r.ionTools !== false;
-      const extra = ion ? await pluginSkills(plugins, r.harness, skills.home) : [];
-      if (!fromIon && !extra.length) return null;
+      const none = { skills: [], agents: [] };
+      const { skills: extra, agents } = ion ? await pluginSkills(plugins, r.harness, skills.home) : none;
+      if (!fromIon && !extra.length && !agents.length) return null;
       const { config } = loadUserConfig(configFile);
       const projectDir = config.projects.find((p) => p.id === r.projectId)?.path ?? null;
       const own = ownToolsOn(config, r.harness);
       const on = ion ? config.tools.skills.on : [];
-      return skills.forRun({ runId: r.runId, on, projectDir, own, fromIon, plugins: extra });
+      return skills.forRun({ runId: r.runId, on, projectDir, own, fromIon, plugins: extra, agents });
     },
     async leftOut(r) {
       const { config } = loadUserConfig(configFile);

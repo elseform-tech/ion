@@ -45,13 +45,16 @@ type HookPart = Placed & { kind: "hook"; failClosed?: true } & HookSpec;
 export type McpPart = Placed & { kind: "mcp"; server: Obj };
 /** A skill part as a run gets it: its plugin, its folder in ion's copy and its hash, as checked now. */
 export type SkillPart = Placed & { kind: "skill" };
+/** A subagent part as a run gets it: its plugin, its file in ion's copy (`folder`) and its hash, as checked now. */
+export type AgentPart = Placed & { kind: "agent" };
 /**
- * `native`: the parts an agent loads itself (commands, subagents, output styles, Claude-only hooks). `skills`: the
- * skill parts whose folders `skillRoots` lists.
+ * `native`: the parts an agent loads itself (commands, output styles, Claude-only hooks). `skills`: the skill parts
+ * whose folders `skillRoots` lists. `agents`: the subagents on, for every agent (Plan 27).
  */
 export type RunPlugins = {
   skillRoots: string[];
   skills: SkillPart[];
+  agents: AgentPart[];
   hooks: HookPart[];
   mcp: McpPart[];
   native: Placed[];

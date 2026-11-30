@@ -16,6 +16,7 @@ import { askTools } from "./ask.js";
 import { registerMemoryTools } from "./memory-tools.js";
 import { guard, ok, q } from "./result.js";
 import type { Grants, RunScope } from "./grants.js";
+import type { Subagents } from "../subagents/index.js";
 
 export type Deps = {
   store: EventStore;
@@ -25,6 +26,8 @@ export type Deps = {
   decisions?: Decisions;
   /** Your config: memory's switches, read again on every request. */
   configFile?: string;
+  /** The plugins' subagents, for a chat's run's `subagent` tool (Plan 27). */
+  subagents?: Subagents;
 };
 
 export const SEARCH_MAX = 20;

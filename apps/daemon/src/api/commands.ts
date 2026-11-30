@@ -63,6 +63,7 @@ import { sandboxHandlers } from "./tools-sandbox.js";
 import { toolsCliHandlers } from "./tools-cli.js";
 import { toolsImportHandlers } from "./tools-import.js";
 import { pluginHandlers } from "./plugins.js";
+import type { Subagents } from "../subagents/index.js";
 import type { Plugins } from "../tools/plugins/index.js";
 import { machineSandbox, notSandboxed } from "../runs/sandbox.js";
 import { missesOf } from "../access/misses.js";
@@ -140,6 +141,8 @@ export type Ctx = {
   seen: Seen;
   /** Plugins installed into ion's home, each split into parts. */
   plugins: Plugins;
+  /** The plugins' subagents, run through ion for any agent (Plan 27). */
+  subagents?: Subagents;
   /** A chat's agent making this call (with its run's key); none: you. */
   caller?: RunScope;
   /** When a chat's agent hits its limit: ion's question, the handoff or the wait. */

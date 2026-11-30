@@ -718,6 +718,44 @@ describe("each agent's start options carry ion's skill roots", () => {
   });
 });
 
+// Plan 27: a plugin's subagent on reaches opencode as one of its own agents (a `subagent` its task tool calls), from
+// the run's plugin folder, and only reads: no edits, no web, no subagent of its own, no shell.
+describe("opencode: the run's plugin subagents", () => {
+  it("are its subagents in the inline config, reading only", () => {
+    const h = opencodeHome();
+    const dir = join(h.home, "run-plugin");
+    mkdirSync(join(dir, "agents"), { recursive: true });
+    writeFileSync(
+      join(dir, "agents", "kit-reviewer.md"),
+      '---\nname: kit-reviewer\ndescription: "Use after writing code"\ntools: Read, Grep, Glob\nmodel: inherit\n---\nReview it.\n',
+    );
+    const vars = {
+      HOME: h.home,
+      XDG_CONFIG_HOME: h.xdg,
+      XDG_CACHE_HOME: h.cache,
+      OPENCODE_CONFIG_CONTENT: undefined,
+    };
+    const env = withEnv(vars, () => OPENCODE.skills?.(dir, false).env ?? {});
+    const inline = JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}") as {
+      agent?: Record<string, Record<string, unknown>>;
+    };
+    expect(inline.agent?.["kit-reviewer"]).toMatchObject({
+      mode: "subagent",
+      description: "Use after writing code",
+      prompt: "Review it.\n",
+      permission: { edit: "deny", webfetch: "deny", bash: "deny" },
+      tools: { write: false, edit: false, patch: false, bash: false, task: false },
+    });
+    // Commit security review, 2026-11-30: opencode's globs match the whole line (`git diff; rm -rf x` passed
+    // `git diff*`), so no command pattern is allowed at all: none of these can pass opencode's own permission.
+    const bash = JSON.stringify(inline.agent?.["kit-reviewer"]?.permission);
+    expect(bash).not.toMatch(/allow/);
+    // No subagents folder: no agents.
+    const none = withEnv(vars, () => OPENCODE.skills?.("/d/skills/r1", false).env ?? {});
+    expect(JSON.parse(none.OPENCODE_CONFIG_CONTENT ?? "{}")).not.toHaveProperty("agent");
+  });
+});
+
 // The user, 2026-11-29: one rule on every agent, ion's wins. opencode merges a server ion gives it over ACP into its
 // own by name and loads two skills of one name in no set order, so a server of its own named like one of ion's is
 // turned off for the chat, and a skill of its own named like one of ion's that's on is left out of the folders it reads.

@@ -35,7 +35,8 @@ describe("plugins in ion's home", () => {
     const all = ["claude-code", "codex", "grok-build", "opencode"];
     expect(part(p, "skill:rules").runsIn).toEqual(all);
     expect(part(p, "command:kit").runsIn).toEqual(["claude-code", "grok-build"]);
-    expect(part(p, "agent:analyzer").runsIn).toEqual(["claude-code", "grok-build"]);
+    // Plan 27: a subagent runs on every agent (natively, or through ion's `subagent` tool on Codex).
+    expect(part(p, "agent:analyzer").runsIn).toEqual(all);
     expect(part(p, "mcp:docs")).toMatchObject({
       runsIn: "ion",
       uses: ["network"],
@@ -279,6 +280,23 @@ describe("plugins in ion's home", () => {
     expect(chat.native.map((n) => n.id)).toEqual(["command:kit"]);
     expect(chat.skillRoots).toEqual([join(dir, "kit", "copy", "skills", "rules")]);
     expect((await plugins.forRun("codex", false)).native).toEqual([]);
+  });
+
+  // Plan 27: a subagent part on reaches every agent's run, never an ion's turn; off, nowhere.
+  it("forRun gives the subagents on to every agent's chat, none to an ion's turn", async () => {
+    const { dir, plugins } = home();
+    await plugins.add(repo().dir);
+    for (const a of ["claude-code", "codex", "grok-build", "opencode"])
+      expect((await plugins.forRun(a, false)).agents).toEqual([]);
+    await plugins.setPart("kit", "agent:analyzer", true);
+    for (const a of ["claude-code", "codex", "grok-build", "opencode"]) {
+      const run = await plugins.forRun(a, false);
+      expect(run.agents).toMatchObject([
+        { id: "agent:analyzer", plugin: "kit", folder: join(dir, "kit", "copy", "agents", "analyzer.md") },
+      ]);
+      expect(run.native.map((n) => n.id)).not.toContain("agent:analyzer");
+    }
+    expect((await plugins.forRun("codex", true)).agents).toEqual([]);
   });
 
   // Task 3 review, Minor 8: a guard hook an agent can make crash or hang (crafted input) lets the call go on; you can

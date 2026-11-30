@@ -24,6 +24,13 @@ describe("a work step's name", () => {
     expect(stepName("ion__search_chats")).toBe("Search chats");
     expect(stepName("mcp__ion__chat_history")).toBe("Chat history");
     expect(stepName("mcp__ion__open_needs")).toBe("Open questions");
+    // Plan 27: a plugin's subagent run through ion.
+    expect(stepName("mcp__ion__subagent")).toBe("Subagent");
+    // Commit review, 2026-11-30: a bare `ion_` name (opencode's, or an opencode plugin's tool) never takes ion's label.
+    expect(stepName("ion_ask")).toBe("ion_ask");
+    expect(stepName("ion_subagent")).toBe("ion_subagent");
+    // Each agent's own subagent tool (Plan 27 tour, 2026-11-30: Grok's showed as spawn_subagent).
+    for (const n of ["spawn_subagent", "Task", "Agent", "task"]) expect(stepName(n)).toBe("Subagent");
     expect(stepName("mcp__ion__memory_list")).toBe("Memory");
     expect(stepName("mcp__ion__memory_write")).toBe("Remember");
     // Plan 19, 2026-11-22: memory is files, found and read through these (older chats' memory_list stays "Memory").
@@ -38,6 +45,13 @@ describe("a work step's name", () => {
     expect(stepName("mcp__ion__report_outcome")).toBe("Report outcome");
     expect(stepName("mcp__github__create_issue")).toBe("create_issue");
     expect(stepName("Read")).toBe("Read");
+  });
+
+  // Commit review, 2026-11-30: a step's icon is looked up by the kind its agent reported, only among the lab's kinds.
+  it("shows the wrench for a kind it doesn't know, even one named like an object's own key", () => {
+    const { container } = render(<WorkBlock w={work([tool("x", "", { toolKind: "constructor" })])} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(container.querySelector(".lucide-wrench")).not.toBeNull();
   });
 
   // Plan 21 Task 4 (Task 3's review): "Decisions" said nothing to a newcomer; on hover it says what was read.

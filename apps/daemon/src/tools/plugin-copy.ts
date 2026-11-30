@@ -71,12 +71,33 @@ function frontMatter(text: string): Record<string, unknown> | null {
   return data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
 }
 
+/** A top-level key and the rest of its line. */
+const LINE_KEY = /^([A-Za-z][\w-]*):(?:[ \t](.*))?$/;
+
+/**
+ * Front matter strict YAML refuses but Claude Code reads (Plan 27 live check, 2026-11-30: silent-failure-hunter's
+ * description holds ": "): only when every line is one plain key, each once, its value the rest of the line as plain
+ * text. Anything else (an indented line, a key twice, a value YAML reads otherwise) is still null.
+ */
+function lineKeys(text: string): Record<string, string> | null {
+  const data: Record<string, string> = {};
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    const m = LINE_KEY.exec(line);
+    const value = (m?.[2] ?? "").trim();
+    // A value YAML would read as something else (a list, a map, an anchor, a tag, a block, a quote) isn't guessed at.
+    if (!m || Object.hasOwn(data, m[1]!) || /^[[{&*!|>'"%@`]/.test(value)) return null;
+    data[m[1]!] = value;
+  }
+  return data;
+}
+
 /** A markdown file written anew without any top-level `hooks`; null when its front matter can't be read. */
 function withoutHooksKey(md: string): string | null {
   const fm = split(md);
   if (fm === "none") return md.replace(/^﻿/, "");
   if (!fm) return null;
-  const data = frontMatter(fm.yaml);
+  const data = frontMatter(fm.yaml) ?? (parseDocument(fm.yaml).errors.length ? lineKeys(fm.yaml) : null);
   if (!data) return null;
   const kept = Object.entries(data).filter(([k]) => k.toLowerCase() !== "hooks");
   return `---\n${kept.length ? stringify(Object.fromEntries(kept)) : ""}---\n${fm.rest}`;

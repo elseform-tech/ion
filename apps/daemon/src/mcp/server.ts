@@ -4,6 +4,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import type { Grants, Scope } from "./grants.js";
 import { type IonDeps, registerIonTools } from "./ion-tools.js";
 import { registerTools } from "./tools.js";
+import { registerSubagentTool } from "./subagent-tool.js";
 
 const MAX_BODY = 1024 * 1024;
 
@@ -39,6 +40,14 @@ function authorize(req: IncomingMessage, grants: Grants): { status: number; scop
   return scope ? { status: 200, scope } : { status: 401 };
 }
 
+/** The tools a key gets: a chat run's (and the plugins' subagents on for its agent, Plan 27), or an ion's turn's. */
+async function registerFor(server: McpServer, scope: Scope, d: IonDeps): Promise<void> {
+  if (scope.kind !== "run") return registerIonTools(server, scope, d);
+  registerTools(server, scope, d);
+  if (!d.subagents) return;
+  registerSubagentTool(server, scope, { subagents: d.subagents, subs: await d.subagents.list(scope) });
+}
+
 /**
  * ion's MCP server over HTTP (stateless: one small server per request). Only `/mcp`, only from a run or an ion's
  * turn that holds a live key, and only what that key may see: a run its project, an ion its projects.
@@ -54,8 +63,7 @@ export function createMcpHandler(d: IonDeps) {
       return reply(res, 400, "Bad request");
     }
     const server = new McpServer({ name: "ion", version: "0.0.0" });
-    if (auth.scope.kind === "run") registerTools(server, auth.scope, d);
-    else registerIonTools(server, auth.scope, d);
+    await registerFor(server, auth.scope, d);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

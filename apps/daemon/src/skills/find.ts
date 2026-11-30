@@ -175,8 +175,8 @@ function fieldsOf(lines: string[]): Record<string, string> {
   return fields;
 }
 
-/** SKILL.md's front matter (between `---` lines at its top) and what follows it. */
-function frontMatter(text: string): { fields: Record<string, string>; body: string } {
+/** A markdown file's front matter (between `---` lines at its top) and what follows it: a SKILL.md, a subagent's file. */
+export function frontMatter(text: string): { fields: Record<string, string>; body: string } {
   const lines = text.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
   const end = lines[0]?.trim() === "---" ? lines.findIndex((l, i) => i > 0 && l.trim() === "---") : -1;
   if (end < 0) return { fields: {}, body: text };

@@ -107,6 +107,40 @@ export const withoutText = (req: ApprovalRequest): ApprovalRequest => ({
   input: Object.fromEntries(Object.entries(req.input).filter(([k]) => !WRITTEN.has(k) && !isContent(req, k))),
 });
 
+/** opencode's edit's text, and the diff its permission prompt carries. */
+const EDIT_TEXT = ["newString", "oldString", "diff"];
+/** The field naming the file an edit changes. */
+const TARGETS = ["filePath", "file_path", "path"];
+
+/** The files a diff's headers name (`Index:`, `---`, `+++`), as written and without git's `a/` or `b/`. */
+function diffHeaderPaths(diff: string): string[] {
+  return diff.split("\n").flatMap((line) => {
+    const head = ["Index: ", "--- ", "+++ "].find((h) => line.startsWith(h));
+    const named = head ? line.slice(head.length).split("\t")[0]!.trim() : "";
+    if (!named || named === "/dev/null") return [];
+    const bare = named.replace(/^[ab]\//, "");
+    return bare === named ? [named] : [named, bare];
+  });
+}
+
+/**
+ * `withoutText`, and for opencode's edit only (Plan 27 live check, 2026-11-30: code in its text was read as paths and
+ * refused the chat's own file) its `newString`, `oldString` and `diff` too, when the call names its file in a field
+ * the checks still see; the diff's header paths stay, checked like any path (commit security review, 2026-11-30:
+ * dropped for every call, a patch could name ion's files in a diff and pass). Keychain checks don't use this.
+ */
+export function withoutEditText(req: ApprovalRequest): ApprovalRequest {
+  const base = withoutText(req);
+  const opencodeEdit = req.kind === "edit" && (req.toolName === "edit" || req.toolName === "write");
+  if (!opencodeEdit || !TARGETS.some((k) => typeof req.input[k] === "string")) return base;
+  const input = Object.fromEntries(Object.entries(base.input).filter(([k]) => !EDIT_TEXT.includes(k)));
+  const diff = req.input.diff;
+  return {
+    ...base,
+    input: typeof diff === "string" ? { ...input, diff_headers: diffHeaderPaths(diff) } : input,
+  };
+}
+
 /** A command as text: a shell string, or argv (a list of words) joined. */
 export function commandText(req: ApprovalRequest): string {
   const c = req.input.command;

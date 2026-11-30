@@ -14,7 +14,7 @@ import { Connection } from "./connection.js";
 import { yourToolsOf } from "./tools.js";
 import { NeedsService } from "../needs/index.js";
 import { RunManager } from "../runs/manager.js";
-import { startSandbox } from "../runs/sandbox.js";
+import { machineSandbox, startSandbox } from "../runs/sandbox.js";
 import { pluginHooks } from "../hooks/events.js";
 import { startHooks } from "../hooks/start.js";
 import { configVersion, createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
@@ -33,6 +33,7 @@ import { createGateway } from "../gateway/index.js";
 import { Ions } from "../ions/service.js";
 import type { Confirm } from "../ions/confirms.js";
 import { IonTurns } from "../ions/turn.js";
+import { Subagents } from "../subagents/index.js";
 import { IonServers } from "../ions/servers.js";
 import { ownServerNames, pickSource } from "./tools-picks.js";
 import { IonQuestions } from "../ions/questions.js";
@@ -95,6 +96,19 @@ function withAgentsHome<T extends ServerOpts>(given: T): T & { home: string } {
   return opts;
 }
 
+/**
+ * The plugins' subagents for any chat run (Plan 27): on the calling run's agent, gated at ion's gate. None without
+ * ion's data folder (their runs' own folders are there).
+ */
+const subagentsOf = (ctx: Ctx, gateUrl: () => string): Subagents | undefined =>
+  ctx.dataDir
+    ? new Subagents({
+        ...{ plugins: ctx.plugins, grants: ctx.grants, store: ctx.store, sandbox: machineSandbox() },
+        ...{ dataDir: ctx.dataDir, configFile: ctx.configFile, gateUrl },
+        caller: (runId) => ctx.runs.callerOf(runId),
+      })
+    : undefined;
+
 export async function startServer(
   given: ServerOpts,
 ): Promise<{ port: number; token: string; oauth: OAuth; grants: Grants; close(): Promise<void> }> {
@@ -104,7 +118,7 @@ export async function startServer(
   const { db } = ctx;
   const auth = createAuth();
   const who = wsAccess(auth, ctx.grants);
-  const http = httpServer(ctx, turns);
+  const http = httpServer(ctx, turns, () => `http://127.0.0.1:${port}`);
   const wss = new WebSocketServer({
     server: http,
     maxPayload: MAX_MESSAGE_BYTES,
@@ -160,12 +174,14 @@ export async function startServer(
  * One port: the WebSocket API (upgrades), ion's MCP server at /mcp and the gate at /gate/<key>, both for runs and
  * ions' turns (with their own keys), and ion's gateway to your remote MCP servers at /mcp/s/<name> (runs only).
  */
-function httpServer(ctx: Ctx, turns: IonTurns) {
+function httpServer(ctx: Ctx, turns: IonTurns, base: () => string) {
   const { store, db, grants, decisions, configFile, memory } = ctx;
+  // The plugins' subagents through ion's `subagent` tool (Plan 27): on the calling chat run's agent, reading only.
+  ctx.subagents = subagentsOf(ctx, () => `${base()}/gate`);
   // An ion's turn starts threads with its start_thread tool.
   const mcp = createMcpHandler({
     // ion's key adds a hook ion proposed, once you click Add (Plan 24 Task 6).
-    ...{ store, db, grants, decisions, configFile, memory, sign: ctx.tools.sign },
+    ...{ store, db, grants, decisions, configFile, memory, sign: ctx.tools.sign, subagents: ctx.subagents },
     startThread: turns.startThread,
     agent: (id: string) => harnessInfos.one(id),
     // "From now on …" and a chat on an agent you avoid wait for your click in the ion's thread.
@@ -175,7 +191,10 @@ function httpServer(ctx: Ctx, turns: IonTurns) {
   });
   const gate = createGateHandler({
     grants,
-    ...{ decide: (s, p) => ctx.runs.gate(s.runId, p), after: (s, p, o) => ctx.runs.after(s.runId, p, o) },
+    // A subagent's run (Plan 27) reports its calls here too: it may only read.
+    decide: (s, p) =>
+      ctx.subagents?.owns(s.runId) ? ctx.subagents.gate(s.runId, p) : ctx.runs.gate(s.runId, p),
+    after: (s, p, o) => ctx.runs.after(s.runId, p, o),
     // An ion's turn reports its tool calls here too: it may only read.
     ion: checksGate(ctx.agentChecks, (scope, payload) => turns.gate(scope, payload)),
   });

@@ -21,6 +21,7 @@ import {
   toolPaths,
   under,
   unshell,
+  withoutEditText,
   withoutText,
 } from "./paths.js";
 
@@ -292,7 +293,7 @@ function refusal(req0: ApprovalRequest, c: RuleCtx): Hard | null {
   if (namesIonHome(command)) return ION_FILES;
   // A run's MCP keys and tokens are in its agent's environment.
   if (printsEnvironment(req0)) return ENV;
-  const req = withoutText(req0);
+  const req = withoutEditText(req0);
   // A tool's relative paths count from the worktree, as it reads them.
   // The run's own skills plugin may be read and run (a skill's files and scripts), never written.
   const reads = readsOrRuns(req, c);
