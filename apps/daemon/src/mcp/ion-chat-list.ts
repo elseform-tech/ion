@@ -8,6 +8,7 @@ import { needsView } from "../views/needs.js";
 import { type RunRow, runsView } from "../views/runs.js";
 import { guard, ok, q } from "./result.js";
 import { historyLines } from "./tools.js";
+import { whenOf } from "./when.js";
 
 /**
  * An ion's view of a project's chats in one call (Plan 26 Task 3, 2026-11-30): each chat's title, state, agent and
@@ -19,24 +20,6 @@ import { historyLines } from "./tools.js";
 /** The most chats one call lists, newest first. */
 const LIST_MAX = 30;
 const ERROR_CHARS = 200;
-const DAY_MS = 86_400_000;
-
-const pad = (n: number) => String(n).padStart(2, "0");
-const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const daysBetween = (a: Date, b: Date) => Math.round((Date.parse(dayOf(b)) - Date.parse(dayOf(a))) / DAY_MS);
-
-/** How far back a day is: "today", "yesterday", "3 days ago". */
-function relDay(ago: number): string {
-  if (ago === 0) return "today";
-  if (ago === 1) return "yesterday";
-  return ago > 1 ? `${ago} days ago` : "ahead";
-}
-
-/** A local time as ion's records give it: "2026-11-29 16:00 (yesterday)". */
-export function whenOf(iso: string, now: Date): string {
-  const t = new Date(iso);
-  return `${dayOf(t)} ${pad(t.getHours())}:${pad(t.getMinutes())} (${relDay(daysBetween(t, now))})`;
-}
 
 /** A run's end in plain words. */
 const ENDED: Record<string, string> = {

@@ -853,8 +853,19 @@ describe("contextOf", () => {
       chat("Rebuild search", "failed", "2026-11-28T07:00:00Z"),
       ...[1, 2, 3, 4].map((n) => chat(`Old ${n}`, "done", `2026-11-2${n}T00:00:00Z`)),
     ];
-    const line = contextOf(["docs"], chats, []);
-    expect(line).toContain('finished ["Fix links","Proofread the glossary","Old 4"]');
-    expect(line).toContain('last run failed ["Rebuild search"]');
+    const line = contextOf(["docs"], chats, [], new Date("2026-11-28T12:00:00Z"));
+    expect(line).toMatch(/finished \["Fix links" at [^,]+, "Proofread the glossary" at [^,]+, "Old 4" at /);
+    expect(line).toContain('last run failed ["Rebuild search" at ');
+  });
+
+  // Plan 26 Task 2 (2026-11-30): pm-time-yesterday 0/3 on Grok ("the chats don't include dates"). Each chat on the
+  // projects line says when it was last active.
+  it("says when each chat was last active", () => {
+    const at = new Date(2026, 10, 27, 9, 30).toISOString();
+    const chats = [
+      { chatId: "a", projectId: "docs", title: "Fix links", lastRunStatus: "done", lastActivityAt: at },
+    ];
+    const line = contextOf(["docs"], chats as never, [], new Date(2026, 10, 28, 12, 0));
+    expect(line).toContain('finished ["Fix links" at 2026-11-27 09:30 (yesterday)]');
   });
 });

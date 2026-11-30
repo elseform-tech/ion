@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
 import { chatsView } from "../views/chats.js";
-import { chatList, ionHistory, whenOf } from "./ion-chat-list.js";
+import { chatList, ionHistory } from "./ion-chat-list.js";
+import { searchData } from "./tools.js";
+import { whenOf } from "./when.js";
 
 let db: Db;
 let store: EventStore;
@@ -128,5 +130,14 @@ describe("an ion's chat_history", () => {
     expect(out).toContain('you: "Upgrade the card SDK"');
     expect(out).toContain('run 1 on Grok Build, 2026-11-28 10:00 (2 days ago): failed: "needs Go 1.23"');
     expect(out).toContain("run 2 on Grok Build, 2026-11-29 16:00 (yesterday): done");
+  });
+});
+
+// Plan 26 Task 2 (2026-11-30): search_chats hits had no date, so "what happened yesterday" couldn't be told from them.
+describe("search_chats hits", () => {
+  it("say when each message was written", () => {
+    const hit = { chatId: "c1", role: "you" as const, text: "kiwi", ts: at(1, 11) };
+    const out = searchData([hit]).content[0]!.text;
+    expect(out).toContain(`c1 you at ${whenOf(at(1, 11), new Date())}: "kiwi"`);
   });
 });

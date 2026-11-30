@@ -15,6 +15,7 @@ import type { Decisions } from "../decisions/index.js";
 import { askTools } from "./ask.js";
 import { registerMemoryTools } from "./memory-tools.js";
 import { guard, ok, q } from "./result.js";
+import { whenOf } from "./when.js";
 import type { Grants, RunScope } from "./grants.js";
 import type { Subagents } from "../subagents/index.js";
 
@@ -41,13 +42,15 @@ export const historyLines = (db: Db, chatId: string, limit: number) =>
     .map((m) => `${m.role}: ${q(m.text)}`);
 
 /** A chat's last `limit` messages, as data. */
-export const historyData = (db: Db, chatId: string, limit: number) =>
+const historyData = (db: Db, chatId: string, limit: number) =>
   ok(wrapData(`chat ${chatId}`, historyLines(db, chatId, limit).join("\n")));
 export const searchData = (hits: SearchHit[]) =>
   ok(
     wrapData(
       "search results",
-      hits.map((h) => `${h.chatId} ${h.role}: ${q(h.text.slice(0, HIT_CHARS))}`).join("\n"),
+      hits
+        .map((h) => `${h.chatId} ${h.role} at ${whenOf(h.ts, new Date())}: ${q(h.text.slice(0, HIT_CHARS))}`)
+        .join("\n"),
     ),
   );
 export const needsData = (needs: NeedInfo[]) =>
