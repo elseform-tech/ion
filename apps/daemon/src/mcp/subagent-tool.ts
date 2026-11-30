@@ -10,10 +10,16 @@ import { guard, ok } from "./result.js";
 const SAID = 200;
 
 /** A plugin's description as plain words: no markdown, tags or controls, one line, capped. */
+/** Text without its tags: each `<…>` dropped (no regex, so no backtracking). */
+const untagged = (s: string) =>
+  s
+    .split("<")
+    .map((part, i) => (i === 0 || !part.includes(">") ? part : part.slice(part.indexOf(">") + 1)))
+    .join(" ");
+
 const plain = (s: string) => {
   const flat = stripControl(
-    s
-      .replace(/<[^>]*>/g, " ")
+    untagged(s)
       .replace(/[`*_#>[\]|]/g, " ")
       .replace(/\s+/g, " "),
   ).trim();
