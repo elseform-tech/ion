@@ -94,6 +94,12 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
     - That hook starting Claude Code (`claude.exe`, the Agent SDK) inside the Grok run, which saves `~/.claude.json`
       and its backups. Quiet only when the OS names Claude Code's own program as the writer; the same write from Grok
       or anything else is still asked.
+    - Grok making `~/.config` at its start when there is none (a new account; the evals' empty home). That folder
+      only, from Grok's own program only (Plan 26 Grok recovery finding, 2026-11-30: asked in a worker chat ion had
+      handed to Grok, and the recovery eval failed on it). The OS names Grok's program by its versioned file
+      (`grok-1.0.92-macos-aarch64`), so ion matches that too: its atomic saves at its run home's top
+      (`version.json.<random>.tmp`, `models_cache.json` over ion's link, and the temp files already listed) had been
+      logged as "tried to reach ion's files" in every Grok chat.
   - Every other macOS service.
   - The network.
 
@@ -134,6 +140,9 @@ behaviour: the text triggers, and the two server steps (a looser sandbox, then n
     for unpinned npx/uvx, a hook that runs worktree code, or a server run from the project's folder or the chat's
     worktree: the agent could change what they run under the same command (background security review, 2026-11-29).
   - **No:** not asked again in this chat.
+  - **Nothing waits on it** (Plan 26 Grok recovery finding, 2026-11-30): what an answer allows reaches the next run,
+    so the run goes on, the chat's queued messages still go when the work ends, and ion's stall check still stops a
+    run that makes no progress. Only an agent's own question holds those.
 - **What an answer does.** Exactly those rules are added after ion's denies. The agents' config is denied again
   after, except for the exact files you allowed, and app starts are refused again.
   - A hook gets them on its next run.

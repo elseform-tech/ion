@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EV, type NewEvent } from "@ion/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NeedsService } from "../needs/service.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
 import { filesAsked, MAX_PER_DAY, MAX_RECOVERIES, Recoveries } from "./recover.js";
@@ -122,6 +123,31 @@ describe("a worker chat that breaks goes on another agent", () => {
     put({ chatId: "c1", runId: id, type: EV.runFinished, data: { status: "interrupted" } });
     await settle();
     expect(lines("c1")).toEqual(["Continued on opencode — Fake made no progress, so ion stopped it"]);
+  });
+
+  // Plan 26 Grok recovery finding, 2026-11-30: ion's sandbox question (the run never waits on it: what it allows
+  // reaches the next run) kept a stalled run from being noticed; an agent's own question still does.
+  it("a sandbox question doesn't keep a stalled run going; the agent's own question does", async () => {
+    const needs = new NeedsService(store, db);
+    const raise = (chatId: string, runId: string, sandbox: boolean) =>
+      needs.raiseAsk({
+        ...{
+          chatId,
+          runId,
+          question: "Grok Build wants to write ~/.config",
+          choices: [{ label: "No", consequence: "n" }],
+        },
+        ...(sandbox ? { sandbox: true as const } : {}),
+      });
+    chat("c1");
+    const id = run("c1", "fake", null);
+    raise("c1", id, true);
+    chat("c2");
+    const asks = run("c2", "fake", null);
+    raise("c2", asks, false);
+    clock = 61_000;
+    await r.check();
+    expect(stopped).toEqual([id]);
   });
 
   it("never twice on the same agent, at most MAX_RECOVERIES times, then its ion reports", async () => {

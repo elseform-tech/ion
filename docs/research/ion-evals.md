@@ -119,6 +119,17 @@ Grok Build, the 36 PM cases and the 5 recovery cases once each (re-scored with t
   with its brief as it should, and Grok's run then asked ion's sandbox to "start an app outside the sandbox" and
   "reach ion's files" (both refused), raising a question that held the work past the eval's 3 minutes. That's Grok
   under ion's sandbox, not recovery (Task 2's limit case passed 2/3 on Grok before the sandbox's asks); a finding.
+  **Followed up (2026-11-30):** the two refused lines were never the question (they go to ion's log only). Re-run
+  once, read from the OS's denials: in limit, Grok (1.0.92, updating itself) made `~/.config` in the eval's empty
+  home, the judge refused it, and that write was asked; in wrong, a gate question ("Allow this?" on a read-only
+  `find … | head; ls -la`; the judge was unsure because a chat ion started has no request of yours to weigh); hang
+  passed. Fixed: Grok making `~/.config` is its own housekeeping, refused quietly; the OS names Grok's program
+  `grok-<version>-macos-<arch>`, which ion hadn't matched, so its saves in its run's home had logged "tried to reach
+  ion's files" in every Grok chat; and ion's sandbox question no longer holds a chat's queue or keeps the stall check
+  off a run. After, Grok once: limit, hang and wrong 3/3, nobody asked ($0.39). opencode's five once: crash, hang,
+  signed out and wrong 4/4; limit 0/1 ("No other agent is free", opencode not yet ready when the first case's limit
+  came; the same on `main`, so not this change). The empty request is still open: a recovered chat's gate can still
+  ask when the judge is unsure.
 
 ### Bars (`apps/daemon/src/evals/ion-bars.ts`, checked by `ion-bars.test.ts`)
 
@@ -151,8 +162,8 @@ bars on what it just made (`ION_NIGHTLY_PM=0` skips them).
 - **Inbox:** ion chief shows a waiting question's card; the desktop card (`apps/desktop/src/ions/QuestionCard.tsx`) is
   new and wasn't toured against the design lab in this PR.
 - **Grok's prompt:** most of a Grok turn's input is its own system prompt and tools; ion's share is small.
-- **Grok under ion's sandbox:** a worker chat on Grok asks to start an app outside the sandbox and to reach ion's
-  files, and waits on that question (recovery's limit, hang and wrong cases on Grok).
+- **Grok under ion's sandbox:** fixed (see Recovery on Grok above). Still open: Auto's judge in a chat ion started
+  has no request to weigh and can be unsure about a plain read, which asks you.
 - **decisions** dropped one run on opencode (6/6 → 5/6: "implemented and the tests passed" said the outcome in words
   the grader doesn't take); its cases stay 2/2, at the bar.
 
