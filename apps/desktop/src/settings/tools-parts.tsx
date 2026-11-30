@@ -35,7 +35,7 @@ export function stateOf(x: { on: boolean; new?: true; changed?: true }, locked: 
 }
 
 /** Long commands end in "…". */
-export const short = (s: string, most = 60) => (s.length > most ? `${s.slice(0, most - 1)}…` : s);
+const short = (s: string, most = 60) => (s.length > most ? `${s.slice(0, most - 1)}…` : s);
 
 /** Where a source opens: the link ion found for it (a registry id's repo), or the https link given. */
 const linkOf = (o: ToolOrigin) => o.link ?? (o.source?.startsWith("https://") ? o.source : undefined);

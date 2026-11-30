@@ -172,6 +172,17 @@ describe("Settings → Tools → Plugins: installed", () => {
     expect(within(row("hookify")).getByText("2 of 5 on")).toBeTruthy();
   });
 
+  // The user, 2026-11-30: Settings → Tools shows no paths; a plugin from a folder on this computer shows its folder on
+  // its name's hover only (one from GitHub keeps its short owner/repo).
+  it("a plugin from a folder shows no path on its row", async () => {
+    await show(daemon({ list: [hookify({ source: "/opt/made-up/hookify", local: true })] }));
+    const r = await findRow("hookify");
+    expect(r.textContent).not.toContain("/opt/made-up");
+    expect(within(r).getByText("hookify", { selector: ".tname" }).getAttribute("title")).toBe(
+      "/opt/made-up/hookify",
+    );
+  });
+
   // Plan 24 Task 6 builder found plugin MCP parts never reached runs, 2026-11-29: a plugin's server gets the same key
   // and sign-in your own connections have, on its row (the lab's Add key / Sign in, "Needs sign-in").
   it("a plugin's server: Add key keeps it under the server's id; Sign in signs in to it", async () => {

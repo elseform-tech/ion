@@ -1282,10 +1282,11 @@ details a{color:var(--accent)}
 .qbox .qhead>.lucide-circle-help{flex:none;width:18px;height:18px;margin-top:2px;color:var(--accent)}
 .qtext{margin:0;flex:1;min-width:0;font-size:14.5px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere}
 .qtext b{font-weight:600;color:var(--hl)}
-.qtext code,.qa .qq code{font-family:var(--mono);font-size:.9em;color:var(--hl);background:var(--hl-bg);padding:1px 6px;border-radius:6px}
+.qtext code,.qa .qq code{font-family:var(--mono);font-size:.9em;color:var(--hl);background:var(--hl-bg);padding:1px 6px;border-radius:6px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .qtext code.risky{color:var(--wait);background:rgba(240,174,76,.12)}
 .qbox.shut .qtext{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qbox .qhead .ib{width:24px;height:24px;margin:-1px -4px 0 0}.qbox .qhead .ib .lucide{width:14px;height:14px}
+.qbox [hidden]{display:none}.qbox:not(.shut) .qtog .lucide-chevron-up,.qbox.shut .qtog .lucide-chevron-down{display:none}
 .qnote{color:var(--muted);font-size:12.5px;padding-left:26px;margin-top:-6px}
 .qdetail{margin-left:26px;font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--code);border-radius:8px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 .qdetail.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

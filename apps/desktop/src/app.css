@@ -89,6 +89,596 @@
   left: 8px;
   bottom: calc(100% + 8px);
 }
+/* While a question waits, the message box is locked: it's answered above. */
+.cbox textarea:disabled {
+  cursor: not-allowed;
+}
+/* Picks in the sentence (the user, 2026-11-22): the box's text drawn again under it, each pick a chip in place; the
+   box's own letters are see-through while it holds one (its caret and selection stay). Same font, same wrapping. */
+.cfield {
+  position: relative;
+  display: grid;
+}
+.cfield > textarea {
+  width: 100%;
+}
+.cfield > textarea,
+.cmirror {
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  margin: 0;
+}
+.cmirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 0;
+  color: var(--ink);
+  pointer-events: none;
+}
+.cfield.inl > textarea {
+  position: relative;
+  color: transparent;
+  caret-color: var(--ink);
+  scrollbar-width: none;
+}
+.cfield.inl > textarea::-webkit-scrollbar {
+  display: none;
+}
+/* A chip in a line of text: its letters keep their size and place, the pill drawn around them. */
+.chip.inl,
+.u .chip.inl {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--brand) 22%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 22%, transparent);
+  color: var(--accent);
+}
+/* On your light bubble in an ion's chat: the brand's own blue. */
+.bu .chip.inl {
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 14%, transparent);
+  color: var(--brand);
+}
+
+/* Below 1100 px the side panel, when you open it, lies over the conversation instead of squeezing it. */
+.chat {
+  position: relative;
+}
+@media (max-width: 1099px) {
+  .chat .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split > .tools {
+    position: absolute;
+    top: 48px;
+    right: 0;
+    bottom: 0;
+    width: min(var(--tools-w, 400px), 92%);
+    z-index: 5;
+    background: var(--win);
+    box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.75);
+  }
+}
+
+/* The brain popover's Model column: a long list (opencode's) scrolls inside the popover; names stay one line. */
+.bp-models .pmi {
+  margin: 0 2px 4px;
+}
+.bp-scroll {
+  overflow: auto;
+  max-height: min(300px, 38vh);
+  display: grid;
+  gap: 1px;
+  align-content: start;
+}
+.bp-row .g,
+.bp-row small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The access pill is its shield; the list lies over it, unseen, so a click opens it. Full access shows in --wait. */
+.apill {
+  position: relative;
+}
+.apill select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.apill.full {
+  color: var(--wait);
+}
+
+/* Widths you set by dragging (Resizer): the sidebar and the side panel. The conversation always keeps at least
+   520 px, so the panel gives way first. */
+.chats {
+  grid-template-columns: var(--side-w, 256px) minmax(0, 1fr);
+}
+.split {
+  grid-template-columns: minmax(0, 1fr) min(var(--tools-w, 400px), calc(100% - 520px));
+}
+.side,
+.tools {
+  position: relative;
+}
+.rz {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  z-index: 4;
+  cursor: col-resize;
+}
+.rz-right {
+  right: -4px;
+}
+.rz-left {
+  left: -4px;
+}
+.rz:hover,
+.rz:focus-visible {
+  background: linear-gradient(90deg, transparent 3px, var(--line) 3px, var(--line) 4px, transparent 4px);
+  outline: none;
+}
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+/* A sidebar row's run mark sits beside its time. */
+.r .tm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.r .st {
+  width: 12px;
+  height: 12px;
+}
+.r .st[aria-label="Failed"] {
+  color: var(--bad);
+}
+
+/* No spinners (the user, 2026-11-18): what's live shimmers, as the lab's working step does. */
+.now {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--ink) 50%, var(--muted) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shim 1.6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .now {
+    animation: none;
+    color: var(--ink);
+    background: none;
+  }
+}
+/* While a run starts: a playful word, its shimmer stronger the longer you wait (--strength 0.2 → 1). */
+.pending.now {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--faint) calc((1 - var(--strength, 0.2)) * 100%), var(--muted)) 0%,
+    color-mix(in srgb, var(--muted) calc((1 - var(--strength, 0.2)) * 100%), var(--ink)) 50%,
+    color-mix(in srgb, var(--faint) calc((1 - var(--strength, 0.2)) * 100%), var(--muted)) 100%
+  );
+  width: fit-content;
+}
+.send.sending {
+  opacity: 0.4;
+}
+/* A run's changed files, at its end: one box, its head (count, totals), then a list that scrolls past ~12 rows. */
+.files {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--win);
+  overflow: hidden;
+  font-size: 13px;
+}
+.files .fsum {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.files .fct {
+  margin-right: auto;
+}
+.files .flist {
+  max-height: 312px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+.files .flist button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  color: var(--ink);
+  font: 12.5px var(--mono);
+  text-align: left;
+}
+.files .flist button:hover {
+  background: var(--hover);
+}
+.files .fn {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files .fd {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+}
+.files .fc {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.files .plus {
+  color: var(--add-ink);
+}
+.files .minus {
+  color: var(--del-ink);
+}
+/* Sidebar rows: a menu on hover; groups that fold; "N more". */
+.rw {
+  position: relative;
+}
+.rmore {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: none;
+}
+.rw:hover .rmore,
+.rmore:focus-within {
+  display: block;
+}
+.rw:hover .tm {
+  visibility: hidden;
+}
+.rmore .ib {
+  width: 26px;
+  height: 26px;
+}
+/* Opens leftward (the sidebar would cut it off) and above the rows after it. */
+.rmenu {
+  position: absolute;
+  left: auto;
+  right: 0;
+  top: 100%;
+  z-index: 6;
+  min-width: 140px;
+  display: grid;
+  padding: 4px;
+}
+.rmenu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.rmenu button:hover {
+  background: var(--hover);
+}
+.rmenu .lucide {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.r.rename input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  width: 100%;
+}
+.gfold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.gfold .lucide {
+  width: 12px;
+  height: 12px;
+}
+.more-rows {
+  border: 0;
+  background: transparent;
+  color: var(--faint);
+  font-size: 12px;
+  padding: 4px 8px 4px 34px;
+  cursor: pointer;
+  text-align: left;
+}
+.more-rows:hover {
+  color: var(--ink);
+}
+.pnew {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 9px 6px;
+  cursor: pointer;
+}
+.pnew .lucide {
+  width: 14px;
+  height: 14px;
+}
+.pmi.pnew {
+  border-bottom: 0;
+  margin: 0;
+}
+
+/* The ion header's list of the chats it started. */
+.ithreads {
+  right: 0;
+  left: auto;
+  width: 300px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.ithreads button {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.ithreads .tt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ithreads .tm {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* A project group's star (watch): shows on hover, stays on when starred. */
+.grp .gl .star {
+  width: 22px;
+  height: 22px;
+  margin-left: 4px;
+}
+.grp .gl .star .lucide {
+  width: 13px;
+  height: 13px;
+}
+.grp .gl:hover .star {
+  opacity: 1;
+}
+.rw:has(.rmenu) {
+  z-index: 7;
+}
+/* A project group's menu and rename box, in its header. */
+.gl .gmore {
+  margin-left: 2px;
+}
+.gl .gmore .ib {
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+}
+.gl:hover .gmore .ib,
+.gl .gmore .ib:focus-visible,
+.gl .gmore .ib[aria-expanded="true"] {
+  opacity: 1;
+}
+.gl .grename {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  background: var(--win);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.rmenu .danger {
+  color: var(--del-ink);
+}
+/* Why a new project was refused, under its name box. */
+.pnew .perr,
+.addp + .perr,
+.pmi .perr {
+  flex-basis: 100%;
+  color: var(--del-ink);
+  font-size: 12px;
+  padding: 2px 0 0 24px;
+}
+.pmi.pnew {
+  flex-wrap: wrap;
+}
+/* A changed file in the Files tab opens in the preview: the lab's tree row, as a button. */
+.tree .trow2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tree .trow2:hover:not(:disabled) {
+  background: var(--hover);
+}
+.tree .trow2:disabled {
+  cursor: default;
+}
+/* The side panel floats at the right of the chat: inset, rounded, lifted. */
+.split .tools {
+  margin: 10px 10px 10px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--win);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.22);
+  overflow: hidden;
+}
+/* Preview: a file as it is. */
+.preview {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  min-height: 0;
+}
+.preview pre.code {
+  margin: 0;
+  padding: 10px;
+  white-space: pre-wrap;
+  font: 12.5px / 1.5 var(--mono);
+  overflow: auto;
+}
+.preview iframe {
+  width: 100%;
+  height: 60vh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.preview img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+/* What the chat made, in the Files tab: the lab's .mrow, as a button. */
+.inchat .mrow {
+  color: inherit;
+  font-family: inherit;
+}
+.inchat .mrow .g {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inchat .mrow:disabled {
+  cursor: default;
+  background: transparent;
+}
+
+/* Routines on an ion's page (Plan 10): Add routine, its form and the when picker. */
+.radd-btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+.radd-btn:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.radd-btn .lucide {
+  width: 15px;
+  height: 15px;
+}
+.wpick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.wpick .fin {
+  width: auto;
+  padding: 5px 8px;
+}
+.radd .perr {
+  color: var(--del-ink);
+  font-size: 12px;
+}
+.srow .nx {
+  min-width: 0;
+}
+/* Activity: a run's outcome icon. */
+.arow .out [role="img"] {
+  display: inline-flex;
+}
+/* The Activity row's icon: centred in its circle (`.ir span` would make it a block). */
+.ir .aico {
+  display: grid;
+}
+/* ion chief's suggestions: a day you asked is a chip like the lab's, but nothing to click. */
+.sugg .ev span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+/* Why a change in Settings or Activity did not save, by the control. */
+/* Why your config didn't load, at the top of Settings. */
+.spage > .perr,
+.group > .perr,
+.acol > .perr {
+  color: var(--del-ink);
+  font-size: 12px;
+  padding: 6px 14px;
+}
+/* An ion's words are Markdown: a bubble holds them without the paragraphs' outer space. */
+.bi .md > :first-child {
+  margin-top: 0;
+}
 .bi .md > :last-child {
   margin-bottom: 0;
 }

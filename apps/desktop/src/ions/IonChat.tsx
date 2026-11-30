@@ -62,6 +62,11 @@ type CardProps = {
   card: IonCard;
   chats: ChatInfo[];
   needs: NeedInfo[];
+  /**
+   * Every question waiting on you, in any chat (the question box redesign tour, 2026-11-30: a card for a question in
+   * a chat you started read "Answered" while it still waited, since `needs` holds only chats ions started).
+   */
+  waiting?: NeedInfo[];
   ion: IonInfo;
   /** Every ion, for the avatars on a fan-out card. */
   ions: IonInfo[];
@@ -222,7 +227,7 @@ function Card(p: CardProps) {
     );
   if (p.card.kind === "suggest") return <Suggest {...p} card={p.card} />;
   if (p.card.kind === "confirm") return <Confirm {...p} card={p.card} />;
-  if (p.card.kind === "question") return <QuestionCard {...p} card={p.card} />;
+  if (p.card.kind === "question") return <QuestionCard {...p} needs={p.waiting ?? p.needs} card={p.card} />;
   if (p.card.kind === "routine" || p.card.kind === "stalled" || p.card.kind === "todo")
     return <SuggestionCard {...p} card={p.card} />;
   return (

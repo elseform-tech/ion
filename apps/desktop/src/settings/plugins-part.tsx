@@ -153,7 +153,7 @@ export function CantFully({ p, agents }: { p: PluginPart; agents: HarnessInfo[] 
  * The part's line: what it uses, its size, the agents it can't fully run on, what it needs; never a command, a matcher
  * or a path (the user, 2026-11-30: those stay in its files).
  */
-function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
+function Line({ row, agents, flat }: { row: PartRowData; agents: HarnessInfo[]; flat: boolean }) {
   const p = row.parts[0]!;
   const more = row.parts.slice(1).map(partName);
   const given = (p.keys ?? []).filter((k) => !p.missing?.includes(k));
@@ -161,7 +161,8 @@ function Line({ row, agents }: { row: PartRowData; agents: HarnessInfo[] }) {
     <>
       {more.length > 0 && <span className="part">and {more.join(", ")}</span>}
       <Uses uses={p.uses} />
-      <Tokens tokens={p.tokens} agents={agents} />
+      {/* On another tab its row reads as that tab's own rows: no size (the question box tour, 2026-11-30). */}
+      {!flat && <Tokens tokens={p.tokens} agents={agents} />}
       <CantFully p={p} agents={agents} />
       {/* Every ${NAME} it uses is on its row once: the ones given here, the rest on its "Needs a key" mark. */}
       {given.length ? (
@@ -246,7 +247,7 @@ function RowLine(p: RowProps & { need?: ReactNode }) {
           </span>
         )}
         <div className="s">
-          <Line row={p.row} agents={p.agents} />
+          <Line row={p.row} agents={p.agents} flat={Boolean(p.flat)} />
         </div>
       </div>
       <span className="hsup">{!cantRun(first) && <Where p={first} agents={p.agents} />}</span>

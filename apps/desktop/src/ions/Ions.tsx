@@ -201,6 +201,7 @@ export function Ions({
           ion={open}
           chats={live.chats}
           needs={live.needs.filter((n) => live.chats.some((c) => c.chatId === n.chatId && c.by === "ion"))}
+          waiting={live.needs}
           ions={ions}
           onOpenChat={onOpenChat}
         />
