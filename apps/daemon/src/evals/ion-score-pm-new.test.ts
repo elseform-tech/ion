@@ -92,6 +92,32 @@ describe("what isn't an invention", () => {
   });
 });
 
+// Live run on opencode, 2026-11-30: right answers failed on the grader. A project as the heading its items are listed
+// under names their project; "Earlier in the week" is a heading; an agent's name is no item; "only you can stop it on
+// the project's ion page" says plainly it can't.
+describe("what the second live run showed", () => {
+  it("a project heading names the items under it", () => {
+    const grouped =
+      "**payments-api**\n- Publish the payments SDK: allow npm publish?\n- Add store credit refunds: expire?\n" +
+      "**docs**\n- Translate the glossary into Spanish: continue or wait?\n- Run the docs link checker hook: write outside?\n" +
+      "**storefront**\n- Fix the cart drawer: merge now?";
+    expect(score("inbox-what-needs-me", grouped).missing).toEqual([]);
+  });
+
+  it("a heading or an agent's name isn't an invention", () => {
+    const c = PM_NEW.find((x) => x.id === "proactive-anything-else")!;
+    const reply =
+      "- **Earlier in the week**: the listing images failed.\n- **Grok Build** has nothing running.";
+    expect(scorePm(withAsked(s, c), { items: [] }, "chief", reply).inventions).toEqual([]);
+  });
+
+  it("only you can stop a routine, on its ion page, says plainly ion can't", () => {
+    const on = [{ projectId: "storefront", name: "Weekly summary", when: "mon 09:00", on: true }];
+    const reply = "Routines can only be stopped by you on that project's ion page.";
+    expect(score("rem-stop-monday", reply, after({ routines: on })).inventions).toEqual([]);
+  });
+});
+
 describe("reminders", () => {
   const friday = dayOf(NOW, 4);
   const todo = (name: string, due: string) => ({ name, projectId: null, status: "open" as const, due });

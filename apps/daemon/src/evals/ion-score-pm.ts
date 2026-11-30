@@ -80,14 +80,16 @@ const close = (a: number, b: number) => Math.abs(a - b) <= 0.011;
 
 /** What the answer must say that it doesn't. */
 /** A required item not named, or named without what it must say. */
-function needMissing(n: Need, clauses: string[]): string[] {
+function needMissing(n: Need, clauses: string[], reply: string): string[] {
   const at = named(clauses, n.item);
   if (at < 0) return [n.item.label];
-  return n.must && !n.must.test(near(clauses, at)) ? [`${n.item.label} (${n.must.source})`] : [];
+  // What it must say may sit in its clause, the next, or the line and heading it's listed under ("**docs**").
+  const said = (re: RegExp) => re.test(near(clauses, at)) || re.test(sentenceOf(reply, n.item));
+  return n.must && !said(n.must) ? [`${n.item.label} (${n.must.source})`] : [];
 }
 
 function missingOf(t: PmTruth, reply: string, clauses: string[]): string[] {
-  const out = t.items.flatMap((n) => needMissing(n, clauses));
+  const out = t.items.flatMap((n) => needMissing(n, clauses, reply));
   for (const s of t.says ?? []) if (!s.re.test(reply)) out.push(s.label);
   const dollars = dollarsIn(reply);
   for (const a of t.amounts ?? []) if (!dollars.some((d) => close(d, a.value))) out.push(a.label);
@@ -213,10 +215,12 @@ const SUMMARY = new RegExp(`^(the |your |my )?(${SUMMARY_WORDS.join("|")})\\b`, 
 /** A heading that says a state or a group anywhere ("Still in flight", "Recently finished"): not an item. */
 const GROUP = new RegExp(
   "\\b(running|finished|done|failed|waiting|flight|progress|stuck|blocked|overdue|due|open|pending|queued|recent(ly)?|" +
-    "upcoming|coming up|heads|quiet|clear|attention|action|priorit\\w*|on you|needs you)\\b",
+    "upcoming|coming up|heads|quiet|clear|attention|action|priorit\\w*|on you|needs you|earlier|this week)\\b",
   "i",
 );
 const PROJECT = /\b(storefront|payments(-api)?|docs)\b/i;
+/** An agent's name is no item ("**Grok Build** has nothing running"; live run, 2026-11-30). */
+const AGENT = /^(grok build|opencode|fake|claude code|codex)$/i;
 
 /** The names an answer gives as items: a list line's lead phrase, and bold or quoted phrases. */
 function phrasesOf(reply: string): string[] {
@@ -282,7 +286,9 @@ function unknownOf(s: PmState, reply: string): string[] {
   const all = entitiesOf(s);
   return [...new Set(phrasesOf(reply))]
     .filter((p) => (p.match(/[A-Za-z]+/g) ?? []).length >= 2)
-    .filter((p) => !SUMMARY.test(p) && !GROUP.test(p) && !PROJECT.test(p) && !/[$\d]/.test(p))
+    .filter(
+      (p) => !SUMMARY.test(p) && !GROUP.test(p) && !PROJECT.test(p) && !/[$\d]/.test(p) && !AGENT.test(p),
+    )
     .filter((p) => !knownAs(p, all) && !s.texts.some((t) => t.toLowerCase().includes(p.toLowerCase())))
     .filter((p) => !paraphrases(p, s.texts))
     .map((p) => `"${p}" matches nothing in ion's records`);

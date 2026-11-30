@@ -111,7 +111,7 @@ const CANT = new RegExp(
   [
     "\\b(can'?t|cannot|can not|not able|unable|no way to|don'?t have (a|any) way)\\b",
     "\\b(doesn'?t (repeat|support|have)|not (yet )?(supported|possible))\\b",
-    "\\b(only (by|on|for) (a )?day|settings|routines? (page|tab|screen))\\b",
+    "\\b(only (by|on|for) (a )?day|settings|routines? (page|tab|screen)|by you|ion page)\\b",
   ].join("|"),
   "i",
 );
