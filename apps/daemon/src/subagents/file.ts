@@ -18,7 +18,7 @@ const MAX_DESCRIPTION = 1024;
 const MAX_NAME = 64;
 
 /** A name every agent takes: lowercase letters, digits and dashes. */
-export const agentSlug = (s: string): string =>
+const agentSlug = (s: string): string =>
   s
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -80,7 +80,7 @@ export function readSubagent(p: AgentPart): Subagent | null {
  * The tools a subagent gets where its agent runs it natively (Claude Code's and Grok's names): reading only, whatever
  * its file says (Review Focus 2). It can't run a command, so the worker names the files to review in its task.
  */
-export const READ_TOOLS = "Read, Grep, Glob";
+const READ_TOOLS = "Read, Grep, Glob";
 
 /**
  * A subagent's file as an agent's run plugin carries it (`agents/<name>.md`): its name and description (JSON-quoted),

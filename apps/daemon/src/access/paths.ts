@@ -113,7 +113,7 @@ const EDIT_TEXT = ["newString", "oldString", "diff"];
 const TARGETS = ["filePath", "file_path", "path"];
 
 /** The files a diff's headers name (`Index:`, `---`, `+++`), as written and without git's `a/` or `b/`. */
-export function diffHeaderPaths(diff: string): string[] {
+function diffHeaderPaths(diff: string): string[] {
   return diff.split("\n").flatMap((line) => {
     const head = ["Index: ", "--- ", "+++ "].find((h) => line.startsWith(h));
     const named = head ? line.slice(head.length).split("\t")[0]!.trim() : "";

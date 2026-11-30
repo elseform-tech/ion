@@ -18,9 +18,9 @@ import { ONLY_READS, readOnlyIn, subagentRules, subagentVerdict } from "./gate.j
 export type { Subagent } from "./file.js";
 
 /** A subagent's hard limit: past it it's stopped and the worker hears what it said so far. */
-export const SUBAGENT_MS = 300_000;
+const SUBAGENT_MS = 300_000;
 /** The most one subagent run may spend (its agent's reported cost), then it's stopped the same way. */
-export const SUBAGENT_USD = 0.5;
+const SUBAGENT_USD = 0.5;
 /** Subagents one chat run may have going at once, and in all. */
 const LIVE_PER_RUN = 2;
 const PER_RUN = 8;

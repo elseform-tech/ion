@@ -121,7 +121,7 @@ function subagentOf(md: string): { name: string; description: string; prompt: st
  * The run plugin's subagents as opencode agents (Plan 27): each a `subagent` its `task` tool calls, that only reads
  * (no edits, no web, no shell, no subagent of its own: Review Focus 1 and 2), on the chat's model.
  */
-export function opencodeAgents(dir: string | undefined): Record<string, unknown> {
+function opencodeAgents(dir: string | undefined): Record<string, unknown> {
   const folder = dir ? join(dir, "agents") : null;
   if (!folder || !existsSync(folder)) return {};
   const agents = readdirSync(folder)

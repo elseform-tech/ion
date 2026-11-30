@@ -96,6 +96,19 @@ function withAgentsHome<T extends ServerOpts>(given: T): T & { home: string } {
   return opts;
 }
 
+/**
+ * The plugins' subagents for any chat run (Plan 27): on the calling run's agent, gated at ion's gate. None without
+ * ion's data folder (their runs' own folders are there).
+ */
+const subagentsOf = (ctx: Ctx, gateUrl: () => string): Subagents | undefined =>
+  ctx.dataDir
+    ? new Subagents({
+        ...{ plugins: ctx.plugins, grants: ctx.grants, store: ctx.store },
+        ...{ dataDir: ctx.dataDir, configFile: ctx.configFile, gateUrl },
+        caller: (runId) => ctx.runs.callerOf(runId),
+      })
+    : undefined;
+
 export async function startServer(
   given: ServerOpts,
 ): Promise<{ port: number; token: string; oauth: OAuth; grants: Grants; close(): Promise<void> }> {
@@ -105,7 +118,7 @@ export async function startServer(
   const { db } = ctx;
   const auth = createAuth();
   const who = wsAccess(auth, ctx.grants);
-  const http = httpServer(ctx, turns);
+  const http = httpServer(ctx, turns, () => `http://127.0.0.1:${port}`);
   const wss = new WebSocketServer({
     server: http,
     maxPayload: MAX_MESSAGE_BYTES,
@@ -161,8 +174,10 @@ export async function startServer(
  * One port: the WebSocket API (upgrades), ion's MCP server at /mcp and the gate at /gate/<key>, both for runs and
  * ions' turns (with their own keys), and ion's gateway to your remote MCP servers at /mcp/s/<name> (runs only).
  */
-function httpServer(ctx: Ctx, turns: IonTurns) {
+function httpServer(ctx: Ctx, turns: IonTurns, base: () => string) {
   const { store, db, grants, decisions, configFile, memory } = ctx;
+  // The plugins' subagents through ion's `subagent` tool (Plan 27): on the calling chat run's agent, reading only.
+  ctx.subagents = subagentsOf(ctx, () => `${base()}/gate`);
   // An ion's turn starts threads with its start_thread tool.
   const mcp = createMcpHandler({
     // ion's key adds a hook ion proposed, once you click Add (Plan 24 Task 6).
@@ -440,12 +455,6 @@ function openState(
     db,
   );
   sb.runs.at = (runId) => runs.runAt(runId);
-  // The plugins' subagents through ion's `subagent` tool (Plan 27): on the calling chat run's agent, reading only.
-  const subagents = new Subagents({
-    ...{ plugins: cli.plugins, grants, store, dataDir: opts.dataDir, configFile: opts.configFile, sandbox },
-    gateUrl: () => `${base()}/gate`,
-    caller: (runId) => runs.callerOf(runId),
-  });
   // Your answers to agents' questions, and ion's question when a chat's agent hits its limit.
   // Answering an agent's question from your decisions is judgement work: ion's brain (PR #36 re-review, 2026-11-23).
   const answers = { store, db, needs, runs, configFile: opts.configFile, quick: brain, ion: ionQuestions };
@@ -462,20 +471,7 @@ function openState(
       agentChecking({ store, db, ...opts, grants, base, judges, tidying }),
     ),
   };
-  const shared = {
-    store,
-    db,
-    needs,
-    decisions,
-    grants,
-    runs,
-    ions,
-    routines,
-    suggestions,
-    subagents,
-    ...base0,
-    ...cli,
-  };
+  const shared = { store, db, needs, decisions, grants, runs, ions, routines, suggestions, ...base0, ...cli };
   const ctx = { ...shared, hooks, skills, queue: promptQueue({ ...shared, hooks, skills }) };
   return { ctx, turns };
 }

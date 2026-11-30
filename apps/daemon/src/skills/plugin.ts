@@ -54,12 +54,14 @@ export async function writePlugin(dir: string, skills: FoundSkill[], agents: Sub
       await writeFile(join(root, f.rel), f.bytes, { mode: f.exec ? 0o700 : 0o600 });
     }
   }
+  await writeAgents(dir, agents);
+}
+
+/** The plugins' subagents on, as `agents/<name>.md` (one of each name), when there are any. */
+async function writeAgents(dir: string, agents: Subagent[]): Promise<void> {
   if (!agents.length) return;
   await mkdir(join(dir, "agents"), { recursive: true, mode: 0o700 });
   const named = new Set<string>();
-  for (const a of agents) {
-    if (named.has(a.name)) continue;
-    named.add(a.name);
+  for (const a of agents.filter((x) => !named.has(x.name) && !!named.add(x.name)))
     await writeFile(join(dir, "agents", `${a.name}.md`), subagentMd(a), { mode: 0o600 });
-  }
 }

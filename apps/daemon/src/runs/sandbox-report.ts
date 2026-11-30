@@ -1,3 +1,4 @@
+import type { Caller } from "../subagents/index.js";
 import { homedir } from "node:os";
 import { realForms, type RunSandbox } from "@ion/adapter-kit";
 import type { Judge } from "../access/judge.js";
@@ -85,3 +86,26 @@ export const runAtOf = (
   l?: { chatId: string; projectId: string; access: "auto" | "full"; request: string },
 ): RunAt | null =>
   l ? { chatId: l.chatId, runId, projectId: l.projectId, access: l.access, request: l.request } : null;
+
+/** What of a launch a subagent's run needs (Plan 27). */
+type LaunchOf = {
+  h: { adapter: { id: string } };
+  args: { model?: string; effort?: Caller["effort"] };
+  cwd: string;
+  chatId: string;
+  projectId: string;
+};
+
+/** A going chat run as a subagent's caller: its agent, model, effort, folder, chat and project; null once it ended. */
+export function callerOfLaunch(l: LaunchOf | undefined): Caller | null {
+  if (!l) return null;
+  const { chatId, projectId, cwd } = l;
+  return {
+    harness: l.h.adapter.id,
+    model: l.args.model ?? null,
+    effort: l.args.effort ?? null,
+    cwd,
+    chatId,
+    projectId,
+  };
+}

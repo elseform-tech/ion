@@ -427,3 +427,25 @@ own config, a `probe-skill` in ion and in the agent's own folder, 2026-11-29):
 - opencode, "Use ion's tools" off: `probe_marker` → `OWN-OPENCODE-1180`, its own skill, and ion's own tools
   (`ion_memory_search`, `ion_chat_history`, `ion_ask`…); both switches off: no probe, no skill, ion's own tools only.
 - No error in daemon.log or the chats' events.
+
+### Subagents on every agent (Plan 27, 2026-11-30)
+
+A plugin's `agents/` part runs on every agent now (the Plugins row reads "Every agent"); it's off until you turn it on,
+and a changed file turns it off until you review it, as any part. ion reads the agent file from its copy only when the
+bytes are what you turned on, names it after its plugin (`pr-review-toolkit-code-reviewer`), and drops its `model` and
+`tools`: a subagent runs on the worker's agent and model and only reads. Never on an ion's turn. Details and the
+reviewers chosen: [review-subagents.md](review-subagents.md).
+
+| Agent | How a chat gets the subagents on | What keeps it reading | Checked live |
+|---|---|---|---|
+| Claude Code | the run's plugin folder (`agents/<name>.md`, SDK plugin) | `tools: Read, Grep, Glob` in the file ion writes | no (tests only) |
+| Grok Build | the same folder by `--plugin-dir`; Grok calls it with `spawn_subagent` (`ion-skills:<name>`) | the same `tools:` line; ion's gate on its calls | **yes**: grok-4.7-build-fast called `ion-skills:pr-review-toolkit-code-reviewer`, which read with Read/Grep/List only and found the LIKE-wildcard bug the worker then fixed |
+| opencode | its inline config: one `subagent` per file (`agent.<name>`), called by its `task` tool | edit, shell, web, task and to-dos denied (no shell at all: its globs match the whole line) | config loaded (`opencode agent list`: edit, bash, task, todowrite, webfetch denied); the worker chose ion's tool below |
+| Codex (and any agent) | ion's `subagent` tool on ion's MCP server, listing the subagents on | a short run of its own: read-only sandbox in the chat's folder, ion's gate refusing anything but reads there, no MCP server (no nesting), 5 min and $0.50 | **opencode yes** (`ion_subagent`, both reviewers); Codex: tests only |
+
+Found and fixed on the way: commands and subagents were labelled "Claude Code, Grok" since Plan 24 but never reached a
+run (`forRun().native` had no reader); subagents now do, commands still don't (open). pr-review-toolkit's
+silent-failure-hunter was left out of ion's copy (its one-line description holds `: `, which strict YAML refuses and
+Claude Code reads): one plain key per line is now read as text. opencode's edit text (`oldString`, `newString`, the
+prompt's `diff`) was read as paths, so a regex in new code refused the chat's own file ("Touches ion's own files"); only
+opencode's edit drops them now, a diff's header paths still checked.
