@@ -68,6 +68,9 @@ const stepHover = (raw: string): string | undefined => {
   return ion ? ION_TOOL_HOVER[ion] : undefined;
 };
 
+/** Each agent's own way to start a subagent (Plan 27): Grok's, Claude Code's, opencode's. */
+const SUBAGENT_TOOLS: Record<string, true> = { spawn_subagent: true, Task: true, Agent: true, task: true };
+
 /** Each agent's web tools (Claude Code, Grok and Codex, opencode), in words. */
 const WEB_TOOLS: Record<string, string> = {
   WebSearch: "Search the web",
@@ -96,6 +99,7 @@ export function stepName(raw: string): string {
   const ion = ionTool(name);
   if (ion) return ION_TOOLS[ion] ?? ion;
   if (Object.hasOwn(WEB_TOOLS, name)) return WEB_TOOLS[name]!;
+  if (Object.hasOwn(SUBAGENT_TOOLS, name)) return "Subagent";
   return name.replace(/^mcp__.+?__(?=[^_])/, "").trim() || "Tool";
 }
 

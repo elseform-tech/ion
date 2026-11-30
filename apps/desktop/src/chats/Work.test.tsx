@@ -29,6 +29,8 @@ describe("a work step's name", () => {
     // Commit review, 2026-11-30: a bare `ion_` name (opencode's, or an opencode plugin's tool) never takes ion's label.
     expect(stepName("ion_ask")).toBe("ion_ask");
     expect(stepName("ion_subagent")).toBe("ion_subagent");
+    // Each agent's own subagent tool (Plan 27 tour, 2026-11-30: Grok's showed as spawn_subagent).
+    for (const n of ["spawn_subagent", "Task", "Agent", "task"]) expect(stepName(n)).toBe("Subagent");
     expect(stepName("mcp__ion__memory_list")).toBe("Memory");
     expect(stepName("mcp__ion__memory_write")).toBe("Remember");
     // Plan 19, 2026-11-22: memory is files, found and read through these (older chats' memory_list stays "Memory").
