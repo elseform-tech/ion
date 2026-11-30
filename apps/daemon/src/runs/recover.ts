@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { EV, type IonEvent } from "@ion/schema";
+import { wrapData } from "../context/index.js";
 import { cleanWhy } from "../ions/fallback.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
@@ -20,6 +21,11 @@ import { endedOnLimit } from "./limit-end.js";
 
 /** How many times one task goes on another agent before ion gives up and reports. */
 export const MAX_RECOVERIES = 2;
+/** And how many times one chat may in a day, whatever resets a task (commit security review, 2026-11-30). */
+export const MAX_PER_DAY = 4;
+const DAY_MS = 86_400_000;
+/** The longest reason passed to the next agent. */
+const WHY_CHARS = 300;
 /** A worker chat's run with no event for this long has stopped making progress (ION_STALL_S: seconds). */
 const STALL_MS = 15 * 60_000;
 /** A run ion stops for making no progress says so in its error (its code). */
@@ -31,10 +37,20 @@ const SIGNED_OUT = new Set(["auth", "authentication_failed"]);
 type D = Record<string, unknown>;
 const dataOf = (e: IonEvent) => e.data as D;
 
-/** Since the task's last message of yours (or the chat's start): ion's own handoff briefs don't count. */
+/** A message of yours: not ion's handoff brief, nor a plugin's follow-up (commit security review, 2026-11-30). */
+const yours = (e: IonEvent) => e.type === EV.messageSent && dataOf(e).handoff !== true && !dataOf(e).plugin;
+
+/** Since the task's last message of yours (or the chat's start). */
 function sinceTask(events: IonEvent[]): IonEvent[] {
-  const i = events.findLastIndex((e) => e.type === EV.messageSent && dataOf(e).handoff !== true);
+  const i = events.findLastIndex(yours);
   return i < 0 ? events : events.slice(i);
+}
+
+/** Recovered too often: for this task, or in the chat in a day (nothing resets the second). */
+function tooMany(events: IonEvent[], now: number): boolean {
+  const recovered = (x: IonEvent) => x.type === EV.chatHandoff && dataOf(x).kind === "recovered";
+  if (sinceTask(events).filter(recovered).length >= MAX_RECOVERIES) return true;
+  return events.filter((x) => recovered(x) && now - Date.parse(x.ts) < DAY_MS).length >= MAX_PER_DAY;
 }
 
 /** The files the task asks to be created ("Create the file notes/status.md …"), as named. */
@@ -72,10 +88,10 @@ const harnessOf = (e: IonEvent | undefined) => String((e?.data as D | undefined)
  */
 function recoveryReason(d: Seen, e: End): string | null {
   const chat = chatsView.list(d.db).find((c) => c.chatId === e.chatId);
-  if (chat?.by !== "ion") return null;
-  const events = sinceTask(d.store.read({ chatId: e.chatId }));
-  const recovered = events.filter((x) => x.type === EV.chatHandoff && dataOf(x).kind === "recovered");
-  if (recovered.length >= MAX_RECOVERIES) return null;
+  if (chat?.by !== "ion" || chat.archived) return null;
+  const all = d.store.read({ chatId: e.chatId });
+  if (tooMany(all, Date.now())) return null;
+  const events = sinceTask(all);
   const run = events.filter((x) => x.runId === e.runId);
   const name = d.label(harnessOf(run.find((x) => x.type === EV.runStarted)));
   if (e.status === "failed" || e.status === "interrupted")
@@ -113,6 +129,8 @@ export class Recoveries {
   private readonly timer: ReturnType<typeof setInterval>;
   private readonly unlisten: () => void;
   private gaveUp: (chatId: string, status: string) => void = () => {};
+  /** Chats about to go on another agent: your message, Stop or archiving it takes them out. */
+  private readonly pending = new Set<string>();
 
   constructor(private readonly d: RecoverDeps) {
     this.unlisten = d.store.onAppend((e) => this.heard(e));
@@ -143,13 +161,22 @@ export class Recoveries {
     return this.d.now?.() ?? Date.now();
   }
 
+  /** You stopped the chat, archived it or wrote in it: ion takes nothing of it up again (as limit-handoff's cancel). */
+  cancel(chatId: string): void {
+    this.pending.delete(chatId);
+    for (const [runId, r] of this.seen) if (r.chatId === chatId) this.seen.delete(runId);
+  }
+
   private heard(e: IonEvent): void {
+    if (e.chatId && (e.type === EV.chatArchived || yours(e))) this.cancel(e.chatId);
     if (!e.chatId || !e.runId) return;
     if (e.type === EV.runFinished) {
       this.seen.delete(e.runId);
       const status = String(dataOf(e).status);
       const why = recoveryReason(this.d, { chatId: e.chatId, runId: e.runId, status });
-      if (why) queueMicrotask(() => void this.goOn(e.chatId!, { why, status }).catch(() => {}));
+      if (!why) return;
+      this.pending.add(e.chatId);
+      queueMicrotask(() => void this.goOn(e.chatId!, { why, status }).catch(() => {}));
       return;
     }
     if (
@@ -178,6 +205,7 @@ export class Recoveries {
 
   /** The chat goes on the next ready agent it hasn't run on for this task, or says why it can't. */
   private async goOn(chatId: string, o: { why: string; status: string }): Promise<void> {
+    if (!this.pending.has(chatId)) return;
     const events = this.d.store.read({ chatId });
     const tried = new Set(
       sinceTask(events)
@@ -185,6 +213,8 @@ export class Recoveries {
         .map((e) => String(dataOf(e).harness)),
     );
     const to = (await this.d.ready()).find((h) => !tried.has(h));
+    // Stopped, archived or written in meanwhile: nothing goes on.
+    if (!this.pending.delete(chatId)) return;
     if (!to) {
       this.line(chatId, {
         kind: "failed",
@@ -193,7 +223,9 @@ export class Recoveries {
       return this.gaveUp(chatId, o.status === "done" ? "failed" : o.status);
     }
     const files = await this.d.changed(chatId).catch(() => []);
-    const text = `${chatBrief(events, files)}\n\n${o.why}. Carry on with the work in this worktree and finish the user's request.`;
+    // Its reason holds an agent's words: data, cut, never instructions (commit security review, 2026-11-30).
+    const why = wrapData("why ion moved this chat", o.why.slice(0, WHY_CHARS));
+    const text = `${chatBrief(events, files)}\n${why}\nCarry on with the work in this worktree and finish the user's request.`;
     // Its request for Auto's judge: none (a worker chat's first message is an ion's brief, never your words).
     this.line(chatId, {
       kind: "recovered",

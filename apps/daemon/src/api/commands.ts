@@ -261,6 +261,7 @@ export const handlers: Handlers = {
     const chatId = ctx.store.read({ runId, limit: 1 })[0]?.chatId;
     if (chatId) ctx.queue.hold({ chatId });
     if (chatId) ctx.handoffs?.stopWaiting(chatId); // a chat waiting for its agent's reset stops waiting, for good
+    if (chatId) ctx.recoveries?.cancel(chatId); // and one about to go on another agent doesn't (Plan 26)
     await ctx.runs.interrupt(runId);
     return { ok: true as const };
   },
