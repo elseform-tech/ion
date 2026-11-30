@@ -41,6 +41,12 @@ const CONFIGS: Record<string, (env: NodeJS.ProcessEnv, home: string) => string[]
 };
 
 /**
+ * Grok's own program as the OS names it: its versioned file (`grok-1.0.92-macos-aarch64`), or `grok` (Plan 26 Grok
+ * recovery finding, 2026-11-30: only `grok` was matched, so none of its expected refusals were).
+ */
+const GROK_PROGRAM = /^grok(-[\d.]+-[a-z]+-[a-z0-9_]+)?$/;
+
+/**
  * Each agent's own housekeeping writes in its read-only folders, which it runs fine without: refused quietly, never
  * asked (exact names only; any other write to an agent's settings is still asked). Live sandbox evals, 2026-11-29:
  * opencode refreshing its models list in its plugin cache (written as `models.json.<pid>.<time>.tmp`), and every Grok
@@ -83,6 +89,15 @@ const QUIET: Record<string, (env: NodeJS.ProcessEnv, home: string) => Omit<Quiet
       text: "Claude Code, started by a plugin's hook, tried to save its state: not allowed",
       process: /^claude(\.exe)?$/,
     },
+    // Grok makes ~/.config at its start when there is none (a new account; the evals' empty home), and runs fine
+    // without (Plan 26 Grok recovery finding, 2026-11-30: asked, in a chat ion had handed to Grok). That folder only,
+    // from Grok's own program only: anything inside it, or from anything else, is still asked.
+    {
+      dir: home,
+      name: /^\.config$/,
+      text: "Grok tried to make ~/.config at its start: not allowed",
+      process: GROK_PROGRAM,
+    },
   ],
 };
 
@@ -95,6 +110,18 @@ export function agentHousekeeping(env: NodeJS.ProcessEnv = process.env): Quiet[]
 }
 
 const escaped = (p: string) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Grok's atomic saves at its run home's top: its temp files (`.<pid>.<n>.tmp`, `settings_cache.json.tmp.*`,
+ * `version.json.<random>.tmp`), and models_cache.json replaced over the link ion makes to yours (Plan 26 Grok recovery
+ * finding, 2026-11-30). Refused: live, only those caches go unsaved.
+ */
+const GROK_SAVES = [
+  "\\.\\d+\\.\\d+\\.tmp",
+  "settings_cache\\.json\\.tmp\\.[^/]+",
+  "version\\.json\\.[A-Za-z0-9]+\\.tmp",
+  "models_cache\\.json",
+].join("|");
 
 /** ion's config folder for opencode with your own tools (the opencode adapter's `ionConfigHome(true)`). */
 const opencodeOwn = (env: NodeJS.ProcessEnv): string =>
@@ -123,11 +150,7 @@ export function ionHousekeeping(
       op: "write",
       agent: "opencode",
     }),
-    ...at(homes, `${run}(\\.\\d+\\.\\d+\\.tmp|settings_cache\\.json\\.tmp\\.[^/]+)`, {
-      op: "write",
-      agent: "grok-build",
-      process: /^grok$/,
-    }),
+    ...at(homes, `${run}(${GROK_SAVES})`, { op: "write", agent: "grok-build", process: GROK_PROGRAM }),
     ...at(homes, `${run}hooks/cmux-session\\.json`, { op: "write", agent: "grok-build" }),
   ];
 }

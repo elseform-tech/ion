@@ -102,8 +102,12 @@ export class PromptQueue {
     return this.d.chats.answersWaiting(chatId) || this.asking(chatId);
   }
 
+  /**
+   * The chat's agent asked you something. ion's own sandbox question isn't one: the agent never waits on it (what it
+   * allows reaches its next run), so it holds nothing (Plan 26 Grok recovery finding, 2026-11-30).
+   */
   private asking(chatId: string): boolean {
-    return needsView.open(this.d.db, chatId, true).some((n) => n.kind === "ask");
+    return needsView.open(this.d.db, chatId, true).some((n) => n.kind === "ask" && !n.sandbox);
   }
 
   /** Queues a message; when nothing is working it goes out at once (the work ended as you queued it). */

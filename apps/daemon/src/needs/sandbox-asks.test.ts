@@ -399,3 +399,56 @@ describe("your answers", () => {
     expect(heard).toEqual(["hook:h1@app c1"]);
   });
 });
+
+// Plan 26 Grok recovery finding, 2026-11-30: a worker chat ion handed to Grok (no person in it) asked you, and the
+// recovery eval counted it against ion. Its run's denials, as the OS reported them: a terminal's hook (cmux) looking
+// up app starts, Grok's own saves at the top of its run's home in ion's folder, and Grok making ~/.config in a home
+// without one. None of these may ever become a question: app starts and ion's files are refused (ion's log only),
+// Grok's own housekeeping is refused quietly, and the judge is never asked about any of it.
+describe("a Grok run's start in a fresh home", () => {
+  it("asks nothing and judges nothing, in either access", async () => {
+    const { agentHousekeeping, ionHousekeeping } = await import("../runs/sandbox.js");
+    const { itemsOf } = await import("./blocked.js");
+    const home = "/Users/me/eval/agents-home";
+    const data = "/Users/me/eval/data";
+    const runId = "run_71e0";
+    const runHome = `${data}/scratch/agent-homes/${runId}/home`;
+    const w = {
+      home,
+      ion: [data],
+      noWrite: [],
+      quiet: agentHousekeeping({ HOME: home, GROK_HOME: "/Users/me/eval/grok" }),
+      silent: ionHousekeeping({ dataDir: data, cacheDir: "/Users/me/eval/cache" }, {}),
+    };
+    const grok = "grok-1.0.92-macos-aarch64";
+    const ds = [
+      ["cmux", "file-write-create", `${runHome}/hooks/cmux-session.json`],
+      ["cmux", "mach-lookup", "com.apple.lsd.mapdb"],
+      ["cmux", "mach-lookup", "com.apple.lsd.modifydb"],
+      [grok, "file-write-create", `${home}/.config`],
+      [grok, "file-write-create", `${runHome}/.51167.0.tmp`],
+      [grok, "file-write-create", `${runHome}/settings_cache.json.tmp.51167.0`],
+      [grok, "file-write-create", `${runHome}/version.json.pXSsq6.tmp`],
+      [grok, "file-write-unlink", `${runHome}/models_cache.json`],
+    ].map(([process, op, target]) => ({ tag: "t", process: process!, op: op!, target: target! }));
+    const { offer, refused } = itemsOf(ds, w, "grok-build", runId);
+    expect(offer).toEqual([]);
+    expect(refused.map((r) => r.text)).toEqual([
+      "tried to start an app outside the sandbox: not allowed",
+      "Grok tried to make ~/.config at its start: not allowed",
+    ]);
+    const agent = {
+      key: "agent:grok-build@app",
+      hash: "grok-build",
+      name: "Grok Build",
+      kind: "agent" as const,
+    };
+    for (const access of ["auto", "full"] as const) {
+      verdict = "deny";
+      await fresh().decide(agent, offer, refused, at(access));
+    }
+    expect(needs.open()).toEqual([]);
+    expect(judged).toEqual([]);
+    expect(notes()).toEqual([]);
+  });
+});
