@@ -426,6 +426,25 @@ describe("the prompt queue", () => {
     }
   });
 
+  // Plan 26 Grok recovery finding, 2026-11-30: ion's sandbox question held what was queued for the chat, though the
+  // agent never waits on it (what it allows reaches the next run): it goes when the work ends, as with no question.
+  it("ion's sandbox question doesn't hold the queue", async () => {
+    const { chatId, runId } = await working();
+    needs.raiseAsk({
+      chatId,
+      runId,
+      question: "Grok Build wants to write ~/.config",
+      choices: [{ label: "Allow once", consequence: "a" }],
+      sandbox: true,
+    });
+    queue.add({ chatId }, "hello queued", fake);
+    expect(queue.list({ chatId })[0]?.held).toBeUndefined();
+    await runs.interrupt(runId);
+    await until(() => sent(chatId).length === 2);
+    await finishedAll(chatId);
+    expect(sent(chatId)[1]).toBe("hello queued");
+  });
+
   // Task review, 2026-11-19: a message held behind the agent's question said nothing; it says it waits for your answer.
   it("a message held behind an open question says so", async () => {
     const { chatId, runId } = await working();

@@ -215,10 +215,18 @@ export class Recoveries {
       this.seen.set(e.runId, { chatId: e.chatId, at: this.now() });
   }
 
-  /** Runs with nothing new for the stall time (and no question waiting on you) are stopped, saying why. */
+  /**
+   * Runs with nothing new for the stall time (and no question of theirs waiting on you) are stopped, saying why. ion's
+   * sandbox question isn't the run's: it never waits on it (Plan 26 Grok recovery finding, 2026-11-30).
+   */
   async check(): Promise<void> {
     const limit = this.now() - this.stallMs();
-    const asking = new Set(needsView.open(this.d.db).map((n) => n.chatId));
+    const asking = new Set(
+      needsView
+        .open(this.d.db)
+        .filter((n) => !n.sandbox)
+        .map((n) => n.chatId),
+    );
     for (const [runId, r] of [...this.seen]) {
       if (r.at > limit || asking.has(r.chatId)) continue;
       this.seen.delete(runId);

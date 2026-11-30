@@ -196,6 +196,30 @@ describe("each agent's own housekeeping", () => {
     expect(oc?.name.test("models.json.1.2.tmp")).toBe(true);
     expect(oc?.name.test("package.json")).toBe(false);
   });
+
+  // Plan 26 Grok recovery finding, 2026-11-30: a Grok chat with no ~/.config (a new account; the evals' empty home)
+  // has Grok make that folder at its start; ion asked about it and the chat ion handed to Grok held on the question.
+  // Grok runs fine without: refused quietly, that one folder only, from Grok's own program only.
+  it("Grok making ~/.config at its start: that folder, from Grok's program only", () => {
+    const q = agentHousekeeping({ HOME: "/nowhere-home", GROK_HOME: "/nowhere-grok" });
+    const cfg = q.find(
+      (x) => x.agent === "grok-build" && x.dir === "/nowhere-home" && x.name.test(".config"),
+    );
+    expect(cfg).toBeTruthy();
+    expect(cfg?.name.test(".config.bak")).toBe(false);
+    expect(cfg?.name.test(".zshrc")).toBe(false);
+    expect(cfg?.process?.test("grok-1.0.92-macos-aarch64")).toBe(true);
+    expect(cfg?.process?.test("grok")).toBe(true);
+    expect(cfg?.process?.test("bash")).toBe(false);
+    expect(cfg?.process?.test("python3")).toBe(false);
+    const w = { home: "/nowhere-home", ion: [], noWrite: [], quiet: q };
+    const by = (process: string, target: string, agent = "grok-build") =>
+      itemsOf([{ tag: "t", process, op: "file-write-create", target }], w, agent);
+    expect(by("grok-1.0.92-macos-aarch64", "/nowhere-home/.config").offer).toEqual([]);
+    expect(by("grok-1.0.92-macos-aarch64", "/nowhere-home/.config/x/y.json").offer).toHaveLength(1);
+    expect(by("bash", "/nowhere-home/.config").offer).toHaveLength(1);
+    expect(by("grok-1.0.92-macos-aarch64", "/nowhere-home/.config", "opencode").offer).toHaveLength(1);
+  });
 });
 
 // The user, 2026-11-29: every chat logged "tried to reach ion's files: not allowed" for harmless refusals: git listing
@@ -253,5 +277,27 @@ describe("ion's own folders' expected refusals", () => {
     );
     expect(said("file-write-create", `${home}/config.toml`, grok)).toBe(true);
     expect(said("file-write-create", `${home}/hooks/gate.sh`, grok)).toBe(true);
+  });
+
+  // Plan 26 Grok recovery finding, 2026-11-30: the OS names Grok's program by its versioned file
+  // ("grok-1.0.92-macos-aarch64", not "grok"), so its temp files were logged as "tried to reach ion's files" in every
+  // Grok chat; and its saves of version.json (`version.json.<random>.tmp`) and models_cache.json (replacing the link
+  // ion makes) were too. Still only Grok's own program, in its own run's home.
+  it("knows Grok's program by its versioned name, and its other atomic saves at its home's top", () => {
+    const home = "/h/data/scratch/agent-homes/run_1/home";
+    const grok = { process: "grok-1.0.92-macos-aarch64", agent: "grok-build", runId: "run_1" };
+    expect(said("file-write-create", `${home}/.51167.0.tmp`, grok)).toBe(false);
+    expect(said("file-write-create", `${home}/settings_cache.json.tmp.51167.0`, grok)).toBe(false);
+    expect(said("file-write-create", `${home}/version.json.pXSsq6.tmp`, grok)).toBe(false);
+    expect(said("file-write-unlink", `${home}/models_cache.json`, grok)).toBe(false);
+    expect(said("file-write-create", `${home}/version.json.pXSsq6.tmp`, { ...grok, process: "bash" })).toBe(
+      true,
+    );
+    expect(
+      said("file-write-create", `${home}/version.json.pXSsq6.tmp`, { ...grok, process: "grokker" }),
+    ).toBe(true);
+    expect(said("file-write-unlink", `${home}/models_cache.json`, { ...grok, runId: "run_2" })).toBe(true);
+    expect(said("file-write-create", `${home}/config.toml`, grok)).toBe(true);
+    expect(said("file-write-create", `${home}/version.json`, grok)).toBe(true);
   });
 });
