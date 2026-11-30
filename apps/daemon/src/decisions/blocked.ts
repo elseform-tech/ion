@@ -1,4 +1,4 @@
-import { stripControl } from "@ion/schema";
+import { code, richParts, stripControl } from "@ion/schema";
 /**
  * A tool call ion stopped, waiting on you: its request, what it does, why ion stopped it, its full input, and its
  * exact key (tool and input) for "Always allow".
@@ -25,20 +25,28 @@ export type Held = "allow" | "deny" | "timeout";
 /** How long a stopped tool call waits for your answer before ion says no (the user's choice: 4 minutes). */
 export const BLOCKED_WAIT_MS = 4 * 60_000;
 
-const PREFIX = "Allow this? ";
+/** How a stopped call's question read before the question box redesign (kept decisions still say it). */
+const OLD_PREFIX = "Allow this? ";
 const ALLOW = "Allow";
+const ALWAYS_ALLOW = "Always allow";
 const NO = "Don't allow";
 const FOR_CHAT = "Allow for this chat";
 const REPO_NO = "No";
 
 const REPO_WHY = 600;
+/** The reason ion gives, cut at a word so the question fits in about 4 lines (the user, 2026-11-30). */
+const REASON = 220;
+
+/** Where an Always holds, in its label: "in storefront", or "here" for No project. */
+export const inProject = (projectId: string): string =>
+  projectId && projectId !== "default" ? `in ${projectId}` : "here";
 
 /** A repo's server that runs the repo's own code: the summary says what, its command (as text, capped) is the why. */
 const repoQuestion = (b: Blocked) => ({
   question: stripControl(b.summary),
   why: stripControl(b.reason).slice(0, REPO_WHY),
   choices: [
-    { label: FOR_CHAT, consequence: "It runs in this chat. ion asks again in another chat." },
+    { label: FOR_CHAT, consequence: "It starts in this chat; another chat asks again." },
     { label: REPO_NO, consequence: "This chat goes on without it." },
   ],
 });
@@ -59,8 +67,9 @@ function addsToTitle(b: Blocked): boolean {
   }
 }
 
-/** What you're asked about a stopped tool call (or a repo's server about to start). */
-export const blockedQuestion = (b: Blocked) => (b.repo ? repoQuestion(b) : callQuestion(b));
+/** What you're asked about a stopped tool call (or a repo's server about to start), in `projectId`. */
+export const blockedQuestion = (b: Blocked, projectId = "") =>
+  b.repo ? repoQuestion(b) : callQuestion(b, projectId);
 
 /** Why ion asks, in plain words: its own guess, the judge unsure, or the judge's no. */
 const whyWord = (b: Blocked) => {
@@ -69,29 +78,54 @@ const whyWord = (b: Blocked) => {
   return b.unsure ? "ion isn't sure" : "ion thinks this is risky";
 };
 
+/** A reason cut at a word to fit, with a full stop. */
+function fit(reason: string): string {
+  const r = reason.trim().replace(/\s+/g, " ");
+  const cut =
+    r.length > REASON ? `${r.slice(0, r.lastIndexOf(" ", REASON - 1) + 1 || REASON).trimEnd()}…` : r;
+  return /[.!?…]$/.test(cut) ? cut : `${cut}.`;
+}
+
 /** Why, then the reason; a reason that already says ion couldn't decide is said once (final review, 2026-11-22). */
 const whyLine = (b: Blocked) =>
-  b.undecided && b.reason.startsWith("ion couldn't decide") ? b.reason : `${whyWord(b)}: ${b.reason}`;
-
-const callQuestion = (b: Blocked) => ({
-  question: `${PREFIX}${b.summary}`,
-  why: [whyLine(b), ...(addsToTitle(b) ? [b.input] : [])].join("\n\n"),
-  // Remember (the user, 2026-11-21) keeps either answer for this exact action in this project; a cut input can't be
-  // remembered (you don't see all of it).
-  choices: [
-    { label: ALLOW, consequence: "It runs." },
-    { label: NO, consequence: "The agent is told no and works around it." },
-  ],
-});
-
-/** The action a blocked question is about, from its question. */
-export const actionOf = (question: string) =>
-  question.startsWith(PREFIX) ? question.slice(PREFIX.length) : question;
+  fit(b.undecided && b.reason.startsWith("ion couldn't decide") ? b.reason : `${whyWord(b)}: ${b.reason}`);
 
 /**
- * Your answer to a stopped call, by the label you picked and whether you ticked Remember: whether it runs, how far the
- * answer reaches (null: not kept), and whether it's remembered for this exact action in this project. Your own words
- * aren't a yes; they're sent to the agent as you said them, and never remembered.
+ * The question box redesign (the user, 2026-11-30): the action in a pill and ion's reason, in about 4 lines; the
+ * input under it only when it says more. Each option says what it does: Allow (this time), Always allow in the
+ * project (this exact action; not for a cut input: you don't see all of it), Don't allow.
+ */
+const callQuestion = (b: Blocked, projectId: string) => {
+  const input = addsToTitle(b) ? b.input : undefined;
+  return {
+    question: `Allow ${code(b.summary)}? ${whyLine(b)}`,
+    ...(input ? { why: input } : {}),
+    choices: [
+      { label: ALLOW, consequence: "It runs this time; ion asks again next time." },
+      ...(b.cut
+        ? []
+        : [
+            {
+              label: `${ALWAYS_ALLOW} ${inProject(projectId)}`,
+              consequence: "This exact action runs without asking from now on.",
+            },
+          ]),
+      { label: NO, consequence: "The agent is told no and works around it." },
+    ],
+  };
+};
+
+/** The action a blocked question is about, from its question (as asked now, or before the redesign). */
+export function actionOf(question: string): string {
+  if (question.startsWith(OLD_PREFIX)) return question.slice(OLD_PREFIX.length);
+  const [first, pill] = richParts(question);
+  return first?.kind === "text" && first.text === "Allow " && pill?.kind === "code" ? pill.text : question;
+}
+
+/**
+ * Your answer to a stopped call, by the label you picked and whether you kept it (Always allow, or Remember from the
+ * CLI): whether it runs, how far the answer reaches (null: not kept), and whether it's remembered for this exact action
+ * in this project. Your own words aren't a yes; they're sent to the agent as you said them, and never remembered.
  */
 export function blockedAnswer(
   label: string,
@@ -99,6 +133,7 @@ export function blockedAnswer(
   remember = false,
 ): { allow: boolean; scope: "chat" | "project" | null; remember: boolean } {
   if (custom) return { allow: false, scope: "chat", remember: false };
+  if (label.startsWith(ALWAYS_ALLOW)) return { allow: true, scope: "project", remember: true };
   if (label === ALLOW || label === FOR_CHAT)
     return remember ? { allow: true, scope: "project", remember } : { allow: true, scope: null, remember };
   return { allow: false, scope: remember ? "project" : "chat", remember };

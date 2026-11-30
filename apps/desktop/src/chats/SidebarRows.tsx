@@ -1,5 +1,5 @@
 import { Archive, Avatar, CircleAlert, Ellipsis, NotebookText, Pencil, Square } from "@ion/design-system";
-import type { ChatInfo, IonInfo, NeedInfo } from "@ion/schema";
+import { type ChatInfo, type IonInfo, type NeedInfo, plainText } from "@ion/schema";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { useDismiss } from "./dismiss.js";
 import { relTime } from "./live.js";
@@ -23,7 +23,7 @@ export const NeedRow = ({ chat, open, onOpen, need, ion }: RowProps & { need: Ne
   <button className={`r${open ? " on" : ""}`} type="button" onClick={onOpen}>
     <Slot ion={ion} />
     <span>
-      <span className="tt">{need.summary}</span>
+      <span className="tt">{plainText(need.summary)}</span>
       <span className="sub">{chat.projectId && projectName(chat.projectId)}</span>
     </span>
     <i className="wd" />

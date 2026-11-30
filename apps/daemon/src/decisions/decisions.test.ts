@@ -459,12 +459,13 @@ describe("asking when ion blocks a tool call", () => {
     const d = makeQuick();
     const waiting = d.askBlocked(scope(), block);
     const [need] = needs.open("c1");
+    // The question box redesign (the user, 2026-11-30): the reason is in the question; Always allow is an option.
     expect(need).toMatchObject({
       kind: "ask",
-      summary: "Allow this? npm publish",
-      detail: "ion thinks this is risky: Publishes the package",
+      summary: "Allow `npm publish`? ion thinks this is risky: Publishes the package.",
+      detail: null,
     });
-    expect(need!.choices!.map((c) => c.label)).toEqual(["Allow", "Don't allow"]);
+    expect(need!.choices!.map((c) => c.label)).toEqual(["Allow", "Always allow in app", "Don't allow"]);
     await d.answer(need!.needId, 1);
     expect(await waiting).toBe("allow");
     // Not remembered: nothing kept for next time, and no message to the agent (its call just runs).
@@ -479,11 +480,11 @@ describe("asking when ion blocks a tool call", () => {
     const d = makeQuick();
     const s = scope();
     const once = d.askBlocked(s, block);
-    await d.answer(needs.open("c1")[0]!.needId, 2);
+    await d.answer(needs.open("c1")[0]!.needId, 3);
     expect(await once).toBe("deny");
     expect(d.saidNever(s.projectId, s.chatId, block.key)).toBeNull();
     const never = d.askBlocked(s, { ...block, requestId: "g8" });
-    await d.answer(needs.open("c1")[0]!.needId, 2, "project");
+    await d.answer(needs.open("c1")[0]!.needId, 3, "project");
     expect(await never).toBe("deny");
     expect(d.saidNever(s.projectId, "another-chat", block.key)).toBe("npm publish");
     expect(d.saidNever("other-project", s.chatId, block.key)).toBeNull();
@@ -493,6 +494,11 @@ describe("asking when ion blocks a tool call", () => {
     expect(await yes).toBe("allow");
     expect(d.alwaysAllowed(s.projectId, "another-chat", "Bash npm pack")).toBe(true);
     expect(of(EV.decisionRecorded).at(-1)).toMatchObject({ scope: "project", choice: "Allow" });
+    // The option itself keeps it (the question box redesign, the user, 2026-11-30).
+    const always = d.askBlocked(s, { ...block, requestId: "g10", key: "Bash npm ci" });
+    await d.answer(needs.open("c1")[0]!.needId, 2);
+    expect(await always).toBe("allow");
+    expect(d.alwaysAllowed(s.projectId, "another-chat", "Bash npm ci")).toBe(true);
   });
 
   it("says no after the wait, keeps the question open, and tells the agent if you allow it later", async () => {
@@ -566,9 +572,7 @@ describe("always allow, exactly", () => {
     const d = makeQuick();
     const waiting = d.askBlocked(scope(), block);
     const [need] = needs.open("c1");
-    expect(need!.detail).toBe(
-      'ion thinks this is risky: Publishes the package\n\n{\n  "command": "npm publish",\n  "run_in_background": true\n}',
-    );
+    expect(need!.detail).toBe('{\n  "command": "npm publish",\n  "run_in_background": true\n}');
     await d.answer(need!.needId, 1, "project");
     await waiting;
     expect(d.alwaysAllowed("app", "c2", block.key)).toBe(true);

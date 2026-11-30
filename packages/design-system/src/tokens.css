@@ -20,6 +20,10 @@
   --good: #4cc892;
   --bad: #ff6b63;
   --wait: #f0ae4c;
+  /* a question's highlights (the question box, 2026-11-30): who or what, and a path or command's pill */
+  --hl: #c9cfff;
+  --hl-bg: #262b4f;
+  --accent-soft: #1f2440;
   --code: #0e0f11;
   --add: rgba(76, 200, 146, 0.1);
   --del: rgba(255, 107, 99, 0.1);

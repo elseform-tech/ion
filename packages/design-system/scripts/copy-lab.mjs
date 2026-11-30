@@ -70,6 +70,11 @@ const BLOCKS = [
   ],
   ["/* the frame: ", ".side,.ipanel{", "the frame: the top strip, each screen inside it; the sidebar hidden"],
   ["/* queued messages: ", ".qline .ib .lucide{", "queued messages above the message box"],
+  [
+    "/* the question box (the user, 2026-11-30)",
+    ".cbox.locked textarea,",
+    "the question box above the message box and in ion chief's thread; the message box locked while it waits",
+  ],
   ["/* settings: General's chats at once", ".keys{", "settings: chats at once, times, a shortcut's keys"],
   [
     '/* the message box\'s "/" and "@"',

@@ -16,5 +16,6 @@ export const SAME_QUESTION = 0.5;
 
 /** An "allow" answer about a stopped call: kept as an exact rule, never handed to the judge or reused. */
 export const isAllowAnswer = (choice: string) =>
-  // "Allow once" and "Always allow in this project": answers kept before Remember (the user, 2026-11-21).
-  choice === "Allow" || choice === "Always allow in this project" || choice === "Allow once";
+  // "Allow once" and "Always allow in this project": answers kept before Remember (the user, 2026-11-21); "Always
+  // allow in <project>": the question box redesign (the user, 2026-11-30).
+  choice === "Allow" || choice.startsWith("Always allow") || choice === "Allow once";

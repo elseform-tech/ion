@@ -1,4 +1,4 @@
-import { EV, type IonEvent, type NeedInfo } from "@ion/schema";
+import { EV, type IonEvent, type NeedInfo, richParts } from "@ion/schema";
 import { clean, detailLines, text } from "./sanitize.js";
 
 const HARNESS: Record<string, string> = {
@@ -107,16 +107,14 @@ const HANDLERS: Partial<Record<string, (s: State, d: D, e: IonEvent) => Rendered
   [EV.needRaised]: (s, d) => {
     if (d.kind !== "ask" || !Array.isArray(d.choices))
       return { text: line(s, `· Waiting on you: ${clean(d.summary)}`) + detailLines(d.detail) };
-    const choices = (d.choices as { label: unknown; consequence: unknown; recommended?: unknown }[]).map(
-      (c, i) =>
-        `  ${i + 1}. ${clean(c.label)}${c.recommended === true ? " (recommended)" : ""} — ${clean(c.consequence)}\n`,
-    );
-    // ion's sandbox question: what would run under it, and only its options answer it (security review, 2026-11-29).
-    const own = d.sandbox === true;
-    const ask = line(s, `· Asked you: ${clean(d.summary)}`) + (own ? detailLines(d.detail) : "");
+    const choices = choiceLines(d.choices as Choice[]);
+    // ion's sandbox question, and a call it stopped: what would run under it, and only its options answer it
+    // (security review, 2026-11-29; the question box redesign, 2026-11-30).
+    const own = d.sandbox === true || d.blocked === true;
+    const ask = line(s, `· Asked you: ${richText(d.summary)}`) + (own ? detailLines(d.detail) : "");
     const how = own ? "<number>" : "<number, or your own words>";
     return {
-      text: `${ask}${choices.join("")}  Answer: ion answer ${clean(d.needId)} ${how}\n`,
+      text: `${ask}${choices}  Answer: ion answer ${clean(d.needId)} ${how}\n`,
       ...(s.limited ? { end: s.limited } : {}),
     };
   },
@@ -158,15 +156,36 @@ export function createRenderer(): (e: IonEvent) => Rendered {
 
 /** A question or need as `ion needs` prints it: id, project and summary; the ion's note; the detail; the choices. */
 export function needText(x: NeedInfo): string {
-  const choices = (x.choices ?? []).map(
-    (ch, i) =>
-      `\n  ${i + 1}. ${clean(ch.label)}${ch.recommended ? " (recommended)" : ""} — ${clean(ch.consequence)}`,
-  );
+  const choices = choiceLines(x.choices ?? []).trimEnd();
   const note = x.via ? `\n  ${clean(x.via.note)}` : "";
   return (
-    [x.needId, x.projectId ?? "-", x.summary].map(clean).join("  ") +
+    [clean(x.needId), clean(x.projectId ?? "-"), richText(x.summary)].join("  ") +
     note +
     `\n${detailLines(x.detail)}`.trimEnd() +
-    choices.join("")
+    (choices ? `\n${choices}` : "")
   );
+}
+
+type Choice = { label: unknown; consequence?: unknown; recommended?: unknown };
+
+/**
+ * A question's options as the app shows them (the question box redesign, the user, 2026-11-30): numbered, each with
+ * its one line on its trade-off under it, none when the agent gave none.
+ */
+function choiceLines(choices: Choice[]): string {
+  return choices
+    .map((c, i) => {
+      const why = clean(c.consequence);
+      const rec = c.recommended === true ? " (recommended)" : "";
+      const under = why ? `     ${why}\n` : "";
+      return `  ${i + 1}. ${clean(c.label)}${rec}\n${under}`;
+    })
+    .join("");
+}
+
+/** A question's text in one line: bold as plain words, a path or a command in backticks. */
+function richText(s: unknown): string {
+  return richParts(clean(s))
+    .map((p) => (p.kind === "code" && !p.text.includes("`") ? `\`${p.text}\`` : p.text))
+    .join("");
 }

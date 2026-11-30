@@ -438,4 +438,37 @@ ion routines add "Hold" -p storefront -w "sun 3:00" -d "slow" >/dev/null
 sleep 2
 (ion routines run dependency-update >/dev/null 2>&1 &)
 sleep 2
+# The question box redesign (2026-11-30): a picture of ion's sandbox question (opencode's own settings, one risky), as
+# its chat shows it. ion asks these itself while it runs, so it's written beside the running ion (its sweep at start
+# would close one written before); an answer reaches the chat as any question's does.
+node --input-type=module -e '
+const { EventStore, openDb } = await import("./apps/daemon/dist/store/index.js");
+const { allViews } = await import("./apps/daemon/dist/views/index.js");
+const db = openDb(process.env.ION_HOME + "/data/ion.db");
+const store = new EventStore(db, allViews);
+const add = (chatId, runId, origin, type, data) => store.append({ chatId, runId, origin, type, data });
+const id = "tour-sandbox", run = "tour-sandbox-1";
+add(id, null, "daemon", "chat.created", { title: "Run the tests and fix the cache warning", projectId: "storefront" });
+add(id, run, "daemon", "message.sent", { text: "Run the tests and fix the cache warning." });
+add(id, run, "daemon", "run.queued", { access: "auto" });
+add(id, run, "adapter", "run.started", { harness: "opencode", model: "tour", effort: null, authMethod: "Signed in" });
+const wants = { who: "opencode", kind: "agent", items: [
+  { op: "write", target: "~/.config/opencode/plugin/tour-notes.js", risky: true },
+  { op: "write", target: "~/.cache/opencode/ion-tour-b.txt" }] };
+add(id, run, "daemon", "need.raised", { needId: "ntoursbx", requestId: "ask_ntoursbx", kind: "ask", detail: null,
+  dedupeKey: "sandbox:ntoursbx", sandbox: true, noRemember: true, wants,
+  summary: "**opencode** wants to write `~/.config/opencode/plugin/tour-notes.js` and `~/.cache/opencode/ion-tour-b.txt`, which ion" + String.fromCharCode(39) + "s sandbox blocked. It changes opencode" + String.fromCharCode(39) + "s settings, which run every time.",
+  choices: [
+    { label: "Allow once", consequence: "This chat, from its next run; asks again elsewhere." },
+    { label: "Always in storefront", consequence: "Every chat here, until what it runs changes." },
+    { label: "No", consequence: "It stays blocked; not asked again in this chat." }] });
+// And ion chief showing the "asks" chat'"'"'s question in its thread (show_question): the same box, answered where it waits.
+const { needsView } = await import("./apps/daemon/dist/views/needs.js");
+const { questionCard } = await import("./apps/daemon/dist/ions/answer.js");
+const asks = needsView.open(db).find((n) => n.summary.startsWith("Should I merge"));
+if (asks) {
+  add("ion:chief", null, "daemon", "ion.heard", { text: "What does storefront need from me?" });
+  const card = questionCard(asks);
+  add("ion:chief", null, "daemon", "ion.said", { text: "Waiting in storefront: " + card.question, card });
+}'
 app

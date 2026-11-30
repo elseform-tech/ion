@@ -155,7 +155,7 @@ describe("Handoffs", () => {
     expect(Date.parse(wait.until)).toBeLessThanOrEqual(week.getTime());
     hitLimit("c2", "codex", new Date(Date.now() - 3600_000).toISOString());
     const past = await until(() => needs.open("c2")[0]);
-    expect(past.summary).toBe("Codex hit its limit. Continue on Grok Build, or wait?");
+    expect(past.summary).toBe("**Codex** hit its limit. Continue on **Grok Build**, or wait?");
   });
 
   // Tour, 2026-11-23: another session on the agent ended well right after the limit (the judge's), clearing its mark;
@@ -178,7 +178,7 @@ describe("Handoffs", () => {
     hitLimit("c1", "claude-code", resetsAt);
     const n = await until(() => needs.open("c1")[0]);
     expect(n.summary).toBe(
-      `Claude Code hit its limit (resets ${clock(resetsAt)}). Continue on Codex, or wait?`,
+      `**Claude Code** hit its limit (resets ${clock(resetsAt)}). Continue on **Codex**, or wait?`,
     );
     expect(n.choices?.map((c) => c.label)).toEqual([
       "Continue on Codex",
@@ -238,7 +238,7 @@ describe("Handoffs", () => {
     const soon = new Date(Date.now() + 600_000).toISOString();
     hitLimit("c2", "grok-build", soon);
     const w = await until(() => needs.open("c2")[0]);
-    expect(w.summary).toBe(`Grok Build hit its limit (resets ${clock(soon)}). No other agent is free.`);
+    expect(w.summary).toBe(`**Grok Build** hit its limit (resets ${clock(soon)}). No other agent is free.`);
     expect(w.choices?.map((c) => c.label)).toEqual(["Wait"]);
     expect(w.choices?.[0]?.consequence).toBe(`ion goes on at ${clock(soon)}.`);
   });
@@ -316,7 +316,7 @@ describe("Handoffs", () => {
       if (!open) throw new Error("not asked yet");
       return open;
     });
-    expect(n.summary).toBe("Claude Code hit its limit. Continue on Codex, or wait?");
+    expect(n.summary).toBe("**Claude Code** hit its limit. Continue on **Codex**, or wait?");
     await handoffs.answer(n.needId, 2, "chat");
     await vi.advanceTimersByTimeAsync(30 * 60_000 + 1000);
     expect(started.map((s) => s.harness)).toEqual(["claude-code"]);

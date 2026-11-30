@@ -54,8 +54,14 @@ export function questionCard(n: NeedInfo): Extract<IonCard, { kind: "question" }
   return {
     kind: "question",
     ...{ needId: n.needId, chatId: n.chatId, projectId: n.projectId ?? "" },
-    question: n.summary.slice(0, 500) || "A question",
-    choices: (n.choices ?? []).map((c) => c.label).slice(0, 4),
+    question: n.summary.slice(0, 1000) || "A question",
+    // The question box redesign (the user, 2026-11-30): the same options as the chat's box, each with its one line.
+    choices: (n.choices ?? []).slice(0, 4).map((c) => ({
+      label: c.label,
+      ...(c.consequence ? { consequence: c.consequence } : {}),
+      ...(c.recommended ? { recommended: true } : {}),
+    })),
+    ...(n.blocked || n.sandbox ? {} : { typed: true }),
   };
 }
 

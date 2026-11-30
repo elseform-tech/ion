@@ -69,7 +69,22 @@ export const IonCardSchema = z.discriminatedUnion("kind", [
     chatId: z.string(),
     projectId: z.string(),
     question: z.string().min(1),
-    choices: z.array(z.string().min(1)).max(4),
+    // The question box redesign (the user, 2026-11-30): each choice with its one line and Recommended, as the chat
+    // shows it; a card from before has the labels alone.
+    choices: z
+      .array(
+        z.union([
+          z.string().min(1),
+          z.object({
+            label: z.string().min(1),
+            consequence: z.string().optional(),
+            recommended: z.boolean().optional(),
+          }),
+        ]),
+      )
+      .max(4),
+    /** It takes your own words (an agent's question; never ion's sandbox or a call it stopped). */
+    typed: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal("todo"),

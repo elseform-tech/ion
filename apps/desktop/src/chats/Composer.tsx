@@ -183,7 +183,7 @@ type Props = {
   project?: ProjectPick;
   /** Your message is on its way (its text), or came back refused (null). */
   onSending?: (text: string | null) => void;
-  /** An agent's question waits: it's answered in its panel, so the box is locked. */
+  /** A question waits: it's answered in its box, so this one is dimmed and locked (Stop still works). */
   locked?: boolean;
   /** The brain popover opened: read the agents again. */
   onBrainOpen?: () => void;
@@ -439,7 +439,7 @@ export function Composer(p: Props) {
     <>
       {noAgent && !p.agentsAbove && <NoAgent {...p} />}
       <QueueLines q={q} onEdit={onEdit} />
-      <div className={`cbox${project ? " big" : ""}`}>
+      <div className={`cbox${project ? " big" : ""}${locked ? " locked" : ""}`}>
         <PickedBox
           pk={pk}
           box={{ "aria-label": "Message", ref, ...boxLook(project), disabled: locked, value: text }}
@@ -450,13 +450,16 @@ export function Composer(p: Props) {
         {noAgent && p.agentsAbove && <NoAgent {...p} />}
         <div className="bar">
           {project && <ProjectPill p={project} />}
-          <BrainPick
-            {...brainPickOf(p, { brain, b, setBrain, byUsage })}
-            onOpen={onBrainOpen}
-            harnesses={harnesses}
-            estimate={estimate}
-          />
-          <AccessPill access={access} onChange={setAccess} />
+          {/* A question waits (the user, 2026-11-30): the box and its pills are dimmed and out of reach; Stop isn't. */}
+          <span className="lk" inert={locked || undefined}>
+            <BrainPick
+              {...brainPickOf(p, { brain, b, setBrain, byUsage })}
+              onOpen={onBrainOpen}
+              harnesses={harnesses}
+              estimate={estimate}
+            />
+            <AccessPill access={access} onChange={setAccess} />
+          </span>
           <span className="sp" />
           <SendOrStop client={client} running={running} canSend={canSend} pending={pending} onSend={go} />
         </div>

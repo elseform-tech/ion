@@ -219,3 +219,30 @@ describe("/ in an ion's message box", () => {
     expect(screen.getByText("/pdf").closest(".chip.inl")).not.toBeNull();
   });
 });
+
+// The question box redesign tour (2026-11-30): ion chief showed a question waiting in a chat you started, and its card
+// read "Answered", because the chat's needs list holds only chats ions started. A card waits on every open question.
+describe("a question's card in an ion's chat", () => {
+  it("waits on a question in a chat you started", async () => {
+    const card = {
+      ...{ kind: "question", needId: "n7", chatId: "c7", projectId: "storefront" },
+      question: "Should I merge the cart drawer fix into main now?",
+      choices: [{ label: "Merge it", consequence: "Ships today." }, { label: "Wait" }],
+      typed: true,
+    };
+    const d = daemon([ev(EV.ionSaid, { text: "Waiting in storefront: …", card })]);
+    render(
+      <IonChat
+        client={d as unknown as IonClient}
+        ion={ion}
+        ions={[ion]}
+        chats={[]}
+        needs={[]}
+        waiting={[{ needId: "n7", chatId: "c7" } as never]}
+        onOpenChat={() => {}}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: /Merge it/ })).toBeTruthy();
+    expect(screen.queryByText("Answered")).toBeNull();
+  });
+});

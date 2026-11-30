@@ -204,7 +204,8 @@ export function useDoubleEsc(going: string | null, stop: (going: string) => void
     if (!going) return;
     let last = 0;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (!hit("stop", e)) return;
+      // An open question took this Esc (it folds the question first; the user, 2026-11-30).
+      if (!hit("stop", e) || e.defaultPrevented) return;
       const now = Date.now();
       if (now - last < DOUBLE_ESC_MS) {
         last = 0;

@@ -129,7 +129,8 @@ export const STATE = { off: "Off in ion", also: "Also loads its own" } as const;
 export function OwnRow(p: {
   icon: Parameters<typeof ToolRow>[0]["icon"];
   r: Merged<unknown>;
-  line?: React.ReactNode;
+  /** Words on hover of its name (a skill's description). */
+  nameTitle?: string;
   agents: HarnessInfo[];
   off: "off" | "also" | null;
   marks?: React.ReactNode;
@@ -142,7 +143,7 @@ export function OwnRow(p: {
       {...(p.r.differs ? { chipTitle: p.r.differs } : {})}
       fresh={!!p.r.fresh}
       marks={p.marks}
-      line={p.line}
+      {...(p.nameTitle ? { nameTitle: p.nameTitle } : {})}
       dim={p.off === "off"}
       own
       mid={<Faces who={p.r.agents} agents={p.agents} />}

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { EV } from "@ion/schema";
+import { bold, EV } from "@ion/schema";
 import { type Sign, sameMark } from "../secrets/consent-key.js";
 import type { Db, EventStore } from "../store/index.js";
 import { needsView } from "../views/needs.js";
@@ -32,19 +32,22 @@ export type OutsideThing = {
 const ONCE = "Allow once";
 const ALWAYS = "Always";
 const NO = "No";
+// The question box redesign (the user, 2026-11-30): one short line on each option's trade-off.
 const CHOICES = [
-  { label: ONCE, consequence: "Its next run only" },
-  { label: ALWAYS, consequence: "Until what it runs changes, or you take it back in Settings" },
-  { label: NO, consequence: "Not asked again in this chat" },
+  { label: ONCE, consequence: "Its next run only; ion asks again after that." },
+  { label: ALWAYS, consequence: "No more asks until what it runs changes." },
+  { label: NO, consequence: "It stays blocked; not asked again in this chat." },
 ];
 
 const choicesOf = (t: OutsideThing) => (t.onceOnly ? CHOICES.filter((c) => c.label !== ALWAYS) : CHOICES);
 
+/** ion's question, its name in bold, in about 4 lines (the question box redesign, the user, 2026-11-30). */
 const questionOf = (t: OutsideThing) => {
-  if (t.kind === "hook") return `Let ${t.name} write outside the chat's folder?`;
+  const name = bold(t.name);
+  if (t.kind === "hook") return `Let ${name} write outside the chat's folder? ion's sandbox blocked it.`;
   // Security review, 2026-11-29: what each step lets it reach, plainly.
-  if (t.none) return `Run ${t.name} with no sandbox? It could read ion's own files.`;
-  return `${t.name} couldn't start in ion's sandbox. Loosen it? ion's own files stay out of its reach.`;
+  if (t.none) return `Run ${name} with no sandbox? It could read ion's own files.`;
+  return `${name} couldn't start in ion's sandbox. Loosen it? ion's own files stay out of its reach.`;
 };
 
 type Deps = { store: EventStore; db: Db; needs: NeedsService; sign: Sign; file: string };

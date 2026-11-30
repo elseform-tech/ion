@@ -167,12 +167,15 @@ function PluginHead(
         <Puzzle />
       </span>
       <div>
-        <span className="tname">{k.name}</span>
+        <span className="tname" title={k.local ? k.source : undefined}>
+          {k.name}
+        </span>
         {k.parts.some((x) => x.changed) && <Mark kind="changed" text="Changed: open it to review" />}
         {k.update && <Mark kind="update" text="Update available" />}
         {need && <Mark {...(need === "key" ? NEEDS_KEY : NEEDS_SIGN_IN)} />}
         <div className="s">
-          <span className="part">{shortSource(k.source)}</span>
+          {/* A folder on this computer is a path: on the name's hover, not on the row (the user, 2026-11-30). */}
+          {!k.local && <span className="part">{shortSource(k.source)}</span>}
           <span
             className="part mono"
             title={k.local ? "A folder on this computer: not pinned" : "Pinned commit"}

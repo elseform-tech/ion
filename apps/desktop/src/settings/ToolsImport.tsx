@@ -2,7 +2,7 @@ import { Import, PlugZap, X } from "@ion/design-system";
 import type { ImportableServer } from "@ion/schema";
 import type { Run } from "../callError.js";
 import type { ImportData } from "./tools-data.js";
-import { short, ToolRow } from "./tools-parts.js";
+import { ToolRow } from "./tools-parts.js";
 import { projectsFile } from "../projectName.js";
 
 /** What both get: Import's state and calls, and how a call's failure is shown (one line under the tabs). */
@@ -42,14 +42,15 @@ export function ImportLines({ data, run }: Props) {
 const sourceOf = (s: ImportableServer) =>
   s.repo ? `From ${projectsFile(s.repo.project, s.repo.file)}` : `From ${s.from}`;
 
-/** One server before it comes in: what it runs (or its host) and the keys it'll need; a repo's has its own Import. */
+/** One server before it comes in: the keys it'll need; a repo's has its own Import. */
 function ShownRow({ s, data, run }: Props & { s: ImportableServer }) {
   return (
     <ToolRow
       icon={PlugZap}
       name={s.name}
       chip={sourceOf(s)}
-      line={s.transport === "stdio" ? <code title={s.line}>{short(s.line)}</code> : s.line}
+      // No command or host on the row (the user, 2026-11-30): what it runs is on its name's hover, and in its file.
+      nameTitle={s.line}
       end={
         <>
           {s.keys.map((k) => (

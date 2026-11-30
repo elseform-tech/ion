@@ -116,7 +116,11 @@ describe("the gate, end to end with the fake harness", () => {
     });
     await until(() => seen.some((e) => e.type === "need.raised"));
     const [need] = await client.call("needs.list", { chatId });
-    expect(need).toMatchObject({ blocked: true, summary: "Allow this? deny-me now" });
+    // The question box redesign (the user, 2026-11-30): the action in a pill, ion's reason after it.
+    expect(need).toMatchObject({
+      blocked: true,
+      summary: "Allow `deny-me now`? ion thinks this is risky: Looks risky.",
+    });
     await client.call("need.answer", { needId: need!.needId, choice: 1 });
     await until(() => seen.some((e) => e.runId === runId && e.type === "run.finished"));
     const said = seen.filter((e) => e.runId === runId && e.type === "message.completed");
@@ -131,11 +135,13 @@ describe("the gate, end to end with the fake harness", () => {
     const first = await client.call("ask", { text: "gated deny-me now", harness: "fake", projectId: "repo" });
     await until(() => seen.some((e) => e.type === "need.raised"));
     const [need] = await client.call("needs.list", { chatId: first.chatId });
-    // The command is the question's title; the detail is only the reason (tour, final review, 2026-11-21).
-    expect(need!.summary).toBe("Allow this? deny-me now");
-    expect(need!.detail).toBe("ion thinks this is risky: Looks risky");
-    // Allow, with Remember ticked (the user, 2026-11-21: Remember replaced "Always allow in this project").
-    await client.call("need.answer", { needId: need!.needId, choice: 1, scope: "project" });
+    // The command is in the question with the reason; no detail when the input is just the command (tour, final review,
+    // 2026-11-21; the question box redesign, the user, 2026-11-30).
+    expect(need!.summary).toBe("Allow `deny-me now`? ion thinks this is risky: Looks risky.");
+    expect(need!.detail).toBeNull();
+    // Always allow in the project, its own option (the question box redesign, 2026-11-30: Remember was a checkbox).
+    expect(need!.choices!.map((c) => c.label)).toEqual(["Allow", "Always allow in repo", "Don't allow"]);
+    await client.call("need.answer", { needId: need!.needId, choice: 2 });
     await until(() => seen.some((e) => e.runId === first.runId && e.type === "run.finished"));
     const again = await client.call("ask", { text: "gated deny-me now", harness: "fake", projectId: "repo" });
     await until(() => seen.some((e) => e.runId === again.runId && e.type === "run.finished"));

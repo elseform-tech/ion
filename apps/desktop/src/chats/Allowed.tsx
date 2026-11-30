@@ -14,13 +14,13 @@ import { type AllowedLine, stripControl } from "@ion/schema";
 import { useCallback, useEffect, useState } from "react";
 
 /** Each kind of thing allowed, by its icon: a file written or read, a program started, a macOS service. */
-export const KIND: Record<AllowedLine["op"], LucideIcon> = {
+const KIND: Record<AllowedLine["op"], LucideIcon> = {
   write: Pencil,
   read: Eye,
   exec: Play,
   mach: Cog,
 };
-export const VERB: Record<AllowedLine["op"], string> = {
+const VERB: Record<AllowedLine["op"], string> = {
   write: "write",
   read: "read",
   exec: "start",
@@ -39,7 +39,7 @@ export function ends(text: string): [string, string] {
  * A target in mono, cut in the middle as space runs out (tour, 2026-11-29: cut at the right edge, two files in one
  * folder looked the same): its start gives way, its end always shows; the whole of it on hover.
  */
-export function Target({ text }: { text: string }) {
+function Target({ text }: { text: string }) {
   const [head, tail] = ends(text);
   return (
     <span className="tg" title={text}>

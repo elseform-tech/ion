@@ -8,16 +8,7 @@ import { HOOK_EVENT_OF, type PluginsData } from "./plugins-data.js";
 import { partActs } from "./plugins-install.js";
 import { CantFully, Uses } from "./plugins-part.js";
 import { Switch } from "./Switch.js";
-import {
-  OutsideMark,
-  type Part,
-  partOf,
-  reread,
-  short,
-  stateOf,
-  type TabProps,
-  ToolRow,
-} from "./tools-parts.js";
+import { OutsideMark, type Part, partOf, reread, stateOf, type TabProps, ToolRow } from "./tools-parts.js";
 import { ErrorLine, Mark } from "./marks.js";
 import { toast } from "../toast.js";
 
@@ -77,7 +68,6 @@ function HookRow({ h, part }: { h: HookInfo; part: Part }) {
         icon={Webhook}
         name={h.name}
         chip={stateOf(h, part.locked)}
-        line={<code title={h.run}>{short(h.run)}</code>}
         {...(h.origin ? { origin: h.origin } : {})}
         at={part.at === h.name}
         end={
@@ -179,7 +169,6 @@ function PluginHook(p: PluginHookProps) {
         chip={x.changed ? "Changed" : null}
         line={
           <>
-            {x.matcher && <span className="part mono">{x.matcher}</span>}
             <Uses uses={x.uses} />
             <CantFully p={x} agents={p.agents} />
           </>

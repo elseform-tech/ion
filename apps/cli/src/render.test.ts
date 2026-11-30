@@ -192,7 +192,7 @@ describe("render", () => {
         }),
       ).text,
     ).toBe(
-      "· Asked you: Run pw with no sandbox? It could read ion's own files.\n  npx -y pw@1.0.0\n  1. Allow once — Its next run only\n  2. No — Not asked again in this chat\n  Answer: ion answer n2 <number>\n",
+      "· Asked you: Run pw with no sandbox? It could read ion's own files.\n  npx -y pw@1.0.0\n  1. Allow once\n     Its next run only\n  2. No\n     Not asked again in this chat\n  Answer: ion answer n2 <number>\n",
     );
   });
 
@@ -216,7 +216,7 @@ describe("render", () => {
         }),
       ).text,
     ).toBe(
-      "· Asked you: Delete build/?\n  1. Delete it — build/ is removed\n  2. Keep it — Nothing changes\n  Answer: ion answer n1 <number, or your own words>\n",
+      "· Asked you: Delete build/?\n  1. Delete it\n     build/ is removed\n  2. Keep it\n     Nothing changes\n  Answer: ion answer n1 <number, or your own words>\n",
     );
     expect(
       r(
@@ -248,6 +248,35 @@ describe("render", () => {
   });
 });
 
+// The question box redesign (the user, 2026-11-30): the CLI shows what the app shows. Numbered options, each with
+// its one line under it (none when the agent gave none), the highlights as plain words and pills in backticks, and a
+// call ion stopped answered by number only, like its sandbox question.
+describe("a question as the app shows it", () => {
+  it("prints each option's trade-off under it, nothing when there's none, and the highlights plainly", () => {
+    const r = createRenderer();
+    const text = r(
+      ev("need.raised", {
+        needId: "n3",
+        requestId: "a",
+        kind: "ask",
+        summary: "Allow `npm publish`? ion thinks this is risky: it publishes **payments**.",
+        detail: null,
+        dedupeKey: "k",
+        blocked: true,
+        choices: [
+          { label: "Allow", consequence: "It runs this time; ion asks again next time.", recommended: true },
+          { label: "Don't allow", consequence: "" },
+        ],
+      }),
+    ).text;
+    expect(text).toBe(
+      "· Asked you: Allow `npm publish`? ion thinks this is risky: it publishes payments.\n" +
+        "  1. Allow (recommended)\n     It runs this time; ion asks again next time.\n  2. Don't allow\n" +
+        "  Answer: ion answer n3 <number>\n",
+    );
+  });
+});
+
 // Plan 09: a question from an ion thread carries its ion's note; agents' text can't drive the terminal.
 describe("needText", () => {
   it("prints the ion's note under the question, without control characters", async () => {
@@ -265,7 +294,7 @@ describe("needText", () => {
       via: { note: "storefront's ion: \u001b[31mfirst time this comes up" },
     });
     expect(text).toBe(
-      "n1  storefront  Use QA?\n  storefront's ion: [31mfirst time this comes up\n  1. Yes — Logs in",
+      "n1  storefront  Use QA?\n  storefront's ion: [31mfirst time this comes up\n  1. Yes\n     Logs in",
     );
   });
 });

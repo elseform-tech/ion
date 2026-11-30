@@ -6,7 +6,7 @@ import { useCallError } from "../callError.js";
 import { AccessFields, NeedMark, Needs, useAccess } from "./server-access.js";
 import { Switch } from "./Switch.js";
 import { ServerToolsList } from "./ToolsServerTools.js";
-import { OutsideMark, reread, short, stateOf, ToolRow } from "./tools-parts.js";
+import { OutsideMark, reread, stateOf, ToolRow } from "./tools-parts.js";
 import {
   Faces,
   fromOf,
@@ -19,7 +19,7 @@ import {
   whoseRows,
 } from "./tools-own.js";
 import { projectsFile } from "../projectName.js";
-import { ErrorLine } from "./marks.js";
+import { ErrorLine, Mark } from "./marks.js";
 
 type Part = {
   client: IonClient;
@@ -30,7 +30,7 @@ type Part = {
   at?: string | null;
 };
 
-/** What a server runs, or where it connects (no query): the same setup reads the same, whoever has it. */
+/** What a server runs, or where it connects (no query): the same setup is one row, whoever has it (never shown). */
 function launchOf(s: McpToolInfo): string {
   if (s.transport === "stdio") return [s.command, ...s.args].join(" ");
   try {
@@ -38,25 +38,6 @@ function launchOf(s: McpToolInfo): string {
     return `${u.origin}${u.pathname}`;
   } catch {
     return s.url;
-  }
-}
-
-/** An agent's own server's line: what it runs, or its host. */
-function ownLine(launch: string) {
-  if (!/^https?:\/\//.test(launch)) return <code title={launch}>{short(launch)}</code>;
-  return new URL(launch).host;
-}
-
-/** Where it connects (the host, never the path or a value) or what it runs (one line; all of it on hover). */
-function whereOf(s: McpToolInfo) {
-  if (s.transport === "stdio") {
-    const run = [s.command, ...s.args].join(" ");
-    return <code title={run}>{short(run)}</code>;
-  }
-  try {
-    return new URL(s.url).host;
-  } catch {
-    return short(s.url);
   }
 }
 
@@ -107,7 +88,6 @@ function ServerRow(p: { s: McpToolInfo; part: Part; r: Merged<McpToolInfo>; all:
         chip={chip}
         {...(chip === "Differs" && r.differs ? { chipTitle: r.differs } : {})}
         marks={<ServerMarks s={s} r={r} all={p.all} agents={part.agents} />}
-        line={whereOf(s)}
         {...(s.origin ? { origin: s.origin } : {})}
         at={part.at === s.name}
         mid={<Faces who={r.agents} agents={part.agents} />}
@@ -167,14 +147,6 @@ function RepoRow({ s, part }: { s: OwnServerInfo; part: Part }) {
         name={s.name}
         chip={repo.asks ? null : stateOf(repo, part.locked)}
         origin={fromOf(`From ${projectsFile(repo.project, repo.file)}`)}
-        line={
-          <>
-            {/* As the repo wrote it, whole (a URL's query too): it's yours to judge. */}
-            <code title={s.launch}>{short(s.launch)}</code>
-            {repo.headers && <span className="part">Headers: {repo.headers.join(", ")}</span>}
-            {repo.env && <span className="part">Env: {repo.env.join(", ")}</span>}
-          </>
-        }
         mid={<Faces who={[s.agent]} agents={part.agents} />}
         own
         end={
@@ -215,7 +187,6 @@ export function Connections(p: {
   const part: Part = { ...p, locked: !!info.keychainProblem, at: p.at ?? null };
   const all = rowsOf(info);
   const rows = whoseRows(all, p.whose);
-  const launch = new Map(info.own.servers.map((s) => [`${s.agent}:${s.name}`, s.launch]));
   const leftOut = p.whose === "all" || p.whose === "ion" ? info.leftOut : [];
   const repos = info.own.servers.filter((s) => s.repo && (p.whose === "all" || p.whose === s.agent));
   return (
@@ -233,7 +204,6 @@ export function Connections(p: {
                 agents={p.agents}
                 off={offIn(r, info.own, "servers", p.agents)}
                 marks={<ShadowMark all={all} r={r} agents={p.agents} />}
-                line={ownLine(launch.get(`${r.agents[0]}:${r.name}`) ?? "")}
               />
             ),
           )}
@@ -242,7 +212,7 @@ export function Connections(p: {
             <RepoRow key={s.repo?.id} s={s} part={part} />
           ))}
           {leftOut.map((l) => (
-            <ToolRow key={l.name} icon={PlugZap} name={l.name} line={l.why} />
+            <ToolRow key={l.name} icon={PlugZap} name={l.name} marks={<Mark kind="cantRun" text={l.why} />} />
           ))}
         </div>
       )}
