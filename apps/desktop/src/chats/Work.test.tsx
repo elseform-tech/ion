@@ -47,6 +47,13 @@ describe("a work step's name", () => {
     expect(stepName("Read")).toBe("Read");
   });
 
+  // Commit review, 2026-11-30: a step's icon is looked up by the kind its agent reported, only among the lab's kinds.
+  it("shows the wrench for a kind it doesn't know, even one named like an object's own key", () => {
+    const { container } = render(<WorkBlock w={work([tool("x", "", { toolKind: "constructor" })])} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(container.querySelector(".lucide-wrench")).not.toBeNull();
+  });
+
   // Plan 21 Task 4 (Task 3's review): "Decisions" said nothing to a newcomer; on hover it says what was read.
   it("says on hover what the Decisions step read", () => {
     render(<WorkBlock w={work([tool("mcp__ion__decisions", "")])} />);

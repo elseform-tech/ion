@@ -132,7 +132,9 @@ const ToolRow = memo(function ToolRow({ s, live }: { s: ToolStep; live: boolean 
   const [open, setOpen] = useState(false);
   const running = live && s.ok === undefined;
   const { name, summary } = stepText(s);
-  const Icon = s.ok === false ? CircleAlert : (ICONS[s.toolKind] ?? Wrench);
+  // The kind its agent reported, only among the lab's (never an object's own key: "constructor").
+  const known = Object.hasOwn(ICONS, s.toolKind) ? ICONS[s.toolKind] : undefined;
+  const Icon = s.ok === false ? CircleAlert : (known ?? Wrench);
   let state = s.ok === false ? "err" : "ok";
   if (running) state = "run";
   return (
