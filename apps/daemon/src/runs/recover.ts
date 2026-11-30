@@ -94,6 +94,8 @@ function recoveryReason(d: Seen, e: End): string | null {
   if (tooMany(all, Date.now())) return null;
   const events = sinceTask(all);
   const run = events.filter((x) => x.runId === e.runId);
+  // A message of yours since this run: it's your task now, not one to take up again.
+  if (!run.some((x) => x.type === EV.runStarted)) return null;
   const name = d.label(harnessOf(run.find((x) => x.type === EV.runStarted)));
   if (e.status === "failed" || e.status === "interrupted")
     return brokeWhy(name, run.filter((x) => x.type === EV.error).map(dataOf), e.status);
@@ -137,6 +139,9 @@ export class Recoveries {
   private gaveUp: (chatId: string, status: string) => void = () => {};
   /** Chats about to go on another agent: your message, Stop or archiving it takes them out. */
   private readonly pending = new Set<string>();
+  /** ion is stopping: no recovery goes on, and each waiting one wakes to find that out. */
+  private stopping = false;
+  private readonly wakes = new Set<() => void>();
 
   constructor(private readonly d: RecoverDeps) {
     this.unlisten = d.store.onAppend((e) => this.heard(e));
@@ -154,8 +159,23 @@ export class Recoveries {
   }
 
   stop(): void {
+    this.stopping = true;
+    this.pending.clear();
+    for (const wake of this.wakes) wake();
     this.unlisten();
     clearInterval(this.timer);
+  }
+
+  /** Waits `s` seconds, or until ion stops (as retry.ts's pause). */
+  private wait(s: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const wake = () => {
+        this.wakes.delete(wake);
+        resolve();
+      };
+      this.wakes.add(wake);
+      void (this.d.sleep ?? sleepFor)(s).then(wake);
+    });
   }
 
   private stallMs(): number {
@@ -182,7 +202,8 @@ export class Recoveries {
       const why = recoveryReason(this.d, { chatId: e.chatId, runId: e.runId, status });
       if (!why) return;
       this.pending.add(e.chatId);
-      queueMicrotask(() => void this.goOn(e.chatId!, { why, status }).catch(() => {}));
+      const end = { chatId: e.chatId, runId: e.runId, status };
+      queueMicrotask(() => void this.goOn(end).catch(() => {}));
       return;
     }
     if (
@@ -210,12 +231,16 @@ export class Recoveries {
   }
 
   /** The chat goes on the next ready agent it hasn't run on for this task, or says why it can't. */
-  private async goOn(chatId: string, o: { why: string; status: string }): Promise<void> {
-    if (!this.pending.has(chatId)) return;
+  private async goOn(end: End): Promise<void> {
+    const { chatId } = end;
+    if (!this.pending.has(chatId) || this.stopping) return;
     // Bounded, with backoff (the user, 2026-11-30): full jitter, 2 s × 2^n capped at 120 s, n the task's recoveries.
     const n = sinceTask(this.d.store.read({ chatId })).filter((e) => dataOf(e).kind === "recovered").length;
-    await (this.d.sleep ?? sleepFor)(backoffDelay(n, this.d.random ?? Math.random));
-    if (!this.pending.has(chatId)) return;
+    await this.wait(backoffDelay(n, this.d.random ?? Math.random));
+    // Everything again after the wait (commit review, 2026-11-30): archived, stopped, your message, the caps, ion's.
+    const why = this.stopping || !this.pending.has(chatId) ? null : recoveryReason(this.d, end);
+    if (!why) return void this.pending.delete(chatId);
+    const o = { why, status: end.status };
     const events = this.d.store.read({ chatId });
     const tried = new Set(
       sinceTask(events)
@@ -224,7 +249,7 @@ export class Recoveries {
     );
     const to = (await this.d.ready()).find((h) => !tried.has(h));
     // Stopped, archived or written in meanwhile: nothing goes on.
-    if (!this.pending.delete(chatId)) return;
+    if (!this.pending.delete(chatId) || this.stopping) return;
     if (!to) {
       this.line(chatId, {
         kind: "failed",
@@ -234,8 +259,8 @@ export class Recoveries {
     }
     const files = await this.d.changed(chatId).catch(() => []);
     // Its reason holds an agent's words: data, cut, never instructions (commit security review, 2026-11-30).
-    const why = wrapData("why ion moved this chat", o.why.slice(0, WHY_CHARS));
-    const text = `${chatBrief(events, files)}\n${why}\nCarry on with the work in this worktree and finish the user's request.`;
+    const data = wrapData("why ion moved this chat", o.why.slice(0, WHY_CHARS));
+    const text = `${chatBrief(events, files)}\n${data}\nCarry on with the work in this worktree and finish the user's request.`;
     // Its request for Auto's judge: none (a worker chat's first message is an ion's brief, never your words).
     this.line(chatId, {
       kind: "recovered",

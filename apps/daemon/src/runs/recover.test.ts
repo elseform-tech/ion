@@ -242,6 +242,50 @@ describe("recoveries back off", () => {
   });
 });
 
+// Commit review, 2026-11-30: a recovery waits (backoff) before it goes on; everything is checked again after the wait.
+describe("what changes while a recovery waits", () => {
+  let wake = () => {};
+  let slow: Recoveries;
+  const waiting = () => {
+    r.stop();
+    slow = new Recoveries({
+      ...{ store, db, label: (h) => h, ready: async () => ready, changed: async () => [] },
+      start: async (a) => (started.push(a), "next"),
+      interrupt: async () => {},
+      sleep: () => new Promise((res) => (wake = res)),
+    });
+  };
+  afterEach(() => slow.stop());
+
+  for (const [what, act] of [
+    ["the chat archived", () => put({ chatId: "c1", runId: null, type: EV.chatArchived, data: {} })],
+    ["your message", () => put({ chatId: "c1", runId: null, type: EV.messageSent, data: { text: "stop" } })],
+    ["ion stopping", () => slow.stop()],
+    [
+      "the day's cap reached elsewhere",
+      () => {
+        for (let i = 0; i < MAX_PER_DAY; i++)
+          put({
+            chatId: "c1",
+            runId: null,
+            type: EV.chatHandoff,
+            data: { kind: "recovered", text: "x", to: "y" },
+          });
+      },
+    ],
+  ] as const)
+    it(`starts nothing after ${what}`, async () => {
+      waiting();
+      chat("c1");
+      run("c1", "fake", "failed", { code: "crash", message: "boom" });
+      await settle();
+      act();
+      wake();
+      await settle();
+      expect(started).toEqual([]);
+    });
+});
+
 describe("the files a task asks for", () => {
   it("are those it says to create or write", () => {
     expect(filesAsked(TASK)).toEqual(["notes/status.md"]);
