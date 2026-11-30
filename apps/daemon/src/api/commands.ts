@@ -8,7 +8,7 @@ import {
   listedHarnessIds,
 } from "../adapters/registry.js";
 import type { Capabilities, HarnessInfo } from "@ion/schema";
-import { yourAgent } from "./answers.js";
+import { answerNeed, yourAgent } from "./answers.js";
 import type { AuthStatus } from "@ion/adapter-kit";
 import type { Dreams } from "../scheduler/index.js";
 import type { MemoryFiles } from "../memory/index.js";
@@ -227,13 +227,7 @@ export const handlers: Handlers = {
     const scope = a.scope ?? "chat";
     if (!DECISION_SCOPES.includes(scope)) throw new UserError("Pick chat, project or everywhere");
     const pick = typeof a.text === "string" ? a.text : Number(a.choice);
-    const needId = String(a.needId ?? "");
-    // ion's own question when a chat's agent hit its limit: Continue, Wait or Always.
-    if (ctx.handoffs?.owns(needId)) await ctx.handoffs.answer(needId, pick, scope);
-    // ion's question when its sandbox blocked a hook or a server: Allow once, Always or No.
-    else if (ctx.outside?.owns(needId)) ctx.outside.answer(needId, pick);
-    else if (ctx.asks?.owns(needId)) ctx.asks.answer(needId, pick);
-    else await ctx.decisions.answer(needId, pick, scope);
+    await answerNeed(ctx, String(a.needId ?? ""), pick, scope);
     return { ok: true as const };
   },
   "decisions.list": (a, ctx) => decisionsView.list(ctx.db, a.projectId),

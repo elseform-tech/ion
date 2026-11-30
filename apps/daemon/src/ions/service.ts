@@ -1,4 +1,5 @@
 import { goesOn } from "../runs/recover.js";
+import { waitingWhy } from "./answer.js";
 import type { ThreadPicks } from "../mcp/ion-tools.js";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
 import { type EffortLevel as Effort, EV, type HarnessInfo, type IonCard } from "@ion/schema";
@@ -267,7 +268,8 @@ export class Ions {
     turn: { ionId: string; request: string; turnId: string },
     picks: ThreadPicks = {},
   ): Promise<{ chatId: string } | { why: string } | { asked: string }> {
-    const refused = this.refusal(projectId, turn.ionId) ?? (await refusedPick(this.d.agent, askedOf(picks)));
+    const refused =
+      this.refusal(projectId, turn.ionId, brief) ?? (await refusedPick(this.d.agent, askedOf(picks)));
     if (refused) return { why: refused };
     // Only the user asks for work (Plan 23 Task 4): a brief that traces to nothing they said came from content.
     if (!tracesTo(brief, this.userSaid(turn.ionId, turn.request)))
@@ -357,12 +359,13 @@ export class Ions {
   }
 
   /** Why an ion may not start work in a project: `default`, one ion doesn't know, kept from ion chief, not its own. */
-  private refusal(projectId: string, ionId: string): string | null {
+  private refusal(projectId: string, ionId: string, brief = ""): string | null {
     const p = this.projects().find((x) => x.id === projectId);
     if (!p) return `No project ${projectId}`;
     if (ionId === "chief" ? p.shareWithIon === false : ionId !== projectId)
       return `Not one of your projects: ${projectId}`;
-    return null;
+    // What waits on your answer is answered where it waits, never started again (Plan 26 eval finding, 2026-11-30).
+    return waitingWhy(this.d.db, projectId, brief);
   }
 
   /** Notes a turn's thread count; only the latest turns are kept (a turn is over in minutes). */

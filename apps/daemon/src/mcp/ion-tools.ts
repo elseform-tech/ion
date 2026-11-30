@@ -29,6 +29,7 @@ import type { Confirm } from "../ions/confirms.js";
 import { guard, ok, q } from "./result.js";
 import { registerMemoryTools } from "./memory-tools.js";
 import { ionHistory, registerChatList } from "./ion-chat-list.js";
+import { type AnswerQuestion, registerAnswerTool } from "./ion-answer-tool.js";
 import { CHECK_ION, registerCheckTool } from "./check-tool.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { ionCaller, ionMemory, leastIonMemory } from "../memory/switch.js";
@@ -65,6 +66,8 @@ export type IonDeps = Deps & {
   confirm?: (ionId: string, c: Confirm) => void;
   /** ion's key: a hook you confirmed (propose_hook, Plan 24 Task 6) is added as Settings adds it, on. */
   sign?: Sign;
+  /** Settles a question waiting on you, as you answered it to the ion (Plan 26). */
+  answer?: AnswerQuestion;
 };
 
 const HISTORY_MAX = 200;
@@ -116,6 +119,7 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
   // A report writes nothing and starts nothing: only the tools that read go in its prompt (Plan 22 Task 4).
   if (scope.report) return;
   threadTool(server, ion);
+  registerAnswerTool(server, { scope, db: d.db, need: ion.need, ...(d.answer ? { answer: d.answer } : {}) });
   registerChatsTool(server, {
     ...(d.confirm ? { confirm: d.confirm } : {}),
     scope,

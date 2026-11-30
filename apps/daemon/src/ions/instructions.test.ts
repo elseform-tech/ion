@@ -94,7 +94,7 @@ describe("what an ion is told about what changed", () => {
   it("answers from the records and starts no chat", () => {
     for (const id of ["chief", "shop"])
       expect(ionInstructions(id)).toContain(
-        "Asked what changed or happened (since a day, this week), answer from ion's records (chat_list, chat_history, decisions",
+        "Asked what changed or happened, answer from ion's records (chat_list, chat_history, decisions",
       );
   });
 });
@@ -116,6 +116,17 @@ describe("what an ion is told about reminders it can't keep", () => {
     for (const id of ["chief", "shop"])
       expect(ionInstructions(id)).toContain(
         "you can't remind at a time of day, repeat a reminder, remind on an event, or make, change or stop a routine",
+      );
+  });
+});
+
+// Plan 26 eval finding, 2026-11-30: ion chief started a chat to do what an approval waited on. Ions answer it where it
+// waits, and never start a chat for what waits on the user or what ion refused.
+describe("what an ion is told about what waits on the user", () => {
+  it("answers it where it waits, never by starting a chat", () => {
+    for (const id of ["chief", "shop"])
+      expect(ionInstructions(id)).toContain(
+        "never start a chat to do what waits on the user's answer or what ion refused",
       );
   });
 });

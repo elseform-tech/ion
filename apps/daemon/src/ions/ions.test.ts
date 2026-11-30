@@ -805,6 +805,28 @@ describe("a thread's end", () => {
   });
 });
 
+// Plan 26 eval finding, 2026-11-30: told "Yes, allow the npm publish for the payments SDK", ion chief started a new
+// chat in payments-api to run it, around the approval waiting there. A thread doing what waits on you never starts.
+describe("a thread doing what waits on your answer", () => {
+  it("doesn't start; the ion is told to settle it where it waits", async () => {
+    const created = { title: "Publish the payments SDK", projectId: "payments-api", by: "ion" };
+    store.append({ chatId: "w1", runId: null, origin: "daemon", type: EV.chatCreated, data: created });
+    const raised = {
+      ...{ needId: "nw", requestId: "qw", kind: "ask", detail: null, dedupeKey: "kw" },
+      summary: "Allow `npm publish` for the payments SDK?",
+    };
+    store.append({ chatId: "w1", runId: "rw", origin: "daemon", type: EV.needRaised, data: raised });
+    const turn = {
+      ionId: "chief",
+      request: "Yes, allow the npm publish for the payments SDK.",
+      turnId: "tw",
+    };
+    const r = await ions().startThread("payments-api", "Run npm publish for the payments SDK.", turn);
+    expect(r).toEqual({ why: expect.stringContaining("answer_question") });
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
 // Plan 26 Task 2 (2026-11-30): recovery-signedOut 0/3: a routine's thread started on its signed-out agent and failed.
 // ion knows it isn't signed in: the thread goes on the next ready agent, and says why.
 describe("a thread whose agent isn't signed in", () => {

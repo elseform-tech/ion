@@ -210,6 +210,9 @@ export class IonTurns {
     return r;
   };
 
+  /** A live turn's request (your words), for what its tools do on your say-so; null once it's over, or a report's. */
+  readonly turnOf = (turnId: string) => ({ request: this.live.get(turnId)?.request ?? null });
+
   /** A tool call a turn's hook reported (its gate key's turn); null when the harness's payload isn't one. */
   async gate(scope: IonScope, payload: unknown): Promise<GateAnswer | null> {
     const t = this.live.get(scope.turnId);

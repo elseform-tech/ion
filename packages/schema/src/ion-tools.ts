@@ -30,5 +30,6 @@ export const ION_ION_TOOLS = [
   "set_chats_model",
   "propose_hook",
   "start_thread",
+  "answer_question",
   "tools",
 ] as const;

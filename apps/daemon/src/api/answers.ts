@@ -9,11 +9,52 @@ import type { NeedsService } from "../needs/index.js";
 import type { RunManager } from "../runs/manager.js";
 import { Handoffs } from "../runs/limit-handoff.js";
 import { Recoveries } from "../runs/recover.js";
+import type { DecisionScope } from "@ion/schema";
+import { type AnswerPick, pickFor } from "../ions/answer.js";
+import { needsView } from "../views/needs.js";
 import { Waits } from "../scheduler/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { diffOfChat, harnessInfos } from "./commands.js";
 import type { HarnessInfos } from "./harness-infos.js";
 import { orderIn, usualAgent } from "./routing.js";
+
+/** What answers a question, by whose it is: ion's limit question, its sandbox's, or an agent's. */
+type Answerers = {
+  db: Db;
+  decisions: Pick<Decisions, "answer">;
+  handoffs?: Pick<Handoffs, "owns" | "answer">;
+  outside?: { owns(id: string): boolean; answer(id: string, pick: AnswerPick): void };
+  asks?: { owns(id: string): boolean; answer(id: string, pick: AnswerPick): void };
+};
+
+/** Your answer to a waiting question, where it waits (need.answer, and an ion's answer_question). */
+export async function answerNeed(c: Answerers, needId: string, pick: AnswerPick, scope: DecisionScope) {
+  // ion's own question when a chat's agent hit its limit: Continue, Wait or Always.
+  if (c.handoffs?.owns(needId)) return c.handoffs.answer(needId, pick, scope);
+  // ion's question when its sandbox blocked a hook or a server: Allow once, Always or No.
+  if (c.outside?.owns(needId)) return c.outside.answer(needId, pick);
+  if (c.asks?.owns(needId)) return c.asks.answer(needId, pick);
+  await c.decisions.answer(needId, pick, scope);
+}
+
+/**
+ * An ion's answer_question (Plan 26 eval finding, 2026-11-30): the question it names, answered where it waits with your
+ * choice (when your message says it) or your own words; its line says what was answered, or why not.
+ */
+export async function answerThroughIon(
+  c: Answerers,
+  turn: { request: string | null },
+  a: { needId: string; choice?: string },
+): Promise<string> {
+  if (turn.request === null) throw new UserError("That turn is over");
+  const n = needsView.open(c.db).find((x) => x.needId === a.needId);
+  if (!n) throw new UserError("Nothing waits with that id");
+  const p = pickFor(n, { request: turn.request, ...(a.choice ? { choice: a.choice } : {}) });
+  if ("why" in p) throw new UserError(p.why);
+  await answerNeed(c, n.needId, p.pick, "chat");
+  const said = typeof p.pick === "number" ? (n.choices?.[p.pick - 1]?.label ?? "") : "the user's words";
+  return `Answered "${n.summary}" with ${said}, in its chat.`;
+}
 
 /** An answer's message as ask arguments: its chat, its text, and the chat's agent. */
 export const followAsk = (chatId: string, m: { harness: string | null; text: string }) => ({

@@ -74,6 +74,10 @@ function yourToolsFixture(dirs: string[]) {
 
 const put = (e: Omit<NewEvent, "origin">) => store.append({ origin: "daemon", ...e } as NewEvent);
 const ALL = ["app", "shop", "private", "default"];
+const need = (needId: string, summary: string) => ({
+  ...{ needId, requestId: `q-${needId}`, kind: "ask", summary, detail: null, dedupeKey: needId },
+  choices: [{ label: "Allow", consequence: "" }],
+});
 
 beforeEach(async () => {
   db = openDb(":memory:");
@@ -156,6 +160,39 @@ describe("ion tools", () => {
       for (const t of (await c.listTools()).tools) expect(ION_ION_TOOLS, t.name).toContain(t.name);
       await c.close();
     }
+  });
+
+  // Plan 26 eval finding, 2026-11-30: ion chief started a new chat to run what an approval waited on. answer_question
+  // settles the item where it waits, only in a project the ion may see, never in a report.
+  it("answer_question settles a question in a project it may see, never another's or in a report", async () => {
+    put({ chatId: "c2", runId: "r9", type: "need.raised", data: need("n2", "Allow npm publish?") });
+    put({ chatId: "c3", runId: "r8", type: "need.raised", data: need("n3", "Allow deploy?") });
+    const answer = vi.fn(async () => "Answered");
+    const handle = createMcpHandler({ store, db, grants, memory, configFile, startThread, answer });
+    const srv = createServer((req, res) => void handle(req, res));
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const port = (srv.address() as { port: number }).port;
+    const call = async (k: string, args: Record<string, unknown>) => {
+      const c = new Client({ name: "t", version: "0" });
+      const headers = { Authorization: `Bearer ${k}` };
+      await c.connect(
+        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+          requestInit: { headers },
+        }),
+      );
+      const r = await c.callTool({ name: "answer_question", arguments: args });
+      await c.close();
+      return r;
+    };
+    const chiefKey = grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId: "a1" });
+    expect(text(await call(chiefKey, { needId: "n2", choice: "Allow" }))).toBe("Answered");
+    expect(answer).toHaveBeenCalledWith({ needId: "n2", choice: "Allow" }, "a1");
+    expect(await call(chiefKey, { needId: "n3" })).toMatchObject(NOT_ALLOWED);
+    const report = grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId: "a2", report: true });
+    expect((await call(report, { needId: "n2" })) as { isError?: boolean }).toMatchObject({ isError: true });
+    expect(answer).toHaveBeenCalledTimes(1);
+    srv.closeAllConnections();
+    await new Promise((r) => srv.close(r));
   });
 
   it("ion chief's key lists only projects shared with ion, never default", async () => {
@@ -410,6 +447,7 @@ describe("ion tools", () => {
     const c = await chief();
     const names = (await c.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
+      "answer_question",
       "chat_history",
       "chat_list",
       "decisions",

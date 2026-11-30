@@ -54,7 +54,7 @@ import type { Tools } from "../tools/index.js";
 import type { Net } from "../secrets/oauth-net.js";
 import type { Skills } from "../skills/index.js";
 import { openStore } from "./open-store.js";
-import { answersOf, followAsk } from "./answers.js";
+import { answersOf, answerThroughIon, followAsk } from "./answers.js";
 import type { Recoveries } from "../runs/recover.js";
 import type { MemoryFiles } from "../memory/index.js";
 import type { RunAt } from "../needs/blocked-watch.js";
@@ -184,6 +184,7 @@ function httpServer(ctx: Ctx, turns: IonTurns, base: () => string) {
     // ion's key adds a hook ion proposed, once you click Add (Plan 24 Task 6).
     ...{ store, db, grants, decisions, configFile, memory, sign: ctx.tools.sign, subagents: ctx.subagents },
     startThread: turns.startThread,
+    answer: (a, turnId) => answerThroughIon(ctx, turns.turnOf(turnId), a),
     agent: (id: string) => harnessInfos.one(id),
     // "From now on …" and a chat on an agent you avoid wait for your click in the ion's thread.
     confirm: (ionId: string, c: Confirm) => void ctx.ions.confirms.ask(ionId, c),
