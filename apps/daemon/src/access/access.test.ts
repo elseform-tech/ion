@@ -1007,6 +1007,25 @@ describe("an edit's text in opencode's words", () => {
     // Nor the diff its permission prompt carries.
     const diff = `Index: ${file}\n+a.replace(/[\\\\%_]/g, x)`;
     expect(ruleFor(edit({ filePath: file, oldString: "x", newString: "y", diff }), ctx)).toBeNull();
+    // Commit security review, 2026-11-30: the diff's headers still count, and only opencode's edit drops its text.
+    const into = (target: string) => `Index: ${file}\n--- a/${file}\n+++ b/${target}\n+x`;
+    expect(
+      ruleFor(edit({ filePath: file, oldString: "x", newString: "y", diff: into("/data/daemon.json") }), ctx)
+        ?.reason,
+    ).toBe("Touches ion's own files");
+    expect(
+      ruleFor(edit({ filePath: file, diff: into(`${home}/Library/Keychains/login.keychain-db`) }), ctx)
+        ?.decision,
+    ).toBe("deny");
+    const patch = (input: Record<string, unknown>): ApprovalRequest =>
+      ({ requestId: "1", toolId: "1", kind: "edit", toolName: "apply_patch", input }) as ApprovalRequest;
+    expect(ruleFor(patch({ filePath: file, diff: "+++ /data/daemon.json\n+x" }), ctx)?.reason).toBe(
+      "Touches ion's own files",
+    );
+    // An edit with no file named keeps its text checked.
+    expect(ruleFor(edit({ newString: "see /data/daemon.json" }), ctx)?.reason).toBe(
+      "Touches ion's own files",
+    );
     // Its path still counts.
     expect(
       ruleFor(edit({ filePath: "/data/daemon.json", oldString: "x", newString: "y" }), ctx)?.reason,
