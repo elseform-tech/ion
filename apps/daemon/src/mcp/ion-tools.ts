@@ -28,11 +28,11 @@ import { addHookWith, registerHookTool } from "./ion-hook-tool.js";
 import type { Confirm } from "../ions/confirms.js";
 import { guard, ok, q } from "./result.js";
 import { registerMemoryTools } from "./memory-tools.js";
-import { registerChatList } from "./ion-chat-list.js";
+import { ionHistory, registerChatList } from "./ion-chat-list.js";
 import { CHECK_ION, registerCheckTool } from "./check-tool.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { ionCaller, ionMemory, leastIonMemory } from "../memory/switch.js";
-import { type Deps, historyData, needsData, SEARCH_MAX, searchData } from "./tools.js";
+import { type Deps, needsData, SEARCH_MAX, searchData } from "./tools.js";
 
 /** Skills and servers a thread starts with, by name (the user, 2026-11-21: "/" and "@" for ions too). */
 /**
@@ -213,11 +213,15 @@ function chatTools(server: McpServer, ion: Ion): void {
   );
   server.registerTool(
     "chat_history",
-    { description: "A chat's messages, oldest first.", inputSchema: { chatId: z.string().min(1) } },
+    {
+      description:
+        "A chat's messages, oldest first, then its runs: agent, when, how each ended and why one failed.",
+      inputSchema: { chatId: z.string().min(1) },
+    },
     guard(({ chatId }: { chatId: string }) => {
       const chat = rememberedChats(db).find((c) => c.chatId === chatId);
       ion.need(chat?.projectId ?? "");
-      return historyData(db, chatId, HISTORY_MAX);
+      return ok(ionHistory(db, chatId, { limit: HISTORY_MAX }));
     }),
   );
 }

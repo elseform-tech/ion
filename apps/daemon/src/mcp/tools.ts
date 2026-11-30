@@ -33,11 +33,16 @@ export type Deps = {
 export const SEARCH_MAX = 20;
 const HIT_CHARS = 500;
 
+/** A chat's last `limit` messages, one line each. */
+export const historyLines = (db: Db, chatId: string, limit: number) =>
+  messagesView
+    .history(db, chatId, HISTORY_CHARS)
+    .slice(-limit)
+    .map((m) => `${m.role}: ${q(m.text)}`);
+
 /** A chat's last `limit` messages, as data. */
-export const historyData = (db: Db, chatId: string, limit: number) => {
-  const lines = messagesView.history(db, chatId, HISTORY_CHARS).slice(-limit);
-  return ok(wrapData(`chat ${chatId}`, lines.map((m) => `${m.role}: ${q(m.text)}`).join("\n")));
-};
+export const historyData = (db: Db, chatId: string, limit: number) =>
+  ok(wrapData(`chat ${chatId}`, historyLines(db, chatId, limit).join("\n")));
 export const searchData = (hits: SearchHit[]) =>
   ok(
     wrapData(

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
 import { chatsView } from "../views/chats.js";
-import { chatList, whenOf } from "./ion-chat-list.js";
+import { chatList, ionHistory, whenOf } from "./ion-chat-list.js";
 
 let db: Db;
 let store: EventStore;
@@ -117,5 +117,16 @@ describe("chat_list", () => {
 
   it("says a time with its day", () => {
     expect(whenOf(at(3, 9), NOW)).toBe("2026-11-27 09:00 (3 days ago)");
+  });
+});
+
+// Plan 26 Task 2 (2026-11-30): pm-blockers-stuck 0/3 on both agents: "last run failed; the chat records no reason".
+// An ion's chat_history now ends with each run: its agent, when, how it ended and a failure's own words.
+describe("an ion's chat_history", () => {
+  it("ends with each run and a failure's reason", () => {
+    const out = ionHistory(db, "c2", { limit: 200, now: NOW });
+    expect(out).toContain('you: "Upgrade the card SDK"');
+    expect(out).toContain('run 1 on Grok Build, 2026-11-28 10:00 (2 days ago): failed: "needs Go 1.23"');
+    expect(out).toContain("run 2 on Grok Build, 2026-11-29 16:00 (yesterday): done");
   });
 });

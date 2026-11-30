@@ -7,6 +7,7 @@ import type { Db } from "../store/index.js";
 import { needsView } from "../views/needs.js";
 import { type RunRow, runsView } from "../views/runs.js";
 import { guard, ok, q } from "./result.js";
+import { historyLines } from "./tools.js";
 
 /**
  * An ion's view of a project's chats in one call (Plan 26 Task 3, 2026-11-30): each chat's title, state, agent and
@@ -156,4 +157,23 @@ export function registerChatList(server: McpServer, d: ListDeps): void {
       ok(chatList(d, { ...(projectId ? { projectId } : {}), ...(days ? { days } : {}) })),
     ),
   );
+}
+
+/**
+ * A chat's messages and then its runs, for an ion (Plan 26 Task 3b): each run's agent, when it started, how it ended
+ * and, for a failure, its error. A failed run's reason was never in chat_history ("the chat records no reason").
+ */
+export function ionHistory(db: Db, chatId: string, o: { limit: number; now?: Date }): string {
+  const now = o.now ?? new Date();
+  const runs = runsView
+    .rows(db)
+    .filter((r) => r.chatId === chatId)
+    .sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
+  const runLines = runs.map((r, i) => {
+    const when = r.startedAt ? ` ${whenOf(r.startedAt, now)}` : "";
+    const on = r.harness ? ` on ${agentLabel(r.harness)}` : "";
+    const why = r.status === "failed" && r.error ? `: ${q(r.error.slice(0, ERROR_CHARS))}` : "";
+    return `run ${i + 1}${on},${when}: ${ENDED[r.status] ?? r.status}${why}`;
+  });
+  return wrapData(`chat ${chatId}`, [...historyLines(db, chatId, o.limit), ...runLines].join("\n"));
 }
