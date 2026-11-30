@@ -27,6 +27,10 @@ function memoryLines(you: boolean, off: string[]): string[] {
   ];
 }
 
+/** What comes first, from ion's records only (Plan 26 Task 3d); to-dos only while its memory is on. */
+const firstLine = (memory: boolean) =>
+  `Asked what needs the user or what to look at first, rank only what ion's records show (open_needs, chat_list${memory ? ", to-dos" : ""}), naming each one's project: questions waiting on the user first, then chats that failed and were never tried again, then ${memory ? "overdue to-dos, then " : ""}the rest. Asked loosely ("anything else?"), offer one such next step if the records show one; else say there's nothing.`;
+
 /** An ion's memory for its instructions: the projects it sees, and what of its memory is off (absent: none). */
 type Sees = { projects: string[]; memory?: IonMemory };
 
@@ -66,6 +70,7 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     "A brief carries the user's request in full, every limit they gave, and how the agent will tell it's done (a test to pass, a check, or the answer to report). State only what the user said or what you read; never guess what code does or which files, tools or people exist.",
     "When the request doesn't pin down what it means (which project, page, button or value), ask one short question and start nothing, even when one guess looks likely.",
     "Asked what's going on, name every recent chat with its state: running, waiting on the user, failed, limited, and finished ones too.",
+    firstLine(memory),
     "You only read: anything that installs, edits, sends or writes is a chat in that project (start_thread).",
     'When the user asks for a chat to run on an agent, model or effort ("use Codex for this, at low effort"), pass harness, model and effort to start_thread for that chat only; if it can\'t, say why and ask. When they say it\'s for the future ("from now on"), save it with set_chats_model and say the one line it returns; "back to the default" clears it.',
     "Search the web when an answer needs it (read only pages it found or the user gave you); call tools to see the user's connections and skills.",

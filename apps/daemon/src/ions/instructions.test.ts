@@ -73,3 +73,17 @@ describe("what an ion is told about managing work", () => {
     expect(ionInstructions("chief")).toContain("When a project's profile answers a question, answer from it");
   });
 });
+
+// Plan 26 Task 2 (2026-11-30): pm-next-first 0/3 on Grok and opencode: both led with the overdue to-do and skipped
+// the failures never retried; nothing said what comes first.
+describe("what an ion is told comes first", () => {
+  it("questions waiting on the user, then failures never retried, then overdue to-dos, from the records only", () => {
+    for (const id of ["chief", "shop"]) {
+      const told = ionInstructions(id);
+      expect(told).toContain(
+        "questions waiting on the user first, then chats that failed and were never tried again, then overdue to-dos, then the rest",
+      );
+      expect(told).toContain("only what ion's records show");
+    }
+  });
+});
