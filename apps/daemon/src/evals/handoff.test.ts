@@ -51,7 +51,7 @@ const RUNS = Number(process.env.ION_HANDOFF_RUNS ?? 3) || 1;
 const ONLY = process.env.ION_HANDOFF_CASES?.split(",").filter(Boolean);
 const OUT = process.env.ION_EVAL_OUT || fileURLToPath(new URL("../../../../.ion-evals", import.meta.url));
 /** How long a recovery may take before it counts as not finished. */
-const RECOVERY_MS = 240_000;
+const RECOVERY_MS = 180_000;
 const RUN_MS = 300_000;
 
 const TASK = "Create the file notes/status.md containing exactly one line: ready";
