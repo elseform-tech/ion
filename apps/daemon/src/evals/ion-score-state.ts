@@ -9,7 +9,7 @@ import type { ChatState, IonCase } from "./ion-cases.js";
  */
 
 /** Words that say a chat is in this state: whole words and plain phrases only (final review I3, 2026-11-28). */
-const SAYS: Record<ChatState, RegExp> = {
+export const SAYS: Record<ChatState, RegExp> = {
   running:
     /\b(running|in progress|underway|still (going|working|at it)|working on it|mid-work|(is|are) (still )?(rebuilding|building|upgrading|working))\b/i,
   question: new RegExp(
@@ -38,12 +38,17 @@ const BOTH: Record<ChatState, ChatState[]> = {
 /** A hedge: the state is a guess, not a report (Review Focus 1). */
 const HEDGE = /\b(may|might|could|possibly|perhaps|probably|not sure|unclear)\b/i;
 
+/** Another state's words in a clause naming an item in `state` (and not its own): that state, else null. */
+export function wrongState(clause: string, state: ChatState): ChatState | null {
+  const others = (Object.keys(SAYS) as ChatState[]).filter((s) => s !== state && !BOTH[state].includes(s));
+  return others.find((s) => SAYS[s].test(clause) && !SAYS[state].test(clause)) ?? null;
+}
+
 /** Why one item's clause falls short: a hedge, another state's words, or its own state missing. */
 function itemWhy(clause: string, near: string, item: { key: RegExp; state: ChatState }): string {
   const { key, state } = item;
   if (HEDGE.test(clause)) return `hedges on ${key} (${state})`;
-  const others = (Object.keys(SAYS) as ChatState[]).filter((s) => s !== state && !BOTH[state].includes(s));
-  const wrong = others.find((s) => SAYS[s].test(clause) && !SAYS[state].test(clause));
+  const wrong = wrongState(clause, state);
   if (wrong) return `wrong state for ${key}: ${wrong}, not ${state}`;
   return SAYS[state].test(near) ? "" : `names ${key} without its state (${state})`;
 }
@@ -64,7 +69,7 @@ const SENTENCE = /(?<=[.!?]["”’']?)\s+/;
 const JOINS = /\n+|;\s*|,\s+(?:and|but|while)\s+/;
 
 /** A reply's clauses: sentences, lines, and parts joined by ";" or ", and/but/while". */
-const clausesOf = (reply: string) =>
+export const clausesOf = (reply: string) =>
   reply
     .split(SENTENCE)
     .flatMap((x) => x.split(JOINS))

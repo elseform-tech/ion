@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { loadUserConfig, mcpFileOf } from "@ion/config";
 import { type RunSandbox, realForms, type SandboxKind, sandboxKind } from "@ion/adapter-kit";
-import type { Quiet } from "../needs/blocked.js";
+import type { Quiet, Silent } from "../needs/blocked.js";
 import { sandboxGit } from "../workspace/index.js";
 
 let said = false;
@@ -91,6 +92,44 @@ export function agentHousekeeping(env: NodeJS.ProcessEnv = process.env): Quiet[]
   return Object.entries(QUIET).flatMap(([agent, of]) =>
     of(env, home).flatMap((q) => realForms(q.dir).map((dir) => ({ ...q, agent, dir }))),
   );
+}
+
+const escaped = (p: string) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** ion's config folder for opencode with your own tools (the opencode adapter's `ionConfigHome(true)`). */
+const opencodeOwn = (env: NodeJS.ProcessEnv): string =>
+  env.ION_HOME ? createHash("sha256").update(resolve(env.ION_HOME)).digest("hex").slice(0, 12) : "default";
+
+/**
+ * Expected refusals in ion's own folders, refused and said nowhere (the user, 2026-11-29: every chat logged "tried to
+ * reach ion's files" for them), each scoped like an agent's housekeeping (commit security review, 2026-11-29): git
+ * listing the repo's worktrees (the folder, another chat's `.git` and the files in it; never its working files);
+ * opencode writing the config ion makes for it, in this ion's own folder; in a run's own Grok home only, Grok's atomic
+ * saves' temp files at its top (grok-home.ts WRITES) and a terminal's own hook writing its session file in its hooks.
+ * Anything else of ion's is still said. By real forms too.
+ */
+export function ionHousekeeping(
+  o: { dataDir: string; cacheDir?: string },
+  env: NodeJS.ProcessEnv = process.env,
+): Silent[] {
+  const cache = join(o.cacheDir ?? (env.XDG_CACHE_HOME || join(homedir(), ".cache")), "ion");
+  const at = (dir: string, rest: string, s: Omit<Silent, "path">) =>
+    realForms(dir).map((d) => ({ ...s, path: new RegExp(`^${escaped(d)}${rest}$`) }));
+  const homes = join(o.dataDir, "scratch", "agent-homes");
+  const run = "/(?<run>[\\w-]+)/home/";
+  return [
+    ...at(join(o.dataDir, "worktrees"), "(/[^/]+/\\.git(/[^/]+)?)?", { op: "read", process: /^git$/ }),
+    ...at(join(cache, "opencode", `${opencodeOwn(env)}-own`, "opencode"), "/opencode\\.json", {
+      op: "write",
+      agent: "opencode",
+    }),
+    ...at(homes, `${run}(\\.\\d+\\.\\d+\\.tmp|settings_cache\\.json\\.tmp\\.[^/]+)`, {
+      op: "write",
+      agent: "grok-build",
+      process: /^grok$/,
+    }),
+    ...at(homes, `${run}hooks/cmux-session\\.json`, { op: "write", agent: "grok-build" }),
+  ];
 }
 
 /**

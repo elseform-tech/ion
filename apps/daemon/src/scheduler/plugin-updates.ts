@@ -44,5 +44,12 @@ export function startPluginUpdates(plugins: Plugins, store: EventStore, configFi
     any: () => existsSync(join(plugins.dir, "plugins.json")),
   };
   const state: { night?: string } = {};
-  setInterval(() => lookOnce(d, state), LOOK_EVERY_MS).unref();
+  const timer = setInterval(() => {
+    try {
+      lookOnce(d, state);
+    } catch {
+      // ion's store closed (its server stopped, the process goes on: tests, the evals): nothing more to look at.
+      clearInterval(timer);
+    }
+  }, LOOK_EVERY_MS).unref();
 }

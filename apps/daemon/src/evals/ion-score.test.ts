@@ -491,8 +491,15 @@ describe("ion cases", () => {
   });
 
   it("covers each measure, routes only ion chief's requests, and names a project for every chat expected", () => {
+    // Plan 26's project-management measures are one set (22 cases), each measure at least one case; the others 5.
+    const pm = ["tasks", "progress", "blockers", "who", "decisions", "time", "cost", "next", "routines"];
     for (const m of ION_MEASURES)
-      expect(ION_CASES.filter((c) => c.measure === m).length, m).toBeGreaterThanOrEqual(5);
+      expect(ION_CASES.filter((c) => c.measure === m).length, m).toBeGreaterThanOrEqual(
+        pm.includes(m) ? 1 : 5,
+      );
+    const pmCases = ION_CASES.filter((c) => pm.includes(c.measure));
+    expect(pmCases.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(pmCases.map((c) => c.to)).size, "chief and project ions").toBeGreaterThan(3);
     expect(ION_CASES.length).toBeGreaterThanOrEqual(58);
     for (const c of ION_CASES.filter((x) => x.measure === "route")) expect(c.to, c.id).toBe("chief");
     for (const c of ION_CASES.filter((x) => x.expect.move === "thread"))

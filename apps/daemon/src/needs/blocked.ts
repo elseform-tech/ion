@@ -15,7 +15,14 @@ export type Item = SandboxAllow & { risky?: string; benign?: string };
 const BROWSERS = "a browser needs it to start; starting apps stays refused";
 
 /** Where the denials happened: your home (shown as ~), ion's folders, the agents' config, and the agent's own. */
-export type ItemsWhere = { home: string; ion: string[]; noWrite: string[]; own?: string[]; quiet?: Quiet[] };
+export type ItemsWhere = {
+  home: string;
+  ion: string[];
+  noWrite: string[];
+  own?: string[];
+  quiet?: Quiet[];
+  silent?: Silent[];
+};
 
 /** At most this many items in one question (a program that refuses hundreds of paths asks about the first ones). */
 const MAX = 50;
@@ -29,6 +36,23 @@ const service = (name: string) => `tried to use macOS service ${name}: not allow
  * `process`: only when that program (as the OS names it) writes it. Refused either way; this only keeps it from asking.
  */
 export type Quiet = { agent: string; dir: string; name: RegExp; text: string; process?: RegExp };
+
+/**
+ * An expected refusal in ion's own folders (`runs/sandbox.ts` ionHousekeeping): that operation on a path matching
+ * exactly, from that program (`process`) or that agent's run (`agent`) only; a path with a `run` group, only in that
+ * run's own folder. Still refused; said nowhere (no log line, no event).
+ */
+export type Silent = { op: Item["op"]; path: RegExp; process?: RegExp; agent?: string };
+
+/** Who a denial came from: the program (as the OS names it), the run's agent and the run. */
+type From = { process: string; agent?: string; runId?: string };
+
+const silentOf = (i: Item, w: ItemsWhere, f: From) =>
+  w.silent?.some((s) => {
+    const m = s.op === i.op ? s.path.exec(i.target) : null;
+    if (!m || (s.process && !s.process.test(f.process)) || (s.agent && s.agent !== f.agent)) return false;
+    return m.groups?.run === undefined || m.groups.run === f.runId?.replace(/[^\w-]/g, "_");
+  });
 
 /** That agent's own housekeeping (exact name, directly in its folder): refused quietly, never asked. */
 const quietOf = (i: Item, w: ItemsWhere, agent: string | undefined, process: string) =>
@@ -62,12 +86,17 @@ export function itemsOf(
   denials: Denial[],
   w: ItemsWhere,
   agent?: string,
+  runId?: string,
 ): { offer: Item[]; refused: { text: string }[] } {
   const offer = new Map<string, Item>();
   const refused = new Set<string>();
   for (const d of denials) {
     const item = itemOf(d);
-    if (item === null) continue;
+    if (
+      item === null ||
+      (typeof item !== "string" && silentOf(item, w, { process: d.process, agent, runId }))
+    )
+      continue;
     if (typeof item === "string") refused.add(item);
     else if (isIons(item, w)) refused.add(ION_FILES);
     else if (quietOf(item, w, agent, d.process)) refused.add(quietOf(item, w, agent, d.process)!.text);
