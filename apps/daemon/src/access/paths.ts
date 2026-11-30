@@ -115,9 +115,9 @@ const TARGETS = ["filePath", "file_path", "path"];
 /** The files a diff's headers name (`Index:`, `---`, `+++`), as written and without git's `a/` or `b/`. */
 export function diffHeaderPaths(diff: string): string[] {
   return diff.split("\n").flatMap((line) => {
-    const m = /^(?:Index: |--- |\+\+\+ )(.+?)(?:\t.*)?$/.exec(line);
-    if (!m || m[1] === "/dev/null") return [];
-    const named = m[1]!.trim();
+    const head = ["Index: ", "--- ", "+++ "].find((h) => line.startsWith(h));
+    const named = head ? line.slice(head.length).split("\t")[0]!.trim() : "";
+    if (!named || named === "/dev/null") return [];
     const bare = named.replace(/^[ab]\//, "");
     return bare === named ? [named] : [named, bare];
   });
