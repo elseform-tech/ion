@@ -26,6 +26,10 @@ describe("a work step's name", () => {
     expect(stepName("mcp__ion__open_needs")).toBe("Open questions");
     // Plan 27: a plugin's subagent run through ion.
     expect(stepName("mcp__ion__subagent")).toBe("Subagent");
+    // opencode's name for it (Plan 27 live check, 2026-11-30); a tool of another server keeps its name.
+    expect(stepName("ion_subagent")).toBe("Subagent");
+    expect(stepName("ion_memory_search")).toBe("Search memory");
+    expect(stepName("ion_unknown")).toBe("ion_unknown");
     expect(stepName("mcp__ion__memory_list")).toBe("Memory");
     expect(stepName("mcp__ion__memory_write")).toBe("Remember");
     // Plan 19, 2026-11-22: memory is files, found and read through these (older chats' memory_list stays "Memory").

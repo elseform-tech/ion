@@ -86,6 +86,9 @@ export function stepName(raw: string): string {
   const name = stripControl(raw);
   const ion = /^(?:mcp__ion__|ion__)(.+)$/.exec(name)?.[1];
   if (ion) return ION_TOOLS[ion] ?? ion;
+  // opencode names a server's tool `<server>_<tool>`: one of ion's own by its name (Plan 27 live check, 2026-11-30).
+  const oc = /^ion_(.+)$/.exec(name)?.[1];
+  if (oc && Object.hasOwn(ION_TOOLS, oc)) return ION_TOOLS[oc]!;
   if (Object.hasOwn(WEB_TOOLS, name)) return WEB_TOOLS[name]!;
   return name.replace(/^mcp__.+?__(?=[^_])/, "").trim() || "Tool";
 }
