@@ -117,6 +117,11 @@ export class AgentChecks {
   private timer: ReturnType<typeof setInterval> | undefined;
   /** The night checked last, also when its file can't be read or written. */
   private lastNight: string | null = null;
+  /**
+   * The night the upkeep last ran, in memory too: with its file unwritable it ran at every look (the user,
+   * 2026-11-30: bounded retries with backoff and jitter).
+   */
+  private lastUpkept: string | null = null;
 
   constructor(private readonly d: AgentChecksDeps) {
     this.file = join(d.dataDir, "agent-checks.json");
@@ -158,8 +163,7 @@ export class AgentChecks {
     if (!c.checks.nightly) return;
     const w = checkWindow(c, now);
     // Part of the nightly check, only when it's on (commit security review, 2026-11-29: it ran with the check off).
-    if (w && this.d.upkeep && this.kept().upkept !== dayOf(w.start) && this.quiet(c, now))
-      await this.upkeep(w);
+    if (w && this.d.upkeep && !this.upkept(w) && this.quiet(c, now)) await this.upkeep(w);
     if (!w || this.checked(w) || !this.quiet(c, now)) return;
     await this.runAll(c, { waitMs: NIGHT_WAIT_MS, by: "night", end: w.end });
   }
@@ -170,9 +174,16 @@ export class AgentChecks {
     return this.lastNight === night || this.kept().night === night;
   }
 
+  /** Tonight's upkeep ran (or started). */
+  private upkept(w: Window): boolean {
+    const night = dayOf(w.start);
+    return this.lastUpkept === night || this.kept().upkept === night;
+  }
+
   /** The night's upkeep (marked first: once a night, whatever it finds), as a check going. */
   private upkeep(w: Window): Promise<void> {
-    this.keep({ ...this.kept(), upkept: dayOf(w.start) });
+    this.lastUpkept = dayOf(w.start);
+    this.keep({ ...this.kept(), upkept: this.lastUpkept });
     const p = this.d.upkeep!()
       .catch(() => {})
       .finally(() => {

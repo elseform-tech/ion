@@ -214,6 +214,24 @@ describe("ion's own check of a free agent", () => {
     expect(calls).toBe(3);
   });
 
+  // The user, 2026-11-30: bounded retries with backoff and jitter. "Tried once a day" was kept on disk only: with its
+  // file unwritable, a failed check of a free agent ran again at every look.
+  it("tries a failing free agent once a day though its file can't be written", async () => {
+    let calls = 0;
+    const run = async () => {
+      calls++;
+      throw new Error("no answer");
+    };
+    const gone = join(realpathSync(mkdtempSync(join(tmpdir(), "ion-judge-check-gone-"))), "missing");
+    const c = make({ run, dataDir: gone, ready: async () => ["fake"] });
+    await c.checkFree();
+    const once = calls;
+    expect(once).toBeGreaterThan(0);
+    await c.checkFree();
+    await c.checkFree();
+    expect(calls).toBe(once);
+  });
+
   // Flaked on GitHub's macOS runners (PR #49 CI, 2026-11-28: "expected 1 to be greater than 1"): the real clock let a
   // slow first case eat the whole 100 ms cap. Time is virtual here (a gap only moves the clock), so the count is exact.
   it("runs a case at a time with a gap, within a cap on its time", async () => {

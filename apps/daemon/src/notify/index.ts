@@ -6,6 +6,7 @@ import {
   type ProjectEntry,
   type UserConfig,
 } from "@ion/config";
+import { type Backoff, backoff } from "@ion/adapter-kit";
 import { EV, type IonEvent, type NeedInfo, type NotifyKind } from "@ion/schema";
 import type { MemoryFiles } from "../memory/index.js";
 import { sharedIds } from "../memory/todos.js";
@@ -152,6 +153,12 @@ export class Notifier {
   /** The day to-dos due today are settled (reminded, or none): ticks don't look again that day. */
   private reminded: string | null = null;
 
+  /**
+   * Looks that threw: the next one a minute on, doubling with jitter, 30 minutes at most, until one works (the user,
+   * 2026-11-30: bounded retries with backoff and jitter).
+   */
+  private readonly failing: Backoff = backoff({ baseMs: 60_000, capMs: 30 * 60_000, minMs: 5_000 });
+
   constructor(private readonly d: { store: EventStore; db: Db; configFile: string; memory?: MemoryFiles }) {}
 
   /** Starts listening and looking; returns a stop. */
@@ -194,18 +201,27 @@ export class Notifier {
     this.d.store.append({ chatId: STREAM, runId: null, origin: "daemon", type: EV.notify, data });
   }
 
+  /** One look; whatever it throws, the next one is set (a throw once stopped the looks for good). */
   private tick(): void {
     const now = new Date();
-    const c = this.config();
     try {
+      const c = this.config();
       this.summarize(c, now);
       const day = dayOf(now);
       if (this.looked !== day && briefIfDue(this.d, c, now) !== "waiting") this.looked = day;
       this.remindTodos(c, now, day);
+      this.failing.succeeded();
+      this.arm(c, now);
     } catch (err) {
       console.warn(`ion couldn't notify: ${(err as Error).message}`);
+      this.later(this.failing.failed());
     }
-    this.arm(c, now);
+  }
+
+  private later(ms: number): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.tick(), ms);
+    this.timer.unref?.();
   }
 
   /** To-dos due today: their line in ion chief's thread, and a "needs you" notification by each project's level. */
@@ -235,9 +251,7 @@ export class Notifier {
     const due = [c.notifications.quiet.to, c.notifications.briefing.at, REMIND_AT].map(
       (clock) => nextAt(clock, now).getTime() - now.getTime(),
     );
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.tick(), Math.min(LOOK_MS, ...due));
-    this.timer.unref?.();
+    this.later(Math.min(LOOK_MS, ...due));
   }
 
   /**

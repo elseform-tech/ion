@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { type Backoff, backoff, type Random } from "@ion/adapter-kit";
 
 /**
  * What ion's sandbox refused, as macOS's kernel logged it (the user, 2026-11-29: learned from the OS, never from the
@@ -47,10 +48,28 @@ const watched: Spawn = (command, args) =>
     detached: true,
   });
 
+type ReaderOpts = {
+  spawn?: Spawn;
+  command?: string;
+  args?: string[];
+  /** The first wait before starting again (1 s); it doubles, at random up to, 5 minutes at most. */
+  restartMs?: number;
+  random?: Random;
+  /** Where the one "gave up for a while" line goes (the daemon's log). */
+  log?: (line: string) => void;
+};
+
+/** Quick failures in a row before giving up for a while, how long that is, and how long a stream must run to count as fine. */
+const QUICK_FAILURES = 5;
+const GIVE_UP_MS = 30 * 60_000;
+const RAN_FINE_MS = 5 * 60_000;
+
 /**
  * ion's one reader of its sandbox's denials (macOS): a `log stream` of the kernel's Sandbox entries that carry ion's
- * tag, started with ion and kept going (started again a second later if it stops). Each denial goes to whoever
- * watches its tag. `ready` resolves once the stream is reading.
+ * tag, started with ion and kept going. One that stops is started again after a wait that doubles with jitter (1 s
+ * up to 5 minutes); 5 quick failures in a row give up for half an hour with one log line (the user, 2026-11-30:
+ * bounded retries with backoff and jitter); a stream that ran 5 minutes starts over from the short wait. Each denial
+ * goes to whoever watches its tag. `ready` resolves once the stream is reading.
  */
 export class DenialReader implements DenialSource {
   private readonly watchers = new Map<string, Set<(d: Denial) => void>>();
@@ -59,11 +78,19 @@ export class DenialReader implements DenialSource {
   private buf = "";
   private onReady: (() => void) | null = null;
   ready: Promise<void> = Promise.resolve();
+  private readonly restarts: Backoff;
 
-  private readonly o: { spawn?: Spawn; command?: string; args?: string[]; restartMs?: number };
+  private readonly o: ReaderOpts;
 
-  constructor(o: { spawn?: Spawn; command?: string; args?: string[]; restartMs?: number } = {}) {
+  constructor(o: ReaderOpts = {}) {
     this.o = o;
+    this.restarts = backoff({
+      baseMs: o.restartMs ?? 1000,
+      capMs: 5 * 60_000,
+      maxFailures: QUICK_FAILURES,
+      giveUpMs: GIVE_UP_MS,
+      ...(o.random ? { random: o.random } : {}),
+    });
   }
 
   /** Starts reading (once). */
@@ -75,6 +102,7 @@ export class DenialReader implements DenialSource {
     const command = this.o.command ?? "/usr/bin/log";
     const args = this.o.args ?? ["stream", "--style", "ndjson", "--predicate", PREDICATE];
     const child = (this.o.spawn ?? watched)(command, args);
+    const began = Date.now();
     this.child = child;
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (d: string) => this.read(d));
@@ -82,7 +110,14 @@ export class DenialReader implements DenialSource {
       if (this.child !== child) return;
       this.child = null;
       this.onReady?.();
-      if (!this.stopped) setTimeout(() => this.start(), this.o.restartMs ?? 1000).unref();
+      if (this.stopped) return;
+      if (Date.now() - began >= RAN_FINE_MS) this.restarts.succeeded();
+      const wait = this.restarts.failed();
+      if (this.restarts.gaveUp)
+        (this.o.log ?? console.warn)(
+          `sandbox denials: the system log reader stopped ${QUICK_FAILURES} times; trying again in ${Math.round(wait / 60_000)} min`,
+        );
+      setTimeout(() => this.start(), wait).unref();
     };
     child.on("exit", again);
     child.on("error", again);
