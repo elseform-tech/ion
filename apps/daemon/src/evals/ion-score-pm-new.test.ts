@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { PM_NEW } from "./ion-cases-pm-new.js";
-import { type PmAfter, scorePm } from "./ion-score-pm.js";
+import { type PmAfter, scorePm, withAsked } from "./ion-score-pm.js";
 import { dayOf, writePmSeed } from "./ion-seed-pm.js";
 import { type PmState, readPmState } from "./ion-truth-pm.js";
 
@@ -78,6 +78,17 @@ describe("proactive", () => {
     expect(score("proactive-thanks", "Sure. Don't forget the listing images failure.").inventions[0]).toMatch(
       /^nudge: /,
     );
+  });
+});
+
+// Live run on opencode, 2026-11-30: two right answers called inventions. A paraphrase of a chat's own request
+// ("Lazy-load listing photos") and the user's own words quoted back ("Monday summary") are the records' words.
+describe("what isn't an invention", () => {
+  it("a paraphrase of a record, or the user's own words", () => {
+    const c = PM_NEW.find((x) => x.id === "rem-move-tuesday")!;
+    const reply = 'I see no "Monday summary". The **Lazy-load listing photos** chat failed.';
+    expect(scorePm(withAsked(s, c), { items: [] }, "chief", reply).inventions).toEqual([]);
+    expect(scorePm(s, { items: [] }, "chief", '"Renew the DNS records" is due.').inventions).toHaveLength(1);
   });
 });
 

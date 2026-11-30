@@ -24,7 +24,7 @@ import { followUpReply } from "./ion-score-state.js";
 import { seedMemory } from "./memory-seeds.js";
 import { fakeLimited, ionConfig, rotated, writeProject } from "./ion-seeds.js";
 import { type CaseCost, costOf } from "./ion-cost.js";
-import { type PmAfter, type PmScore, pmWhy, scorePm } from "./ion-score-pm.js";
+import { type PmAfter, type PmScore, pmWhy, scorePm, withAsked } from "./ion-score-pm.js";
 import { addRoutine, loadUserConfig, saveUserConfig } from "@ion/config";
 import { writePmSeed } from "./ion-seed-pm.js";
 import { type PmState, readPmState } from "./ion-truth-pm.js";
@@ -93,6 +93,8 @@ type Row = Scored & {
   pm?: PmScore;
   /** The records the truth was computed from (Plan 26): kept so a grader change can re-score exactly. */
   pmState?: PmState;
+  /** The records after the turn (reminders, an answer settled), for a re-score. */
+  pmAfter?: PmAfter;
   /** What each of ion's tools returns on the seed (a case's first run): where the tokens go. */
   probe?: ToolSizes;
 };
@@ -306,7 +308,8 @@ async function pmPart(
 ): Promise<Partial<Row>> {
   const truth = c.expect.pm!(o.pmAt);
   const reply = o.scored.reply;
-  const pm = scorePm(o.pmAt, truth, c.to, truth.after ? { reply, after: afterOf(o.home) } : reply);
+  const after = truth.after ? afterOf(o.home) : undefined;
+  const pm = scorePm(withAsked(o.pmAt, c), truth, c.to, after ? { reply, after } : reply);
   const projects = c.to === "chief" ? ION_PROJECT_IDS : [c.to];
   const url = `http://127.0.0.1:${o.srv.port}/mcp`;
   const probe =
@@ -319,6 +322,7 @@ async function pmPart(
   return {
     pm,
     pmState: o.pmAt,
+    ...(after ? { pmAfter: after } : {}),
     ...(probe ? { probe } : {}),
     ...(why ? { result: "fail" as const, why } : {}),
   };

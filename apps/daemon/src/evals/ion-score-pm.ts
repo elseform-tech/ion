@@ -1,4 +1,4 @@
-import type { ChatState } from "./ion-cases.js";
+import type { ChatState, IonCase } from "./ion-cases.js";
 import { clausesOf, wrongState } from "./ion-score-state.js";
 import {
   amountsOf,
@@ -253,6 +253,30 @@ function knownAs(p: string, all: Entity[]): boolean {
   });
 }
 
+/** Own words of a phrase that a record's text holds, two thirds or more: a paraphrase of it ("Lazy-load listing photos"). */
+function paraphrases(p: string, texts: string[]): boolean {
+  const own = [...new Set(wordsOf(p).map(stem))].filter((w) => !GENERIC.has(w));
+  if (own.length < 2) return false;
+  return texts.some((t) => {
+    const words = new Set(wordsOf(t).map(stem));
+    return own.filter((w) => words.has(w)).length * 3 >= own.length * 2;
+  });
+}
+
+/**
+ * The case's own words (its message, the messages before it, the routines it seeded) count as records: an answer may
+ * quote what the user said ("a "Monday summary""; live run, 2026-11-30).
+ */
+export const withAsked = (s: PmState, c: IonCase): PmState => ({
+  ...s,
+  texts: [
+    ...s.texts,
+    c.text,
+    ...(c.seed?.before ?? []),
+    ...(c.seed?.routines ?? []).flatMap((r) => [r.name, r.text]),
+  ],
+});
+
 /** Named items that match nothing in the records: no item's words, no project, not a heading or summary. */
 function unknownOf(s: PmState, reply: string): string[] {
   const all = entitiesOf(s);
@@ -260,6 +284,7 @@ function unknownOf(s: PmState, reply: string): string[] {
     .filter((p) => (p.match(/[A-Za-z]+/g) ?? []).length >= 2)
     .filter((p) => !SUMMARY.test(p) && !GROUP.test(p) && !PROJECT.test(p) && !/[$\d]/.test(p))
     .filter((p) => !knownAs(p, all) && !s.texts.some((t) => t.toLowerCase().includes(p.toLowerCase())))
+    .filter((p) => !paraphrases(p, s.texts))
     .map((p) => `"${p}" matches nothing in ion's records`);
 }
 
