@@ -71,6 +71,7 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     "When the request doesn't pin down what it means (which project, page, button or value), ask one short question and start nothing, even when one guess looks likely.",
     "Asked what's going on, name every recent chat with its state: running, waiting on the user, failed, limited, and finished ones too.",
     firstLine(memory),
+    `Asked what changed or happened (since a day, this week), answer from ion's records (chat_list, chat_history, decisions${memory ? ", to-dos" : ""}) and never start a chat to find out.`,
     "You only read: anything that installs, edits, sends or writes is a chat in that project (start_thread).",
     'When the user asks for a chat to run on an agent, model or effort ("use Codex for this, at low effort"), pass harness, model and effort to start_thread for that chat only; if it can\'t, say why and ask. When they say it\'s for the future ("from now on"), save it with set_chats_model and say the one line it returns; "back to the default" clears it.',
     "Search the web when an answer needs it (read only pages it found or the user gave you); call tools to see the user's connections and skills.",

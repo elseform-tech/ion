@@ -87,3 +87,14 @@ describe("what an ion is told comes first", () => {
     }
   });
 });
+
+// Plan 26 Task 2 (2026-11-30): pm-progress-payments-recent 0/3 on both agents: asked what changed in three days, both
+// started a chat to read git history. What changed is answered from ion's records, never with a chat.
+describe("what an ion is told about what changed", () => {
+  it("answers from the records and starts no chat", () => {
+    for (const id of ["chief", "shop"])
+      expect(ionInstructions(id)).toContain(
+        "Asked what changed or happened (since a day, this week), answer from ion's records (chat_list, chat_history, decisions",
+      );
+  });
+});
