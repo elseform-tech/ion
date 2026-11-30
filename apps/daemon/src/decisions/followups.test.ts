@@ -116,4 +116,36 @@ describe("FollowUps", () => {
     expect(sent.filter((t) => t === "B").length).toBeGreaterThanOrEqual(1);
     expect(sent.at(-1)).toBe("B");
   });
+
+  // The user, 2026-11-30: bounded retries with backoff and jitter. A chat that kept reading busy was tried again every
+  // 250 ms, 20 times, in step with any other; now the waits grow from 50 ms with jitter, still 250 ms at most each and
+  // 20 tries at most (5 s in all).
+  it("tries a busy chat again with growing, jittered waits, 20 times at most", async () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    try {
+      const at: number[] = [];
+      const start = vi.fn(async () => {
+        at.push(Date.now());
+        throw new UserError("This chat is already running");
+      });
+      const f = new FollowUps(store, start, () => {});
+      f.later("c1", msg);
+      store.append({
+        chatId: "c1",
+        runId: "r1",
+        origin: "daemon",
+        type: EV.runFinished,
+        data: { status: "done" },
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(start).toHaveBeenCalledTimes(21);
+      const gaps = at.slice(1).map((t, i) => t - at[i]!);
+      expect(gaps[0]).toBeLessThan(100);
+      expect(gaps[1]!).toBeGreaterThan(gaps[0]!);
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(250);
+      expect(at.at(-1)! - at[0]!).toBeLessThanOrEqual(5000);
+    } finally {
+      random.mockRestore();
+    }
+  });
 });

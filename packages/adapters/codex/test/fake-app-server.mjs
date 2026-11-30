@@ -12,6 +12,8 @@ import { createInterface } from "node:readline";
 const argv = process.argv.slice(2);
 const signedOut = process.env.FAKE_CODEX_SIGNED_OUT === "1";
 if (process.env.FAKE_CODEX_LOG) appendFileSync(process.env.FAKE_CODEX_LOG, `${JSON.stringify(argv)}\n`);
+// FAKE_CODEX_STARTS: when each start began (ms), one per line.
+if (process.env.FAKE_CODEX_STARTS) appendFileSync(process.env.FAKE_CODEX_STARTS, `${Date.now()}\n`);
 
 if (argv[0] === "--version") {
   console.log("codex-cli 9.9.9");

@@ -359,3 +359,40 @@ describe("a config that fails to load", () => {
     expect(notified().map((x) => x.kind)).toEqual(["urgent"]);
   });
 });
+
+// The user, 2026-11-30: bounded retries with backoff and jitter. Reading the settings was outside the tick's `try`:
+// one throw stopped the notifier's looks for good. Now a throwing look is caught, and the next ones back off (a
+// minute, doubling with jitter, 30 minutes at most) until one works.
+describe("a look that throws", () => {
+  it("keeps looking, less often while it keeps throwing, and as usual once it works", () => {
+    const proto = Notifier.prototype as unknown as { config: () => unknown };
+    const real = proto.config;
+    let broken = true;
+    const looks = vi.spyOn(proto, "config").mockImplementation(function (this: unknown) {
+      if (broken) throw new Error("disk went away");
+      return real.call(this);
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    try {
+      boot();
+      expect(looks).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      vi.advanceTimersByTime(4 * 60 * 60_000);
+      // Every 5 minutes would be 48 looks; backing off to 30 minutes it's far fewer, and never none.
+      const during = looks.mock.calls.length;
+      expect(during).toBeGreaterThan(4);
+      expect(during).toBeLessThan(20);
+      broken = false;
+      vi.advanceTimersByTime(30 * 60_000);
+      const back = looks.mock.calls.length;
+      vi.advanceTimersByTime(60 * 60_000);
+      // Working again: a look at least every 5 minutes.
+      expect(looks.mock.calls.length - back).toBeGreaterThanOrEqual(12);
+    } finally {
+      looks.mockRestore();
+      warn.mockRestore();
+      random.mockRestore();
+    }
+  });
+});

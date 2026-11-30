@@ -712,6 +712,22 @@ describe("codex adapter with ion's gate", () => {
     expect(adapter.afterOn?.()).toBe(true);
   });
 
+  // The user, 2026-11-30: bounded retries with backoff and jitter. A Codex that didn't take ion's trusted hook was
+  // started again at once, three times; after the one start that learns the hook's hash, each waits a little more.
+  it("waits between starts after the one that learns the hook's trust, and gives up after three", async () => {
+    process.env.FAKE_CODEX_UNTRUSTED = "1";
+    const starts = join(mkdtempSync(join(tmpdir(), "ion-codex-starts-")), "starts");
+    process.env.FAKE_CODEX_STARTS = starts;
+    try {
+      await expect(turn("hello", { gate })).rejects.toThrow("Codex didn't accept ion's gate");
+      const at = readFileSync(starts, "utf8").trim().split("\n").map(Number);
+      expect(at).toHaveLength(3);
+      expect(at[2]! - at[1]!).toBeGreaterThanOrEqual(100);
+    } finally {
+      delete process.env.FAKE_CODEX_STARTS;
+    }
+  });
+
   it("won't run Codex without its gate (fail closed)", async () => {
     process.env.FAKE_CODEX_UNTRUSTED = "1";
     await expect(turn("hello", { gate })).rejects.toThrow("Codex didn't accept ion's gate");

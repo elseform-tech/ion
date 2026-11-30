@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AdapterEvent, StartOpts } from "@ion/adapter-kit";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { closeWarm } from "./bare.js";
 import { type AcpHarness, createAcpAdapter } from "./index.js";
 
@@ -233,6 +233,54 @@ describe("a bare start (ion's judge) on an ACP agent", () => {
       expect(Date.now() - t0).toBeLessThan(10_000);
       expect(out.at(-2)).toMatchObject({ type: "error", data: { message: "Fake ACP is out of quota" } });
       expect(out.at(-1)).toEqual({ type: "run.finished", data: { status: "failed" } });
+    }
+  });
+});
+
+// The user, 2026-11-30: bounded retries with backoff and jitter. A judge whose warm agent failed to start was started
+// again for every verdict after; now it waits (5 s doubling with jitter, 10 minutes at most), and verdicts meanwhile
+// fail at once with the same error, so the judge's fallback answers them.
+describe("a warm agent that fails to start", () => {
+  it("isn't started again for every verdict: it waits, longer each time, then tries again", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
+    const starts = join(base, "starts");
+    const failing: AcpHarness = {
+      ...judge,
+      id: "fake-bare-broken",
+      bare: {
+        ...judge.bare!,
+        args: () => ["-e", `require("fs").appendFileSync(${JSON.stringify(starts)}, "x"); process.exit(1)`],
+      },
+    };
+    const count = () => {
+      try {
+        return readFileSync(starts, "utf8").length;
+      } catch {
+        return 0;
+      }
+    };
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    try {
+      const first = await verdict(failing, base).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(first).toBeTruthy();
+      await until(() => count() === 1);
+      for (let i = 0; i < 5; i++) await expect(verdict(failing, base)).rejects.toBe(first);
+      expect(count()).toBe(1);
+      now += 5_000;
+      await expect(verdict(failing, base)).rejects.toBeTruthy();
+      await until(() => count() === 2);
+      // The second wait is about 10 s: 5 s on isn't enough.
+      now += 5_000;
+      await expect(verdict(failing, base)).rejects.toBeTruthy();
+      expect(count()).toBe(2);
+    } finally {
+      clock.mockRestore();
+      random.mockRestore();
     }
   });
 });

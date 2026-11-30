@@ -1,13 +1,6 @@
+import { seededRandom as seeded } from "@ion/adapter-kit";
 import { describe, expect, it } from "vitest";
 import { backoffDelay, MAX_TRIES, nextEffort, retryPlan } from "./retry.js";
-
-/** A small seeded generator (mulberry32), so the draws are the same every run. */
-const seeded = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
 
 describe("backoffDelay", () => {
   it("stays within random(0, min(120, 2 × 2^attempt)) over 1,000 seeded draws", () => {
@@ -21,13 +14,26 @@ describe("backoffDelay", () => {
   });
 
   it("uses the error's retry-after when there is one", () => {
-    expect(backoffDelay(1, () => 0.5, 30)).toBe(30);
+    expect(backoffDelay(1, () => 0, 30)).toBe(30);
+  });
+
+  // The user, 2026-11-30: bounded retries with backoff and jitter. A harness's retry-after was used exactly, so every
+  // chat it told "30 s" tried again at the same moment: now up to 20% more at random, still capped at 120 s.
+  it("adds up to 20% at random on top of a retry-after, still capped", () => {
+    expect(backoffDelay(1, () => 1, 30)).toBeCloseTo(36);
+    expect(backoffDelay(1, () => 0.5, 30)).toBeCloseTo(33);
+    expect(backoffDelay(1, () => 1, 110)).toBe(120);
+    const random = seeded(9);
+    const draws = Array.from({ length: 20 }, () => backoffDelay(1, random, 30));
+    expect(new Set(draws).size).toBeGreaterThan(1);
+    for (const d of draws) expect(d).toBeGreaterThanOrEqual(30);
   });
 
   // Final review minors 5: a harness's retry-after is capped at 120 s; a nonsense one is ignored.
   it("caps a retry-after at 120 s and ignores one that isn't a number", () => {
     expect(backoffDelay(1, () => 0.5, 3600)).toBe(120);
     expect(backoffDelay(1, () => 0.5, -5)).toBe(0);
+    expect(backoffDelay(1, () => 0.5, Number.POSITIVE_INFINITY)).toBe(2);
     expect(backoffDelay(1, () => 0.5, Number.NaN)).toBe(2);
   });
 });

@@ -90,4 +90,39 @@ describe("IonConnection", () => {
     expect(c.state).toBe("down");
     c.stop();
   });
+
+  // The user, 2026-11-30: bounded retries with backoff and jitter. The app tried ion again every 2 s for good; now the
+  // wait doubles with jitter (2 s up to 30 s) while ion is down, and starts over once it's up.
+  it("waits longer between tries while ion is down, 30 s at most, and starts over once it's up", async () => {
+    vi.useFakeTimers();
+    try {
+      let info: { port: number; token: string } | null = null;
+      const asked: number[] = [];
+      const c = new IonConnection({
+        info: async () => {
+          asked.push(Date.now());
+          return info;
+        },
+        connect: async () => fakeClient(),
+        random: () => 1,
+      });
+      c.start();
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      const gaps = asked.slice(1).map((t, i) => t - asked[i]!);
+      expect(gaps.slice(0, 5)).toEqual([2000, 4000, 8000, 16_000, 30_000]);
+      expect(Math.max(...gaps)).toBe(30_000);
+      expect(c.state).toBe("down");
+      info = { port: 4100, token: "t" };
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(c.state).toBe("up");
+      // Closed: the first try again is the short one.
+      const n = asked.length;
+      c.client!.close();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(asked).toHaveLength(n + 1);
+      c.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

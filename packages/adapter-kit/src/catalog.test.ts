@@ -24,7 +24,7 @@ describe("cachedCatalog", () => {
     const failing = vi.fn(async () => {
       throw new Error("signed out");
     });
-    const get = cachedCatalog(failing, { fallback, now: () => now });
+    const get = cachedCatalog(failing, { fallback, now: () => now, random: () => 1 });
     expect(await get()).toEqual({ ...fallback, live: false });
     now = 30_000;
     await get();
@@ -34,6 +34,37 @@ describe("cachedCatalog", () => {
     expect(failing).toHaveBeenCalledTimes(2);
     const slow = cachedCatalog(() => new Promise<typeof live>(() => {}), { fallback, timeoutMs: 20 });
     expect(await slow()).toEqual({ ...fallback, live: false });
+  });
+
+  // The user, 2026-11-30: bounded retries with backoff and jitter. A fixed minute between tries became a wait that
+  // doubles (with jitter) while the agent keeps failing, 30 minutes at most.
+  it("waits longer after each failed load with no list, and a load that works starts over", async () => {
+    let now = 0;
+    let ok = false;
+    const load = vi.fn(async () => {
+      if (!ok) throw new Error("signed out");
+      return live;
+    });
+    const get = cachedCatalog(load, { fallback, now: () => now, random: () => 1 });
+    await get(); // fails: next try 1 min on
+    now = 60_000;
+    await get(); // fails: next try 2 min on
+    now = 60_000 + 119_000;
+    await get();
+    expect(load).toHaveBeenCalledTimes(2);
+    now = 60_000 + 120_000;
+    await get();
+    expect(load).toHaveBeenCalledTimes(3);
+    now += 10 * 60 * 60_000;
+    for (let i = 0; i < 20; i++) {
+      await get();
+      now += 30 * 60_000;
+    }
+    // Never more than once per 30 minutes however long it fails.
+    expect(load.mock.calls.length).toBeLessThanOrEqual(3 + 21);
+    ok = true;
+    now += 30 * 60_000;
+    expect(await get()).toMatchObject({ live: true });
   });
 
   it("shares one load between callers that ask at the same time", async () => {
@@ -109,6 +140,28 @@ describe("cachedCatalog with a saved list", () => {
     expect(await get.refresh()).toBe(false);
     expect(await get()).toEqual({ ...live, live: true, at: 0 });
     expect(saved.write).not.toHaveBeenCalled();
+  });
+
+  // The user, 2026-11-30: bounded retries with backoff and jitter. A stale list whose reload failed was reloaded on
+  // every read after (its age never changed), so a picker opened 50 times asked the agent 50 times.
+  it("doesn't reload a stale list on every read while reloads fail: it backs off, and keeps the saved list", async () => {
+    let now = DAY * 2;
+    const saved = store({ ...live, at: 0 });
+    const load = vi.fn(async () => {
+      throw new Error("not found");
+    });
+    const get = cachedCatalog(load, { fallback, now: () => now, saved, random: () => 1 });
+    expect(await get()).toEqual({ ...live, live: true, at: 0 });
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    for (let i = 0; i < 50; i++) expect(await get()).toEqual({ ...live, live: true, at: 0 });
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(1);
+    now += 60_000;
+    await get();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    now += 60_000;
+    await get();
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it("waits on the agent only when nothing was ever read, and saves what it lists", async () => {

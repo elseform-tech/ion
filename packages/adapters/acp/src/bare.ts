@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { realpathSync } from "node:fs";
 import { sep } from "node:path";
-import type { Rpc } from "@ion/adapter-kit";
+import { type Backoff, backoff, type Rpc } from "@ion/adapter-kit";
 import {
   type AgentCaps,
   type Connection,
@@ -44,6 +44,28 @@ type Warm = {
 /** ion's warm judges: one agent process per harness, folder, sandbox and env. */
 const warm = new Map<string, Warm>();
 
+/**
+ * Warm agents that failed to start, by key: not started again until their wait is over (5 s doubling with jitter, 10
+ * minutes at most), verdicts meanwhile failing at once with the same error so the judge's fallback answers (the user,
+ * 2026-11-30: bounded retries with backoff and jitter).
+ */
+const failedStarts = new Map<string, { wait: Backoff; error: unknown }>();
+
+function startFailed(key: string, error: unknown): void {
+  const f = failedStarts.get(key) ?? {
+    wait: backoff({
+      baseMs: 5_000,
+      capMs: 10 * 60_000,
+      now: () => Date.now(),
+      random: () => Math.random(),
+    }),
+    error,
+  };
+  f.error = error;
+  f.wait.failed();
+  failedStarts.set(key, f);
+}
+
 /** The data folders of daemons that closed: no warm agent starts for them (one asked for during the close outlived it). */
 const closed = new Set<string>();
 
@@ -59,6 +81,7 @@ export async function closeWarm(dataDir?: string, open = false): Promise<void> {
     else closed.add(d);
   }
   if (open) return;
+  if (!dirs) failedStarts.clear();
   // Waited for (Grok's judge outlived a test daemon's close by a moment: the test run said "left 1 process").
   const going = [...warm].filter(([, w]) => !dirs || under(w.owner, dirs)).map(([key, w]) => stop(key, w));
   await Promise.all(going);
@@ -110,10 +133,13 @@ export async function bareConnect(
 ): Promise<Connection> {
   // Not its folder: each verdict's session opens in a folder of its own (PR #25 review, 2026-11-22).
   const key = JSON.stringify([h.id, bin, o.args ?? null, o.sandbox ?? null, o.envDrop ?? null]);
+  const failed = failedStarts.get(key);
+  if (failed && !warm.has(key) && !failed.wait.ready()) throw failed.error;
   const w = warmFor(h, bin, o, { key, by: owner ?? o.sandbox?.dataDir });
   clearTimeout(w.idle);
   try {
     const a = await w.ready;
+    failedStarts.delete(key);
     const s = await inTime(h, o, openSession(h, a.rpc, a.caps, { ...o, resume: null }));
     const log = a.giveUp && ownGiveUp(a.giveUp, s.sessionId);
     const child = new SessionChild(() => {
@@ -125,8 +151,12 @@ export async function bareConnect(
     const giveUp = log ? { giveUp: log.giveUp } : {};
     return { child, rpc, ...s, ...(a.failure ? { failure: a.failure } : {}), ...giveUp };
   } catch (e) {
-    if (warm.get(key) === w && !w.routes.size) void stop(key, w);
-    throw startError(h, o, e);
+    const error = startError(h, o, e);
+    if (warm.get(key) === w && !w.routes.size) {
+      void stop(key, w);
+      startFailed(key, error);
+    }
+    throw error;
   }
 }
 

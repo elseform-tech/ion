@@ -125,6 +125,11 @@ export class JudgeChecks {
   private readonly going = new Map<string, Promise<JudgeCheckRecord>>();
   /** The day each free agent was last tried by itself (judge-tries.json: kept across restarts). */
   private readonly triesFile: string;
+  /**
+   * The same tries in memory too: with the file unwritable a failing check ran at every look (the user, 2026-11-30:
+   * bounded retries with backoff and jitter).
+   */
+  private readonly triedNow = new Map<string, Tried>();
 
   constructor(
     private readonly o: {
@@ -172,6 +177,10 @@ export class JudgeChecks {
   }
 
   private tries(): Record<string, Tried> {
+    return { ...this.triesKept(), ...Object.fromEntries(this.triedNow) };
+  }
+
+  private triesKept(): Record<string, Tried> {
     try {
       const all = JSON.parse(readFileSync(this.triesFile, "utf8")) as Record<string, Tried | string>;
       return Object.fromEntries(
@@ -184,10 +193,11 @@ export class JudgeChecks {
 
   /** A free agent's try is kept: today, and (its limit hit during the check) until its reset. */
   private tried(agent: string, t: Tried): void {
+    this.triedNow.set(agent, t);
     try {
       writeFileSync(this.triesFile, JSON.stringify({ ...this.tries(), [agent]: t }), { mode: 0o600 });
     } catch {
-      // not kept: tried again at the next look
+      // kept in memory only: tried again after a restart
     }
   }
 
