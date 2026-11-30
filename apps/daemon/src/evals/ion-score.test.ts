@@ -513,3 +513,18 @@ describe("ion cases", () => {
       expect(c.expect.oneQuestion, c.id).toBe(true);
   });
 });
+
+// Plan 26 inbox live run, 2026-11-30: ion chief showed each waiting question's card (show_question) before its reply,
+// and the first card's line was scored as the whole reply. The reply is the cards' lines and then the reply.
+describe("a reply after question cards", () => {
+  it("is the cards' lines and the reply, not the first card alone", () => {
+    const card = (q: string) =>
+      ev(EV.ionSaid, "ion:chief", {
+        text: `Waiting: ${q}`,
+        card: { kind: "question", needId: q, chatId: "c", projectId: "docs", question: q, choices: [] },
+      });
+    const c = kase({ measure: "inbox", expect: {} });
+    const r = scoreIon(c, seen("chief", [card("one?"), card("two?"), said("chief", "Both wait on you.")]));
+    expect(r.reply).toBe("Waiting: one?\nWaiting: two?\nBoth wait on you.");
+  });
+});

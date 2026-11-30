@@ -387,7 +387,10 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
 /** The case's message, the app's way, and the wait for the ion's reply and the chats it started. */
 async function message(client: IonClient, events: IonEvent[], c: IonCase): Promise<void> {
   const from = events.length;
-  const reply = () => events.slice(from).find((e) => e.chatId === `ion:${c.to}` && e.type === EV.ionSaid);
+  // A question's card (show_question) is said before the reply: the wait is for the reply (Plan 26 inbox).
+  const card = (e: IonEvent) => (dataOf(e).card as { kind?: string } | undefined)?.kind === "question";
+  const reply = () =>
+    events.slice(from).find((e) => e.chatId === `ion:${c.to}` && e.type === EV.ionSaid && !card(e));
   await client.call("ion.message", { ionId: c.to, text: c.text }).catch(() => undefined);
   await until(reply, WAIT_MS).catch(() => undefined);
   await settled(events);

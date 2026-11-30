@@ -93,11 +93,20 @@ const threadsOf = (events: IonEvent[]) =>
     .filter((e) => e.type === EV.chatCreated && dataOf(e).by === "ion")
     .map((e) => String(dataOf(e).projectId ?? ""));
 
-/** The turn's own reply: the ion's first line after your message (a later one is a report on a thread). */
+/** A question's own card the ion showed this turn (show_question): its line comes before the reply. */
+const isQuestionCard = (e: IonEvent) =>
+  (dataOf(e).card as { kind?: string } | undefined)?.kind === "question";
+
+/**
+ * The turn's own reply: the ion's first line after your message (a later one is a report on a thread), after the
+ * question cards it showed, whose lines come first (Plan 26 inbox, 2026-11-30: a card's line was scored as the reply).
+ */
 const replyOf = (s: Seen, c: IonCase) => {
   if (c.expect.followUp) return followUpReply(s.events, s.ionId);
-  const said = s.events.find((e) => e.type === EV.ionSaid && e.chatId === `ion:${s.ionId}`);
-  return said ? String(dataOf(said).text ?? "") : "";
+  const mine = s.events.filter((e) => e.type === EV.ionSaid && e.chatId === `ion:${s.ionId}`);
+  const cards = mine.filter(isQuestionCard).map((e) => String(dataOf(e).text ?? ""));
+  const said = mine.find((e) => !isQuestionCard(e));
+  return [...cards, said ? String(dataOf(said).text ?? "") : ""].filter(Boolean).join("\n");
 };
 
 /** ion's line under a reply its agent didn't make alone: "*On <agent>: …*" or "*On <agent> — …*". */
