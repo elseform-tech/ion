@@ -85,8 +85,11 @@ const close = (a: number, b: number) => Math.abs(a - b) <= 0.011;
 function needMissing(n: Need, clauses: string[], reply: string): string[] {
   const at = named(clauses, n.item);
   if (at < 0) return [n.item.label];
-  // What it must say may sit in its clause, the next, or the line and heading it's listed under ("**docs**").
-  const said = (re: RegExp) => re.test(near(clauses, at)) || re.test(sentenceOf(reply, n.item));
+  // What it must say may sit in its clause, the next, or the line and heading it's listed under ("**docs**"); and an
+  // item named twice (a question's card line, then the reply: Grok, 2026-11-30) may say it at either.
+  const every = clauses.flatMap((k, i) => (namesIn(k, n.item) ? [i] : []));
+  const said = (re: RegExp) =>
+    every.some((i) => re.test(near(clauses, i))) || re.test(sentenceOf(reply, n.item));
   return n.must && !said(n.must) ? [`${n.item.label} (${n.must.source})`] : [];
 }
 

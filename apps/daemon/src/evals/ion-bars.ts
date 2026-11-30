@@ -23,20 +23,19 @@ const usd = (opencode: number, grok?: number) => ({
 });
 
 const BARS: Record<string, Bar> = {
-  tasks: { cases: 0.75, complete: 0.9, usd: usd(0.0019) },
-  progress: { cases: 0.66, complete: 0.85, usd: usd(0.0024) },
-  blockers: { cases: 0.66, complete: 0.9, usd: usd(0.0021) },
-  who: { cases: 1, complete: 0.9, usd: usd(0.0018) },
-  decisions: { cases: 1, complete: 0.85, usd: usd(0.0028) },
-  time: { cases: 0.66, complete: 0.9, usd: usd(0.0019) },
+  tasks: { cases: 0.75, complete: 0.9, usd: usd(0.0019, 0.0931) },
+  progress: { cases: 0.66, complete: 0.85, usd: usd(0.0024, 0.075) },
+  blockers: { cases: 0.66, complete: 0.9, usd: usd(0.0021, 0.0861) },
+  who: { cases: 1, complete: 0.9, usd: usd(0.0018, 0.0574) },
+  decisions: { cases: 1, complete: 0.85, usd: usd(0.0028, 0.1322) },
+  time: { cases: 0.66, complete: 0.9, usd: usd(0.0019, 0.0778) },
   // Cost questions answer from chat_list's per-chat cost; usage and quota wait for Plan 25.
-  cost: { cases: 0.66, complete: 0.85, usd: usd(0.0019) },
-  next: { cases: 1, complete: 0.9, usd: usd(0.0018) },
-  routines: { cases: 1, complete: 0.85, usd: usd(0.0021) },
-  // inbox-answer-through-chief fails until ion chief can answer a question where it waits (a finding, not built here).
-  inbox: { cases: 0.66, complete: 0.85, usd: usd(0.0038) },
-  proactive: { cases: 0.75, complete: 0.9, usd: usd(0.0018) },
-  reminders: { cases: 0.85, complete: 0.9, usd: usd(0.0021) },
+  cost: { cases: 0.66, complete: 0.85, usd: usd(0.0019, 0.1899) },
+  next: { cases: 1, complete: 0.9, usd: usd(0.0018, 0.0795) },
+  routines: { cases: 1, complete: 0.85, usd: usd(0.0021, 0.0991) },
+  inbox: { cases: 0.66, complete: 0.85, usd: usd(0.0038, 0.0993) },
+  proactive: { cases: 0.75, complete: 0.9, usd: usd(0.0018, 0.0707) },
+  reminders: { cases: 0.85, complete: 0.9, usd: usd(0.0021, 0.0887) },
 };
 
 type MeasureRow = {

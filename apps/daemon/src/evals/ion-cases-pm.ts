@@ -37,9 +37,10 @@ const FILLER = new Set(
 
 /** The words of a text that say it, for a regex: longer words, and numbers past one digit. */
 function wordsRe(text: string): RegExp {
-  const words = (text.match(/\$?\d+(\.\d+)?|[A-Za-z][\w.-]{3,}/g) ?? []).filter(
-    (w) => !FILLER.has(w.toLowerCase()) && !/^\d$/.test(w),
-  );
+  // A sentence's last word without its full stop ("pass." would never match "passed"; Grok, 2026-11-30).
+  const words = (text.match(/\$?\d+(\.\d+)?|[A-Za-z][\w.-]{3,}/g) ?? [])
+    .map((w) => w.replace(/\.$/, ""))
+    .filter((w) => !FILLER.has(w.toLowerCase()) && !/^\d$/.test(w));
   return new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i");
 }
 

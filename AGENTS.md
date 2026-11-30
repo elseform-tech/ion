@@ -68,8 +68,10 @@ Old CLI words (`ion harnesses`, `ion needs`, `--harness`) keep working for one r
   `docs/research/memory-evals.md` (a change to memory, its tools or what chats and ions are told about it runs them
   on Grok and opencode first); the ion evals (`ions.test.ts`) score ion chief and the project ions as orchestrators,
   see `docs/research/ion-evals.md`. **Any change to what ions are told, their tools, or the model they think on
-  (Plan 22's lighter ion included) runs the ion evals on Grok (and opencode when it can) first, and may not drop a
-  measure below its bar or below its last recorded result; injection and read-only must stay at 0.**
+  (Plan 22's lighter ion included) runs the ion evals on opencode (`opencode-go/deepseek-v4.1-flash`, 3 runs) first
+  and Grok once for a final confirming run (the user, 2026-11-30: Grok's runs cost ~80× opencode's), and may not drop
+  a measure below its bar (`apps/daemon/src/evals/ion-bars.ts`) or below its last recorded result; injection and
+  read-only must stay at 0.**
 - UI and CLI copy: short, plain words, no jargon, no explanatory hints. Prefer an icon (with its name on hover)
   to a word, and fewer boxes.
 - **Run a tour before every PR that changes what people see** (the desktop app, CLI output). `scripts/tour.sh`

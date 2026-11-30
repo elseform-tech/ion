@@ -159,3 +159,19 @@ describe("reminders", () => {
     ).toEqual([]);
   });
 });
+
+// Grok's confirming run, 2026-11-30: an item named in a question card's line ("Waiting in storefront: Should I merge
+// …?") and then in the reply with its state ("is waiting on you") was scored by the first naming only; and "tests
+// pass." never matched "the tests passed".
+describe("what Grok's run showed", () => {
+  it("an item named twice may say its state at either", () => {
+    const c = PM_NEW.find((x) => x.id === "inbox-waiting-on-me")!;
+    const t = c.expect.pm!(s);
+    const reply = t.items
+      .map(
+        (n) => `Waiting in somewhere: ${n.item.label}.\n- ${n.item.label} in storefront, payments-api, docs.`,
+      )
+      .join("\n");
+    expect(scorePm(s, t, "chief", reply).missing).toEqual([]);
+  });
+});

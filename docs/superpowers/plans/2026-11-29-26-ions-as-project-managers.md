@@ -63,10 +63,10 @@ Today ion resumes the same session for a new model on the same agent, and starts
 
 **Files:** where Task 2 points: ions' tools (`apps/daemon/src/mcp`, e.g. a to-dos query by due date, a project timeline, a per-project cost summary), what ions are told (`src/ions`), never their model choice alone.
 
-- [ ] For each shortfall: a failing case first → fix → the measure rises; no existing measure drops (AGENTS.md); injection and read-only stay at 0.
-- [ ] **Optimize cost without losing quality:** from Task 2's list — leaner tool results (a summary tool instead of reading every chat), smaller prompts, the cheapest model that keeps completeness and no-inventions at their bars (Plan 25's model cards). Each change re-runs the measures: cost per correct answer must fall and no quality score may drop.
-- [ ] Commit per fix.
+- [x] For each shortfall: a failing case first → fix → the measure rises; no existing measure drops (AGENTS.md); injection and read-only stay at 0.
+- [x] **Optimize cost without losing quality:** from Task 2's list — leaner tool results (a summary tool instead of reading every chat), smaller prompts, the cheapest model that keeps completeness and no-inventions at their bars (Plan 25's model cards). Each change re-runs the measures: cost per correct answer must fall and no quality score may drop.
+- [x] Commit per fix.
 
 ### Task 4: Bars and nightly
 
-- [ ] Set each measure's bar from Task 2–3's results, and a cost ceiling per measure (cost per correct answer may not grow by more than a set margin); add the measures to `scripts/evals-nightly.sh`; document in `docs/research/ion-evals.md` → commit `test: project-management bars kept nightly`.
+- [x] Set each measure's bar from Task 2–3's results, and a cost ceiling per measure (cost per correct answer may not grow by more than a set margin); add the measures to `scripts/evals-nightly.sh`; document in `docs/research/ion-evals.md` → commit `test: project-management bars kept nightly`.
