@@ -70,6 +70,16 @@ function answered<R extends { reply: string; ionLine?: IonLine }>(
 
 const HIDDEN = "•••";
 const LINK = /\b[a-z][\w+.-]*:\/\/\S+/gi;
+/**
+ * A word that is a link with no scheme: "user:pass@host…" or anything with a query string ("?k=v"), whatever its
+ * values' length (commit security review, 2026-11-30).
+ */
+function linkish(w: string): boolean {
+  const at = w.indexOf("@");
+  const colon = w.indexOf(":");
+  const q = w.indexOf("?");
+  return (colon >= 0 && at > colon) || (q >= 0 && w.indexOf("=", q) > q);
+}
 const BEARER = /\b(bearer|basic)\s+\S+/gi;
 const NAMED = /\b(\w*(?:key|token|secret|password|auth)\w*)\s*[=:]\s*[^\s,;)]+/gi;
 const PREFIXED = /\b(?:sk|pk|rk|ghp|gho|ghs|xox[abprs])[-_][\w-]{6,}/gi;
@@ -82,6 +92,7 @@ const WORD = /[\w.+/=-]{20,}/g;
 export function cleanWhy(why: string): string {
   return why
     .replace(LINK, "(a link)")
+    .replace(/\S+/g, (w) => (linkish(w) ? "(a link)" : w))
     .replace(BEARER, `$1 ${HIDDEN}`)
     .replace(NAMED, `$1=${HIDDEN}`)
     .replace(PREFIXED, HIDDEN)
