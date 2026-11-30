@@ -6,6 +6,7 @@ import { wrapData } from "../context/index.js";
 import type { Db } from "../store/index.js";
 import { needsView } from "../views/needs.js";
 import { type RunRow, runsView } from "../views/runs.js";
+import { cleanWhy } from "../ions/fallback.js";
 import { guard, ok, q } from "./result.js";
 import { historyLines } from "./tools.js";
 import { whenOf } from "./when.js";
@@ -19,7 +20,6 @@ import { whenOf } from "./when.js";
 
 /** The most chats one call lists, newest first. */
 const LIST_MAX = 30;
-const ERROR_CHARS = 200;
 
 /** A run's end in plain words. */
 const ENDED: Record<string, string> = {
@@ -65,7 +65,7 @@ function runsPart(runs: RunRow[]): string[] {
   return [
     ...(runs.length ? [runsLine(runs)] : []),
     ...(cost > 0 ? [`$${cost.toFixed(2)}`] : []),
-    ...(error ? [`error ${q(error.slice(0, ERROR_CHARS))}`] : []),
+    ...(error ? [`error ${q(cleanWhy(error))}`] : []),
   ];
 }
 
@@ -152,10 +152,13 @@ export function ionHistory(db: Db, chatId: string, o: { limit: number; now?: Dat
     .rows(db)
     .filter((r) => r.chatId === chatId)
     .sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
+  const lastFailed = runs.at(-1)?.status === "failed" ? runs.at(-1) : undefined;
   const runLines = runs.map((r, i) => {
     const when = r.startedAt ? ` ${whenOf(r.startedAt, now)}` : "";
     const on = r.harness ? ` on ${agentLabel(r.harness)}` : "";
-    const why = r.status === "failed" && r.error ? `: ${q(r.error.slice(0, ERROR_CHARS))}` : "";
+    // Only the last run's failure says why, cleaned (commit security review, 2026-11-30: ions' context and the
+    // memory they write never collect an agent's raw error text).
+    const why = r === lastFailed && r.error ? `: ${q(cleanWhy(r.error))}` : "";
     return `run ${i + 1}${on},${when}: ${ENDED[r.status] ?? r.status}${why}`;
   });
   return wrapData(`chat ${chatId}`, [...historyLines(db, chatId, o.limit), ...runLines].join("\n"));

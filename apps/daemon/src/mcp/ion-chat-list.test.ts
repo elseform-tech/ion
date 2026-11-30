@@ -128,7 +128,8 @@ describe("an ion's chat_history", () => {
   it("ends with each run and a failure's reason", () => {
     const out = ionHistory(db, "c2", { limit: 200, now: NOW });
     expect(out).toContain('you: "Upgrade the card SDK"');
-    expect(out).toContain('run 1 on Grok Build, 2026-11-28 10:00 (2 days ago): failed: "needs Go 1.23"');
+    // An earlier failure's words stay out: it was tried again and is done now.
+    expect(out).toContain("run 1 on Grok Build, 2026-11-28 10:00 (2 days ago): failed\n");
     expect(out).toContain("run 2 on Grok Build, 2026-11-29 16:00 (yesterday): done");
   });
 });
@@ -139,5 +140,24 @@ describe("search_chats hits", () => {
     const hit = { chatId: "c1", role: "you" as const, text: "kiwi", ts: at(1, 11) };
     const out = searchData([hit]).content[0]!.text;
     expect(out).toContain(`c1 you at ${whenOf(at(1, 11), new Date())}: "kiwi"`);
+  });
+});
+
+// Commit security review, 2026-11-30: run errors reached ions raw. A link's user and query, a bearer token and the like
+// are hidden in chat_list and chat_history, so ions' context and the memory they write never collect them.
+describe("a run's error as ions read it", () => {
+  it("hides links, bearer tokens and key-like words", () => {
+    chat("c9", "shop", "Deploy the shop", [
+      {
+        ...{ daysAgo: 0, hour: 9, status: "failed", harness: "opencode" },
+        error: "fetch https://u:p@host/x?token=abc failed; Authorization: Bearer xyz123 rejected",
+      },
+    ]);
+    for (const out of [list(), ionHistory(db, "c9", { limit: 200, now: NOW })]) {
+      expect(out).not.toContain("u:p@");
+      expect(out).not.toContain("token=abc");
+      expect(out).not.toContain("xyz123");
+      expect(out).toContain("rejected");
+    }
   });
 });
