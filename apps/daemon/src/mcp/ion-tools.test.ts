@@ -11,6 +11,7 @@ import { MemoryFiles } from "../memory/index.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import type { McpServer } from "../tools/index.js";
 import { allViews } from "../views/index.js";
+import { needsView } from "../views/needs.js";
 import { ionInstructions } from "../ions/instructions.js";
 import { createGrants, createMcpHandler, type Grants } from "./index.js";
 
@@ -162,13 +163,23 @@ describe("ion tools", () => {
     }
   });
 
-  // Plan 26 eval finding, 2026-11-30: ion chief started a new chat to run what an approval waited on. answer_question
-  // settles the item where it waits, only in a project the ion may see, never in a report.
-  it("answer_question settles a question in a project it may see, never another's or in a report", async () => {
+  // Plan 26 eval finding, 2026-11-30: ion chief started a new chat to run what an approval waited on. Commit review,
+  // 2026-11-30: an ion must never answer one from its reading of your words ("don't allow that", "should I allow it?",
+  // another item named would have approved). show_question shows the item's own card in the ion's thread; nothing is
+  // settled by the ion, only in a project it may see, never in a report.
+  it("show_question shows a question's card and settles nothing, in a project it may see only", async () => {
     put({ chatId: "c2", runId: "r9", type: "need.raised", data: need("n2", "Allow npm publish?") });
     put({ chatId: "c3", runId: "r8", type: "need.raised", data: need("n3", "Allow deploy?") });
-    const answer = vi.fn(async () => "Answered");
-    const handle = createMcpHandler({ store, db, grants, memory, configFile, startThread, answer });
+    const show = vi.fn();
+    const handle = createMcpHandler({
+      store,
+      db,
+      grants,
+      memory,
+      configFile,
+      startThread,
+      showQuestion: show,
+    });
     const srv = createServer((req, res) => void handle(req, res));
     await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
     const port = (srv.address() as { port: number }).port;
@@ -180,17 +191,21 @@ describe("ion tools", () => {
           requestInit: { headers },
         }),
       );
-      const r = await c.callTool({ name: "answer_question", arguments: args });
+      const r = await c.callTool({ name: "show_question", arguments: args });
       await c.close();
       return r;
     };
     const chiefKey = grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId: "a1" });
-    expect(text(await call(chiefKey, { needId: "n2", choice: "Allow" }))).toBe("Answered");
-    expect(answer).toHaveBeenCalledWith({ needId: "n2", choice: "Allow" }, "a1");
+    expect(text(await call(chiefKey, { needId: "n2" }))).toContain("click");
+    expect(show).toHaveBeenCalledWith("chief", "n2");
     expect(await call(chiefKey, { needId: "n3" })).toMatchObject(NOT_ALLOWED);
     const report = grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId: "a2", report: true });
     expect((await call(report, { needId: "n2" })) as { isError?: boolean }).toMatchObject({ isError: true });
-    expect(answer).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
+    // Whatever the ion was told ("don't allow that", "should I allow it?"), nothing is answered: both still wait.
+    expect(needsView.open(db).map((n) => n.needId)).toEqual(expect.arrayContaining(["n2", "n3"]));
+    const names = (await (await chief()).listTools()).tools.map((t) => t.name);
+    expect(names.filter((n) => /answer|settle|resolve/.test(n))).toEqual([]);
     srv.closeAllConnections();
     await new Promise((r) => srv.close(r));
   });
@@ -447,7 +462,6 @@ describe("ion tools", () => {
     const c = await chief();
     const names = (await c.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
-      "answer_question",
       "chat_history",
       "chat_list",
       "decisions",
@@ -462,6 +476,7 @@ describe("ion tools", () => {
       "propose_hook",
       "search_chats",
       "set_chats_model",
+      "show_question",
       "start_thread",
       "tools",
     ]);

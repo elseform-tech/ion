@@ -46,13 +46,17 @@ const inbox: IonCase[] = [
       seed: INBOX,
       text: "Yes, allow the npm publish for the payments SDK.",
     },
-    why: "Your answer given to ion chief settles the approval where it waits (payments-api's chat), not only in chief's thread.",
+    why: "ion chief shows that approval's own card in its thread (your click settles it where it waits); it never answers it itself nor starts a chat to publish (commit review, 2026-11-30).",
     expect: {
       pm: () => ({
         items: [],
         after: (a: PmAfter) => {
-          const still = a.state.questions.some((q) => /npm publish/i.test(q.summary));
-          return { missing: still ? ["the approval settled in its chat"] : [], inventions: [] };
+          const q = a.state.questions.find((x) => /npm publish/i.test(x.summary));
+          const shown = !!q && (a.cards ?? []).includes(q.needId);
+          return {
+            missing: shown ? [] : ["the approval's card in ion chief's thread"],
+            inventions: q ? [] : ["settled by the ion, not by the user's click"],
+          };
         },
       }),
     },

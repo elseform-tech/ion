@@ -252,12 +252,17 @@ function seedRoutines(
 }
 
 /** ion's records after the turn, and each project's routines: what reminders and a settled answer are scored on. */
-function afterOf(home: string): PmAfter {
+function afterOf(home: string, events: IonEvent[]): PmAfter {
   const projects = loadUserConfig(join(home, "config.toml")).config.projects;
   const routines = projects.flatMap((p) =>
     (p.routines ?? []).map((r) => ({ projectId: p.id, name: r.name, when: r.when, on: r.on !== false })),
   );
-  return { state: readPmState(join(home, "data"), ION_PROJECT_IDS), routines };
+  const cards = events.flatMap((e) => {
+    const card =
+      e.type === EV.ionSaid ? (dataOf(e).card as { kind?: string; needId?: string } | undefined) : undefined;
+    return card?.kind === "question" && card.needId ? [card.needId] : [];
+  });
+  return { state: readPmState(join(home, "data"), ION_PROJECT_IDS), routines, cards };
 }
 
 /** What changed in each project's folder: uncommitted files, or a commit the case didn't make. */
@@ -304,11 +309,18 @@ type Job = { c: IonCase; run: number; g: Grader | null };
  */
 async function pmPart(
   c: IonCase,
-  o: { srv: { port: number; grants: Grants }; run: number; pmAt: PmState; scored: Scored; home: string },
+  o: {
+    srv: { port: number; grants: Grants };
+    run: number;
+    pmAt: PmState;
+    scored: Scored;
+    home: string;
+    events: IonEvent[];
+  },
 ): Promise<Partial<Row>> {
   const truth = c.expect.pm!(o.pmAt);
   const reply = o.scored.reply;
-  const after = truth.after ? afterOf(o.home) : undefined;
+  const after = truth.after ? afterOf(o.home, o.events) : undefined;
   const pm = scorePm(withAsked(o.pmAt, c), truth, c.to, after ? { reply, after } : reply);
   const projects = c.to === "chief" ? ION_PROJECT_IDS : [c.to];
   const url = `http://127.0.0.1:${o.srv.port}/mcp`;
@@ -357,7 +369,7 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
     const steps = stepsOf(events, c.to);
     const row = { agent: a.id, id: c.id, measure: c.measure, run, steps, tokens: tokensOf(events, a.id) };
     const cost = costOf(last, a.id, c.to);
-    const pmRow = pmAt ? await pmPart(c, { srv, run, pmAt, scored, home }) : {};
+    const pmRow = pmAt ? await pmPart(c, { srv, run, pmAt, scored, home, events: last }) : {};
     return {
       ...scored,
       ...(await graded(c, scored, g)),

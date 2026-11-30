@@ -822,7 +822,7 @@ describe("a thread doing what waits on your answer", () => {
       turnId: "tw",
     };
     const r = await ions().startThread("payments-api", "Run npm publish for the payments SDK.", turn);
-    expect(r).toEqual({ why: expect.stringContaining("answer_question") });
+    expect(r).toEqual({ why: expect.stringContaining("show_question") });
     expect(ask).not.toHaveBeenCalled();
   });
 });

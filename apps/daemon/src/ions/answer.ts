@@ -1,4 +1,4 @@
-import type { NeedInfo } from "@ion/schema";
+import type { IonCard, NeedInfo } from "@ion/schema";
 import type { Db } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { needsView } from "../views/needs.js";
@@ -6,8 +6,8 @@ import { needsView } from "../views/needs.js";
 /**
  * Questions and approvals waiting on you, settled through an ion (Plan 26 eval finding, 2026-11-30:
  * `inbox-answer-through-chief` 0/3 on opencode: told "Yes, allow the npm publish for the payments SDK", ion chief
- * started a new chat to run `npm publish` itself, around the approval waiting in payments-api). An ion answers the
- * item where it waits, with your choice or your own words; and it never starts a chat to do what waits on you.
+ * started a new chat to run `npm publish` itself, around the approval waiting in payments-api). An ion shows you the
+ * item's own card, which your click answers where it waits; and it never starts a chat to do what waits on you.
  */
 
 /** Words that say nothing of what an action is. */
@@ -43,34 +43,29 @@ export function waitingWhy(db: Db, projectId: string, brief: string): string | n
   const n = waitingFor(db, projectId, brief);
   if (!n) return null;
   const chat = chatsView.list(db).find((c) => c.chatId === n.chatId)?.title ?? "a chat";
-  return `That waits on the user's answer in "${chat}" (${n.needId}): settle it there with answer_question when they give their answer, or tell them it's waiting; never start a chat to do it.`;
+  return `That waits on the user's answer in "${chat}" (${n.needId}): show it to the user with show_question; never start a chat to do it.`;
 }
-
-/** A choice's first word, whole in your message ("No", "Allow", "Continue on opencode"; "Always allow" needs "always"). */
-function saidIn(label: string, request: string): boolean {
-  const said = new Set(request.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
-  const first = label.toLowerCase().match(/[\p{L}\p{N}]+/u)?.[0];
-  return !!first && said.has(first);
-}
-
-export type AnswerPick = number | string;
 
 /**
- * What an ion's answer_question becomes: the choice, when it's one of the question's and your message says it; else
- * your own words, as the answer typed. Why not, in a line the ion passes on.
+ * The card for a question waiting on you (its own question and choices, its id), for an ion's thread: your click
+ * answers it where it waits. The ion never answers it (commit review, 2026-11-30: "don't allow that" would have).
  */
-export function pickFor(
-  n: NeedInfo,
-  o: { choice?: string; request: string },
-): { pick: AnswerPick } | { why: string } {
-  const choices = n.choices ?? [];
-  if (!o.choice) return { pick: o.request.trim().slice(0, 2000) };
-  const i = choices.findIndex((c) => c.label.toLowerCase() === o.choice!.toLowerCase());
-  if (i < 0)
-    return {
-      why: `Pick one of: ${choices.map((c) => c.label).join(", ") || "none (answer in the user's words)"}`,
-    };
-  // Your answer, never the ion's guess: the choice must be in what you said.
-  if (!saidIn(choices[i]!.label, o.request)) return { why: "Ask the user which answer they mean first" };
-  return { pick: i + 1 };
+export function questionCard(n: NeedInfo): Extract<IonCard, { kind: "question" }> {
+  return {
+    kind: "question",
+    ...{ needId: n.needId, chatId: n.chatId, projectId: n.projectId ?? "" },
+    question: n.summary.slice(0, 500) || "A question",
+    choices: (n.choices ?? []).map((c) => c.label).slice(0, 4),
+  };
 }
+
+/** show_question's work: the question's own card in the ion's thread, when it still waits. */
+export const showQuestionOf =
+  (c: {
+    db: Db;
+    ions: { confirms: { show(ionId: string, card: Extract<IonCard, { kind: "question" }>): void } };
+  }) =>
+  (ionId: string, needId: string): void => {
+    const n = needsView.open(c.db).find((x) => x.needId === needId);
+    if (n) c.ions.confirms.show(ionId, questionCard(n));
+  };

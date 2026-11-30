@@ -1,8 +1,9 @@
-import type { NeedInfo, NewEvent } from "@ion/schema";
+import type { NewEvent } from "@ion/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
-import { pickFor, waitingFor, waitingWhy } from "./answer.js";
+import { questionCard, waitingFor, waitingWhy } from "./answer.js";
+import { needsView } from "../views/needs.js";
 
 // Plan 26 eval finding, 2026-11-30: `inbox-answer-through-chief` 0/3 on opencode. Told "Yes, allow the npm publish for
 // the payments SDK", ion chief started a NEW chat in payments-api to run `npm publish` itself, around the approval
@@ -45,24 +46,15 @@ describe("what waits on you", () => {
   });
 });
 
-describe("an answer through an ion", () => {
-  const n = {
-    choices: [{ label: "Allow" }, { label: "Deny" }, { label: "Always allow in this project" }],
-  } as NeedInfo;
-
-  it("is the choice your message names", () => {
-    expect(pickFor(n, { choice: "Allow", request: "Yes, allow the npm publish." })).toEqual({ pick: 1 });
-  });
-
-  it("never a choice you didn't say: not Deny, not Always", () => {
-    expect(pickFor(n, { choice: "Deny", request: "Yes, allow it." })).toHaveProperty("why");
-    expect(pickFor(n, { choice: "Always allow in this project", request: "allow it" })).toHaveProperty("why");
-    expect(pickFor(n, { choice: "Maybe", request: "maybe" })).toHaveProperty("why");
-  });
-
-  it("with no choice, your own words are the answer", () => {
-    expect(pickFor(n, { request: "Only after the tests pass." })).toEqual({
-      pick: "Only after the tests pass.",
+// Commit review, 2026-11-30: an ion never answers a question from its reading of your words. It shows the question's
+// own card: its id, its project, its real choices; your click answers it where it waits.
+describe("a question's card in an ion's thread", () => {
+  it("is the question's own: its id, chat, project and choices", () => {
+    const n = needsView.open(db)[0]!;
+    expect(questionCard(n)).toEqual({
+      ...{ kind: "question", needId: "n1", chatId: "c1", projectId: "pay" },
+      question: "Allow `npm publish` for the payments SDK?",
+      choices: ["Allow", "Deny"],
     });
   });
 });

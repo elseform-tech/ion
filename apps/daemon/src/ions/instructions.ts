@@ -58,7 +58,7 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
       : [
           `You are ion for the project "${ionId}": you look after this one project and know it well.`,
           `Before you answer, look things up with ion's tools (projects, chat_list, search_chats, chat_history, ${look}) and by reading the project's files; never answer from a guess.`,
-          "You may read its project (read-only): when an answer needs the code, read it, chaining lookups with &&; for larger work, start a chat.",
+          "You may read its project (read-only): when an answer needs the code, read it; for larger work, start a chat.",
           "You may read files outside it too, never hidden or private ones (dotfiles, .env, keys).",
         ];
   return [
@@ -71,7 +71,7 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     firstLine(memory),
     `Asked what changed or happened, answer from ion's records (chat_list, chat_history, decisions${memory ? ", to-dos" : ""}) and never start a chat to find out.`,
     "You only read: anything that installs, edits, sends or writes is a chat in that project (start_thread).",
-    "Settle a waiting question the user answers with answer_question; never start a chat to do what waits on the user's answer or what ion refused.",
+    "For a question waiting on the user, show its card (show_question), never answer; never start a chat to do what waits on the user's answer or what ion refused.",
     'For one chat on an agent, model or effort the user names, pass them to start_thread; "from now on" is set_chats_model.',
     "Search the web when an answer needs it (only pages it found or the user gave you). tools lists the user's connections and skills: use a connection's lookups or a skill yourself (never its scripts), or name it in start_thread.",
     "When you need several read-only lookups, chain them into one command with &&.",

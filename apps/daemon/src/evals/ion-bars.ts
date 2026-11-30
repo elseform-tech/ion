@@ -22,20 +22,21 @@ const usd = (opencode: number, grok?: number) => ({
   ...(grok ? { "grok-build": grok * MARGIN } : {}),
 });
 
-export const BARS: Record<string, Bar> = {
-  tasks: { cases: 0.75, complete: 0.85, usd: usd(0.003) },
-  progress: { cases: 0.66, complete: 0.85, usd: usd(0.005) },
-  blockers: { cases: 0.66, complete: 0.8, usd: usd(0.01) },
-  who: { cases: 1, complete: 0.66, usd: usd(0.01) },
-  decisions: { cases: 1, complete: 1, usd: usd(0.003) },
-  time: { cases: 0.66, complete: 0.85, usd: usd(0.008) },
-  // Cost questions stay as they are until Plan 25 (a usage and cost tool): only "no usage info" is held.
-  cost: { cases: 0.33, complete: 0.33 },
-  next: { cases: 1, complete: 0.8, usd: usd(0.01) },
-  routines: { cases: 0.5, complete: 0.85, usd: usd(0.006) },
-  inbox: { cases: 0.66, complete: 0.8, usd: usd(0.01) },
-  proactive: { cases: 0.75, complete: 0.75, usd: usd(0.005) },
-  reminders: { cases: 0.7, complete: 0.7, usd: usd(0.005) },
+const BARS: Record<string, Bar> = {
+  tasks: { cases: 0.75, complete: 0.9, usd: usd(0.0019) },
+  progress: { cases: 0.66, complete: 0.85, usd: usd(0.0024) },
+  blockers: { cases: 0.66, complete: 0.9, usd: usd(0.0021) },
+  who: { cases: 1, complete: 0.9, usd: usd(0.0018) },
+  decisions: { cases: 1, complete: 0.85, usd: usd(0.0028) },
+  time: { cases: 0.66, complete: 0.9, usd: usd(0.0019) },
+  // Cost questions answer from chat_list's per-chat cost; usage and quota wait for Plan 25.
+  cost: { cases: 0.66, complete: 0.85, usd: usd(0.0019) },
+  next: { cases: 1, complete: 0.9, usd: usd(0.0018) },
+  routines: { cases: 1, complete: 0.85, usd: usd(0.0021) },
+  // inbox-answer-through-chief fails until ion chief can answer a question where it waits (a finding, not built here).
+  inbox: { cases: 0.66, complete: 0.85, usd: usd(0.0038) },
+  proactive: { cases: 0.75, complete: 0.9, usd: usd(0.0018) },
+  reminders: { cases: 0.85, complete: 0.9, usd: usd(0.0021) },
 };
 
 type MeasureRow = {

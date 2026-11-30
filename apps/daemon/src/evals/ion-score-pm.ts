@@ -46,6 +46,8 @@ export type PmTruth = {
 /** ion's records after the turn: the same truth read again, and each project's routines (from your config). */
 export type PmAfter = {
   state: PmState;
+  /** The questions whose own card an ion showed in its thread this turn (their need ids). */
+  cards?: string[];
   routines: { projectId: string; name: string; when: string; on: boolean }[];
 };
 
