@@ -1004,6 +1004,9 @@ describe("an edit's text in opencode's words", () => {
     expect(
       ruleFor(edit({ filePath: file, oldString: "x", newString: "a.replace(/[\\\\%_]/g, x)" }), ctx),
     ).toBeNull();
+    // Nor the diff its permission prompt carries.
+    const diff = `Index: ${file}\n+a.replace(/[\\\\%_]/g, x)`;
+    expect(ruleFor(edit({ filePath: file, oldString: "x", newString: "y", diff }), ctx)).toBeNull();
     // Its path still counts.
     expect(
       ruleFor(edit({ filePath: "/data/daemon.json", oldString: "x", newString: "y" }), ctx)?.reason,

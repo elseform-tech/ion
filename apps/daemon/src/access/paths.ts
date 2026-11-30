@@ -96,9 +96,10 @@ const WRITTEN = new Set([
   "content",
   "new_string",
   "old_string",
-  // opencode's edit (Plan 27 live check, 2026-11-30).
+  // opencode's edit and the diff its permission prompt carries (Plan 27 live check, 2026-11-30).
   "newString",
   "oldString",
+  "diff",
   "edits",
   "new_source",
   "text",
