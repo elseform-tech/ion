@@ -230,9 +230,9 @@ describe("Settings → Tools → Connections", () => {
     const c = toolsClient(() => now);
     await open(c);
     expect(await screen.findByText("files", { selector: ".tname" })).toBeTruthy();
-    expect(within(row("files")).getByText(/npx -y @modelcontextprotocol/)).toBeTruthy();
-    expect(within(row("linear")).getByText("mcp.linear.app")).toBeTruthy();
-    expect(within(row("linear")).queryByText(/\/mcp/)).toBeNull();
+    // The user, 2026-11-30: Settings → Tools shows no commands or paths; a row is its name, icon, agents and state marks.
+    expect(row("files").textContent).not.toMatch(/npx|@modelcontextprotocol/);
+    expect(row("linear").textContent).not.toMatch(/mcp\.linear\.app|\/mcp/);
     expect(within(row("linear")).getByText("New")).toBeTruthy();
     // Quiet settings (the user, 2026-11-29): one marker by the tab's buttons, the problem on hover, not a line.
     expect(tabsBar().getByRole("img", { name: "mcp.json: line 3 isn't valid JSON" })).toBeTruthy();
@@ -435,7 +435,9 @@ describe("Settings → Tools → Hooks", () => {
     // Tour, 2026-11-21: the last result sat in the 20px agents' column; it's with the switch.
     expect(within(row("Ran")).getByText("Ran 2m ago").closest(".acts2")).toBeTruthy();
     expect(within(row("Slow")).getByRole("img", { name: "Took too long" })).toBeTruthy();
-    expect(within(row("Ran")).getByText("echo done >> /tmp/ion-tour-hooks.log")).toBeTruthy();
+    // The user, 2026-11-30: Settings → Tools shows no commands or paths; a row is its name, icon, agents and state marks.
+    expect(row("Ran").textContent).not.toContain("echo done");
+    expect(row("Ran").textContent).not.toContain("ion-tour-hooks.log");
   });
 
   it("adds and removes a hook, and turns one off", async () => {
@@ -467,7 +469,12 @@ describe("Settings → Tools → Skills", () => {
   it("skills: ion's have switches, an agent's own are read-only with its face", async () => {
     const c = toolsClient(() => info());
     await open(c, "Skills");
-    expect(await screen.findByText("Release notes from merged pull requests")).toBeTruthy();
+    // The user, 2026-11-30: Settings → Tools shows no commands or paths; a row is its name, icon, agents and state marks.
+    // A skill's description is on its name's hover, not a line.
+    expect((await screen.findByText("release", { selector: ".tname" })).getAttribute("title")).toBe(
+      "Release notes from merged pull requests",
+    );
+    expect(screen.queryByText("Release notes from merged pull requests")).toBeNull();
     expect(within(row("release")).getByText("New")).toBeTruthy();
     fireEvent.click(within(row("release")).getByRole("switch", { name: "release" }));
     expect(c.call).toHaveBeenCalledWith("tools.setOn", {
@@ -483,9 +490,6 @@ describe("Settings → Tools → Skills", () => {
     expect(faces("a11y")).toEqual(["From Codex"]);
     expect(within(row("release")).queryByText("Claude Code")).toBeNull();
     expect(within(row("a11y")).queryByText("Codex")).toBeNull();
-    // Tour, 2026-11-21: a long description is clamped to two lines; the whole of it shows on hover.
-    const d = screen.getByText("Release notes from merged pull requests");
-    expect(d.getAttribute("title")).toBe("Release notes from merged pull requests");
     expect(within(row("a11y")).queryByRole("switch")).toBeNull();
   });
 });
@@ -594,9 +598,13 @@ describe("Settings → Tools: Import", () => {
     fireEvent.click(await toolbar().findByRole("button", { name: "Use on every agent" }));
     expect(screen.queryByText("3 servers in Claude Code")).toBeNull();
     expect(toolbar().getByRole("img", { name: "ion couldn't read ~/.grok/config.toml" })).toBeTruthy();
-    // Shown first: what each runs and the keys it needs. Nothing is imported yet.
+    // Shown first: the keys each needs; what it runs only on its name's hover (the user, 2026-11-30: no commands on
+    // Settings → Tools). Nothing is imported yet.
     const gh = await findRow("github");
-    expect(within(gh).getByText("github-mcp serve")).toBeTruthy();
+    expect(gh.textContent).not.toContain("github-mcp serve");
+    expect(within(gh).getByText("github", { selector: ".tname" }).getAttribute("title")).toBe(
+      "github-mcp serve",
+    );
     expect(within(gh).getByText("GITHUB_TOKEN")).toBeTruthy();
     expect(c.call).not.toHaveBeenCalledWith("tools.import", expect.anything());
     fireEvent.click(screen.getByRole("button", { name: "Import these" }));
@@ -1003,8 +1011,8 @@ describe("Settings → Tools: a repo's own", () => {
     await open(c);
     const r = await findRow("repotool");
     expect(within(r).getByText("From shop's .mcp.json")).toBeTruthy();
-    // Task review, 2026-11-21: what it would read is named (never a value).
-    expect(within(r).getByText("Env: MODE, LOG")).toBeTruthy();
+    // The user, 2026-11-30: Settings → Tools shows no commands or paths; a row is its name, icon, agents and state marks.
+    expect(r.textContent).not.toContain("repo-mcp");
     fireEvent.click(within(r).getByRole("switch", { name: "repotool" }));
     expect(c.call).toHaveBeenCalledWith("tools.setOn", { kind: "repo", id: "shop:repotool", on: true });
   });

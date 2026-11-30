@@ -5,6 +5,7 @@ import type { Judge } from "../access/judge.js";
 import { type Sign, sameMark } from "../secrets/consent-key.js";
 import type { Db, EventStore } from "../store/index.js";
 import { needsView } from "../views/needs.js";
+import { inProject } from "../decisions/blocked.js";
 import { type Item, type ItemsWhere, itemsText, itemText, shownTarget, wantsOf } from "./blocked.js";
 import { hookNamesWrite } from "./hook-named.js";
 import { hasNeed, openWith, pickedLabel, readSection, writeSection } from "./kept-file.js";
@@ -41,14 +42,32 @@ const ONCE = "Allow once";
 const ALWAYS = "Always";
 const NO = "No";
 
-function choicesOf(t: BlockedThing) {
-  const later = { agent: "from its next run", server: "it starts again", hook: "its next run" }[t.kind];
+/** Each option with one line on its trade-off (the question box redesign, the user, 2026-11-30). */
+function choicesOf(t: BlockedThing, projectId: string) {
+  const once =
+    t.kind === "agent"
+      ? "This chat, from its next run; asks again elsewhere."
+      : "This chat only; asks again in another chat.";
   const all = [
-    { label: ONCE, consequence: t.kind === "agent" ? "This chat, from its next run" : `This chat; ${later}` },
-    { label: ALWAYS, consequence: "This project, until what it runs changes" },
-    { label: NO, consequence: "Not asked again in this chat" },
+    { label: ONCE, consequence: once },
+    {
+      label: `${ALWAYS} ${inProject(projectId)}`,
+      consequence: "Every chat here, until what it runs changes.",
+    },
+    { label: NO, consequence: "It stays blocked; not asked again in this chat." },
   ];
-  return t.onceOnly ? all.filter((c) => c.label !== ALWAYS) : all;
+  return t.onceOnly ? all.filter((c) => !c.label.startsWith(ALWAYS)) : all;
+}
+
+/**
+ * ion's question, in about 4 lines (the question box redesign, the user, 2026-11-30): who wants what, ion's sandbox
+ * blocked it, and why it asks (a risky item's line, or the judge's).
+ */
+function questionOf(line: string, why?: string): string {
+  if (!why) return `${line}, which ion's sandbox blocked.`;
+  const sentence = /^ion\b/.test(why) ? why : `It ${why}`;
+  const stop = /[.!?]$/.test(why) ? "" : ".";
+  return `${line}, which ion's sandbox blocked. ${sentence}${stop}`;
 }
 
 const sameItem = (a: Item, b: Item) => a.op === b.op && a.target === b.target;
@@ -253,10 +272,9 @@ export class SandboxAsks {
     const needId = this.d.needs.raiseAsk({
       chatId: at.chatId,
       runId: at.runId,
-      question: line,
+      question: questionOf(line, why),
       wants,
-      choices: choicesOf(t),
-      ...(why ? { why } : {}),
+      choices: choicesOf(t, at.projectId),
       noRemember: true,
       sandbox: true,
     });
@@ -277,7 +295,7 @@ export class SandboxAsks {
   /** Your answer: its choice (1-based) or its label. */
   answer(needId: string, pick: number | string): void {
     const [k, o] = openWith(this.open, needId);
-    const label = pickedLabel(choicesOf(o.thing), pick);
+    const label = pickedLabel(choicesOf(o.thing, o.projectId), pick);
     const need = needsView.find(this.d.db, needId);
     this.d.needs.answered(needId, label, "chat");
     this.open.delete(k);
@@ -288,7 +306,8 @@ export class SandboxAsks {
       const before = this.yours.get(k)?.items ?? [];
       this.yours.set(k, { name: o.thing.name, kind: o.thing.kind, items: union(before, o.items) });
     }
-    if (label === ALWAYS) this.pending = this.pending.then(() => this.keep(o.thing, o.items, o.projectId));
+    if (label.startsWith(ALWAYS))
+      this.pending = this.pending.then(() => this.keep(o.thing, o.items, o.projectId));
   }
 
   /** Your Always, kept signed (merged with what you allowed it before); one that can't be kept holds in this chat. */

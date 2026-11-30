@@ -5,6 +5,7 @@ import { rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { agentEnv, type EnvDrop, type McpSpec } from "@ion/adapter-kit";
 import { loadUserConfig, ownToolsOn, type UserConfig } from "@ion/config";
+import { bold } from "@ion/schema";
 import { harnessIds } from "../adapters/registry.js";
 import { agentHomeOf } from "../access/runner.js";
 import { leftOutFor, type RunSkills, skillsFor } from "../skills/run.js";
@@ -132,7 +133,7 @@ export const repoState =
 
 /**
  * A repo server that runs the repo's own code, for one chat (ruling, 2026-11-21): allowed already in this chat, else
- * asked there now ("<project>'s .mcp.json wants to run <server> from the repo"); no one to ask: it doesn't come.
+ * asked there now ("<project>'s .mcp.json wants to start <server>, which runs the repo's own code"); no one to ask: it doesn't come.
  */
 async function askedFor(
   ask: AskInChat | undefined,
@@ -142,8 +143,10 @@ async function askedFor(
   const key = JSON.stringify([a.chatId, a.project, a.name, a.v]);
   const said = answers.get(key);
   if (said !== undefined) return said;
-  // The name passed the name rule (own.ts); quoted, so it reads as a name, not words of the question.
-  const text = `${basename(a.project)}'s .mcp.json wants to run "${a.name}" from the repo`;
+  // The name passed the name rule (own.ts); in bold, so it reads as a name, not words of the question (the question
+  // box redesign, the user, 2026-11-30).
+  const file = bold(`${basename(a.project)}'s .mcp.json`);
+  const text = `${file} wants to start ${bold(a.name)}, which runs the repo's own code.`;
   const yes = (await ask?.(a, text, whatItRuns(a.v)).catch(() => null)) ?? null;
   if (yes !== null) answers.set(key, yes);
   return yes === true;

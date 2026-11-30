@@ -35,7 +35,7 @@ export function stateOf(x: { on: boolean; new?: true; changed?: true }, locked: 
 }
 
 /** Long commands end in "…". */
-export const short = (s: string, most = 60) => (s.length > most ? `${s.slice(0, most - 1)}…` : s);
+const short = (s: string, most = 60) => (s.length > most ? `${s.slice(0, most - 1)}…` : s);
 
 /** Where a source opens: the link ion found for it (a registry id's repo), or the https link given. */
 const linkOf = (o: ToolOrigin) => o.link ?? (o.source?.startsWith("https://") ? o.source : undefined);
@@ -106,6 +106,8 @@ export function ToolRow(p: {
   name: string;
   chip?: string | null;
   line?: ReactNode;
+  /** Words on hover of the name (a skill's description: rows show no more than their name and state). */
+  nameTitle?: string;
   mid?: ReactNode;
   end?: ReactNode;
   origin?: ToolOrigin;
@@ -135,7 +137,9 @@ export function ToolRow(p: {
         <Icon />
       </span>
       <div>
-        <span className="tname">{p.name}</span>
+        <span className="tname" title={p.nameTitle}>
+          {p.name}
+        </span>
         {p.fresh && <span className="chip">New</span>}
         <ChipOrMark chip={p.chip} title={p.chipTitle} />
         {p.marks}

@@ -34,6 +34,13 @@ export const HOTKEYS = [
   { id: "now", name: "Send now", keys: ["⌘", "↵"], match: (e: Press) => enter(e) && !e.shiftKey && mod(e) },
   { id: "newline", name: "New line", keys: ["⇧", "↵"], match: (e: Press) => enter(e) && e.shiftKey },
   { id: "stop", name: "Stop", keys: ["esc", "esc"], match: (e: Press) => e.key === "Escape" },
+  // The question box (the user, 2026-11-30): an option's number twice answers a question (once picks it).
+  {
+    id: "answer",
+    name: "Answer a question",
+    keys: ["1", "1"],
+    match: (e: Press) => /^[1-9]$/.test(e.key) && !mod(e),
+  },
 ] as const;
 
 type HotkeyId = (typeof HOTKEYS)[number]["id"];

@@ -62,3 +62,4 @@ Changed / New / Removed per part, Also in ion.
 | New chat | project pill in words, the project you used last | always | | where you are (the sidebar's project, else No project); a folder icon with its name on hover, words only for a place you didn't pick |
 | A chat (follow-up) | — | | | no project pill (a chat's project is fixed) |
 | Copy buttons (sign-in code, commands, code blocks) | silent | | | toast: Copied |
+| Tools (rows: Connections, Plugins' parts, Hooks, Skills, Import) | what a server runs or its host, a hook's command and matcher, a repo server's command, Headers and Env; a skill's description and size | always | never | gone (the user, 2026-11-30): a row is its name, kind icon, which agents and its state marks; a skill's description and Import's command on the name's hover; the full command stays in the config file ("Open config file") |

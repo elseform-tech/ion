@@ -4,6 +4,7 @@ import type { KeyboardEvent } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEffortKey } from "../chats/BrainPopover.js";
 import { onEnter, type Queue, useDoubleEsc } from "../chats/Queue.js";
+import { QuestionBox } from "../chats/QuestionBox.js";
 import { useSidebar } from "../Frame.js";
 import { useSearchKey } from "../Search.js";
 import { HOTKEYS, hit } from "../hotkeys.js";
@@ -54,6 +55,9 @@ describe("Settings → Shortcuts", () => {
     expect(hit("now", press("Enter"))).toBe(false);
     expect(hit("newline", press("Enter", { shiftKey: true }))).toBe(true);
     expect(hit("stop", press("Escape"))).toBe(true);
+    expect(hit("answer", press("2"))).toBe(true);
+    expect(hit("answer", press("2", { metaKey: true }))).toBe(false);
+    expect(hit("answer", press("0"))).toBe(false);
   });
 
   // Task review, 2026-11-20: "Send" and "New line" were listed but no handler read them. Every row listed is one a
@@ -73,6 +77,8 @@ describe("Settings → Shortcuts", () => {
     fireEvent.keyDown(document, { key: ".", metaKey: true });
     renderHook(() => useDoubleEsc("r1", () => {}));
     fireEvent.keyDown(document, { key: "Escape" });
+    render(<QuestionBox question="Which?" options={[{ label: "A" }]} keys="window" onPick={() => {}} />);
+    fireEvent.keyDown(document.body, { key: "1" });
     const send = vi.fn();
     const add = vi.fn(async () => true);
     const box = (working: boolean) => ({

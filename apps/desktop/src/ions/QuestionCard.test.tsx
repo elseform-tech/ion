@@ -25,12 +25,75 @@ describe("a question's card in an ion's thread", () => {
     const call = vi.fn(async () => ({ ok: true }));
     const client = { call } as unknown as IonClient;
     render(<QuestionCard card={card} ion={chief} needs={[need]} client={client} />);
-    expect(screen.getByText("Allow `npm publish` for the payments SDK?")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(screen.getByRole("group", { name: "Question" }).textContent).toContain(
+      "Allow npm publish for the payments SDK?",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Allow/ }));
     await waitFor(() =>
       expect(call).toHaveBeenCalledWith("need.answer", { needId: "n1", choice: 1, scope: "chat" }),
     );
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Deny" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Deny/ })).toBeNull());
+  });
+
+  // The question box redesign (the user, 2026-11-30): the same box as the chat's, one component for both.
+  it("is drawn as the chat's box: highlights, numbered options with their one line, Recommended", () => {
+    const client = { call: vi.fn() } as unknown as IonClient;
+    const rich = {
+      ...card,
+      choices: [{ label: "Allow", consequence: "It's published now.", recommended: true }, { label: "Deny" }],
+    };
+    const { container } = render(<QuestionCard card={rich} ion={chief} needs={[need]} client={client} />);
+    expect(container.querySelector(".qtext code")?.textContent).toBe("npm publish");
+    const opts = [...container.querySelectorAll(".qopt")];
+    expect(opts.map((o) => o.querySelector(".n")?.textContent)).toEqual(["1", "2"]);
+    expect(opts.map((o) => o.querySelector(".why")?.textContent ?? null)).toEqual([
+      "It's published now.",
+      null,
+    ]);
+    expect(opts[0]!.querySelector(".rec")).toBeTruthy();
+    // A call's question takes no words; an agent's does.
+    expect(screen.queryByLabelText("Your own answer")).toBeNull();
+  });
+
+  it("a number pressed twice inside the card answers it; keys elsewhere don't", async () => {
+    const call = vi.fn(async () => ({ ok: true }));
+    const { container } = render(
+      <QuestionCard card={card} ion={chief} needs={[need]} client={{ call } as unknown as IonClient} />,
+    );
+    fireEvent.keyDown(document.body, { key: "2" });
+    fireEvent.keyDown(document.body, { key: "2" });
+    expect(call).not.toHaveBeenCalled();
+    const box = container.querySelector(".qbox")!;
+    fireEvent.keyDown(box, { key: "2" });
+    expect(call).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "2" });
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith("need.answer", { needId: "n1", choice: 2, scope: "chat" }),
+    );
+    expect(await screen.findByText("Deny")).toBeTruthy();
+  });
+
+  it("takes your own words when the question does", async () => {
+    const call = vi.fn(async () => ({ ok: true }));
+    render(
+      <QuestionCard
+        card={{ ...card, typed: true }}
+        ion={chief}
+        needs={[need]}
+        client={{ call } as unknown as IonClient}
+      />,
+    );
+    const box = screen.getByLabelText("Your own answer");
+    fireEvent.change(box, { target: { value: "Publish it as a beta" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith("need.answer", {
+        needId: "n1",
+        text: "Publish it as a beta",
+        scope: "chat",
+      }),
+    );
+    expect(await screen.findByText("Publish it as a beta")).toBeTruthy();
   });
 
   it("says it's answered once it no longer waits, with nothing to click", () => {

@@ -23,7 +23,10 @@ export function writeSection(file: string, section: string, value: object): void
 /** The label you picked, by its number (1-based) or its words; a plain error naming the choices otherwise. */
 export function pickedLabel(choices: { label: string }[], pick: number | string): string {
   const label =
-    typeof pick === "number" ? choices[pick - 1]?.label : choices.find((c) => c.label === pick)?.label;
+    typeof pick === "number"
+      ? choices[pick - 1]?.label
+      : // "Always" still picks "Always in storefront" (the question box redesign, the user, 2026-11-30).
+        (choices.find((c) => c.label === pick) ?? choices.find((c) => c.label.startsWith(`${pick} `)))?.label;
   if (label) return label;
   throw new UserError(
     `Pick ${choices

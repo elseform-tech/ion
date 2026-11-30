@@ -9,7 +9,14 @@ import {
   Pin,
   Square,
 } from "@ion/design-system";
-import type { ChatInfo, IonCard, IonEvent, IonInfo, NeedInfo } from "@ion/schema";
+import {
+  type ChatInfo,
+  type IonCard,
+  type IonEvent,
+  type IonInfo,
+  type NeedInfo,
+  plainText,
+} from "@ion/schema";
 import { useEffect, useState } from "react";
 import { IonAvatar } from "./IonAvatar.js";
 import { IonHead } from "./IonHead.js";
@@ -55,6 +62,11 @@ type CardProps = {
   card: IonCard;
   chats: ChatInfo[];
   needs: NeedInfo[];
+  /**
+   * Every question waiting on you, in any chat (the question box redesign tour, 2026-11-30: a card for a question in
+   * a chat you started read "Answered" while it still waited, since `needs` holds only chats ions started).
+   */
+  waiting?: NeedInfo[];
   ion: IonInfo;
   /** Every ion, for the avatars on a fan-out card. */
   ions: IonInfo[];
@@ -80,7 +92,7 @@ function Pins({ needs, onOpenChat }: { needs: NeedInfo[]; onOpenChat: (chatId: s
         <b>Needs you</b>
         <span className="ct">{needs.length}</span>
         <span className="sep" />
-        <span className="peek">{first.summary}</span>
+        <span className="peek">{plainText(first.summary)}</span>
         <span className="sp" />
         <ChevronDown />
       </button>
@@ -100,7 +112,7 @@ function Pins({ needs, onOpenChat }: { needs: NeedInfo[]; onOpenChat: (chatId: s
         <div className="pin" key={n.needId}>
           <MessageSquare />
           <span className="g">
-            <b>{n.summary}</b>
+            <b>{plainText(n.summary)}</b>
             <small>{n.projectId && projectName(n.projectId)}</small>
           </span>
           <span />
@@ -176,7 +188,7 @@ function Suggest({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "s
       {...p}
       suggestionId={card.suggestionId}
       title={card.choice}
-      sub={card.question}
+      sub={plainText(card.question)}
       no="No"
       yes="Keep"
       took="Always, for this project"
@@ -193,7 +205,7 @@ function Confirm({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "c
     <AnswerCard
       {...p}
       suggestionId={card.suggestionId}
-      title={card.question}
+      title={plainText(card.question)}
       no="Not now"
       yes={card.yes}
       took={DONE[card.yes] ?? "Done"}
@@ -215,7 +227,7 @@ function Card(p: CardProps) {
     );
   if (p.card.kind === "suggest") return <Suggest {...p} card={p.card} />;
   if (p.card.kind === "confirm") return <Confirm {...p} card={p.card} />;
-  if (p.card.kind === "question") return <QuestionCard {...p} card={p.card} />;
+  if (p.card.kind === "question") return <QuestionCard {...p} needs={p.waiting ?? p.needs} card={p.card} />;
   if (p.card.kind === "routine" || p.card.kind === "stalled" || p.card.kind === "todo")
     return <SuggestionCard {...p} card={p.card} />;
   return (

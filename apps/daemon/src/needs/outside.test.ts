@@ -43,7 +43,10 @@ describe("ion's question when its sandbox blocked something", () => {
     await o.blocked(hook, { chatId: "c2", runId: "r2" });
     const open = needs.open();
     expect(open).toHaveLength(1);
-    expect(open[0]).toMatchObject({ summary: "Let Log write outside the chat's folder?", chatId: "c1" });
+    expect(open[0]).toMatchObject({
+      summary: "Let **Log** write outside the chat's folder? ion's sandbox blocked it.",
+      chatId: "c1",
+    });
     expect(open[0]!.choices!.map((c) => c.label)).toEqual(["Allow once", "Always", "No"]);
     expect(o.owns(open[0]!.needId)).toBe(true);
   });
@@ -60,7 +63,7 @@ describe("ion's question when its sandbox blocked something", () => {
     const o = fresh();
     await o.blocked({ key: "server:pw", hash: "s", name: "playwright", kind: "server" }, at);
     expect(needs.open()[0]!.summary).toBe(
-      "playwright couldn't start in ion's sandbox. Loosen it? ion's own files stay out of its reach.",
+      "**playwright** couldn't start in ion's sandbox. Loosen it? ion's own files stay out of its reach.",
     );
     const line = "npx -y @playwright/mcp@0.0.86";
     await o.blocked(
@@ -68,7 +71,7 @@ describe("ion's question when its sandbox blocked something", () => {
       at,
     );
     const n = needs.open()[1]!;
-    expect(n.summary).toBe("Run playwright with no sandbox? It could read ion's own files.");
+    expect(n.summary).toBe("Run **playwright** with no sandbox? It could read ion's own files.");
     expect(n.detail).toBe(line);
   });
 
@@ -111,7 +114,9 @@ describe("ion's question when its sandbox blocked something", () => {
     o.answer(needs.open()[0]!.needId, "Always");
     await o.settled();
     expect(await o.allowed(hook, "c1")).toBe(true);
-    expect(needs.open().map((n) => n.summary)).toEqual(["Let Log write outside the chat's folder?"]);
+    expect(needs.open().map((n) => n.summary)).toEqual([
+      "Let **Log** write outside the chat's folder? ion's sandbox blocked it.",
+    ]);
     fail = false;
     o.answer(needs.open()[0]!.needId, "Always");
     await o.settled();

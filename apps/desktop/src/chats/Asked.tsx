@@ -11,9 +11,10 @@ import {
   Square,
   Webhook,
 } from "@ion/design-system";
-import type { ToolType } from "@ion/schema";
+import { plainText, type ToolType } from "@ion/schema";
 import { useState } from "react";
 import { openMemory, openTodos, openTools } from "../goto.js";
+import { Rich } from "./Rich.js";
 import type { Item, Keep } from "./timeline.js";
 
 /** A quiet line: an icon and one muted line in the conversation, never a banner. */
@@ -49,11 +50,11 @@ export function Answered({ q }: { q: Question }) {
           className={open ? "qq open" : "qq"}
           type="button"
           aria-expanded={open}
-          title={open ? undefined : q.question}
+          title={open ? undefined : plainText(q.question)}
           onClick={() => setOpen(!open)}
         >
           <MessageCircleQuestion />
-          {q.question}
+          <Rich text={q.question} />
         </button>
         {o.by === "stopped" && <Quiet text={ENDED[o.why ?? "stopped"]} icon={Square} />}
         {o.by === "ion" && <Quiet text={o.text} icon={Info} />}

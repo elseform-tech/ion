@@ -82,8 +82,8 @@ describe("a repo's local servers ask in each chat", () => {
     expect(specs.find((s) => s.name === "local")).toMatchObject({ cwd: project });
     expect(await names("c1", "r2")).toEqual(["local", "pkg", "remote"]);
     expect(asked).toEqual([
-      `c1: shop's .mcp.json wants to run "local" from the repo`,
-      `c1: shop's .mcp.json wants to run "pkg" from the repo`,
+      "c1: **shop's .mcp.json** wants to start **local**, which runs the repo's own code.",
+      "c1: **shop's .mcp.json** wants to start **pkg**, which runs the repo's own code.",
     ]);
     yes = false;
     expect(await names("c2", "r3")).toEqual(["remote"]);

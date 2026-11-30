@@ -1,0 +1,147 @@
+<title>ion Question Box</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* layout: ion's chat column (1440 wide app, 660px reading column) with the question box above the composer, two examples stacked */
+:root{
+  --bg:#F4F5F7;--panel:#FFFFFF;--ink:#17181C;--muted:#6A6D78;--line:#E1E3E8;--chip:#EEF0F4;
+  --accent:#4C5BD4;--accent-soft:#E6E9FB;--warn:#A86410;--dim:.45;--hl:#2F3BA8;--hl-bg:#E4E7FA;
+  --body:Inter,ui-sans-serif,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0E0F12;--panel:#16171B;--ink:#E9EAEE;--muted:#9496A2;--line:#26282E;--chip:#1E2026;--accent:#8C98FF;--accent-soft:#232744;--warn:#E3A552;--hl:#C9CFFF;--hl-bg:#262B4F;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0E0F12;--panel:#16171B;--ink:#E9EAEE;--muted:#9496A2;--line:#26282E;--chip:#1E2026;--accent:#8C98FF;--accent-soft:#232744;--warn:#E3A552;--hl:#C9CFFF;--hl-bg:#262B4F;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding-block:32px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:40px}
+h1{font-size:20px;margin:0 0 4px;font-weight:600}
+.lede{color:var(--muted);margin:0;max-width:62ch}
+.label{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.app{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:14px}
+.msg{justify-self:end;background:var(--chip);border-radius:12px;padding:10px 14px;max-width:80%}
+.work{color:var(--muted);font-size:13px}
+/* the question: full width, at most 4 lines, plain sentences with bold highlights */
+.q{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 20px -12px rgba(30,40,120,.25)}
+.qhead{display:flex;gap:8px;align-items:flex-start}
+.qhead svg{flex:none;width:18px;height:18px;margin-top:1px;color:var(--accent)}
+.qtext{margin:0;font-size:14.5px;line-height:1.5;min-width:0}
+.qtext b{font-weight:600;color:var(--hl)}
+.qtext code{font-family:var(--mono);font-size:13px;color:var(--hl);background:var(--hl-bg);padding:1px 6px;border-radius:6px}
+.opts{display:grid;gap:4px;list-style:none;margin:0;padding:0 0 0 24px}
+.opt{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--panel);font:inherit;font-size:13px;color:inherit;text-align:left}
+.opt .lab{font-weight:500;display:flex;gap:8px;align-items:center;min-width:0}
+.opt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.opt .rec{font-size:11px;font-weight:600;color:var(--panel);background:var(--accent);border-radius:999px;padding:0 7px}
+.opt.chosen .why,.opt.chosen .rec{color:var(--panel);background:transparent}
+.opt:hover{border-color:var(--accent);transform:translateY(-1px)}
+.opt.rec-row{background:var(--hl-bg);border-color:transparent}
+.opt.rec-row:hover{border-color:var(--accent)}
+.opt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.opt .n{grid-row:span 2;flex:none;width:22px;height:22px;border-radius:999px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--hl-bg);color:var(--hl);font-variant-numeric:tabular-nums}
+.opt.armed{border-color:var(--accent);background:var(--accent-soft)}
+.opt.armed .n{background:var(--accent);color:var(--panel)}
+.opt.chosen{border-color:var(--accent);background:var(--accent);color:var(--panel)}
+.opt.chosen .n{background:var(--panel);color:var(--accent)}
+.typewrap{margin-left:24px;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:5px 8px;background:var(--panel)}
+.typewrap:focus-within{border-color:var(--accent)}
+.typewrap svg{flex:none;width:15px;height:15px;color:var(--muted)}
+.type{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;padding:2px 0}
+.type::placeholder{color:var(--muted)}
+.type:focus{outline:none}
+.kbd{flex:none;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+/* the composer, blocked while a question is open */
+.composer{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px;opacity:var(--dim);pointer-events:none}
+.composer .ph{flex:1;color:var(--muted)}
+.stop{pointer-events:auto;opacity:1;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;cursor:pointer}
+.composer.open{opacity:1;pointer-events:auto}
+.notes{display:grid;gap:6px;color:var(--muted);font-size:13px;margin:0;padding-left:18px}
+@media (prefers-reduced-motion:no-preference){.opt{transition:background .12s,border-color .12s,transform .12s}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>The question box, redesigned</h1>
+    <p class="lede">A mockup of the two kinds of question. Try it: click an option, or press its number twice (the first press picks it, the second confirms). Arrow keys and Enter work too.</p>
+  </header>
+
+  <section>
+    <p class="label">Example 1 · ion's sandbox question</p>
+    <div class="app" data-box="1">
+      <div class="msg">Run the tests and fix the cache warning.</div>
+      <div class="work">Worked for 9s · 4 steps</div>
+      <div class="q" role="group" aria-label="Question">
+        <div class="qhead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><p class="qtext"><b>opencode</b> wants to write <code>~/.cache/opencode/ion-tour-a.txt</code> and <code>~/.cache/opencode/ion-tour-b.txt</code>, which ion's sandbox blocked. These files are <b>opencode's own settings</b>, which run every time it starts.</p></div>
+        <ul class="opts">
+          <li><button class="opt" type="button" data-n="1"><span class="n">1</span><span class="lab">Allow once</span><span class="why">This run only; asks again next time.</span></button></li>
+          <li><button class="opt rec-row" type="button" data-n="2"><span class="n">2</span><span class="lab">Always in storefront <span class="rec">Recommended</span></span><span class="why">No more asks here. opencode keeps these two files between runs.</span></button></li>
+          <li><button class="opt" type="button" data-n="3"><span class="n">3</span><span class="lab">No</span><span class="why">The write stays blocked; opencode may still finish, without its cache.</span></button></li>
+        </ul>
+      </div>
+      <div class="composer"><span class="ph">Reply…</span><button class="stop" type="button">Stop</button></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Example 2 · an agent's own question, with a typed answer</p>
+    <div class="app" data-box="2">
+      <div class="msg">Add a dark mode to the settings page.</div>
+      <div class="work">Worked for 41s · 12 steps</div>
+      <div class="q" role="group" aria-label="Question">
+        <div class="qhead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><p class="qtext"><b>Claude Code</b> asks: the app has <b>two theme files</b>, <code>theme.css</code> and <code>tokens.ts</code>. Which one should hold the <b>dark colors</b>?</p></div>
+        <ul class="opts">
+          <li><button class="opt rec-row" type="button" data-n="1"><span class="n">1</span><span class="lab">theme.css <span class="rec">Recommended</span></span><span class="why">Plain CSS variables: switches instantly, no rebuild, but not typed.</span></button></li>
+          <li><button class="opt" type="button" data-n="2"><span class="n">2</span><span class="lab">tokens.ts</span><span class="why">Typed and shared with the code, but every change needs a rebuild.</span></button></li>
+        </ul>
+        <label class="typewrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><input class="type" id="other-2" type="text" aria-label="Your own answer" placeholder="Type here…"><span class="kbd" aria-hidden="true">↵</span></label>
+      </div>
+      <div class="composer"><span class="ph">Reply…</span><button class="stop" type="button">Stop</button></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">What changes</p>
+    <ul class="notes">
+      <li>A plain border and a question-mark icon. The question never scrolls and is never cut: ion writes its own questions to fit in 4 lines, and a longer question from an agent is shown in full.</li>
+      <li>No hint lines under options; each option says what it does ("Always in storefront").</li>
+      <li>Numbered options, each with one short line on its trade-off, so you can choose without reading a wall of text; the one ion or the agent recommends is marked. Click, or press the number twice; arrows and Enter work; Esc collapses the box.</li>
+      <li>Questions that take a typed answer get a quiet "Type here…" line under the options; Enter sends it.</li>
+      <li>The composer is dimmed and blocked until you answer; Stop still works, and queued messages still send after.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+(() => {
+  let active = document.querySelector('[data-box="1"]');
+  const state = new Map();
+  function opts(box){ return [...box.querySelectorAll('.opt[data-n]')]; }
+  function choose(box, n){
+    const o = opts(box).find(x => x.dataset.n === String(n)); if(!o) return;
+    opts(box).forEach(x => x.classList.remove('armed'));
+    o.classList.add('chosen');
+    opts(box).forEach(x => { if(x!==o) x.disabled = true; });
+    box.querySelector('.composer').classList.add('open');
+    state.set(box, 'done');
+  }
+  function arm(box, n){
+    if(state.get(box)==='done') return;
+    const o = opts(box).find(x => x.dataset.n === String(n)); if(!o) return;
+    if(o.classList.contains('armed')) return choose(box, n);
+    opts(box).forEach(x => x.classList.remove('armed')); o.classList.add('armed'); o.focus();
+  }
+  document.querySelectorAll('.app').forEach(box => {
+    box.addEventListener('click', e => {
+      active = box;
+      const o = e.target.closest('.opt[data-n]'); if(o && state.get(box)!=='done') return choose(box, o.dataset.n);
+    });
+    box.addEventListener('focusin', () => { active = box; });
+  });
+  document.addEventListener('keydown', e => {
+    if(e.target.matches('input')) { if(e.key==='Enter' && e.target.value.trim()){ const box = e.target.closest('.app'); const ul = box.querySelector('.opts'); const li = document.createElement('li'); li.innerHTML = '<button class="opt" type="button" data-n="9"><span class="n">✎</span></button>'; li.querySelector('.opt').append(e.target.value.trim()); ul.append(li); e.target.closest('.typewrap').remove(); choose(box, 9); } return; }
+    if(/^[1-9]$/.test(e.key)) { arm(active, e.key); e.preventDefault(); return; }
+    const list = opts(active); const i = list.findIndex(x => x.classList.contains('armed'));
+    if(e.key==='ArrowDown' || e.key==='ArrowUp'){ const j = i<0 ? 0 : (i + (e.key==='ArrowDown'?1:list.length-1)) % list.length; arm(active, list[j].dataset.n); e.preventDefault(); }
+    if(e.key==='Enter' && i>=0){ choose(active, list[i].dataset.n); e.preventDefault(); }
+  });
+})();
+</script>

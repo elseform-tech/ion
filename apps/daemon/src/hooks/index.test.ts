@@ -460,7 +460,9 @@ describe.runIf(process.platform === "darwin")("a hook in a chat's worktree, sand
     await boxed.beforeTool({ ...runOf(c), cwd: wt }, call("ls"));
     expect(existsSync(join(outside, "log.txt"))).toBe(false);
     const open = needs.open();
-    expect(open.map((n) => n.summary)).toEqual(["Let Log write outside the chat's folder?"]);
+    expect(open.map((n) => n.summary)).toEqual([
+      "Let **Log** write outside the chat's folder? ion's sandbox blocked it.",
+    ]);
     out.answer(open[0]!.needId, "Always");
     await out.settled();
     await boxed.beforeTool({ ...runOf(c), cwd: wt }, call("ls"));

@@ -15,6 +15,8 @@
   --ink:#ECEDF0; --muted:#9497A1; --faint:#5F626B;
   /* signal: accent = Ion Blue 300 (text-safe on dark); status colors only ever mean status */
   --accent:#7D93FF; --good:#4CC892; --bad:#FF6B63; --wait:#F0AE4C;
+  /* a question's highlights (the question box, 2026-11-30): who or what, and a path or command's pill */
+  --hl:#C9CFFF; --hl-bg:#262B4F; --accent-soft:#1F2440;
   --code:#0E0F11; --add:rgba(76,200,146,.10); --del:rgba(255,107,99,.10); --add-ink:#6FD9A8; --del-ink:#FF8A84;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 30px 70px -30px rgba(0,0,0,.8);
   --r-sm:6px; --r-md:8px; --r-lg:12px; --r-xl:16px;
@@ -952,8 +954,7 @@ button.arow:hover{background:var(--hover)}
 .tmore{position:relative}.tmore .pmenu{top:50%;left:auto;right:calc(100% + 4px);transform:translateY(-50%);min-width:120px}
 .trow .s code{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trow .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* Tools → Sandbox: each thing you let past ion's sandbox, item by item (the user, 2026-11-29) */
-.qits{display:grid;gap:1px;margin:2px 0 4px;max-height:160px;overflow:auto}.qit{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;padding:1px 0}.qit .lucide{width:13px;height:13px;color:var(--muted);flex-shrink:0}.qit .tg{font-family:var(--mono);font-size:11.5px;color:var(--ink)}.qit.risky .lucide,.qit.risky .tg{color:var(--wait)}
-.allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg,.qq .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);flex:1}.tg{display:inline-flex;min-width:0;max-width:100%;overflow:hidden;vertical-align:bottom}.tg .h{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.tg .t{flex-shrink:0;white-space:nowrap}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}.qhead .qq>.lucide{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--muted)}
+.allowed{padding:8px 8px 4px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;border-bottom:1px solid var(--line)}.alw{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 6px;border-radius:6px;font-size:12.5px;min-height:28px}.alw:hover{background:var(--hover)}.alw>.lucide{width:14px;height:14px;color:var(--muted);flex-shrink:0}.alw .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink);white-space:nowrap;flex-shrink:0}.alw .who .av{width:14px;height:14px}.alw .tg{font-family:var(--mono);font-size:11.5px;white-space:nowrap}.alw .tg{color:var(--muted);flex:1}.tg{display:inline-flex;min-width:0;max-width:100%;overflow:hidden;vertical-align:bottom}.tg .h{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.tg .t{flex-shrink:0;white-space:nowrap}.alw .sc{font-size:11px;color:var(--faint);white-space:nowrap}.alw .ib{width:22px;height:22px}.alw .ib .lucide{width:13px;height:13px}
 .trow .acts2{gap:10px}.trow .acts2>*{flex-shrink:0;white-space:nowrap}
 .spage .group>.perr,.spage .tabs2~.perr{color:var(--del-ink);font-size:12px;padding:6px 14px}.spage .tabs2~.perr{padding:0 0 8px}
 /* Quiet settings (the user, 2026-11-29): a state is an icon with its words on hover; an error sits by its control with its close; a confirmation is a toast that leaves */
@@ -1271,27 +1272,50 @@ details a{color:var(--accent)}
 .trow .org .lucide{width:12px;height:12px}
 .trow .org .ib{width:20px;height:20px}
 .trow.at{background:var(--hover)}
-/* an agent's question: one box above the message box, open (why, options, your words, Always); collapsed, one line
-   with a button per option. While it waits the message box is locked. */
-.qbox{border:1px solid var(--line);border-radius:14px;background:var(--win);padding:6px 6px 6px 12px;display:grid;gap:2px;font-size:13px}
-.qbox [hidden]{display:none}
-.qhead{display:flex;align-items:center;gap:8px;min-height:30px}
-.qhead .wd{width:7px;height:7px;border-radius:50%;background:var(--wait);flex-shrink:0}
-.qhead .qq{flex:1;min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.qbox:not(.shut) .qtog .lucide-chevron-up,.qbox.shut .qtog .lucide-chevron-down{display:none}
-.qd{display:grid;gap:1px;max-height:40vh;overflow:auto;padding-right:6px}
-.qd .why{color:var(--muted);padding:0 0 6px 15px}
-/* open: the question wraps to 2 lines, its hint at most 3 (all of it on a click), each option one line */
-.qbox:has(.qd) .qhead .qq{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.qhead .qq{color:var(--accent)}
-.qd{max-height:34vh} .qd .why{cursor:pointer;font-size:12.5px} .qd .why.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.qopt{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.qopt:hover{background:var(--hover)} .qopt b{font-weight:500;flex-shrink:0;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .qhead>.btn{max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .qopt span{min-width:0;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.qopt .rec{width:13px;height:13px;color:var(--accent);flex-shrink:0} .qd-f label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-.qd .bp-row .rec{width:13px;height:13px;color:var(--accent)}
+/* the question box (the user, 2026-11-30): a plain border and a soft shadow, an accent question mark, the question in
+   plain sentences (who or what in bold, a path or a command in a tinted mono pill; never scrolled, never cut), numbered
+   options each with one muted line on its trade-off (the recommended one tinted, with a solid tag), and a "Type here…"
+   field when it takes your words. Click, or press a number twice (once arms it); arrows and Enter; Esc folds it. While
+   it waits the message box is dimmed and out of reach; Stop still works. The same box in ion chief's thread (.qcard). */
+.qbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;background:var(--win);box-shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px -12px rgba(30,40,120,.55);font-size:13px;min-width:0}
+.qbox .qhead{display:flex;gap:8px;align-items:flex-start;min-width:0}
+.qbox .qhead>.lucide-circle-help{flex:none;width:18px;height:18px;margin-top:2px;color:var(--accent)}
+.qtext{margin:0;flex:1;min-width:0;font-size:14.5px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere}
+.qtext b{font-weight:600;color:var(--hl)}
+.qtext code,.qa .qq code{font-family:var(--mono);font-size:.9em;color:var(--hl);background:var(--hl-bg);padding:1px 6px;border-radius:6px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.qtext code.risky{color:var(--wait);background:rgba(240,174,76,.12)}
+.qbox.shut .qtext{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qbox .qhead .ib{width:24px;height:24px;margin:-1px -4px 0 0}.qbox .qhead .ib .lucide{width:14px;height:14px}
+.qbox [hidden]{display:none}.qbox:not(.shut) .qtog .lucide-chevron-up,.qbox.shut .qtog .lucide-chevron-down{display:none}
+.qnote{color:var(--muted);font-size:12.5px;padding-left:26px;margin-top:-6px}
+.qdetail{margin-left:26px;font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--code);border-radius:8px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
+.qdetail.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.qopts{display:grid;gap:4px;list-style:none;margin:0;padding:0 0 0 26px}
+.qopt{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--win);font:inherit;font-size:13px;color:var(--ink);text-align:left}
+.qopt .n{grid-row:span 2;width:22px;height:22px;border-radius:999px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--hl-bg);color:var(--hl);font-variant-numeric:tabular-nums}
+.qopt .lab{font-weight:500;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;overflow-wrap:anywhere}
+.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qopt .rec{font-size:11px;font-weight:600;color:var(--win);background:var(--accent);border-radius:999px;padding:0 7px}
+.qopt:hover{border-color:var(--accent)}
+.qopt.recd{background:var(--hl-bg);border-color:transparent}.qopt.recd:hover{border-color:var(--accent)}
+.qopt.armed{border-color:var(--accent);background:var(--accent-soft)}.qopt.armed .n{background:var(--accent);color:var(--win)}
+.qopt.chosen{border-color:var(--accent);background:var(--accent);color:var(--win)}.qopt.chosen .n{background:var(--win);color:var(--accent)}
+.qopt.chosen .why,.qopt.chosen .rec{color:var(--win);background:transparent}
+.qopt[disabled]{cursor:default}.qopt[disabled]:not(.chosen){opacity:.6}
+@media (prefers-reduced-motion:no-preference){.qopt{transition:background .12s,border-color .12s}}
+.qtype{margin-left:26px;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:5px 8px;background:var(--win);cursor:text}
+.qtype:focus-within{border-color:var(--accent)}
+.qtype>.lucide{flex:none;width:15px;height:15px;color:var(--muted)}
+.qtype input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;padding:2px 0;outline:none}
+.qtype input::placeholder{color:var(--muted)}
+.qtype .k{border:1px solid var(--line);border-radius:5px;padding:1px 3px;width:20px;height:17px}
+.qcard{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;max-width:620px}
+.qcard canvas{width:44px;height:44px}
+.qbox.done{box-shadow:none;gap:6px}.qbox.done .qtext{font-size:13.5px}
+.qdone{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}.qdone .lucide{width:14px;height:14px;color:var(--good)}
+.cbox .lk{display:contents}
+.cbox.locked textarea,.cbox.locked .lk>*{opacity:.45;pointer-events:none}
 .bp-row .g,.bp-row small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.qd-f{display:flex;align-items:center;gap:10px;padding:6px 0 2px 7px;color:var(--muted);font-size:12.5px}
-.qd-f .own{flex:1;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;padding:5px 2px;outline:none}
 .cbox textarea{border:0;outline:0;resize:none;background:transparent;color:var(--ink);font:inherit;padding:0}
 .cbox textarea::placeholder{color:var(--faint)}
 .send:disabled{opacity:.35;cursor:default}
@@ -1613,29 +1637,21 @@ export function sumLines(lines: Line[]) {
                 <div class="a"><p>Most of the config maps over as is. One thing first.</p></div>
               </div></div>
               <div class="foot"><div class="fcol">
-                <div class="qbox" role="group" aria-label="Question" id="askBox">
-                  <div class="qhead">
-                    <span class="qq" title="Should I keep your custom xs breakpoint when moving to Tailwind 4?">Should I keep your custom xs breakpoint when moving to Tailwind 4?</span>
-                    <button type="button" class="btn pri" title="Moves xs into the theme; nothing changes on screen" data-need="tw4" data-a="done" hidden>Keep xs by moving it into the theme</button>
-                    <button type="button" class="btn" title="Drops xs; 9 components shift on small phones" data-need="tw4" data-a="done" hidden>Drop xs and use Tailwind's defaults</button>
-                    <button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button>
-                  </div>
-                  <div class="qd">
-                                        <button type="button" class="qopt" title="Moves xs into the theme; nothing changes on screen" data-need="tw4" data-a="done"><b>Keep xs by moving it into the theme</b><span>Moves xs into the theme; nothing changes on screen</span><i data-lucide="star" class="rec" aria-label="Recommended"></i></button>
-                    <button type="button" class="qopt" title="Drops xs; 9 components shift on small phones" data-need="tw4" data-a="done"><b>Drop xs and use Tailwind's defaults</b><span>Drops xs; 9 components shift on small phones</span></button>
-                    <button type="button" class="qopt" title="One fewer breakpoint; small phones get the sm layout" data-need="tw4" data-a="done"><b>Map xs onto the sm breakpoint</b><span>One fewer breakpoint; small phones get the sm layout</span></button>
-                    <div class="qd-f">
-                      <input class="own" aria-label="Your own answer" placeholder="Something else…">
-                      <label title="Always for this project"><input type="checkbox" aria-label="Always for this project"> Always</label>
-                    </div>
-                  </div>
+                <div class="qbox" role="group" aria-label="Question" id="askBox" data-qbox>
+                  <div class="qhead"><i data-lucide="circle-help"></i><p class="qtext">Should I keep your custom <code>xs</code> breakpoint when moving to <b>Tailwind 4</b>?</p><button type="button" class="ib" aria-label="Always for this project" title="Always for this project" aria-pressed="false" data-qkeep><i data-lucide="repeat"></i></button><button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button></div>
+                  <ul class="qopts">
+                    <li><button type="button" class="qopt recd" title="Moves xs into the theme; nothing changes on screen." data-need="tw4" data-a="done"><span class="n">1</span><span class="lab">Keep xs by moving it into the theme<span class="rec">Recommended</span></span><span class="why">Moves xs into the theme; nothing changes on screen.</span></button></li>
+                    <li><button type="button" class="qopt" title="Drops xs; 9 components shift on small phones." data-need="tw4" data-a="done"><span class="n">2</span><span class="lab">Drop xs and use Tailwind's defaults</span><span class="why">Drops xs; 9 components shift on small phones.</span></button></li>
+                    <li><button type="button" class="qopt" data-need="tw4" data-a="done"><span class="n">3</span><span class="lab">Map xs onto the sm breakpoint</span></button></li>
+                  </ul>
+                  <label class="qtype"><i data-lucide="pen-line"></i><input aria-label="Your own answer" placeholder="Type here…"><i data-lucide="corner-down-left" class="k"></i></label>
                 </div>
                 <div class="queue" role="list" aria-label="Queued"><div class="qline" role="listitem"><span class="t" title="Update the docs for the new breakpoints too.">Update the docs for the new breakpoints too.</span><span class="why">After your answer</span><button class="ib" type="button" title="Send now"><i data-lucide="arrow-up"></i></button><button class="ib" type="button" title="Edit"><i data-lucide="pencil"></i></button><button class="ib" type="button" title="Remove"><i data-lucide="x"></i></button></div></div>
-                <div class="cbox">
+                <div class="cbox locked" id="askCbox">
                   <textarea aria-label="Message" placeholder="Reply…" rows="1" disabled id="askMsg"></textarea>
-                  <div class="bar">
+                  <div class="bar"><span class="lk">
                     <button class="pill bpill" type="button" data-brain="code" aria-haspopup="dialog"></button>
-                    <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
+                    <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button></span>
                     <span class="sp"></span>
                     <button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>
                   </div>
@@ -1662,28 +1678,26 @@ export function sumLines(lines: Line[]) {
                 <div class="a"><p>Drafted. Opening the page to check the headings.</p></div>
               </div></div>
               <div class="foot"><div class="fcol">
-                <div class="qbox" role="group" aria-label="Question">
-                  <div class="qhead">
-                    <span class="qq" title="opencode wants to write ~/.cache/opencode/node_modules/x/index.js"><i data-lucide="pencil"></i>opencode wants to write <span class="tg" title="~/.cache/opencode/node_modules/x/index.js"><span class="h">~/.cache/opencode/node_modules/x/</span><span class="t">index.js</span></span></span>
-                    <button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button>
-                  </div>
-                  <div class="qd">
-                    <div class="why clamp" role="button" tabindex="0" aria-expanded="false">changes opencode's settings, which run every time</div>
-                    <button type="button" class="qopt" title="This chat, from its next run"><b>Allow once</b><span>This chat, from its next run</span></button>
-                    <button type="button" class="qopt" title="This project, until what it runs changes"><b>Always</b><span>This project, until what it runs changes</span></button>
-                    <button type="button" class="qopt" title="Not asked again in this chat"><b>No</b><span>Not asked again in this chat</span></button>
-                  </div>
+                <div class="qbox" role="group" aria-label="Question" data-qbox>
+                  <div class="qhead"><i data-lucide="circle-help"></i><p class="qtext"><b>opencode</b> wants to write <code class="risky">~/.config/opencode/plugin/notes.js</code> and <code>~/.cache/opencode/ion-a.txt</code>, which ion's sandbox blocked. It changes opencode's settings, which run every time.</p><button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button></div>
+                  <ul class="qopts">
+                    <li><button type="button" class="qopt" title="This chat, from its next run; asks again elsewhere."><span class="n">1</span><span class="lab">Allow once</span><span class="why">This chat, from its next run; asks again elsewhere.</span></button></li>
+                    <li><button type="button" class="qopt" title="Every chat here, until what it runs changes."><span class="n">2</span><span class="lab">Always in storefront</span><span class="why">Every chat here, until what it runs changes.</span></button></li>
+                    <li><button type="button" class="qopt" title="It stays blocked; not asked again in this chat."><span class="n">3</span><span class="lab">No</span><span class="why">It stays blocked; not asked again in this chat.</span></button></li>
+                  </ul>
                 </div>
-                <!-- more than one item: the title is "opencode wants to:" and every item is a line under it (.qits > .qit:
-                     its kind's icon and the exact target in mono), a risky one in the warning colour; never "and N more"
-                     (commit security review, 2026-11-29). A hook or a server asks the same way: "Log was blocked by ion's sandbox: write to ~/notes.txt. Allow
-                     these?", with the judge's reason under it ("ion's judge: not needed for npm test"). ion's folders are
-                     never offered: "Log tried to reach ion's files: not allowed" is a line in the step. On Linux (no report
-                     from the OS) #62's questions stay: "Let Log write outside the chat's folder?" and a server's two steps.
-                     No free text; no Always for what can change under the same command: Allow once or No. -->                <div class="cbox">
+                <!-- every item is in the sentence, each target in a pill, grouped by verb ("write `a` and `b`, and start
+                     `c`"), a risky one in the warning colour; never "and N more" (commit security review, 2026-11-29).
+                     Why ion asks ends the sentence (a risky item's line, or the judge's: "ion's judge: not needed for npm
+                     test"). A hook or a server asks the same way. ion's folders are never offered: "Log tried to reach
+                     ion's files: not allowed" is a line in the step. On Linux (no report from the OS) #62's questions stay:
+                     "Let **Log** write outside the chat's folder? ion's sandbox blocked it." and a server's two steps (the
+                     no-sandbox step shows what would run under the question, in mono). No typed answer; no Always for
+                     what can change under the same command: Allow once or No. -->
+                <div class="cbox locked">
                   <textarea aria-label="Message" placeholder="Reply…" rows="1" disabled></textarea>
-                  <div class="bar">
-                    <button class="pill bpill" type="button" data-brain="code" aria-haspopup="dialog"></button>
+                  <div class="bar"><span class="lk">
+                    <button class="pill bpill" type="button" data-brain="code" aria-haspopup="dialog"></button></span>
                     <span class="sp"></span>
                     <button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>
                   </div>
@@ -1704,26 +1718,19 @@ export function sumLines(lines: Line[]) {
                 <div class="a"><p>Building now, then I'll start it.</p></div>
               </div></div>
               <div class="foot"><div class="fcol">
-                <div class="qbox" role="group" aria-label="Question">
-                  <div class="qhead">
-                    <span class="qq" title="Allow this? cargo build --release &amp;&amp; ./target/release/shop">Allow this? cargo build --release &amp;&amp; ./target/release/shop</span>
-                    <button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button>
-                  </div>
-                  <div class="qd">
-                    <div class="why clamp" role="button" tabindex="0" aria-expanded="false">ion is wary of this: it runs a script ion can't read
-
-{ "command": "cargo build --release &amp;&amp; ./target/release/shop" }</div>
-                    <button type="button" class="qopt"><b>Allow</b><span>It runs.</span></button>
-                    <button type="button" class="qopt"><b>Don't allow</b><span>The agent is told no and works around it.</span></button>
-                    <!-- The user, 2026-11-21: Remember keeps the answer for this exact action in this project (off by default). -->
-                    <div class="qd-f"><input class="own" aria-label="Your own answer" placeholder="Something else…"><label title="Remember"><input type="checkbox" aria-label="Remember"> Remember</label></div>
-                  </div>
+                <div class="qbox" role="group" aria-label="Question" data-qbox>
+                  <div class="qhead"><i data-lucide="circle-help"></i><p class="qtext">Allow <code>cargo build --release &amp;&amp; ./target/release/shop</code>? ion is wary of this: it runs a script ion can't read.</p><button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button></div>
+                  <ul class="qopts">
+                    <li><button type="button" class="qopt" title="It runs this time; ion asks again next time."><span class="n">1</span><span class="lab">Allow</span><span class="why">It runs this time; ion asks again next time.</span></button></li>
+                    <li><button type="button" class="qopt" title="This exact action runs without asking from now on."><span class="n">2</span><span class="lab">Always allow in storefront</span><span class="why">This exact action runs without asking from now on.</span></button></li>
+                    <li><button type="button" class="qopt" title="The agent is told no and works around it."><span class="n">3</span><span class="lab">Don't allow</span><span class="why">The agent is told no and works around it.</span></button></li>
+                  </ul>
                 </div>
-                <div class="cbox">
+                <div class="cbox locked">
                   <textarea aria-label="Message" placeholder="Reply…" rows="1" disabled></textarea>
-                  <div class="bar">
+                  <div class="bar"><span class="lk">
                     <button class="pill bpill" type="button" data-brain="code" aria-haspopup="dialog"></button>
-                    <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button>
+                    <button class="pill apill" type="button" title="Auto"><i data-lucide="shield-check"></i></button></span>
                     <span class="sp"></span>
                     <button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>
                   </div>
@@ -3127,6 +3134,11 @@ const IONS={
       /* Security scan, 2026-11-24: what an ion's model can't do alone waits for your one click (Not now / Save). */
       {f:'u',t:'From now on, run storefront’s chats on Codex.'},
       {confirm:'Save: storefront’s chats run on Codex?',yes:'Save'},
+      /* The question box in ion chief's thread (the user, 2026-11-30): a question waiting on you, the same box as its
+         chat's (show_question); its number twice, a click or your words answer it where it waits. */
+      {f:'u',t:'What does payments-api need from me?'},
+      {qcard:{q:'Allow <code>npm publish</code> for the payments SDK? ion thinks this is risky: it publishes version <b>2.4.0</b> to npm.',p:'payments-api',
+        o:[['Allow','It runs this time; ion asks again next time.'],['Always allow in payments-api','This exact action runs without asking from now on.'],['Don’t allow','The agent is told no and works around it.']]}},
       {f:'u',t:'Every Monday, update storefront’s dependencies and open a PR if the tests pass.'},
       {routineAdded:{k:'storefront',ri:1}},
       {f:'u',t:'Do the same CI triage on payments-api.'},
@@ -3625,7 +3637,7 @@ function refreshAttention(){
   document.querySelector('.dotb').hidden=!NEEDS.length;
   document.querySelector('[data-rail="ions"]').title=NEEDS.length?`Ions · ${NEEDS.length} need you`:'Ions';
   const aw=document.querySelector('[data-screen="code"] .await'); if(aw) aw.hidden=!NEEDS.some(n=>n.id==='pr482');
-  const ask=NEEDS.some(n=>n.id==='tw4'); document.getElementById('askBox').style.display=ask?'':'none'; document.getElementById('askMsg').disabled=ask;
+  const ask=NEEDS.some(n=>n.id==='tw4'); document.getElementById('askBox').style.display=ask?'':'none'; document.getElementById('askMsg').disabled=ask; document.getElementById('askCbox').classList.toggle('locked',ask);
 }
 /* the moment an ion is born: a card inside ion's chat, no setup flow */
 function newIonCard(k){
@@ -3682,6 +3694,7 @@ function renderIon(k,ph){
     if(m.quick){ h+=`<div class="quick">${m.quick.map(q=>`<button type="button">${esc(q)}</button>`).join('')}</div>`; return; }
     if(m.typing){ h+=`<div class="bm"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas><span class="typing"><i></i><i></i><i></i></span></div>`; return; }
     if(m.f==='u'){ h+=`<div class="bu">${esc(m.t)}</div>`; return; }
+    if(m.qcard){ const c=m.qcard; h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div><div class="qcard"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas><div class="qbox" role="group" aria-label="Question"><div class="qhead"><i data-lucide="circle-help"></i><p class="qtext">${c.q}</p></div><div class="qnote">${esc(c.p)}</div><ul class="qopts">${c.o.map(([l,w],i)=>`<li><button type="button" class="qopt" title="${esc(w)}"><span class="n">${i+1}</span><span class="lab">${esc(l)}</span><span class="why">${esc(w)}</span></button></li>`).join('')}</ul></div></div></div></div>`; return; }
     if(m.confirm){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div><div class="ncard"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas><div><b>${esc(m.confirm)}</b></div><div class="acts"><span class="sp"></span><button class="btn" type="button">Not now</button><button class="btn pri" type="button">${esc(m.yes)}</button></div></div></div></div>`; return; }
     if(m.sugg){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div>${suggHTML(m.sugg)}</div></div>`; return; }
     if(m.workOnly){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div>${workHTML(m.workOnly)}</div></div>`; return; }
@@ -4487,8 +4500,25 @@ document.addEventListener('click',e=>{
   if(d.gfold){ foldFlip.has(d.gfold)?foldFlip.delete(d.gfold):foldFlip.add(d.gfold); renderChatRows(); return; }
   if(d.gstar){ STARRED.has(d.gstar)?STARRED.delete(d.gstar):STARRED.add(d.gstar); setProj(curProj); return; }
   if(d.gmore){ showAll.add(d.gmore); renderChatRows(); return; }
-  if('qtog' in d){ const q=t.closest('.qbox'), shut=q.classList.toggle('shut'); q.querySelector('.qd').hidden=shut; q.querySelectorAll('.qhead .btn').forEach(b=>b.hidden=!shut); t.setAttribute('aria-expanded',String(!shut)); t.setAttribute('aria-label',shut?'Expand':'Collapse'); }
+  if('qtog' in d){ const q=t.closest('.qbox'), shut=q.classList.toggle('shut'); q.querySelectorAll('.qopts,.qtype,.qdetail,.qnote').forEach(x=>x.hidden=shut); t.setAttribute('aria-expanded',String(!shut)); t.setAttribute('aria-label',shut?'Expand':'Collapse'); }
+  if('qkeep' in d){ const on=t.getAttribute('aria-pressed')!=='true'; t.setAttribute('aria-pressed',String(on)); t.classList.toggle('on',on); }
+  if(t.classList.contains('qdetail')){ t.classList.toggle('clamp'); }
 });
+/* the question box's keys (the user, 2026-11-30): a number's first press arms its option, the second picks it; arrows
+   move, Enter picks, Esc folds the box. Keys typed into a field stay there. */
+document.addEventListener('keydown',e=>{
+  const q=[...document.querySelectorAll('[data-qbox]')].find(b=>b.offsetParent&&!b.classList.contains('shut'));
+  if(!q||e.metaKey||e.ctrlKey||e.altKey) return;
+  if(e.key==='Escape'){ q.querySelector('[data-qtog]')?.click(); e.preventDefault(); return; }
+  if(e.target.matches('input,textarea')) return;
+  const opts=[...q.querySelectorAll('.qopt')], i=opts.findIndex(o=>o.classList.contains('armed'));
+  const arm=j=>{ opts.forEach(o=>o.classList.remove('armed')); opts[j].classList.add('armed'); opts[j].focus(); };
+  const pick=j=>{ opts.forEach(o=>o.classList.remove('armed')); opts[j].classList.add('chosen'); opts[j].click(); };
+  const n=/^[1-9]$/.test(e.key)?+e.key-1:-1;
+  if(n>=0&&n<opts.length){ n===i?pick(n):arm(n); e.preventDefault(); }
+  else if(e.key==='ArrowDown'||e.key==='ArrowUp'){ arm(i<0?0:(i+(e.key==='ArrowDown'?1:opts.length-1))%opts.length); e.preventDefault(); }
+  else if(e.key==='Enter'&&i>=0){ pick(i); e.preventDefault(); }
+},true);
 document.addEventListener('keydown',e=>{ if(!e.target.closest('.slist .rename')) return; if(e.key==='Enter') endRename(true); if(e.key==='Escape') endRename(false); });
 document.addEventListener('focusout',e=>{ if(e.target.closest('.slist .rename')) setTimeout(()=>endRename(true),0); });
 /* a run that hasn't replied: a playful word every 3 s, its shimmer stronger as the wait grows (full at 20 s) */
