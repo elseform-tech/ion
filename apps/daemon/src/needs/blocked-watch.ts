@@ -62,7 +62,7 @@ export function decideBlocked(
   ds: Denial[],
   at: { chatId: string; runId: string; projectId?: string; call?: BlockedAt["call"] },
 ): Promise<void> {
-  const { offer, refused } = itemsOf(ds, r.where, t.kind === "agent" ? t.hash : undefined);
+  const { offer, refused } = itemsOf(ds, r.where, t.kind === "agent" ? t.hash : undefined, at.runId);
   const run = r.at(at.runId);
   const base = run ?? {
     chatId: at.chatId,

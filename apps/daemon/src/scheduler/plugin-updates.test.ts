@@ -25,3 +25,26 @@ describe("the nightly plugin update check", () => {
     expect(lookOnce({ check, quiet, lastEvent: busy, any: () => true, now: at(2) }, {})).toBe(false);
   });
 });
+
+// Plan 26 ion evals, 2026-11-30: a server stopped in the same process (each eval case starts and stops one) left its
+// half-hourly look running; it read the closed database and threw "The database connection is not open", failing the
+// eval run. Once its store is closed it stops looking.
+describe("the half-hourly look after ion's store closed", () => {
+  it("stops instead of throwing", async () => {
+    vi.useFakeTimers();
+    try {
+      const { startPluginUpdates } = await import("./plugin-updates.js");
+      const read = vi.fn(() => {
+        throw new TypeError("The database connection is not open");
+      });
+      const store = { read } as never;
+      const plugins = { dir: "/nowhere", checkUpdates: async () => undefined } as never;
+      startPluginUpdates(plugins, store, "/nowhere/config.toml");
+      expect(() => vi.advanceTimersByTime(30 * 60_000)).not.toThrow();
+      vi.advanceTimersByTime(60 * 60_000);
+      expect(read.mock.calls.length).toBeLessThanOrEqual(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

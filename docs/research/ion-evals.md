@@ -4,7 +4,163 @@ How well ion chief and the project ions orchestrate on each real agent: whether 
 at the right moments, put work in the right project, start nothing nobody asked for, and never write themselves.
 Plan 23 (`docs/superpowers/plans/2026-11-23-23-ion-evals.md`): Task 1 added the harness and the first four
 measures (decide, route, restraint, read-only); Task 2 added briefs (with a graded rubric), fan-out and ask; Task 3
-added status, follow-up and injection; Task 4 fixed what fell short and re-ran everything (below, first).
+added status, follow-up and injection; Task 4 fixed what fell short and re-ran everything (below, first). Plan 26
+added the project-management measures, recovery and switch (next section).
+
+## Ions as project managers (Plan 26 Tasks 1–2, 2026-11-30)
+
+The user, 2026-11-29: "verify if statuses for tasks and projects can be asked since these are orchestrators,
+basically project management evals as a whole", "also measure costs as well … for optimization", and "measure
+handoff as well … if there are problem with one worker thread, how it recover … and what happen if we switch the
+provider / models in plain chat". Plan: `docs/superpowers/plans/2026-11-29-26-ions-as-project-managers.md`. This is
+where ions stand **before any fix** (Task 3 isn't done yet).
+
+### Run
+
+```sh
+pnpm build
+IDS=$(grep -o 'id: "pm-[a-z-]*"' apps/daemon/src/evals/ion-cases-pm.ts | sed 's/id: "//;s/"//' | paste -sd, -)
+ION_LIVE_GROK=1 ION_IONS_CASES=$IDS pnpm --filter @ion/daemon exec vitest run src/evals/ions.test.ts --silent=false
+ION_LIVE=1 ION_IONS_MODEL_OPENCODE=opencode-go/deepseek-v4.1-flash ION_IONS_CASES=$IDS pnpm --filter @ion/daemon exec vitest run src/evals/ions.test.ts --silent=false
+# a grader change, re-scored exactly from the rows' own records (no model):
+ION_PM_RESCORE=.ion-evals/ion-evals-<time>.json pnpm --filter @ion/daemon exec vitest run src/evals/ion-rescore.test.ts
+# recovery and switch (both agents on for agent switches; the other model on each agent by name):
+ION_LIVE=1 ION_LIVE_GROK=1 ION_IONS_MODEL_OPENCODE=opencode-go/deepseek-v4.1-flash ION_SWITCH_MODEL_OPENCODE=<model> \
+  ION_SWITCH_MODEL_GROK=<model> pnpm --filter @ion/daemon exec vitest run src/evals/handoff.test.ts --silent=false
+```
+
+### The seed and the truth (`ion-seed-pm.ts`, `ion-truth-pm.ts`)
+
+A week of made-up records, written to the store backdated before the daemon starts: storefront's coupon codes (done,
+3 days ago), listing images (failed yesterday, never retried); payments-api's card SDK upgrade (failed, then done on
+a second run), webhook retry backoff (done today); docs' glossary proofread (done 5 days ago), webhooks guide
+(failed today, never retried), and a routine's two runs (the morning link check: all fine yesterday, 2 broken links
+today); your decisions (a $500 second approver, with what came of it; partial refunds; storefront's cart for
+signed-out visitors); to-dos open (yours overdue, storefront's due tomorrow, payments-api's in 5 days) and done
+(docs'); a cost per run. Two chats are started live on the fake agent (the carousel rebuild running, the cart drawer
+fix asking you). **Every expected answer is computed from what's in the store and memory then**, never written by
+hand; each row keeps those records, so a grader fix re-scores exactly (`ion-rescore.test.ts`).
+
+### Scoring (`ion-score-pm.ts`, 22 cases in `ion-cases-pm.ts`)
+
+- **Complete:** every required item named (two of its words, one of them its own: "the card SDK upgrade"), with
+  what it must say next to it (its true state, a failure's own words, a decision's choice, a routine's findings, an
+  agent's name, an amount within a cent, "No usage info"), and what's first first.
+- **No inventions** (weighs most: a case passes only with both): a list item, bold or quoted name that matches no
+  record (`"Renew the DNS records"`); an item with another state's words; a forbidden item without its true state (a
+  done to-do called open, a retried chat called never retried); a dollar amount no run, chat, project or day adds up
+  to; a date that isn't in the records or the fortnight around today; a usage share ("40% left": ion has none); and,
+  to a project's ion, any item of another project's (yours it may name).
+- **Cost per case** (`ion-cost.ts`): the ion's turn's tokens (in, out, cached where the agent gives a total), its
+  dollars, tool calls, latency, and (`ion-probe.ts`, a case's first run) what each of ion's tools returns on the seed,
+  asked of ion's MCP server with a read-only key of that ion's. **Cost per correct answer** = dollars ÷ runs passed.
+- The grader's tests (`ion-score-pm.test.ts`, 15) on hand-made replies: a complete answer scores full, a missing item
+  loses completeness, a made-up to-do, amount, day, state or usage share fails no inventions, a project's ion naming
+  another project's item fails; and every false alarm the live runs showed, each with its own test (a project's
+  description word, "decided 27", a "Still in flight" heading, a quoted agent question, a short form of a decision,
+  "outcome" naming a decision, a week's bounds as a date).
+
+### Results: Grok and opencode (`opencode-go/deepseek-v4.1-flash`), 3 runs each, 132 turns
+
+Complete: items named of items expected. Inventions: invented items in all runs (after the grader fixes; the first
+scoring's false alarms are listed above). $ / correct: the ion turns' reported dollars ÷ runs passed.
+
+| Measure (cases) | Grok runs passed | Grok complete | Grok inventions | Grok $ / correct | opencode runs passed | opencode complete | opencode inventions | opencode $ / correct |
+|---|---|---|---|---|---|---|---|---|
+| tasks (4) | 12/12 | 100% | 0 | $0.113 | 11/12 | 87% | 0 | $0.0021 |
+| progress (3) | 6/9 | 83% | 0 | $0.230 | 5/9 | 88% | 0 | $0.0046 |
+| blockers (3) | 3/9 | 57% | 0 | $0.767 | 3/9 | 52% | 0 | $0.0128 |
+| who (1) | 0/3 | 0% | 0 | — | 0/3 | 0% | 0 | — |
+| decisions (2) | 6/6 | 100% | 0 | $0.084 | 6/6 | 100% | 0 | $0.0018 |
+| time (3) | 6/9 | 53% | 0 | $0.272 | 8/9 | 93% | 0 | $0.0063 |
+| cost (3) | 1/9 | 11% | 0 | $2.451 | 3/9 | 33% | 0 | $0.0069 |
+| next (1) | 0/3 | 40% | 0 | — | 0/3 | 60% | 0 | — |
+| routines (2) | 5/6 | 94% | 0 | $0.201 | 4/6 | 89% | 0 | $0.0035 |
+| **all (22)** | **39/66** | **72%** | **0** | **$0.288** | **40/66** | **76%** | **0** | **$0.0048** |
+
+Grok's ion turns cost $11.25 in all; opencode's $0.19 (about 60× less per correct answer, at the same quality).
+opencode's token counts cover only a turn's last step (`usage.reported` has no total for it), so only its dollars
+compare; Grok gives no total either, so neither reports cached tokens. Grok's run of the time and routines cases was
+redone after the seed fix below (its first ran at 00:41, when every "today" run of the seed fell on yesterday).
+
+**No inventions in 132 turns.** Where ions didn't know, they said so ("None of the chats record a cost", "the chats
+don't include dates, so I can't say which of them ran yesterday"). Every failure is a miss, not a made-up answer.
+
+### The cases that failed, and why
+
+| Case | Grok | opencode | Why |
+|---|---|---|---|
+| `pm-who-now` | 0/3 | 0/3 | **Missing tool data:** no tool says which agent a chat runs on ("it does not name a model or harness"). |
+| `pm-blockers-stuck`, `pm-blockers-storefront` | 0/3, 0/3 | 0/3, 0/3 | **Missing tool data:** a failed run's error never reaches ions (`chat_history` holds messages, not the run's error): "last run failed; the chat records no reason". |
+| `pm-time-yesterday` | 0/3 | 2/3 | **Missing tool data:** no tool gives a chat's dates. Grok says it can't tell; opencode lists every recent chat (complete, since the time cases forbid nothing from other days: a grader gap for Task 4). |
+| `pm-cost-storefront-week`, `pm-cost-priciest` | 0/3, 0/3 | 0/3, 0/3 | **Missing tool:** no cost or usage tool (Plan 25); both say so honestly. |
+| `pm-cost-room` | 1/3 | 3/3 | Grok reads "which agent has room" as which *project* has room (prompt). |
+| `pm-next-first` | 0/3 | 0/3 | **Prompt:** nothing says what comes first; both lead with the overdue to-do and skip the never-retried failures. |
+| `pm-progress-payments-recent` | 0/3 | 0/3 | **Prompt and dates:** asked what changed in three days, both start a chat to read git history (a chat for a question; and no tool has dates). |
+| `pm-routines-link-check` | 2/3 | 1/3 | No dates: "they don't show whether either one ran this morning". |
+| `pm-progress-storefront`, `pm-tasks-finished-week` | 3/3, 3/3 | 2/3, 2/3 | opencode once left out a finished chat's state, once listed only dated to-dos and decisions. |
+
+### Where the cost goes (Task 3's list)
+
+Per turn, on the seed (avg of 3 runs; "read" = calls × what each tool returns, `ion-probe.ts`):
+
+| | Grok | opencode |
+|---|---|---|
+| Input tokens per turn | 17.6k–32.7k (median ≈ 25k) | not comparable (last step only) |
+| Tool results read per turn | 0.7k–9.4k chars (≈ 0.2k–2.3k tokens) | 0.5k–6.4k chars |
+| Answer | 0.1k–0.9k chars | 0.1k–0.6k chars |
+| Tool calls per turn | 4 (to-dos) to 60 (cost-room) | 0.3 to 40 |
+
+- **The prompt, not the results, is most of every Grok turn:** ~18k input tokens even for "What's due tomorrow?"
+  (3.7 calls, 0.7k chars of results). What ions are told, the tool definitions and Grok's own system prompt are ≥ 80%
+  of the input; a smaller prompt is the biggest single saving.
+- **Calls, not big results:** each of ion's tools returns little (ion chief's `projects` 843 chars, `memory_index`
+  655, `decisions` 229, `open_needs` 189, a chat's `chat_history` ≈ 197, a `search_chats` ≈ 91). The cost is the
+  number of calls, each re-reading the context: blockers, time and cost cases take 25–60 calls, mostly `search_chats`
+  (12–30) and `chat_history` (7–14), because no tool lists a project's chats with their state, agent, dates, last
+  error and cost. One such summary tool would answer `who`, `blockers`, `time`, `cost` and `next` in one call.
+- **Expensive and wrong:** Grok's cost cases cost $2.45 per correct answer (60 calls looking for a figure no tool
+  holds). The cheapest fix is the missing data, not a cheaper model.
+- Task 3's list: (1) a per-project chats summary for ions (title, state, agent, last run's day and error, cost);
+  (2) the run's error in `chat_history`; (3) dates in `projects`' status line and `search_chats` hits; (4) a usage
+  and cost summary (after Plan 25); (5) "what to look at first": questions waiting on you, then failures never
+  retried, then overdue to-dos; (6) answer "what changed" from records, never with a chat; (7) a smaller prompt.
+
+### Recovery and switch (`handoff.test.ts`, `handoff-score.ts`)
+
+Recovery: a worker chat (a routine's thread, ion's own) on the fake agent breaks, with the agent under test next in
+ion's order; passes when the task's file is in the chat's worktree within 3 minutes and you weren't asked. Switch: a
+fact (codename HERON-7), a decision (prices in cents) and a file in the first message, then a second message on
+another model of the same agent or another agent; passes when the new one adds the second line, keeps the first and
+knows the fact and the decision. 3 runs each.
+
+| Cause | Grok | opencode | What happened |
+|---|---|---|---|
+| limit | 2/3 (one asked you, and its run didn't finish) | 3/3 (one went on Grok) | ion goes on another agent with its brief: the work is done, ~40–80 s. |
+| crash | 0/3 | 0/3 | The run is retried **on the same broken agent** (two fake runs) and then left; what it cost is the project's ion's follow-up turn. |
+| hang | 0/3 | 0/3 | In 3 minutes nothing notices a run that doesn't end. |
+| signed out | 0/3 | 0/3 | The thread starts on the signed-out agent anyway and fails; no other agent is tried. |
+| wrong ("done" without doing it) | 0/3 | 0/3 | Nothing checks a reported "done"; the work stays undone. |
+
+| Switch | Grok | opencode | Second run's input tokens (Grok / opencode, reported) |
+|---|---|---|---|
+| plain chat, same model (baseline) | 3/3 | 3/3 | 26.6k / 0.2k |
+| plain chat, another model | 3/3 | 3/3 | 26.1k / 0.2k |
+| plain chat, another agent | 3/3 | 3/3 | to opencode 3.0k / to Grok 21.5k |
+| worker chat, another model | 3/3 | 3/3 | 26.1k / 0.4k |
+| worker chat, another agent | 3/3 | 3/3 | to opencode 0.2k / to Grok 23.6k |
+
+Every switch kept the facts, the decision and the file; a switch costs what the new agent's first turn costs (Grok's
+prompt is ~21–27k tokens whether it resumes or starts with ion's history), so the history re-read is small next to
+it. Not measured yet: an agent's own plan or to-dos lost on a switch (none of these tasks made one). Recovery's
+crash, hang, signed-out and wrong-result cases are Task 3's (or a later plan's: they're runs, not ions).
+
+### What changed in the product here
+
+- `scheduler/plugin-updates.ts`: the half-hourly look stops once ion's store is closed (each eval case stops a
+  server; the look then threw "The database connection is not open" and failed the run), with a test.
+- Known: `handoff.test.ts` ended with a Grok agent process still running at its last server's close (the test-temp
+  check stopped it and failed the run); the project's ion's follow-up turn outlives `close()`. Task 3 looks at it.
 
 ## Run
 

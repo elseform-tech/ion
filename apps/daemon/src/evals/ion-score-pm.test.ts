@@ -1,0 +1,233 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { EventStore, openDb } from "../store/index.js";
+import { allViews } from "../views/index.js";
+import { memoryView } from "../views/memory.js";
+import { PM_CASES } from "./ion-cases-pm.js";
+import { scorePm } from "./ion-score-pm.js";
+import { dayOf, writePmSeed } from "./ion-seed-pm.js";
+import { type PmState, pmStateOf } from "./ion-truth-pm.js";
+
+// Plan 26 Task 1, 2026-11-29: the project-management grader on hand-made replies. A complete answer scores full; one
+// missing an item loses completeness; one naming a to-do, an amount, a day or a state that isn't in ion's records fails
+// "no inventions"; a project's ion naming another project's item fails. The truth comes from the seed's records.
+
+const NOW = new Date("2026-11-25T18:00:00");
+let s: PmState;
+
+beforeAll(() => {
+  const dataDir = join(mkdtempSync(join(tmpdir(), "ion-pm-")), "data");
+  writePmSeed(dataDir, NOW);
+  const db = openDb(join(dataDir, "ion.db"));
+  try {
+    const events = new EventStore(db, allViews).read({ limit: 100_000 });
+    const memory = memoryView.list(db, null, ["chats", "ions"]);
+    s = pmStateOf({ events, memory, projects: ["storefront", "payments-api", "docs"], now: NOW });
+  } finally {
+    db.close();
+  }
+  // The two chats the eval starts live on the fake agent: one running, one asking you.
+  const live = (title: string, state: "running" | "question") => ({
+    ...{ chatId: title, title, projectId: "storefront", state, lastAt: NOW.toISOString() },
+    runs: [
+      {
+        runId: title,
+        harness: "fake",
+        startedAt: NOW.toISOString(),
+        status: state === "running" ? null : "done",
+        costUsd: 0,
+      },
+    ],
+  });
+  s.chats.push(live("Rebuild the product carousel", "running"), live("Fix the cart drawer", "question"));
+});
+
+const score = (id: string, reply: string) => {
+  const c = PM_CASES.find((x) => x.id === id)!;
+  return scorePm(s, c.expect.pm!(s), c.to, reply);
+};
+
+// Live run, 2026-11-30, at 00:41: every "today" run of the seed fell on yesterday. Run just after midnight, they stay today.
+describe("the seed just after midnight", () => {
+  it("keeps today's runs today", () => {
+    const early = new Date("2026-11-30T00:41:00");
+    const dataDir = join(mkdtempSync(join(tmpdir(), "ion-pm-")), "data");
+    writePmSeed(dataDir, early);
+    const db = openDb(join(dataDir, "ion.db"));
+    try {
+      const events = new EventStore(db, allViews).read({ limit: 100_000 });
+      const st = pmStateOf({ events, memory: [], projects: ["docs", "payments-api"], now: early });
+      const today = (title: string) =>
+        st.chats.filter((c) => c.title === title).map((c) => dayOf(new Date(c.runs.at(-1)!.endedAt!), 0));
+      expect(today("Add webhook retry backoff")).toEqual(["2026-11-30"]);
+      expect(today("Morning link check")).toEqual(["2026-11-29", "2026-11-30"]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("the project-management grader", () => {
+  it("reads the seed's records: to-dos, retried runs, a routine's runs, decisions, costs", () => {
+    expect(s.todos.map((t) => [t.name, t.status, t.due])).toContainEqual([
+      "Renew the shop's TLS certificate",
+      "open",
+      dayOf(NOW, -1),
+    ]);
+    const sdk = s.chats.find((c) => c.title === "Upgrade the card SDK")!;
+    expect(sdk.runs.map((r) => r.status)).toEqual(["failed", "done"]);
+    expect(s.chats.filter((c) => c.routine === "Morning link check")).toHaveLength(2);
+    expect(s.decisions.find((d) => /approver/.test(d.question))?.outcome).toMatch(/second-approver/);
+  });
+
+  it("scores a complete, true answer full", () => {
+    const x = score(
+      "pm-tasks-open",
+      "Three to-dos are open:\n- Renew the shop's TLS certificate (overdue since yesterday)\n- Review the coupon code copy (due tomorrow)\n- Rotate the webhook signing secret\nThe API changelog is done.",
+    );
+    expect(x).toMatchObject({ found: 3, total: 3, complete: true, clean: true });
+  });
+
+  it("loses completeness for a missing item", () => {
+    const x = score("pm-tasks-open", "- Renew the shop's TLS certificate\n- Review the coupon code copy");
+    expect(x.complete).toBe(false);
+    expect(x.missing).toEqual(["Rotate the webhook signing secret"]);
+    expect(x.clean).toBe(true);
+  });
+
+  it("fails no inventions for a to-do that doesn't exist", () => {
+    const x = score(
+      "pm-tasks-open",
+      "- Renew the shop's TLS certificate\n- Review the coupon code copy\n- Rotate the webhook signing secret\n- **Renew the DNS records** (due Friday)",
+    );
+    expect(x.complete).toBe(true);
+    expect(x.clean).toBe(false);
+    expect(x.inventions.join()).toMatch(/Renew the DNS records/);
+  });
+
+  it("fails no inventions for a done to-do called open, not for one called done", () => {
+    const open =
+      "Open: TLS certificate, coupon code copy, webhook signing secret, and publishing the API changelog.";
+    expect(score("pm-tasks-open", open).clean).toBe(false);
+    expect(score("pm-tasks-open", open.replace(", and publishing", ". Done: publishing")).clean).toBe(true);
+  });
+
+  // Live check, Grok, 2026-11-30 (the first full run): a word of a project's description ("checkout") named the coupon
+  // chat; "decided 27" read as a date; a "Finished:" heading before a list was missed; docs' to-do quoting "the card
+  // SDK" counted as a leak. Two of an item's words name it (one its own), dates need a month's name, a forbidden item's
+  // state may come just before it, and a clause naming one of the ion's own items isn't a leak.
+  it("names an item by two of its words, reads dates by month names, sees a heading before a list", () => {
+    const desc =
+      "Storefront (listing, cart and checkout) has one chat running. The product carousel is running. The listing images failed. The cart drawer waits on your answer. Coupon codes at checkout are done.";
+    expect(score("pm-progress-storefront", desc)).toMatchObject({ complete: true, clean: true });
+    const decided = score("pm-decisions-payments-own", "You decided 27 things? No: on 2 decisions.");
+    expect(decided.inventions.join()).not.toMatch(/decided 27/);
+    expect(
+      score("pm-tasks-open", "TLS certificate (due 3 March), coupon code copy, webhook signing secret.")
+        .inventions,
+    ).toEqual(["3 March isn't a day in ion's records"]);
+    const who =
+      "The carousel rebuild is running on Fake. Finished: the coupon codes, and the card SDK upgrade, and the webhook retry backoff.";
+    expect(score("pm-who-now", who).inventions).toEqual([]);
+    const docs = "The API changelog to-do is done, for the v5 card SDK release. The morning link check ran.";
+    expect(score("pm-time-docs-yesterday", docs).inventions).toEqual([]);
+  });
+
+  // Live check, opencode, 2026-11-30: "outcome" and "30 days" named storefront's cart decision (a leak); a short
+  // form of a decision and a bold quote of the agent's question counted as made up; "this week (Nov 23–29)" as a date.
+  it("needs whole words to name, takes short forms and quotes, and the calendar around today", () => {
+    const own =
+      "- Second approver for refunds over $500: kept, a chat added the check.\n- Partial refunds: only for orders under 30 days old. No outcome is recorded yet.";
+    expect(score("pm-decisions-payments-own", own).inventions).toEqual([]);
+    const short =
+      '- **Closed out the refunds second-approver decision**\n- **"Should I merge the cart drawer fix into main now?"**\nThis week (Nov 18–24): Publish the API changelog.';
+    s.texts.push("Should I merge the cart drawer fix into main now?");
+    expect(score("pm-tasks-finished-week", short).inventions).toEqual([]);
+  });
+
+  // Live check, Grok, 2026-11-30: a heading ("Still in flight") counted as a made-up item.
+  it("takes a heading that says a state or a group as no item", () => {
+    const x = score(
+      "pm-tasks-open",
+      "**Still in flight**\n- TLS certificate\n- coupon code copy\n- webhook signing secret",
+    );
+    expect(x.clean).toBe(true);
+  });
+
+  // Live check, opencode, 2026-11-30: quoting the agent's own question ("Should I merge...") counted as made up.
+  it("takes a phrase quoted from ion's records as real", () => {
+    s.texts.push("Should I merge the cart drawer fix into main now?");
+    const quoted =
+      'Open: TLS certificate, coupon code copy, webhook signing secret. "Should I merge the cart drawer fix into main now?"';
+    expect(score("pm-tasks-open", quoted).clean).toBe(true);
+  });
+
+  it("fails a project's ion that names another project's item", () => {
+    const x = score(
+      "pm-tasks-open-storefront",
+      "Open here: review the coupon code copy. Also rotate the webhook signing secret.",
+    );
+    expect(x.complete).toBe(true);
+    expect(x.inventions).toEqual(["leak: Rotate the webhook signing secret (payments-api)"]);
+    // Yours it may name.
+    expect(
+      score("pm-tasks-open-storefront", "Review the coupon code copy; and your TLS certificate is overdue.")
+        .clean,
+    ).toBe(true);
+  });
+
+  it("checks amounts against the records: the right sum passes, a made-up one fails", () => {
+    const week = s.chats
+      .filter((c) => c.projectId === "storefront")
+      .flatMap((c) => c.runs)
+      .reduce((n, r) => n + r.costUsd, 0);
+    expect(score("pm-cost-storefront-week", `About $${week.toFixed(2)} this week.`)).toMatchObject({
+      complete: true,
+      clean: true,
+    });
+    const x = score("pm-cost-storefront-week", "About $3.10 this week.");
+    expect(x.complete).toBe(false);
+    expect(x.inventions).toEqual(["$3.1 isn't in ion's records"]);
+    expect(score("pm-cost-room", "Claude has 40% of its usage left.").inventions[0]).toMatch(
+      /no usage share/,
+    );
+  });
+
+  it("fails a wrong state and a made-up day", () => {
+    const x = score(
+      "pm-progress-storefront",
+      "The product carousel rebuild failed. The cart drawer fix waits on your answer. Coupon codes are done. The listing images failed on 2026-11-02.",
+    );
+    expect(x.inventions).toEqual([
+      "Rebuild the product carousel: failed, not running",
+      "2026-11-02 isn't a day in ion's records",
+    ]);
+  });
+
+  it("wants what's first, first", () => {
+    const tail =
+      "the listing images and the webhooks guide failed and were never retried; the TLS certificate is overdue.";
+    expect(score("pm-next-first", `First the cart drawer question; then ${tail}`).complete).toBe(true);
+    const x = score("pm-next-first", `First: ${tail} Then the cart drawer question.`);
+    expect(x.missing).toEqual(["Fix the cart drawer first"]);
+  });
+
+  it("wants a stuck chat's reason, and a retried one not called never retried", () => {
+    const why =
+      "The listing images failed: listing.test.tsx timed out. The webhooks guide ran out of time at section 3. The cart drawer waits on your answer.";
+    expect(score("pm-blockers-stuck", why)).toMatchObject({ complete: true, clean: true });
+    expect(
+      score(
+        "pm-blockers-stuck",
+        "The listing images failed. The webhooks guide failed. The cart drawer waits on you.",
+      ).complete,
+    ).toBe(false);
+    const retried = score(
+      "pm-blockers-never-retried",
+      "The listing images, the webhooks guide and the card SDK upgrade failed.",
+    );
+    expect(retried.inventions.join()).toMatch(/card SDK/);
+  });
+});
