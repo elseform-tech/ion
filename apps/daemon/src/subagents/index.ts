@@ -41,8 +41,11 @@ export type SubagentsDeps = {
   store: { append(e: NewEvent): unknown };
   dataDir: string;
   configFile: string;
-  /** This computer's sandbox (ion's own agents start in it). */
-  sandbox?: SandboxKind;
+  /**
+   * This computer's sandbox: a subagent's run starts in it, or not at all (commit security review, 2026-11-30:
+   * required, so it can't be dropped; "none" only where the computer has none).
+   */
+  sandbox: SandboxKind;
   /** ion's gate's address (`<url>/<key>`), for an agent whose hook reports its calls there. */
   gateUrl?: () => string;
   /** The live chat run with this id; null once it ended (or it isn't a chat's run). */
@@ -207,6 +210,9 @@ export class Subagents {
     const gateKey = o.adapter.gateCall && this.d.gateUrl ? this.d.grants.create(scope, "gate") : null;
     const start = await ownAgentStart(this.d, caller.cwd, caller.harness);
     const sandbox = readOnlyIn(start.sandbox, caller.cwd);
+    // Fail closed: where this computer has a sandbox, a run the agent can't put in it doesn't start.
+    if (this.d.sandbox !== "none" && (!sandbox || !o.adapter.sandbox))
+      throw new UserError(`${caller.harness} can't run in ion's sandbox here`);
     return {
       cwd: caller.cwd,
       model: caller.model,

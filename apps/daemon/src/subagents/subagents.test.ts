@@ -83,7 +83,10 @@ afterEach(async () => {
   );
 });
 
-async function setup(agent: ReturnType<typeof fakeAgent>, o: { ms?: number; maxUsd?: number } = {}) {
+async function setup(
+  agent: ReturnType<typeof fakeAgent>,
+  o: { ms?: number; maxUsd?: number; sandbox?: "seatbelt" | "bwrap" | "none" } = {},
+) {
   const root = mkdtempSync(join(tmpdir(), "ion-subagents-"));
   const cwd = join(root, "worktree");
   mkdirSync(cwd);
@@ -108,6 +111,7 @@ async function setup(agent: ReturnType<typeof fakeAgent>, o: { ms?: number; maxU
     adapter: () => agent.adapter,
     gateUrl: () => "http://127.0.0.1:1/gate",
     home: root,
+    sandbox: "none" as const,
     ...o,
   });
   const scope = { kind: "run" as const, projectId: "app", chatId: "c1", runId: "r1" };
@@ -322,5 +326,29 @@ describe("a subagent's refusals in the log", () => {
     expect(l.refused).toHaveLength(20);
     expect(new Set(l.refused).size).toBe(20);
     expect(l.refusedAll).toBe(50);
+  });
+});
+
+// Commit security review, 2026-11-30: a subagent's run starts in the run sandbox (ion's folders denied, the chat's
+// folder read-only), or not at all where this computer has one and the agent can't take it.
+describe("a subagent's sandbox", () => {
+  it("keeps ion's data folder out of reach and the chat's folder read-only", async () => {
+    const agent = fakeAgent(() => [said("ok")]);
+    Object.assign(agent.adapter, { sandbox: "ion" });
+    const s = await setup(agent, { sandbox: "seatbelt" });
+    await s.subagents.run(s.scope, "rk-reviewer", "x");
+    const sb = agent.starts[0]!.sandbox!;
+    expect(sb.kind).toBe("seatbelt");
+    expect(sb.paths.deny).toContain(join(s.root, "data"));
+    expect(sb.paths.write).not.toContain(s.cwd);
+    expect(sb.paths.noWrite).toContain(s.cwd);
+    expect(sb.paths.read).toContain(s.cwd);
+  });
+
+  it("refuses to start where there's a sandbox the agent can't take", async () => {
+    const agent = fakeAgent(() => [said("ok")]);
+    const s = await setup(agent, { sandbox: "seatbelt" });
+    await expect(s.subagents.run(s.scope, "rk-reviewer", "x")).rejects.toThrow("can't run in ion's sandbox");
+    expect(agent.starts).toHaveLength(0);
   });
 });

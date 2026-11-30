@@ -14,7 +14,7 @@ import { Connection } from "./connection.js";
 import { yourToolsOf } from "./tools.js";
 import { NeedsService } from "../needs/index.js";
 import { RunManager } from "../runs/manager.js";
-import { startSandbox } from "../runs/sandbox.js";
+import { machineSandbox, startSandbox } from "../runs/sandbox.js";
 import { pluginHooks } from "../hooks/events.js";
 import { startHooks } from "../hooks/start.js";
 import { configVersion, createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
@@ -103,7 +103,7 @@ function withAgentsHome<T extends ServerOpts>(given: T): T & { home: string } {
 const subagentsOf = (ctx: Ctx, gateUrl: () => string): Subagents | undefined =>
   ctx.dataDir
     ? new Subagents({
-        ...{ plugins: ctx.plugins, grants: ctx.grants, store: ctx.store },
+        ...{ plugins: ctx.plugins, grants: ctx.grants, store: ctx.store, sandbox: machineSandbox() },
         ...{ dataDir: ctx.dataDir, configFile: ctx.configFile, gateUrl },
         caller: (runId) => ctx.runs.callerOf(runId),
       })
