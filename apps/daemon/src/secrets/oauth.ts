@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { type Backoff, backoff } from "@ion/adapter-kit";
 import { EV, type EventType, type NewEvent } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import { KeychainError, type Secrets } from "./index.js";
@@ -54,6 +55,8 @@ export type OAuthDeps = {
   ports?: number[];
   net?: Net;
   now?: () => number;
+  /** The jitter in waits between refreshes that couldn't reach the server (tests: fixed). */
+  random?: () => number;
   /** How long a sign-in link lasts (tests: shorter). */
   stateMs?: number;
 };
@@ -121,6 +124,11 @@ class OAuthFlows implements OAuth {
   private readonly detected = new Map<string, { needs: boolean; at: number }>();
   /** Servers whose sign-in couldn't be reached once their token expired. */
   private readonly cantReach = new Set<string>();
+  /**
+   * Waits between refreshes that couldn't reach the sign-in (10 s doubling with jitter, 10 minutes at most): requests
+   * meanwhile fail fast (the user, 2026-11-30: bounded retries with backoff and jitter).
+   */
+  private readonly waits = new Map<string, Backoff>();
   /** Servers already said to need signing in again. */
   private readonly said = new Set<string>();
   private readonly port: CallbackPort;
@@ -269,6 +277,7 @@ class OAuthFlows implements OAuth {
     if (!stored) return { ok: false, page: page(NOT_DONE) };
     this.said.delete(flow.id);
     this.cantReach.delete(flow.id);
+    this.waits.delete(flow.id);
     this.say(EV.toolSignedIn, flow.id);
     return { ok: true, page: page(DONE) };
   }
@@ -289,16 +298,32 @@ class OAuthFlows implements OAuth {
     if (!s || !k?.access) return null;
     if (!k.expiresAt || k.expiresAt - this.now() > EARLY_MS) return k.access;
     if (!k.refresh) return this.lost(id, s.account, k);
+    const wait = this.wait(id);
+    if (!wait.ready()) return this.unreachable(id, k);
     const grant = { grant_type: "refresh_token", refresh_token: k.refresh, resource: k.resource };
     const got = await tokenCall(this.net, k.token, k, grant);
     if (got === "dead") return this.lost(id, s.account, k);
-    if (got === "unreachable") return this.unreachable(id, k);
+    if (got === "unreachable") {
+      wait.failed();
+      return this.unreachable(id, k);
+    }
+    this.waits.delete(id);
     this.cantReach.delete(id);
     // The new token is used even if it can't be kept; its rotated refresh token is lost, so: sign in again.
     await this.d.secrets
       .set(s.account, JSON.stringify(withTokens(k, got, this.now())))
       .catch(() => this.sayLost(id));
     return got.access;
+  }
+
+  private wait(id: string): Backoff {
+    let w = this.waits.get(id);
+    if (!w) {
+      const random = this.d.random;
+      w = backoff({ baseMs: 10_000, capMs: 10 * 60_000, now: this.now, ...(random ? { random } : {}) });
+      this.waits.set(id, w);
+    }
+    return w;
   }
 
   /** Couldn't ask now: the token while it lasts, then "can't reach"; the refresh token is kept for next time. */
@@ -312,6 +337,7 @@ class OAuthFlows implements OAuth {
   private async lost(id: string, account: string, k: Kept): Promise<null> {
     await this.d.secrets.set(account, JSON.stringify(withoutTokens(k))).catch(() => {});
     this.cantReach.delete(id);
+    this.waits.delete(id);
     this.sayLost(id);
     return null;
   }
@@ -324,6 +350,7 @@ class OAuthFlows implements OAuth {
     await this.d.secrets.remove(s.account);
     this.said.delete(id);
     this.cantReach.delete(id);
+    this.waits.delete(id);
     this.say(EV.toolSignedOut, id);
   }
 

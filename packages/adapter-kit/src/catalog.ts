@@ -1,4 +1,5 @@
 import type { Capabilities } from "@ion/schema";
+import { backoff, type Random } from "./backoff.js";
 
 export type Model = { id: string; label: string };
 export type Catalog = { models: Model[]; defaultModel: string | null };
@@ -14,17 +15,27 @@ export type CatalogReader = (() => Promise<CatalogRead>) & { refresh(): Promise<
 /** How old a list may get before a read refreshes it in the background: in memory only, 10 minutes; kept, a day. */
 const TTL_MS = 10 * 60_000;
 const KEPT_TTL_MS = 24 * 60 * 60_000;
+/** After a failed load: a minute, doubling (with jitter) while it keeps failing, 30 minutes at most. */
 const RETRY_MS = 60_000;
+const RETRY_CAP_MS = 30 * 60_000;
 const TIMEOUT_MS = 10_000;
 
-type CatalogOpts = { fallback: Catalog; timeoutMs?: number; now?: () => number; saved?: CatalogStore };
+type CatalogOpts = {
+  fallback: Catalog;
+  timeoutMs?: number;
+  now?: () => number;
+  saved?: CatalogStore;
+  random?: Random;
+};
 
 /**
  * A harness's model list, read from the harness itself. Every read answers at once from the last live list (stale
  * while it's read again in the background: older than 10 minutes, or a day when it's kept in `saved`); only when no
  * live list was ever read does a read wait on the harness. A load that fails or takes longer than 10 s keeps the last
- * live list; with none, it gives the fallback (`live: false`), tried again a minute later (the user, 2026-11-29: after
- * a restart the picker waited on a fresh Claude Code, then showed the built-in list without Fable).
+ * live list; with none, it gives the fallback (`live: false`) (the user, 2026-11-29: after a restart the picker waited
+ * on a fresh Claude Code, then showed the built-in list without Fable). Either way the next load waits a minute,
+ * doubling with jitter while loads keep failing, 30 minutes at most (the user, 2026-11-30: bounded retries with
+ * backoff and jitter); `refresh()`, asked for, goes at once.
  */
 export function cachedCatalog(
   load: (signal: AbortSignal) => Promise<Catalog>,
@@ -34,7 +45,7 @@ export function cachedCatalog(
   const ttl = o.saved ? KEPT_TTL_MS : TTL_MS;
   // Read from `saved` until there is one (a store whose folder isn't set yet has none).
   let last: SavedCatalog | null = null;
-  let fallbackUntil = 0;
+  const retry = retryGate(o, now);
   let pending: Promise<boolean> | null = null;
   const lastGood = (): SavedCatalog | null => {
     last ??= readSaved(o.saved);
@@ -45,10 +56,11 @@ export function cachedCatalog(
       const value = await withTimeout(load, o.timeoutMs ?? TIMEOUT_MS);
       last = { models: value.models, defaultModel: value.defaultModel, at: now() };
       writeSaved(o.saved, last);
+      retry.succeeded();
       return true;
     } catch {
       lastGood();
-      fallbackUntil = now() + RETRY_MS;
+      retry.failed();
       return false;
     } finally {
       pending = null;
@@ -65,14 +77,18 @@ export function cachedCatalog(
   const read = async (): Promise<CatalogRead> => {
     const l = lastGood();
     if (l) {
-      if (now() - l.at >= ttl) void refresh();
+      if (now() - l.at >= ttl && retry.ready()) void refresh();
       return answer(l);
     }
-    if (now() >= fallbackUntil) await refresh();
+    if (retry.ready()) await refresh();
     return answer(lastGood());
   };
   return Object.assign(read, { refresh });
 }
+
+/** When a failed load may be tried again. */
+const retryGate = (o: CatalogOpts, now: () => number) =>
+  backoff({ baseMs: RETRY_MS, capMs: RETRY_CAP_MS, now, ...(o.random ? { random: o.random } : {}) });
 
 /** `load`, told to stop and given up on after `ms` (a harness process must not be left running). */
 async function withTimeout(load: (signal: AbortSignal) => Promise<Catalog>, ms: number): Promise<Catalog> {

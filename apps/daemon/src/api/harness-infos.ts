@@ -1,3 +1,4 @@
+import { type Backoff, backoff, type Random } from "@ion/adapter-kit";
 import type { HarnessInfo } from "@ion/schema";
 
 type Entry = { info: HarnessInfo; at: number; reading?: Promise<void> };
@@ -11,11 +12,17 @@ const FIRST_WAIT_MS = 8000;
 /** How long a re-read is waited on at most (Task 2 re-review: one that hung left an agent doubted for good). */
 const REFRESH_MS = 20_000;
 
+/** After a failed read: 30 s, doubling with jitter while reads keep failing, 30 minutes at most. */
+const RETRY_MS = 30_000;
+const RETRY_CAP_MS = 30 * 60_000;
+
 /**
  * What each agent is (installed, signed in, its models), kept: asking an agent's CLI takes seconds (opencode's
  * sign-in check, Claude's model list). Every ask answers from what's known at once; one read longer ago than
  * `maxAgeMs` is read again in the background, and the next ask has the new answer. Only a fresh start waits, a few
- * seconds at most, for the first reads (Plan 22 Task 2: nothing waits on a CLI check after that).
+ * seconds at most, for the first reads (Plan 22 Task 2: nothing waits on a CLI check after that). A read that fails,
+ * first or later, isn't tried again on every ask: 30 s on, doubling with jitter to 30 minutes at most, meanwhile the
+ * last answer (or none) (the user, 2026-11-30: bounded retries with backoff and jitter).
  */
 export class HarnessInfos {
   private readonly answers = new Map<string, Entry>();
@@ -28,14 +35,31 @@ export class HarnessInfos {
   private readonly doubted = new Map<string, Promise<void>>();
   /** When the first reads began (the warm-up, or the first ask that waits on them). */
   private since: number | undefined;
+  /** Each agent's waits after failed reads. */
+  private readonly waits = new Map<string, Backoff>();
 
   constructor(
     private readonly ids: (() => string[]) | string[],
     private readonly load: (id: string) => Promise<HarnessInfo>,
-    private readonly o: { maxAgeMs: number; firstWaitMs?: number; now?: () => number } = {
+    private readonly o: { maxAgeMs: number; firstWaitMs?: number; now?: () => number; random?: Random } = {
       maxAgeMs: 5 * 60_000,
     },
   ) {}
+
+  private wait(id: string): Backoff {
+    let w = this.waits.get(id);
+    if (!w) {
+      w = backoff({
+        baseMs: RETRY_MS,
+        capMs: RETRY_CAP_MS,
+        minMs: 1000,
+        now: () => this.now(),
+        ...(this.o.random ? { random: this.o.random } : {}),
+      });
+      this.waits.set(id, w);
+    }
+    return w;
+  }
 
   private now(): number {
     return (this.o.now ?? Date.now)();
@@ -55,7 +79,8 @@ export class HarnessInfos {
     const ids = this.idList();
     for (const id of ids) {
       const e = this.answers.get(id);
-      if (!e || (this.now() - e.at > this.o.maxAgeMs && !e.reading)) void this.read(id);
+      const due = !e || (this.now() - e.at > this.o.maxAgeMs && !e.reading);
+      if (due && this.wait(id).ready()) void this.read(id);
     }
     return ids.map((id) => this.answers.get(id)?.info).filter((i): i is HarnessInfo => !!i);
   }
@@ -147,6 +172,7 @@ export class HarnessInfos {
 
   /** Keeps a read's answer unless a newer read's is kept already. */
   private keep(id: string, n: number, info: HarnessInfo): void {
+    this.wait(id).succeeded();
     if (n < (this.kept.get(id) ?? 0)) return;
     this.kept.set(id, n);
     this.answers.set(id, { info, at: this.now() });
@@ -167,7 +193,9 @@ export class HarnessInfos {
     const reading = this.load(id).then(
       (info) => this.keep(id, n, info),
       () => {
-        if (e) this.answers.set(id, { info: e.info, at: this.now() });
+        // The last answer stays, as old as it was: the wait decides when it's read again.
+        this.wait(id).failed();
+        if (e) this.answers.set(id, { info: e.info, at: e.at });
       },
     );
     if (e) e.reading = reading;

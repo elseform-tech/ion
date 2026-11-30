@@ -1,5 +1,5 @@
 import type { PluginRunState } from "./plugin-runs.js";
-import type { AdapterEvent } from "@ion/adapter-kit";
+import { type AdapterEvent, jitterDelay, withJitterAbove } from "@ion/adapter-kit";
 import { EV } from "@ion/schema";
 import type { EventStore } from "../store/index.js";
 export type Effort = "low" | "medium" | "high" | "max";
@@ -35,12 +35,16 @@ const NOT_EFFORT = new Set([
   "error_max_turns",
 ]);
 
-/** Full jitter: random(0, min(120 s, 2 s × 2^attempt)); the error's retry-after wins when it has one. */
+/**
+ * Full jitter: random(0, min(120 s, 2 s × 2^attempt)); the error's retry-after wins when it has one, with up to 20%
+ * more at random (the user, 2026-11-30: chats told the same retry-after don't all try again at once).
+ */
 export function backoffDelay(attempt: number, random: () => number, retryAfterS?: number): number {
   // A harness's retry-after wins, capped at 120 s like our own delays; a nonsense one is ignored.
   if (retryAfterS !== undefined && Number.isFinite(retryAfterS))
-    return Math.min(120, Math.max(0, retryAfterS));
-  return random() * Math.min(120, 2 * 2 ** attempt);
+    return withJitterAbove(Math.min(120, Math.max(0, retryAfterS)), random, 120);
+  // In seconds here: 2 s doubling, 120 s at most.
+  return jitterDelay(attempt, { baseMs: 2, capMs: 120, random });
 }
 
 /** One level up; null when already at max. No effort set counts as the harness default, and goes to high. */

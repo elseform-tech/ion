@@ -111,6 +111,24 @@ describe("ion's nightly check of its agents", () => {
     expect(upkept).toBe(2);
   });
 
+  // The user, 2026-11-30: bounded retries with backoff and jitter. The night's upkeep was marked on disk only: with its
+  // file unwritable it ran again at every look (each 5 minutes) all night.
+  it("reads the model lists once a night though its file can't be written", async () => {
+    let upkept = 0;
+    const upkeep = async () => {
+      upkept++;
+    };
+    const gone = join(realpathSync(mkdtempSync(join(tmpdir(), "ion-agent-checks-gone-"))), "missing");
+    const { checks, clock } = setup({ upkeep, config: nightly, dataDir: gone });
+    clock.now = at(24, "02:00");
+    await checks.tick();
+    clock.now = at(24, "02:05");
+    await checks.tick();
+    clock.now = at(24, "03:00");
+    await checks.tick();
+    expect(upkept).toBe(1);
+  });
+
   it("off by default", async () => {
     const { checks, smoked } = setup({});
     await checks.tick();

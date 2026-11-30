@@ -2,7 +2,9 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { seededRandom } from "@ion/adapter-kit";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { DenialReader, parseDenial } from "./denials.js";
 
 // The user, 2026-11-29: ion learns what its sandbox blocked from macOS's own log (the kernel's Sandbox entries, with
@@ -69,6 +71,89 @@ describe("the reader", () => {
     const at = starts;
     await new Promise((res) => setTimeout(res, 100));
     expect(starts).toBe(at);
+  });
+});
+
+// The user, 2026-11-30: bounded retries with backoff and jitter. The `log stream` reader was started again every second
+// for good when it kept failing (no `log`, a broken predicate).
+describe("the reader's restarts", () => {
+  /** A stream that ends when told, and how many were started. */
+  const fakes = () => {
+    const children: EventEmitter[] = [];
+    const spawnFake = () => {
+      const c = Object.assign(new EventEmitter(), { stdout: null, pid: undefined, kill: () => true });
+      children.push(c);
+      return c as never;
+    };
+    return { children, spawnFake };
+  };
+
+  it("waits longer each time it fails quickly, gives up for a while with one line, then tries again", () => {
+    vi.useFakeTimers();
+    try {
+      const { children, spawnFake } = fakes();
+      const lines: string[] = [];
+      const r = new DenialReader({
+        spawn: spawnFake,
+        random: seededRandom(3),
+        log: (l) => lines.push(l),
+      });
+      r.start();
+      const delays: number[] = [];
+      for (let i = 0; i < 5; i++) {
+        const before = children.length;
+        children.at(-1)!.emit("exit");
+        const t0 = Date.now();
+        vi.advanceTimersToNextTimer();
+        expect(children).toHaveLength(before + 1);
+        delays.push(Date.now() - t0);
+      }
+      // Bounded by min(5 min, 1 s × 2^n), and the 5th quick failure is the long wait.
+      delays.slice(0, 4).forEach((d, n) => expect(d).toBeLessThanOrEqual(1000 * 2 ** n));
+      expect(delays[4]).toBeGreaterThanOrEqual(0.8 * 30 * 60_000);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/sandbox denials/);
+      r.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts over from the short wait after the stream ran fine for a while", () => {
+    vi.useFakeTimers();
+    try {
+      const { children, spawnFake } = fakes();
+      const r = new DenialReader({ spawn: spawnFake, random: () => 1, log: () => {} });
+      r.start();
+      for (let i = 0; i < 3; i++) {
+        children.at(-1)!.emit("exit");
+        vi.advanceTimersToNextTimer();
+      }
+      // Ran 10 minutes, then stopped: the next wait is the first one again (1 s).
+      vi.advanceTimersByTime(10 * 60_000);
+      children.at(-1)!.emit("exit");
+      const t0 = Date.now();
+      vi.advanceTimersToNextTimer();
+      expect(Date.now() - t0).toBe(1000);
+      r.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never starts again once ion stops", () => {
+    vi.useFakeTimers();
+    try {
+      const { children, spawnFake } = fakes();
+      const r = new DenialReader({ spawn: spawnFake, random: () => 1, log: () => {} });
+      r.start();
+      children.at(-1)!.emit("exit");
+      r.stop();
+      vi.runAllTimers();
+      expect(children).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
