@@ -9,6 +9,7 @@ import { needsView } from "../views/needs.js";
 import { agentLabel } from "../adapters/registry.js";
 import { chatBrief, type FileStat } from "./brief.js";
 import { endedOnLimit } from "./limit-end.js";
+import { backoffDelay } from "./retry.js";
 
 /**
  * Recovery for chats ions start (Plan 26 Task 3g, 2026-11-30; the user: "if there are problem with one worker thread,
@@ -120,7 +121,12 @@ export type RecoverDeps = {
   interrupt: (runId: string) => Promise<void>;
   stallMs?: number;
   now?: () => number;
+  /** Between recoveries: waits `s` seconds (tests: none); `random` for its jitter. */
+  sleep?: (s: number) => Promise<void>;
+  random?: () => number;
 };
+
+const sleepFor = (s: number) => new Promise<void>((r) => setTimeout(r, s * 1000).unref?.());
 
 /** Takes worker chats' broken runs up again on the next agent, and stops a run that makes no progress. */
 export class Recoveries {
@@ -205,6 +211,10 @@ export class Recoveries {
 
   /** The chat goes on the next ready agent it hasn't run on for this task, or says why it can't. */
   private async goOn(chatId: string, o: { why: string; status: string }): Promise<void> {
+    if (!this.pending.has(chatId)) return;
+    // Bounded, with backoff (the user, 2026-11-30): full jitter, 2 s × 2^n capped at 120 s, n the task's recoveries.
+    const n = sinceTask(this.d.store.read({ chatId })).filter((e) => dataOf(e).kind === "recovered").length;
+    await (this.d.sleep ?? sleepFor)(backoffDelay(n, this.d.random ?? Math.random));
     if (!this.pending.has(chatId)) return;
     const events = this.d.store.read({ chatId });
     const tried = new Set(
