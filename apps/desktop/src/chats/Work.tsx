@@ -64,7 +64,7 @@ const ION_TOOL_HOVER: Record<string, string> = {
 
 /** A step's hover: what one of ion's tools read, else nothing. */
 const stepHover = (raw: string): string | undefined => {
-  const ion = /^(?:mcp__ion__|ion__)(.+)$/.exec(stripControl(raw))?.[1];
+  const ion = ionTool(stripControl(raw));
   return ion ? ION_TOOL_HOVER[ion] : undefined;
 };
 
@@ -82,13 +82,19 @@ const WEB_TOOLS: Record<string, string> = {
  * A step's name as shown: without its MCP server's prefix (`mcp__<server>__`, or ACP's `ion__` for ion's own), and
  * ion's own tools in words.
  */
+/**
+ * One of ion's own tools: `mcp__ion__<tool>` or ACP's `ion__<tool>`; its tool's name, else null. Not opencode's
+ * `ion_<tool>`: a step carries no server, and an opencode plugin's tool may be named that (commit review, 2026-11-30),
+ * so it keeps its name until steps say their server.
+ */
+function ionTool(name: string): string | null {
+  return /^(?:mcp__ion__|ion__)(.+)$/.exec(name)?.[1] ?? null;
+}
+
 export function stepName(raw: string): string {
   const name = stripControl(raw);
-  const ion = /^(?:mcp__ion__|ion__)(.+)$/.exec(name)?.[1];
+  const ion = ionTool(name);
   if (ion) return ION_TOOLS[ion] ?? ion;
-  // opencode names a server's tool `<server>_<tool>`: one of ion's own by its name (Plan 27 live check, 2026-11-30).
-  const oc = /^ion_(.+)$/.exec(name)?.[1];
-  if (oc && Object.hasOwn(ION_TOOLS, oc)) return ION_TOOLS[oc]!;
   if (Object.hasOwn(WEB_TOOLS, name)) return WEB_TOOLS[name]!;
   return name.replace(/^mcp__.+?__(?=[^_])/, "").trim() || "Tool";
 }
@@ -122,7 +128,9 @@ const ToolRow = memo(function ToolRow({ s, live }: { s: ToolStep; live: boolean 
   const [open, setOpen] = useState(false);
   const running = live && s.ok === undefined;
   const { name, summary } = stepText(s);
-  const Icon = s.ok === false ? CircleAlert : (ICONS[s.toolKind] ?? Wrench);
+  // One of ion's own tools has the lab's plug, whatever kind its agent says it is.
+  const kind = ionTool(stripControl(s.name)) ? "mcp" : s.toolKind;
+  const Icon = s.ok === false ? CircleAlert : (ICONS[kind] ?? Wrench);
   let state = s.ok === false ? "err" : "ok";
   if (running) state = "run";
   return (
