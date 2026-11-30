@@ -411,6 +411,26 @@ describe("refreshing", () => {
     },
   );
 
+  // The user, 2026-11-30: bounded retries with backoff and jitter. While the sign-in couldn't be reached, every request
+  // through the server asked it for a new token again; now they fail fast with "can't reach" between backed-off tries.
+  it("while the sign-in can't be reached, requests fail fast and refreshes back off", async () => {
+    let now = Date.now();
+    const { oauth, fake } = await signedIn(
+      { expiresIn: 30, refresh: "429" },
+      { now: () => now, random: () => 1 },
+    );
+    now += 31_000;
+    expect(await oauth.freshToken("linear")).toBeNull();
+    const tried = fake.refreshes();
+    for (let i = 0; i < 20; i++) expect(await oauth.freshToken("linear")).toBeNull();
+    expect(fake.refreshes()).toBe(tried);
+    expect(await oauth.status("linear")).toBe("can't reach");
+    // Waits are bounded: after 10 minutes at most it's asked again.
+    now += 10 * 60_000;
+    expect(await oauth.freshToken("linear")).toBeNull();
+    expect(fake.refreshes()).toBe(tried + 1);
+  });
+
   // Task review, 2026-11-20 (M1): the new token is used even if it couldn't be kept.
   it("a refreshed token that can't be kept is still used, and Sign in again is said once", async () => {
     const inner = memorySecrets();

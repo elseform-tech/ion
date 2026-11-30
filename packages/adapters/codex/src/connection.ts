@@ -2,6 +2,7 @@ import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import {
+  jitterDelay,
   agentEnv,
   type Catalog,
   createRpc,
@@ -186,6 +187,13 @@ async function listHooks(rpc: Rpc, cwd: string): Promise<{ ion: HookEntry[]; you
  */
 const HIDE_GATE = ["-c", 'shell_environment_policy.set.ION_GATE_URL=""'];
 
+/**
+ * The wait before starting Codex again when it didn't take ion's hook: none for the start that learns its trust, then
+ * 0.5 s doubling with jitter, 2 s at most (the user, 2026-11-30: bounded retries with backoff and jitter).
+ */
+const gateWait = (attempt: number) =>
+  attempt < 2 ? 0 : jitterDelay(attempt - 2, { baseMs: 500, capMs: 2000, minMs: 100 });
+
 /** A hook Codex will run: trusted and on. */
 const on = (h: HookEntry) => h.trustStatus === "trusted" && h.enabled;
 /** Whether the last start with ion's gate has ion's after-tool hook running too (Codex trusted it). */
@@ -202,6 +210,8 @@ async function withGate(l: Launch, cwd: string, env: Record<string, string>, ext
   const cacheKey = `${l.bin} ${l.prefix.join(" ")} ${hookCommand()}`;
   let off = turnedOff.get(cacheKey) ?? [];
   for (let attempt = 0; attempt < 3; attempt++) {
+    const wait = gateWait(attempt);
+    if (wait) await new Promise((r) => setTimeout(r, wait));
     const args = [...hookArgs(trusted.get(cacheKey) ?? [], off), ...HIDE_GATE, ...extra];
     const io = spawnAppServer(l, args, env);
     const { ion, yours } = await within(l, io, async () => {
