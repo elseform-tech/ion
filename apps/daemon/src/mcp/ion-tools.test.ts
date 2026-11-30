@@ -271,6 +271,12 @@ describe("ion tools", () => {
     expect(await c.callTool({ name: "open_needs", arguments: { projectId: "app" } })).toMatchObject(
       NOT_ALLOWED,
     );
+    // chat_list (Plan 26 Task 3): its own chats only.
+    expect(text(await c.callTool({ name: "chat_list", arguments: {} }))).toContain('"Two"');
+    expect(text(await c.callTool({ name: "chat_list", arguments: {} }))).not.toContain('"One"');
+    expect(await c.callTool({ name: "chat_list", arguments: { projectId: "app" } })).toMatchObject(
+      NOT_ALLOWED,
+    );
     await c.close();
   });
 
@@ -373,6 +379,7 @@ describe("ion tools", () => {
       );
       expect((await r.listTools()).tools.map((t) => t.name).sort()).toEqual([
         "chat_history",
+        "chat_list",
         "decisions",
         "memory_index",
         "memory_read",
@@ -395,6 +402,7 @@ describe("ion tools", () => {
     const names = (await c.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
       "chat_history",
+      "chat_list",
       "decisions",
       "memory_forget",
       "memory_index",

@@ -28,6 +28,7 @@ import { addHookWith, registerHookTool } from "./ion-hook-tool.js";
 import type { Confirm } from "../ions/confirms.js";
 import { guard, ok, q } from "./result.js";
 import { registerMemoryTools } from "./memory-tools.js";
+import { registerChatList } from "./ion-chat-list.js";
 import { CHECK_ION, registerCheckTool } from "./check-tool.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { ionCaller, ionMemory, leastIonMemory } from "../memory/switch.js";
@@ -194,6 +195,7 @@ const idsOf = (ion: Ion, projectId?: string) =>
 
 function chatTools(server: McpServer, ion: Ion): void {
   const { db } = ion.d;
+  registerChatList(server, { db, ids: (p) => idsOf(ion, p), chats: () => rememberedChats(db) });
   server.registerTool(
     "search_chats",
     {
