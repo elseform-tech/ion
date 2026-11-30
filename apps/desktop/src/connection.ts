@@ -7,7 +7,11 @@ type Deps = {
   /** Where the daemon is now (it changes when ion restarts), or null when it isn't running. */
   info: () => Promise<DaemonInfo | null>;
   connect: (info: DaemonInfo) => Promise<IonClient>;
+  /** The first wait before trying again (2 s); it doubles with jitter up to `capMs` (30 s). */
   retryMs?: number;
+  capMs?: number;
+  /** The jitter (tests: fixed). */
+  random?: () => number;
   /**
    * Starts ion when it isn't running (the app: Plan 21), once; false when it can't. Absent (a browser): never.
    */
@@ -17,8 +21,10 @@ type Deps = {
 };
 
 /**
- * The app's link to the daemon. While ion isn't running it's "down" and tries again every 2 s, re-reading where
- * the daemon is each time; when the connection closes (ion stopped or restarted) it goes down and starts again.
+ * The app's link to the daemon. While ion isn't running it's "down" (its screen says so, with Retry) and tries again,
+ * re-reading where the daemon is each time: after 2 s, the wait doubling with jitter up to 30 s (the user,
+ * 2026-11-30: bounded retries with backoff and jitter), back to 2 s once it's up. When the connection closes (ion
+ * stopped or restarted) it goes down and starts again.
  */
 export class IonConnection {
   state: ConnState = "connecting";
@@ -29,6 +35,8 @@ export class IonConnection {
   /** When ion was started from here (once), while it may still be starting. */
   private startedAt: number | null = null;
   private triedStart = false;
+  /** Tries that failed in a row (the wait doubles with each). */
+  private failures = 0;
 
   constructor(private readonly d: Deps) {}
 
@@ -85,6 +93,7 @@ export class IonConnection {
         this.set("down", null);
         this.retry();
       });
+      this.failures = 0;
       this.set("up", client);
     } catch {
       this.set(this.notRunning(), null);
@@ -95,6 +104,10 @@ export class IonConnection {
   private retry(): void {
     if (this.stopped) return;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.attempt(), this.d.retryMs ?? 2000);
+    // Full jitter: random × min(cap, base × 2^n); half the base at least, so it never spins.
+    const base = this.d.retryMs ?? 2000;
+    const ceiling = Math.min(this.d.capMs ?? 30_000, base * 2 ** Math.min(30, this.failures++));
+    const wait = Math.max(base / 2, (this.d.random ?? Math.random)() * ceiling);
+    this.timer = setTimeout(() => void this.attempt(), wait);
   }
 }
