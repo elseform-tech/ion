@@ -132,9 +132,7 @@ const ToolRow = memo(function ToolRow({ s, live }: { s: ToolStep; live: boolean 
   const [open, setOpen] = useState(false);
   const running = live && s.ok === undefined;
   const { name, summary } = stepText(s);
-  // One of ion's own tools has the lab's plug, whatever kind its agent says it is.
-  const kind = ionTool(stripControl(s.name)) ? "mcp" : s.toolKind;
-  const Icon = s.ok === false ? CircleAlert : (ICONS[kind] ?? Wrench);
+  const Icon = s.ok === false ? CircleAlert : (ICONS[s.toolKind] ?? Wrench);
   let state = s.ok === false ? "err" : "ok";
   if (running) state = "run";
   return (
