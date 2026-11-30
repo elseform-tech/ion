@@ -1,4 +1,5 @@
 import { clockOf, EV, type NewEvent } from "@ion/schema";
+import { seededRandom } from "@ion/adapter-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Decisions } from "../decisions/index.js";
 import { NeedsService } from "../needs/index.js";
@@ -342,6 +343,38 @@ describe("Handoffs", () => {
     handoffs = make();
     await vi.advanceTimersByTimeAsync(121_000);
     expect(started.map((s) => [s.chatId, s.harness])).toEqual([["c1", "claude-code"]]);
+  });
+
+  // The user, 2026-11-30: bounded retries with backoff and jitter. After a restart every chat whose reset passed while
+  // ion was down went on at the same moment (5 s after the start): now each a few seconds apart at random.
+  it("chats whose resets passed while ion was down go on spread apart, not all at once", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const chats = ["c1", "c2", "c3", "c4"];
+    for (const c of chats) {
+      hitLimit(c, "claude-code", new Date(Date.now() + 60_000).toISOString());
+      const n = await vi.waitFor(() => {
+        const open = needs.open(c)[0];
+        if (!open) throw new Error("not asked yet");
+        return open;
+      });
+      await handoffs.answer(n.needId, 2, "chat");
+    }
+    handoffs.stop();
+    vi.setSystemTime(Date.now() + 10 * 60_000); // ion was down past the resets
+    waits = new Waits();
+    handoffs = new Handoffs({ ...depsOf(), random: seededRandom(4) });
+    const at: number[] = [];
+    const t0 = Date.now();
+    for (let i = 0; i < 40 && started.length < chats.length; i++) {
+      await vi.advanceTimersByTimeAsync(1000);
+      while (at.length < started.length) at.push(Date.now() - t0);
+    }
+    expect(started.map((s) => s.chatId).sort()).toEqual(chats);
+    expect(new Set(at).size).toBeGreaterThan(1);
+    for (const t of at) {
+      expect(t).toBeGreaterThanOrEqual(5000);
+      expect(t).toBeLessThanOrEqual(36_000);
+    }
   });
 
   // Live check, 2026-11-22: the question box's "Something else" goes to the agent offered, with ion's brief.

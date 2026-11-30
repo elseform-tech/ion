@@ -33,6 +33,11 @@ type Hit = { resetsAt?: string; request?: string };
 const RECHECKS = 3;
 /** A wait already past when ion starts goes on this long after. */
 const START_GRACE_MS = 5000;
+/**
+ * Chats whose resets passed while ion was down go on spread over this much more, at random, not all at once (the
+ * user, 2026-11-30: bounded retries with backoff and jitter).
+ */
+const START_SPREAD_MS = 30_000;
 
 type Deps = {
   store: EventStore;
@@ -50,6 +55,8 @@ type Deps = {
   changed: (chatId: string) => Promise<FileStat[]>;
   waits: Waits;
   now?: () => Date;
+  /** The spread of chats going on after a restart (tests: seeded). */
+  random?: () => number;
   /** A chat's hold lifted without a run going on (a handoff that couldn't start): its queue may go on. */
   released?: (chatId: string) => void;
   /** Settings → Agents, "When an agent hits its limit": ask you (the default), continue on the next agent, or wait. */
@@ -504,13 +511,14 @@ export class Handoffs {
 
   /**
    * At ion's start: chats still waiting for a reset (nothing sent there since) wait again; one already past goes on a
-   * few seconds after (once ion listens: its runs reach ion's tools).
+   * few seconds after (once ion listens: its runs reach ion's tools), each at its own random moment in the next 30 s.
    */
   private resume(): void {
-    const soonest = new Date(this.now().getTime() + START_GRACE_MS).toISOString();
+    const random = this.d.random ?? Math.random;
     for (const c of chatsView.list(this.d.db).filter((x) => !x.archived)) {
       const d = this.waitingOf(c.chatId);
-      if (d) this.takeUp(c.chatId, d, soonest);
+      const soonest = this.now().getTime() + START_GRACE_MS + random() * START_SPREAD_MS;
+      if (d) this.takeUp(c.chatId, d, new Date(soonest).toISOString());
     }
   }
 

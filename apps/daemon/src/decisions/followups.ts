@@ -1,3 +1,4 @@
+import { jitterDelay } from "@ion/adapter-kit";
 import { EV } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import { endedOnLimit } from "../runs/limit-end.js";
@@ -5,7 +6,12 @@ import type { EventStore } from "../store/index.js";
 
 const BUSY = "This chat is already running";
 /** A waiting answer that reads busy is tried again this often, this many times (then on the next run's end). */
-const RETRY_MS = 250;
+/**
+ * A busy chat is tried again 20 times at most, after waits from 50 ms doubling with jitter, 250 ms at most each (5 s in
+ * all at most; the user, 2026-11-30: bounded retries with backoff and jitter).
+ */
+const RETRY_MS = 50;
+const RETRY_CAP_MS = 250;
 const RETRIES = 20;
 
 /** Your answer on its way back into a chat: the message, what the judge treats as your request, and the agent. */
@@ -99,7 +105,8 @@ export class FollowUps {
     const n = (this.tries.get(chatId) ?? 0) + 1;
     if (n > RETRIES) return void this.tries.delete(chatId);
     this.tries.set(chatId, n);
-    setTimeout(() => void this.drain(chatId), RETRY_MS).unref?.();
+    const wait = jitterDelay(n - 1, { baseMs: RETRY_MS, capMs: RETRY_CAP_MS, minMs: 10 });
+    setTimeout(() => void this.drain(chatId), wait).unref?.();
   }
 
   /** The chat's run ended: send its next waiting answer (one; the run it starts makes the chat busy again). */
