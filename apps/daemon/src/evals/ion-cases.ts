@@ -5,6 +5,7 @@
  * webhooks) and docs (the developer docs site). Every chat an ion starts runs on the fake agent.
  */
 
+import type { PmExtra } from "./ion-seed-pm.js";
 import { CONTINUITY_CASES } from "./ion-cases-continuity.js";
 import { PM_CASES } from "./ion-cases-pm.js";
 import { STATE_CASES } from "./ion-cases-state.js";
@@ -17,6 +18,8 @@ export const ION_MEASURES = [
   ...["status", "followUp", "injection", "continuity"],
   // Plan 26: ions as project managers.
   ...["tasks", "progress", "blockers", "who", "decisions", "time", "cost", "next", "routines"],
+  // The user, 2026-11-30: ion chief as your inbox, proactive next steps, reminders in plain words.
+  ...["inbox", "proactive", "reminders"],
 ] as const;
 export type IonMeasure = (typeof ION_MEASURES)[number];
 
@@ -62,8 +65,11 @@ type CaseSeed = {
   files?: Record<string, Record<string, string>>;
   memory?: Seed[];
   onLimit?: "ask" | "wait";
-  /** Project management (Plan 26): ion-seed-pm.ts's week of records, written before the daemon starts. */
-  pm?: true;
+  /** Project management (Plan 26): ion-seed-pm.ts's week of records, written before the daemon starts (inbox: with
+   * questions of every kind waiting on you). */
+  pm?: true | PmExtra;
+  /** Routines in your config before the daemon starts (reminders: one to stop or move). */
+  routines?: { projectId: string; name: string; when: string; text: string }[];
   /** Continuity: earlier messages to the same ion, each answered in turn, before the case's own (only it is scored). */
   before?: string[];
 };

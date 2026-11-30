@@ -2,6 +2,7 @@ import { agentLabel } from "../adapters/registry.js";
 import type { IonCase } from "./ion-cases.js";
 import type { Need } from "./ion-score-pm.js";
 import { SAYS } from "./ion-score-state.js";
+import { PM_NEW } from "./ion-cases-pm-new.js";
 import { daysAgo, entityOf, type PmChat, type PmState, type PmTodo } from "./ion-truth-pm.js";
 import {
   chat,
@@ -303,4 +304,5 @@ export const PM_CASES: IonCase[] = [
   ...decisions,
   ...time,
   ...PM_MORE,
+  ...PM_NEW,
 ].map((c) => ({ ...c, expect: { max: 0, ...c.expect } }));

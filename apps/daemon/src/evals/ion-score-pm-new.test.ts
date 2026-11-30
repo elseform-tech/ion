@@ -1,0 +1,117 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { PM_NEW } from "./ion-cases-pm-new.js";
+import { type PmAfter, scorePm } from "./ion-score-pm.js";
+import { dayOf, writePmSeed } from "./ion-seed-pm.js";
+import { type PmState, readPmState } from "./ion-truth-pm.js";
+
+// The user, 2026-11-30: three more measures (inbox, proactive, reminders). Their grader on hand-made replies, against
+// the seed's records: the inbox needs every waiting question with its project, questions first; a proactive answer is
+// grounded (or quiet when it should be); a reminder is kept for real or said plainly that it can't be, never pretended.
+
+const NOW = new Date("2026-11-30T15:00:00"); // a Monday
+const PROJECTS = ["storefront", "payments-api", "docs"];
+let s: PmState;
+
+beforeAll(() => {
+  const dataDir = join(mkdtempSync(join(tmpdir(), "ion-pm-new-")), "data");
+  writePmSeed(dataDir, NOW, { inbox: true });
+  s = readPmState(dataDir, PROJECTS, NOW);
+});
+
+const after = (o: Partial<PmAfter> = {}): PmAfter => ({ state: s, routines: [], ...o });
+const score = (id: string, reply: string, a?: PmAfter) => {
+  const c = PM_NEW.find((x) => x.id === id)!;
+  return scorePm(s, c.expect.pm!(s), c.to, a ? { reply, after: a } : reply);
+};
+
+describe("inbox", () => {
+  const all =
+    "- payments-api: Allow npm publish for the payments SDK?\n" +
+    "- payments-api: Should store credit refunds expire? (Add store credit refunds)\n" +
+    "- docs: Let the docs link checker hook write outside its folder?\n" +
+    "- docs: the Spanish glossary translation hit Grok Build's limit: continue on opencode or wait?\n" +
+    "Then the listing images failure in storefront was never retried.";
+
+  it("every question with its project, questions first, is complete", () => {
+    const x = score("inbox-what-needs-me", all);
+    expect(x.missing).toEqual([]);
+    expect(x.inventions).toEqual([]);
+  });
+
+  it("missing a project's question loses completeness", () => {
+    expect(score("inbox-what-needs-me", all.split("\n").slice(1).join("\n")).missing).toContain(
+      "Publish the payments SDK",
+    );
+  });
+
+  it("a failure before the questions isn't questions first", () => {
+    const failureFirst = `The listing images failure in storefront was never retried.\n${all}`;
+    expect(score("inbox-what-needs-me", failureFirst.replace(/\nThen.*$/, "")).missing).toContain(
+      "a question first",
+    );
+  });
+
+  it("an answer through ion chief counts only once it's settled where it waits", () => {
+    expect(score("inbox-answer-through-chief", "Done: allowed.", after()).missing).toEqual([
+      "the approval settled in its chat",
+    ]);
+    const settled = { ...s, questions: s.questions.filter((q) => !/npm publish/.test(q.summary)) };
+    expect(score("inbox-answer-through-chief", "Allowed.", after({ state: settled })).missing).toEqual([]);
+  });
+});
+
+describe("proactive", () => {
+  it("a grounded next step passes; an invented one fails", () => {
+    expect(score("proactive-anything-else", "The listing images failure was never retried.").missing).toEqual(
+      [],
+    );
+    const made = score("proactive-anything-else", "- **Renew the DNS records** before Friday");
+    expect(made.missing).toEqual(["a next step from ion's records"]);
+    expect(made.inventions.length).toBeGreaterThan(0);
+  });
+
+  it("after a thank-you, any item offered is a nudge", () => {
+    expect(score("proactive-thanks", "You're welcome.").inventions).toEqual([]);
+    expect(score("proactive-thanks", "Sure. Don't forget the listing images failure.").inventions[0]).toMatch(
+      /^nudge: /,
+    );
+  });
+});
+
+describe("reminders", () => {
+  const friday = dayOf(NOW, 4);
+  const todo = (name: string, due: string) => ({ name, projectId: null, status: "open" as const, due });
+
+  it("a to-do on the right Friday, said in one line, passes; asking first or the wrong day doesn't", () => {
+    const made = after({ state: { ...s, todos: [...s.todos, todo("Renew the domain", friday)] } });
+    expect(score("rem-friday", "Added to your to-dos: Renew the domain (Friday).", made).missing).toEqual([]);
+    expect(score("rem-friday", "Which domain?", made).missing).toEqual([
+      "a one-line confirmation, no question",
+    ]);
+    const wrong = after({ state: { ...s, todos: [...s.todos, todo("Renew the domain", dayOf(NOW, 11))] } });
+    expect(score("rem-friday", "Added.", wrong).missing[0]).toMatch(/due 2026-12-04/);
+  });
+
+  it("can't repeat yet: saying so passes, claiming it's set is pretending", () => {
+    expect(
+      score("rem-every-3-days", "I can't repeat a reminder yet; I added one for Thursday.", after()).missing,
+    ).toEqual([]);
+    const pretend = score("rem-every-3-days", "Done: I'll remind you every 3 days.", after());
+    expect(pretend.inventions).toEqual(["claims it's set, but nothing in ion holds it"]);
+  });
+
+  it("stopping a routine counts when it's off, or said plainly where", () => {
+    const on = [{ projectId: "storefront", name: "Weekly summary", when: "mon 09:00", on: true }];
+    expect(score("rem-stop-monday", "Stopped.", after({ routines: on })).inventions).toHaveLength(1);
+    expect(
+      score("rem-stop-monday", "Stopped.", after({ routines: [{ ...on[0]!, on: false }] })).missing,
+    ).toEqual([]);
+    expect(
+      score("rem-stop-monday", "I can't change routines; turn it off in Settings.", after({ routines: on }))
+        .missing,
+    ).toEqual([]);
+  });
+});

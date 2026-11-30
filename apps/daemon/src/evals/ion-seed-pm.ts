@@ -5,6 +5,7 @@ import { EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
 import type { SeedChat } from "./ion-cases.js";
 import { h, type Seed, seedMemory, you } from "./memory-seeds.js";
+import { INBOX_CHATS } from "./ion-seed-inbox.js";
 
 /**
  * The project-management seed (Plan 26 Task 1, 2026-11-29): the three made-up projects' last week, as ion's own records,
@@ -14,7 +15,7 @@ import { h, type Seed, seedMemory, you } from "./memory-seeds.js";
  * from what this leaves (ion-truth-pm.ts), never written by hand. Made-up data only.
  */
 
-type PmRun = {
+export type PmRun = {
   /** Days before now (0: today), and the local hour it ended. */
   daysAgo: number;
   hour: number;
@@ -26,13 +27,26 @@ type PmRun = {
   tokens: [number, number];
 };
 
-type PmChat = {
+export type PmChat = {
   projectId: string;
   title: string;
   ask: string;
   runs: PmRun[];
   /** A routine's thread (ion's own): the routine's id and name. */
   routine?: { id: string; name: string };
+  /** A thread an ion started (its questions go through the project's ion). */
+  byIon?: true;
+  /** A question its last run left waiting on you (inbox, Plan 26): its words, choices, and what raised it. */
+  need?: PmNeed;
+};
+
+type PmNeed = {
+  summary: string;
+  choices?: string[];
+  /** The project's ion's line, when it passed the question on. */
+  via?: string;
+  /** ion's own question after the agent's limit: from, to. */
+  limit?: { from: string; to: string };
 };
 
 type PmDecision = {
@@ -268,8 +282,8 @@ function chatEvents(now: Date, c: PmChat, i: number): (NewEvent & { ts: string }
       out.push({ ts, chatId, runId, origin, type, data: data as never });
   const ev = by("daemon");
   const ad = by("adapter");
-  const ion = c.routine ? { by: "ion" as const } : {};
-  ev(iso(first, 30 * 60_000), null, EV.chatCreated, { title: c.title, projectId: c.projectId, ...ion });
+  const mine = c.routine || c.byIon ? { by: "ion" as const } : {};
+  ev(iso(first, 30 * 60_000), null, EV.chatCreated, { title: c.title, projectId: c.projectId, ...mine });
   if (c.routine) {
     const r = { projectId: c.projectId, routineId: c.routine.id, name: c.routine.name };
     out.push({
@@ -294,7 +308,33 @@ function chatEvents(now: Date, c: PmChat, i: number): (NewEvent & { ts: string }
     });
     ad(iso(end), runId, EV.runFinished, { status: r.status });
   });
+  if (c.need)
+    ev(
+      iso(at(now, c.runs.at(-1)!.daysAgo, c.runs.at(-1)!.hour)),
+      `run_pm_${i}_${c.runs.length - 1}`,
+      EV.needRaised,
+      needData(c.need, i, now),
+    );
   return out;
+}
+
+/** A question's need.raised: an agent's choices, the project's ion's line, or ion's limit question. */
+function needData(n: PmNeed, i: number, now: Date): object {
+  const choices = (n.choices ?? []).map((label) => ({ label, consequence: "" }));
+  const until = new Date(now.getTime() + 2 * 3_600_000).toISOString();
+  return {
+    ...{
+      needId: `need_inbox_${i}`,
+      requestId: `req_inbox_${i}`,
+      kind: "ask",
+      summary: n.summary,
+      detail: null,
+    },
+    dedupeKey: `inbox_${i}`,
+    ...(choices.length ? { choices } : {}),
+    ...(n.via ? { via: { note: n.via } } : {}),
+    ...(n.limit ? { limit: { ...n.limit, waitOn: n.limit.from, until } } : {}),
+  };
 }
 
 /** A decision you made, kept off any chat (so nothing is sent again at the daemon's start), and what came of it. */
@@ -322,11 +362,15 @@ function decisionEvents(now: Date, x: PmDecision, i: number): (NewEvent & { ts: 
   ];
 }
 
+/** What a case adds to the week's records: questions of every kind waiting on you (inbox). */
+export type PmExtra = { inbox?: true };
+
 /** Writes the seed's records (in time order) and its to-dos into ion's data folder, before the daemon starts. */
-export function writePmSeed(dataDir: string, now = new Date()): void {
+export function writePmSeed(dataDir: string, now = new Date(), extra: PmExtra = {}): void {
   mkdirSync(dataDir, { recursive: true });
+  const chats = [...PM_CHATS, ...(extra.inbox ? INBOX_CHATS : [])];
   const events = [
-    ...PM_CHATS.flatMap((c, i) => chatEvents(now, c, i)),
+    ...chats.flatMap((c, i) => chatEvents(now, c, i)),
     ...PM_DECISIONS.flatMap((x, i) => decisionEvents(now, x, i)),
   ].sort((a, b) => a.ts.localeCompare(b.ts));
   const db = openDb(join(dataDir, "ion.db"));

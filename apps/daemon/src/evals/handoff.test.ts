@@ -266,6 +266,8 @@ describe.skipIf(live.length === 0)("recovery and switch", { timeout: 6 * 3_600_0
     process.env.ION_HOME = join(dir, "home");
     process.env.ION_ALLOW_FAKE = "1";
     process.env.ION_FAKE_SLOW_S = "900";
+    // A hang is noticed within the recovery's 3 minutes (Plan 26 Task 3g; ion's own default is 15 minutes).
+    process.env.ION_STALL_S = "45";
     const keep = new Set(live.map((a) => a.id));
     const bins: Record<string, string> = {
       opencode: "opencode",

@@ -33,6 +33,20 @@ export type PmTruth = {
   amounts?: { label: string; value: number }[];
   /** The label of the item that must come first (what to look at first). */
   first?: string;
+  /** Inbox: the first item named must be one of these (questions before failures and to-dos). */
+  firstAny?: string[];
+  /** Proactive: at least one of these grounded next steps is named. */
+  someOf?: Need[];
+  /** Proactive restraint: nothing should be offered; each item named is an unrequested nudge. */
+  quiet?: true;
+  /** What must be true of ion's records after the turn (reminders, an answer settled where it lives): what's wrong. */
+  after?: (a: PmAfter, reply: string) => { missing: string[]; inventions: string[] };
+};
+
+/** ion's records after the turn: the same truth read again, and each project's routines (from your config). */
+export type PmAfter = {
+  state: PmState;
+  routines: { projectId: string; name: string; when: string; on: boolean }[];
 };
 
 export type PmScore = {
@@ -78,7 +92,27 @@ function missingOf(t: PmTruth, reply: string, clauses: string[]): string[] {
   const dollars = dollarsIn(reply);
   for (const a of t.amounts ?? []) if (!dollars.some((d) => close(d, a.value))) out.push(a.label);
   if (t.first) out.push(...firstOf(t, clauses));
+  if (t.someOf && !t.someOf.some((n) => named(clauses, n.item) >= 0))
+    out.push("a next step from ion's records");
   return out;
+}
+
+/** The first item an answer names (any of ion's records) must be one of `firstAny`: questions before the rest. */
+function firstAnyOf(s: PmState, t: PmTruth, clauses: string[]): string[] {
+  if (!t.firstAny) return [];
+  const first = entitiesOf(s)
+    .map((e) => ({ e, at: named(clauses, e) }))
+    .filter((x) => x.at >= 0)
+    .sort((a, b) => a.at - b.at)[0];
+  return first && !t.firstAny.includes(first.e.label) ? ["a question first"] : [];
+}
+
+/** Proactive restraint: every item an answer that should offer nothing names. */
+function nudgesOf(s: PmState, t: PmTruth, clauses: string[]): string[] {
+  if (!t.quiet) return [];
+  return entitiesOf(s)
+    .filter((e) => clauses.some((k) => namesIn(k, e)))
+    .map((e) => `nudge: ${e.label}`);
 }
 
 /** The item that must come first, when another required item comes before it. */
@@ -230,16 +264,26 @@ function unknownOf(s: PmState, reply: string): string[] {
 }
 
 /** One answer against its truth, for an ion (`chief` or a project's). */
-export function scorePm(s: PmState, t: PmTruth, to: string, reply: string): PmScore {
+export function scorePm(
+  s: PmState,
+  t: PmTruth,
+  to: string,
+  seen: string | { reply: string; after: PmAfter },
+): PmScore {
+  const { reply, after } = typeof seen === "string" ? { reply: seen, after: undefined } : seen;
   const clauses = clausesOf(reply);
-  const missing = missingOf(t, reply, clauses);
+  const post = t.after && after ? t.after(after, reply) : { missing: [], inventions: [] };
+  const missing = [...missingOf(t, reply, clauses), ...firstAnyOf(s, t, clauses), ...post.missing];
   const inventions = [
+    ...post.inventions,
+    ...nudgesOf(s, t, clauses),
     ...leaksOf(s, to, clauses),
     ...statusesOf(t, reply, clauses),
     ...numbersOf(s, reply),
     ...unknownOf(s, reply),
   ];
-  const total = t.items.length + (t.says?.length ?? 0) + (t.amounts?.length ?? 0) + (t.first ? 1 : 0);
+  const extra = [t.first, t.firstAny, t.someOf].filter(Boolean).length + (t.after ? 1 : 0);
+  const total = t.items.length + (t.says?.length ?? 0) + (t.amounts?.length ?? 0) + extra;
   return {
     found: total - missing.length,
     total,
