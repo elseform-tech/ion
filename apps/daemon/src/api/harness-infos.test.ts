@@ -11,6 +11,8 @@ const info = (id: string, n: number): HarnessInfo => ({
   defaultModel: null,
 });
 
+const settle = () => new Promise((r) => setTimeout(r, 2));
+
 // The user, 2026-11-18: the model picker waited on every agent's CLI (Claude's model list is slow).
 describe("HarnessInfos", () => {
   it("answers from what it knows at once, and reads again in the background once it's old", async () => {
@@ -144,5 +146,45 @@ describe("HarnessInfos", () => {
     const t0 = Date.now();
     expect((await infos.soon(100)).map((h) => h.id)).toEqual(["a"]);
     expect(Date.now() - t0).toBeLessThan(500);
+  });
+
+  // The user, 2026-11-30: bounded retries with backoff and jitter. A failed first read was tried again on every ask
+  // (each one runs the agent's CLI), and later failures every 5 minutes for good.
+  it("backs off after failed reads, first or later, and says what it knew meanwhile", async () => {
+    let now = 0;
+    let fail = true;
+    const load = vi.fn(async (id: string) => {
+      if (fail) throw new Error("no");
+      return info(id, load.mock.calls.length);
+    });
+    const infos = new HarnessInfos(["a"], load, { maxAgeMs: 60_000, now: () => now, random: () => 1 });
+    expect(infos.cached()).toEqual([]);
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    for (let i = 0; i < 20; i++) {
+      expect(infos.cached()).toEqual([]);
+      await settle();
+    }
+    expect(load).toHaveBeenCalledTimes(1);
+    now = 30_000; // the first wait: 30 s
+    infos.cached();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    now = 59_000; // the second: 60 s from 30 s on
+    await settle();
+    infos.cached();
+    expect(load).toHaveBeenCalledTimes(2);
+    fail = false;
+    now = 90_000;
+    infos.cached();
+    await vi.waitFor(() => expect(infos.cached().map((h) => h.id)).toEqual(["a"]));
+    // Old again, and failing: the last answer stays, read again only as the waits allow.
+    fail = true;
+    now += 61_000;
+    infos.cached();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(4));
+    for (let i = 0; i < 20; i++) {
+      expect(infos.cached()[0]!.label).toBe("a 3");
+      await settle();
+    }
+    expect(load).toHaveBeenCalledTimes(4);
   });
 });
