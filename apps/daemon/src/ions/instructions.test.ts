@@ -98,3 +98,12 @@ describe("what an ion is told about what changed", () => {
       );
   });
 });
+
+// Plan 26 Task 2 (2026-11-30): what ions are told is re-read on every turn (Grok: ≥ 80% of a turn's input is fixed
+// prompt). Task 3f cut it while adding two rules; it may not grow past this again without a reason.
+describe("how long what an ion is told is", () => {
+  it("stays under its cap", () => {
+    expect(ionInstructions("chief").length).toBeLessThanOrEqual(3700);
+    expect(ionInstructions("shop").length).toBeLessThanOrEqual(3600);
+  });
+});

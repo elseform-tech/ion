@@ -80,7 +80,7 @@ export function registerChatsTool(
     "set_chats_model",
     {
       description:
-        'Only when the user says so for the future ("from now on", "always", "back to the default"): ask the user to save the agent, model and effort the chats you start in a project run on (projectId), or, for ion chief when the user means all projects, every chat ions start (no projectId). The user saves it with one click; say so. clear: back to the default, at once. For one chat only, pass harness/model/effort to start_thread instead.',
+        'Only for the future ("from now on", "back to the default"): ask the user to save the agent, model and effort for chats ions start in a project (projectId; none: every project, ion chief only). They save it with one click; say so. clear: back to the default.',
       inputSchema: {
         projectId: z.string().min(1).optional(),
         ...brainArgs(),
