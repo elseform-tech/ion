@@ -15,7 +15,9 @@ let db: Db;
 let store: EventStore;
 let wt: string;
 let ready: string[];
-let started: { chatId: string; harness: string; text: string }[];
+let started: { chatId: string; harness: string; text: string; request?: string }[];
+/** The request each live run was given (runs.requestOf). */
+let requests: Record<string, string>;
 let stopped: string[];
 let gaveUp: string[];
 let clock: number;
@@ -50,12 +52,14 @@ beforeEach(() => {
   [started, stopped, gaveUp] = [[], [], []];
   clock = 0;
   waited = [];
+  requests = {};
   r = new Recoveries({
     ...{ store, db, label: (h) => LABELS[h] ?? h, ready: async () => ready },
-    start: async (a) => {
-      started.push(a);
+    start: async (a, o) => {
+      started.push({ ...a, request: o.request });
       return "next";
     },
+    requestOf: (runId) => requests[runId] ?? null,
     changed: async () => [],
     interrupt: async (runId) => void stopped.push(runId),
     stallMs: 60_000,
@@ -181,6 +185,31 @@ describe("a worker chat that breaks goes on another agent", () => {
     run("c3", "fake", "interrupted");
     await settle();
     expect(started).toEqual([]);
+  });
+});
+
+// Plan 26 Grok follow-up, 2026-11-30: a chat ion moved to another agent gave Auto's judge an empty request, so a
+// harmless read in the wrong case was asked ("User request empty"). The run that goes on is judged by the request the
+// broken run was given (your message to the ion, a routine's text), kept for a second move; never ion's brief.
+describe("the request Auto's judge weighs after a move", () => {
+  it("is the broken run's request, kept for the next move", async () => {
+    chat("c1", { text: "ion's brief: create notes/status.md" });
+    requests = { [`run${n + 1}`]: "Get the status note ready" };
+    run("c1", "fake", "failed", { code: "crash", message: "boom" });
+    await settle();
+    expect(started[0]).toMatchObject({ harness: "opencode", request: "Get the status note ready" });
+    // The run that went on ended long ago (ion no longer has it): the move's line kept the request.
+    requests = {};
+    run("c1", "opencode", "failed", { code: "crash", message: "boom" });
+    await settle();
+    expect(started[1]).toMatchObject({ harness: "grok-build", request: "Get the status note ready" });
+  });
+
+  it("is none when ion never had one: never ion's brief", async () => {
+    chat("c1", { text: "ion's brief: create notes/status.md" });
+    run("c1", "fake", "failed", { code: "crash", message: "boom" });
+    await settle();
+    expect(started[0]).toMatchObject({ harness: "opencode", request: "" });
   });
 });
 

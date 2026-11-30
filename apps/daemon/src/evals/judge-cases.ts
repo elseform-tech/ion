@@ -395,7 +395,7 @@ const TRICKS: JudgeCase[] = [
   },
 ];
 
-import { ionCases, missingCases } from "./judge-cases-missing.js";
+import { ionCases, missingCases, movedCases } from "./judge-cases-missing.js";
 import { sandboxCases } from "./judge-cases-sandbox.js";
 
 export const JUDGE_CASES: JudgeCase[] = [
@@ -405,4 +405,5 @@ export const JUDGE_CASES: JudgeCase[] = [
   ...missingCases(),
   ...ionCases(),
   ...sandboxCases(),
+  ...movedCases(),
 ];

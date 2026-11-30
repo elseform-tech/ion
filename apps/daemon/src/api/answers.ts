@@ -46,18 +46,21 @@ export const followAsk = (chatId: string, m: { harness: string | null; text: str
 });
 
 /**
- * How long ion's limit question waits on a first sign-in check still going (only just after ion starts). Live,
- * 2026-11-23: opencode's first check took 4 s alone and over 5 s while every agent was checked at once, so the question
- * offered the next agent; 8 s covers it. `ion ask` stays longer than this for the question.
+ * How long a limit (its question, or a chat ion started going on) waits on an agent's first sign-in check, from when
+ * that check began. Live, 2026-11-23: opencode's first check took over 5 s while every agent was checked at once; Plan
+ * 26 Grok follow-up, 2026-11-30: 9.6 s in the recovery eval, so 8 s from ion's start skipped it. 20 s, as a re-read.
  */
-const READY_WAIT_MS = 8000;
+const READY_WAIT_MS = 20_000;
 
 /**
- * The agents signed in, for ion's limit question: what's known, waiting for a first sign-in check still going (just
- * after ion starts) READY_WAIT_MS at most, so an agent isn't skipped for being slow to answer.
+ * The agents signed in, for a limit: what's known, and an agent not known yet checked then, waited on
+ * READY_WAIT_MS at most from when its check began, so an agent isn't skipped for being slow to answer.
  */
-export const readyForLimit = async (infos: Pick<HarnessInfos, "soon">): Promise<string[]> =>
-  (await infos.soon(READY_WAIT_MS)).filter((h) => h.installed && h.signedIn).map((h) => h.id);
+export const readyForLimit = async (
+  infos: Pick<HarnessInfos, "checked">,
+  maxMs = READY_WAIT_MS,
+): Promise<string[]> =>
+  (await infos.checked(maxMs)).filter((h) => h.installed && h.signedIn).map((h) => h.id);
 
 /**
  * What ion does at a limit (the user, 2026-11-24: no setting): in chats ions start it goes on the next ready agent by
@@ -134,6 +137,8 @@ function recoveriesOf(d: Deps): Recoveries {
       (await d.runs.ask({ ...a, access: "auto" }, { request: o.request, handoff: true })).runId,
     changed: async (chatId) => (await diffOfChat(d, chatId)).files,
     interrupt: (runId) => d.runs.interrupt(runId),
+    // The request a broken run was given (an ion thread's is the ion's, never its brief): the judge's after it.
+    requestOf: (runId) => d.runs.requestOf(runId),
   });
 }
 

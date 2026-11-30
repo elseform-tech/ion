@@ -28,6 +28,8 @@ export class HarnessInfos {
   private readonly answers = new Map<string, Entry>();
   /** First reads still going (nothing known yet), so a list waits on them instead of starting its own. */
   private readonly first = new Map<string, Promise<void>>();
+  /** When each of those began: a limit waits on one from then, not from ion's start (Plan 26 Grok follow-up). */
+  private readonly firstAt = new Map<string, number>();
   /** Each agent's reads in the order they began, and the latest one kept: an older read never undoes a newer one. */
   private readonly began = new Map<string, number>();
   private readonly kept = new Map<string, number>();
@@ -120,6 +122,24 @@ export class HarnessInfos {
   }
 
   /**
+   * What's known, and each agent ion knows nothing of yet checked now: its first read (started now unless a failed
+   * read's wait says not yet) waited on until `maxMs` after it began, whenever that was. Plan 26 Grok follow-up,
+   * 2026-11-30: a limit 8.3 s after ion's start skipped opencode, whose first check took 9.6 s. A known agent, or one
+   * whose check began longer ago than that (it hangs), answers at once.
+   */
+  async checked(maxMs: number): Promise<HarnessInfo[]> {
+    const now = this.cached();
+    const waits = this.idList().flatMap((id) => {
+      const going = this.answers.has(id) ? undefined : this.first.get(id);
+      const left = (this.firstAt.get(id) ?? -Infinity) + maxMs - this.now();
+      return going && left > 0 ? [bounded(going, left)] : [];
+    });
+    if (!waits.length) return now;
+    await Promise.all(waits);
+    return this.cached();
+  }
+
+  /**
    * One agent, as ion knows it, or undefined. Nothing known yet: it waits on that agent's own first read still going,
    * at any time but FIRST_WAIT_MS at most, so a caller doesn't ask its CLI a second time (Plan 22 Task 2 review: a
    * message 15 s after start started a second opencode check while the first was still going).
@@ -199,11 +219,16 @@ export class HarnessInfos {
       },
     );
     if (e) e.reading = reading;
-    else
+    else {
+      this.firstAt.set(id, this.now());
       this.first.set(
         id,
-        reading.finally(() => this.first.delete(id)),
+        reading.finally(() => {
+          this.first.delete(id);
+          this.firstAt.delete(id);
+        }),
       );
+    }
     return reading;
   }
 }
