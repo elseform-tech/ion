@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { DEFAULT_CONFIG, loadUserConfig, saveUserConfig } from "@ion/config";
-import type { NewEvent, SkillInfo } from "@ion/schema";
+import { ION_ION_TOOLS, type NewEvent, type SkillInfo } from "@ion/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFiles } from "../memory/index.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
@@ -147,6 +147,15 @@ describe("ion tools", () => {
     expect(tools.map((t) => t.name)).toEqual(["check"]);
     expect(text(await c.callTool({ name: "check", arguments: {} }))).toBe("f00d");
     await c.close();
+  });
+
+  // Plan 26 live run, 2026-11-30 (opencode): chat_list was refused at ion's gate ("An ion only reads; a chat does the
+  // work"): a tool ions get that the gate's list doesn't name. Every tool an ion's key lists is one the gate lets through.
+  it("every tool an ion gets is one ion's gate knows", async () => {
+    for (const c of [await chief(), await shopIon()]) {
+      for (const t of (await c.listTools()).tools) expect(ION_ION_TOOLS, t.name).toContain(t.name);
+      await c.close();
+    }
   });
 
   it("ion chief's key lists only projects shared with ion, never default", async () => {

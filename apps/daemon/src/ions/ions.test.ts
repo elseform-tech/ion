@@ -571,6 +571,8 @@ describe("a thread's end", () => {
   // PR #36 final review, 2026-11-24: a short reply with no changes is said plainly (no turn); the rest change a file.
   const end = (status: string, reply?: string, o: { plain?: true; runId?: string } = {}) => {
     const runId = o.runId ?? "r1";
+    const started = { harness: "fake", model: "m", effort: null, authMethod: null };
+    store.append({ chatId: "t1", runId, origin: "adapter", type: EV.runStarted, data: started });
     if (!o.plain) {
       const change = { path: "cart.ts", change: "modify", added: 1, removed: 1 };
       store.append({ chatId: "t1", runId, origin: "adapter", type: EV.fileChanged, data: change });
