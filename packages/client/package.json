@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@ion/schema": "workspace:*",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/ws": "^8.18.2"
