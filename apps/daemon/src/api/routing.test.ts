@@ -83,3 +83,23 @@ describe("Automatic", () => {
     expect(routeBy(config({}, avoid), list, { db: db() })?.harness).toBe("claude-code");
   });
 });
+
+// Plan 25: the delegation's chosen model and the basis for the choice reach the run.
+it("pairs a high-effort delegation with a named model and its source", () => {
+  const cheap = usage("opencode", "opencode", {
+    models: [{ id: "local/light", label: "Light", tier: 40, medianUsd: 0.003 }],
+  });
+  const capable = usage("codex", "Codex", {
+    models: [{ id: "strong", label: "Strong", tier: 90, medianUsd: 0.05 }],
+  });
+  const picked = routeBy(config({ order: ["opencode", "codex"] }), [cheap, capable], {
+    db: db(),
+    effort: "high",
+    thread: true,
+  });
+  expect(picked).toMatchObject({
+    harness: "codex",
+    model: "strong",
+    reason: expect.stringContaining("Strong · adapter tier 90 · $0.05 median per run"),
+  });
+});

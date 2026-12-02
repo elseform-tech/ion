@@ -1,7 +1,11 @@
 export type EffortLevel = "low" | "medium" | "high" | "max";
 
+/** Provider-stated dollars per million tokens. Go counts these against an allowance. */
+export type TokenPrice = { input: number; output: number; allowance?: true };
+export type ModelOption = { id: string; label: string; price?: TokenPrice };
+
 export interface Capabilities {
-  models: { id: string; label: string }[];
+  models: ModelOption[];
   /** The model the harness uses when none is picked, if it says. */
   defaultModel: string | null;
   /** True when `models` came from the harness itself; false for the built-in fallback. */

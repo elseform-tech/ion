@@ -12,7 +12,7 @@ import {
   whichAgent,
 } from "@ion/adapter-kit";
 import type { Billing, Capabilities } from "@ion/schema";
-import { afterHookOn, connect, type Launch, probeModels } from "./connection.js";
+import { afterHookOn, connect, type Launch, probeModels, readCodexUsage } from "./connection.js";
 import { codexAfterCall, codexClaudeCall, codexGateCall } from "./gate.js";
 import { startCodexSession } from "./session.js";
 
@@ -146,6 +146,10 @@ export function createCodexAdapter(deps: CodexDeps = {}): HarnessAdapter {
       return { installed: true, ...(version ? { version } : {}), path: l.bin };
     },
     auth: codexAuth(launch),
+    async readUsage(signal) {
+      const l = launch();
+      return l ? readCodexUsage(l, signal) : null;
+    },
     gateCall: codexGateCall,
     afterCall: codexAfterCall,
     afterOn: afterHookOn,

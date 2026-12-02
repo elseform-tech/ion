@@ -13,6 +13,7 @@ import {
 import { type Exec, execNoShell, loginOnlyEnv } from "./cli.js";
 import { claudeAfterCall, claudeCodeClaudeCall, claudeGateCall } from "./gate.js";
 import { type QueryFn, startSession } from "./session.js";
+import { readClaudeUsage } from "./usage.js";
 
 export type { Exec } from "./cli.js";
 
@@ -50,6 +51,10 @@ export function createClaudeCodeAdapter(deps: ClaudeCodeDeps = {}): HarnessAdapt
       return { installed: true, ...(version ? { version } : {}), path };
     },
     auth: claudeAuth(exec, binary),
+    async readUsage(signal) {
+      const path = binary();
+      return path ? readClaudeUsage(path, signal) : null;
+    },
     capabilities: capabilitiesWith(CAPABILITIES, catalog),
     refreshModels: () => catalog.refresh(),
     // The Agent SDK's mcpServers takes both.

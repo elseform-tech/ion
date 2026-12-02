@@ -1,4 +1,4 @@
-import type { Billing, Capabilities, Decision, EffortLevel, NewEvent } from "@ion/schema";
+import type { Billing, Capabilities, Decision, EffortLevel, NewEvent, UsageReading } from "@ion/schema";
 import type { PickStyle } from "./picks.js";
 import type { AgentLogin, AgentLogout } from "./login.js";
 import type { EnvDrop } from "./run-env.js";
@@ -192,6 +192,8 @@ export interface HarnessAdapter {
    * terminal (a page or a code to show; the user, 2026-11-23).
    */
   auth: { status(): Promise<AuthStatus>; login: AgentLogin; logout: AgentLogout };
+  /** Reads the account’s usage without a prompt or a run. Null means no reading. */
+  readUsage?(signal: AbortSignal): Promise<UsageReading | null>;
   capabilities(): Promise<Capabilities>;
   /**
    * Reads its model list from the agent now, keeping it (true when the agent answered; a failure keeps the last list).

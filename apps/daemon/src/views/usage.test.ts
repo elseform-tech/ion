@@ -1,4 +1,4 @@
-import type { NewEvent } from "@ion/schema";
+import { EV, type NewEvent } from "@ion/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "./index.js";
@@ -28,6 +28,32 @@ const limitError = (runId: string, resetsAt?: string) =>
 const agent = (harness: string, now = new Date()) => usageView.agents(db, now)[harness];
 
 describe("usageView", () => {
+  it("keeps live account usage through runs without a reading and expires windows at reset", () => {
+    const resetsAt = new Date(Date.now() + 10 * MIN).toISOString();
+    store.append({
+      chatId: null,
+      runId: null,
+      origin: "daemon",
+      type: EV.usageRead,
+      data: {
+        harness: "opencode",
+        billing: "subscription",
+        plan: "Go",
+        windows: [{ name: "week", usedPercent: 70, resetsAt, provider: "opencode-go" }],
+      },
+    });
+    start("r", "opencode");
+    append("r", EV.usageReported, { model: "opencode-go/m", inputTokens: 10, outputTokens: 5, costUsd: 0.8 });
+    expect(agent("opencode")).toMatchObject({
+      plan: "Go",
+      billing: "subscription",
+      source: "live",
+      week: { tokens: 15, costUsd: 0 },
+      windows: [{ name: "week", usedPercent: 70 }],
+    });
+    expect(agent("opencode", new Date(Date.now() + 11 * MIN))?.windows).toEqual([]);
+  });
+
   it("adds up each agent's tokens and cost today and over 7 days", () => {
     start("r1", "claude-code");
     append("r1", "usage.reported", { model: "m", inputTokens: 100, outputTokens: 20, costUsd: 0.5 });

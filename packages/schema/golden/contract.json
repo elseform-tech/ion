@@ -16,6 +16,7 @@
     "error"
   ],
   "daemon": [
+    "usage.read",
     "chat.created",
     "chat.archived",
     "chat.renamed",

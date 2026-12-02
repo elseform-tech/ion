@@ -15,13 +15,20 @@ export function agentUsages(
   return infos.map((h) => ({
     harness: h.id,
     label: h.label,
-    billing: h.id in billed ? billed[h.id]! : (h.billing ?? null),
+    billing: rows[h.id]?.billing ?? (h.id in billed ? billed[h.id]! : (h.billing ?? null)),
     today: rows[h.id]?.today ?? NONE,
     week: rows[h.id]?.week ?? NONE,
     windows: rows[h.id]?.windows ?? [],
     limitedUntil: rows[h.id]?.limitedUntil ?? null,
+    ...readingOf(rows[h.id]),
   }));
 }
+
+const readingOf = (r?: AgentUsageRow) => ({
+  ...(r?.plan ? { plan: r.plan } : {}),
+  ...(r?.checkedAt ? { checkedAt: r.checkedAt } : {}),
+  ...(r?.source ? { source: r.source } : {}),
+});
 
 /** An agent that can say how models bill (adapters' `billingOf`). */
 type Biller = { id: string; billingOf?: (models: (string | null)[]) => Promise<Billing | undefined> };

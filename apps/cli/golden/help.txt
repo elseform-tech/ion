@@ -6,7 +6,7 @@ Options:
 
 Commands:
   daemon                             Start, stop or check the ion service
-  status                             Is ion running, and how many projects
+  status [options]                   Is ion running, and how many projects
   projects                           Your projects
   ask [options] <text>               Ask a coding agent to do something in a
                                      project

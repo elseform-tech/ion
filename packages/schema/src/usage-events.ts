@@ -9,10 +9,20 @@ const UsageWindowSchema = z.object({
   name: z.string().min(1).max(40),
   usedPercent: z.number().min(0).max(100),
   resetsAt: z.iso.datetime().nullable(),
+  model: z.string().min(1).max(200).optional(),
+  provider: z.string().min(1).max(100).optional(),
+  status: z.literal("limited").optional(),
 });
 
 /** What an agent reported a run used (Plan 20): tokens, cost, its rate-limit windows. */
 export const usageEventSchemas = {
+  "usage.read": z.object({
+    harness: z.string().min(1).max(80),
+    windows: z.array(UsageWindowSchema).max(20),
+    billing: z.enum(["subscription", "api", "free"]).optional(),
+    plan: z.string().min(1).max(80).optional(),
+    limitedUntil: z.iso.datetime().nullable().optional(),
+  }),
   "usage.reported": z.object({
     model: z.string(),
     inputTokens: tokens,

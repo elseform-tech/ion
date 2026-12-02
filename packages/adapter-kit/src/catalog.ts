@@ -1,7 +1,7 @@
-import type { Capabilities } from "@ion/schema";
+import type { Capabilities, ModelOption } from "@ion/schema";
 import { backoff, type Random } from "./backoff.js";
 
-export type Model = { id: string; label: string };
+export type Model = ModelOption;
 export type Catalog = { models: Model[]; defaultModel: string | null };
 /** A live list as read from the agent, and when (ms since the epoch). */
 export type SavedCatalog = Catalog & { at: number };

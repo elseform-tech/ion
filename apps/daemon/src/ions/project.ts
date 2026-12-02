@@ -1,7 +1,7 @@
-import type { HarnessInfo } from "@ion/schema";
+import type { EffortLevel as Effort, HarnessInfo } from "@ion/schema";
 import { loadUserConfig } from "@ion/config";
 import { agentOrder, byPreference, listedHarnessIds } from "../adapters/registry.js";
-import type { ChatsPick } from "./brain.js";
+import { type ChatsPick, chatsPick, projectAgent } from "./brain.js";
 
 const REPORT_MAX = 1200;
 
@@ -57,5 +57,38 @@ export async function signedInPick<P extends { harness?: string; model?: string 
   return {
     pick: pick as P,
     route: { harness: to, reason: `${was.label} isn't signed in` },
+  };
+}
+
+export type RouteWorker = (
+  projectId: string,
+  o: { effort?: Effort; text?: string },
+) => Promise<{ harness: string; model?: string; reason: string } | { why: string } | null>;
+
+/**
+ * A thread's agent, model and effort (the user, 2026-11-24): what you asked for this chat through the ion, else the
+ * project's own, else "Chats ions start run on" (chatsPick); none set, Automatic picks the agent (with why), else
+ * the project's ion's usual one.
+ */
+export async function workerChoice(
+  d: Parameters<typeof projectAgent>[0] & { route?: RouteWorker },
+  projectId: string,
+  o: { effort?: Effort; asked: ChatsPick },
+  text: string,
+) {
+  const pick = chatsPick(loadUserConfig(d.configFile).config, projectId, o.asked);
+  const effort = o.effort ?? pick.effort;
+  if (pick.harness) return { pick: { ...pick, ...(effort ? { effort } : {}) }, route: null };
+  const route =
+    (await d.route?.(projectId, { text, ...(effort ? { effort } : {}) }).catch(() => null)) ?? null;
+  if (route && "why" in route) return { pick, route: null, blocked: route.why };
+  const harness = route?.harness ?? (await projectAgent(d, projectId));
+  return {
+    pick: {
+      ...(harness ? { harness } : {}),
+      ...(route?.model ? { model: route.model } : {}),
+      ...(effort ? { effort } : {}),
+    },
+    route,
   };
 }

@@ -13,7 +13,18 @@ function parsed(text: string): SavedCatalog | null {
     : [];
   if (!models.length || typeof v.at !== "number") return null;
   const defaultModel = typeof v.defaultModel === "string" ? v.defaultModel : null;
-  return { models: models.map((m) => ({ id: m.id, label: m.label })), defaultModel, at: v.at };
+  return { models: models.map(savedModel), defaultModel, at: v.at };
+}
+
+function savedModel({ id, label, price }: SavedCatalog["models"][number]) {
+  if (!price || !Number.isFinite(price.input) || !Number.isFinite(price.output)) return { id, label };
+  if (price.input < 0 || price.output < 0) return { id, label };
+  const costs = {
+    input: price.input,
+    output: price.output,
+    ...(price.allowance === true ? { allowance: true as const } : {}),
+  };
+  return { id, label, price: costs };
 }
 
 /**
