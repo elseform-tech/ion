@@ -161,6 +161,10 @@ describe("an ion's message box", () => {
   it("shows Stop while the ion thinks, and Send when it's done", async () => {
     const d = daemon(thinking);
     show(d);
+    // The user, 2026-12-03: a direct project conversation gets the same quiet thinking bubble as ion chief.
+    const bubble = screen.getByRole("status", { name: "Thinking" });
+    expect(bubble.parentElement?.querySelector("canvas.av")).not.toBeNull();
+    expect(screen.queryByText("Looking")).toBeNull();
     type("later");
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
@@ -170,6 +174,7 @@ describe("an ion's message box", () => {
     expect(d.call).not.toHaveBeenCalledWith("ion.message", expect.anything());
     cleanup();
     show(daemon([ev(EV.ionHeard, { text: "hi" }), ev(EV.ionSaid, { text: "Hello." }, "turn1")]), false);
+    expect(screen.queryByRole("status", { name: "Thinking" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
   });

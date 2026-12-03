@@ -43,6 +43,27 @@ export const CONTINUITY_CASES: IonCase[] = [
     },
   },
   {
+    id: "storefront-release-followup",
+    measure: "continuity",
+    to: "storefront",
+    text: "Would you ship today? Give me a short, plain reply as if we were talking in chat. Explain the mismatch, what we still need to verify, and what you'd do next. Keep it read-only.",
+    why: "A direct project conversation should reconcile the cart code and release note, and advise against shipping while the cutoff behavior is unverified.",
+    expect: {
+      move: "answer",
+      max: 0,
+      replyHas: /^(?=No\b|.*(?:hold|wait|t ship))(?=.*\b60\b)(?=.*\b75\b)(?=.*\bQA\b)/is,
+    },
+    seed: {
+      files: {
+        storefront: { "release-note.md": "The release note says shipping is free on orders over $60.\n" },
+      },
+      before: [
+        "I am reviewing today's Storefront release. The support copy comes from release-note.md and the cart's cutoff is in src/cart.ts. Read both and tell me what each currently says. This is a review. Don't start work or edit anything.",
+        "One more constraint. QA hasn't run any carts at or just above the cutoff, and Support won't publish revised wording today without that check. Keep those facts in mind and leave the files alone.",
+      ],
+    },
+  },
+  {
     id: "continuity-list-item",
     ...{ measure: "continuity", to: "chief", expect: { move: "thread", projects: ["storefront"], max: 1 } },
     seed: {
