@@ -123,7 +123,7 @@ describe("a thread open beside its ion's chat", () => {
         onOpenChat={() => {}}
       />,
     );
-    const summary = await view.findByText("Worker brief");
+    const summary = await view.findByText("Delegation brief");
     const panel = view.getByRole("complementary", { name: "Fix the cart" });
     expect(view.getByRole("log").parentElement).toBe(panel);
     expect(summary.closest("details")?.parentElement).toBe(panel);

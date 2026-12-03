@@ -179,7 +179,7 @@ describe("Ions", () => {
     expect(line.textContent).not.toContain("Read package.json");
     fireEvent.click(line);
     expect(container.querySelector("aside.tpeek .title")?.textContent).toBe("Fix the cart");
-    const brief = screen.getByText("Worker brief");
+    const brief = screen.getByText("Delegation brief");
     expect(brief.closest("details")?.open).toBe(false);
     expect(brief.closest("details")?.textContent).toContain("pnpm test -- cart/totals");
     expect(onOpenChat).not.toHaveBeenCalled();

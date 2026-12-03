@@ -138,7 +138,7 @@ export function ThreadPeek(p: {
       </header>
       {brief?.kind === "you" && (
         <details className="worker-brief">
-          <summary>Worker brief</summary>
+          <summary>Delegation brief</summary>
           <Markdown text={brief.text} htmlAsText />
         </details>
       )}
