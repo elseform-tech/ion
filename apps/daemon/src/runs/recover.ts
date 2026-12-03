@@ -86,7 +86,13 @@ const textOf = (e: IonEvent | undefined) => String((e?.data as D | undefined)?.t
 const harnessOf = (e: IonEvent | undefined) => String((e?.data as D | undefined)?.harness ?? "");
 
 type ModelPick = { harness: string; model: string; effort?: EffortLevel };
-type RecoveryPick = { harness: string; model?: string; effort?: EffortLevel; reason?: string };
+type RecoveryPick = {
+  harness: string;
+  model?: string;
+  modelLabel?: string;
+  effort?: EffortLevel;
+  reason?: string;
+};
 
 function rejectedModel(run: IonEvent[]): ModelPick | null {
   const queued = run.find((e) => e.type === EV.runQueued);
@@ -141,7 +147,7 @@ export type RecoverDeps = {
   ready: () => Promise<string[]>;
   /** Starts a run in the chat on this agent with ion's brief (hidden: the chat shows its line); its run id. */
   start: (
-    a: { chatId: string; text: string } & Omit<RecoveryPick, "reason">,
+    a: { chatId: string; text: string } & Omit<RecoveryPick, "reason" | "modelLabel">,
     o: { request: string; reason?: string },
   ) => Promise<string>;
   rerouteModel?: (
@@ -321,11 +327,15 @@ export class Recoveries {
     // Its request for Auto's judge: the broken run's, kept on the line for a later move; never ion's brief (Plan 26
     // Grok follow-up, 2026-11-30: with none, a harmless read was asked).
     const request = movedRequest(events, { had: end.request, byIon: true });
-    const { reason, modelRetry, ...worker } = target;
+    const { reason, modelRetry, modelLabel, ...worker } = target;
+    const agent = this.d.label(worker.harness);
     const change = modelRetry ? { kind: "model", modelRetry: true } : { kind: "recovered" };
+    const line = modelRetry
+      ? `Retrying on ${agent} · ${modelLabel ?? worker.model}`
+      : `Continued on ${agent} — ${why}`;
     this.line(chatId, {
       ...change,
-      text: `Continued on ${this.d.label(target.harness)} — ${why}`.slice(0, 200),
+      text: line.slice(0, 200),
       to: target.harness,
       ...(request ? { request } : {}),
     });

@@ -135,14 +135,19 @@ function recoveriesOf(d: Deps): Recoveries {
     ready: async () => handoffTargets(d.configFile, await readyForLimit(harnessInfos)),
     rerouteModel: async ({ projectId, harness, model, effort, text }) => {
       await modelLists.refresh(harness);
-      const pick = await routed(d, () => harnessInfos.list(), {
+      const infos = await harnessInfos.list();
+      const pick = await routed(d, async () => infos, {
         projectId,
         effort,
         text,
         thread: true,
         rejected: { harness, model },
       });
-      return pick?.model ? pick : null;
+      if (!pick?.model) return null;
+      const modelLabel = infos
+        .find((agent) => agent.id === pick.harness)
+        ?.models.find((m) => m.id === pick.model)?.label;
+      return { ...pick, modelLabel };
     },
     start: async (a, o) =>
       (await d.runs.ask({ ...a, access: "auto" }, { request: o.request, handoff: true, routed: o.reason }))

@@ -49,6 +49,8 @@ describe("Chats", () => {
     const c = client([chat("a", "storefront"), chat("b", "storefront")], ["a", "b"]);
     const { container, rerender } = render(<Chats client={c} openId="a" setOpenId={() => {}} />);
     await screen.findAllByText("a");
+    // Native tour, 2026-12-03: a long routing reason squeezed the title with Changes open.
+    expect(container.querySelector(".chat .head .title")?.getAttribute("title")).toBe("a");
     await waitFor(() => expect(c.call).toHaveBeenCalledWith("chat.diff", { chatId: "a" }));
     expect(container.querySelector(".tools")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show changes" }));

@@ -97,7 +97,12 @@ it("reroutes a rejected automatic worker once and preserves its effort", async (
   };
   chat("c1");
   requests["r1"] = "Create the file";
-  rerouteModel.mockResolvedValue({ harness: "fake", model: "current", reason: "On Fake" });
+  rerouteModel.mockResolvedValue({
+    harness: "fake",
+    model: "current",
+    modelLabel: "Current model",
+    reason: "On Fake",
+  });
   reject("r1", "retired");
   await settle();
   expect(rerouteModel).toHaveBeenCalledWith({
@@ -110,6 +115,10 @@ it("reroutes a rejected automatic worker once and preserves its effort", async (
   expect(started).toMatchObject([
     { chatId: "c1", harness: "fake", model: "current", effort: "high", request: "Create the file" },
   ]);
+  // Native tour, 2026-12-03: the retry line repeated the error and hid the replacement's name.
+  expect(store.read({ chatId: "c1", types: [EV.chatHandoff] })).toContainEqual(
+    expect.objectContaining({ data: expect.objectContaining({ text: "Retrying on Fake · Current model" }) }),
+  );
   reject("next", "current");
   await settle();
   expect(rerouteModel).toHaveBeenCalledTimes(1);

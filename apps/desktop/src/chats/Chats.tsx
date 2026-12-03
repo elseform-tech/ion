@@ -72,13 +72,19 @@ function ChatHead(p: { chat: ChatInfo; panel: boolean | null; onPanel: () => voi
   const { chat, panel, onPanel } = p;
   return (
     <header className="head" data-tauri-drag-region>
-      <span className="title">{chat.title}</span>
+      <span className="title" title={chat.title}>
+        {chat.title}
+      </span>
       <span className="muted">
         {chat.projectId &&
           (chat.by === "ion" ? `${projectName(chat.projectId)}'s ion` : projectName(chat.projectId))}
       </span>
       {/* Why Pick by usage put the chat on its agent, in one line (the user, 2026-11-22). */}
-      {p.why && <span className="muted why">{p.why}</span>}
+      {p.why && (
+        <span className="muted why" title={p.why}>
+          {p.why}
+        </span>
+      )}
       <span className="sp" />
       {panel !== null && (
         <button
