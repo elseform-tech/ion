@@ -80,7 +80,9 @@ export async function workerChoice(
   const effort = o.effort ?? pick.effort;
   if (pick.harness) return { pick: { ...pick, ...(effort ? { effort } : {}) }, route: null };
   const route =
-    (await d.route?.(projectId, { text, ...(effort ? { effort } : {}) }).catch(() => null)) ?? null;
+    (await d.route?.(projectId, { text, ...(effort ? { effort } : {}) }).catch(() => ({
+      why: "No agent is available for this chat",
+    }))) ?? null;
   if (route && "why" in route) return { pick, route: null, blocked: route.why };
   const harness = route?.harness ?? (await projectAgent(d, projectId));
   return {
