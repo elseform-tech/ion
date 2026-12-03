@@ -35,6 +35,13 @@ type Ran = {
 
 const keyOf = (projectId: string, routineId: string) => `${projectId}/${routineId}`;
 
+/** Coalesce missed recurring slots into the most recent one. */
+function latestSlot(when: string, first: Date, now: Date): Date {
+  let slot = first;
+  for (let next = nextRun(when, slot); next <= now; next = nextRun(when, slot)) slot = next;
+  return slot;
+}
+
 /**
  * Runs each project's routines when they're due, as a thread its ion starts. A slot runs at most once (each one ran
  * is a `routine.ran`, so a restart knows); the slots missed while ion was stopped run once, as the latest. A routine
@@ -62,7 +69,7 @@ export class Routines {
     for (const p of this.projects())
       for (const r of p.routines ?? [])
         if ((!projectId || p.id === projectId) && (!routineId || r.id === routineId))
-          this.held.set(keyOf(p.id, r.id), now);
+          this.holdSlot(p.id, r, now);
   }
 
   async tick(): Promise<void> {
@@ -72,9 +79,8 @@ export class Routines {
     if (this.ticking) return;
     this.ticking = true;
     try {
-      const paused = config.routines?.paused === true;
       for (const p of config.projects.filter((x) => x.id !== DEFAULT_PROJECT))
-        for (const r of p.routines ?? []) await this.due(p.id, r, now, paused);
+        for (const r of p.routines ?? []) await this.due(p.id, r, now);
     } finally {
       this.ticking = false;
     }
@@ -120,7 +126,7 @@ export class Routines {
   }
 
   /** Runs the routine if a slot came since it last ran (or was held): once, for the latest of them. */
-  private async due(projectId: string, r: RoutineEntry, now: Date, paused: boolean): Promise<void> {
+  private async due(projectId: string, r: RoutineEntry, now: Date): Promise<void> {
     const key = keyOf(projectId, r.id);
     const last = routinesView.lastDue(this.d.db, projectId, r.id);
     const held = this.held.get(key) ?? 0;
@@ -130,22 +136,41 @@ export class Routines {
     const from = Math.max(last ? Date.parse(last) : firstBoot, held);
     const first = once ?? nextRun(r.when, new Date(from));
     if (first > now || first.getTime() <= from) return;
-    if (!r.on || paused) return void this.held.set(key, now.getTime());
-    let slot = first;
-    if (!once) for (let n = nextRun(r.when, slot); n <= now; n = nextRun(r.when, n)) slot = n;
+    const current = this.currentRoutine(projectId, r);
+    if (!current) return;
+    if (!current.routine.on || current.paused)
+      return this.holdSlot(projectId, current.routine, now.getTime());
+    const slot = once ?? latestSlot(r.when, first, now);
     const ran = {
       projectId,
       routineId: r.id,
-      name: r.name,
+      name: current.routine.name,
       due: slot.toISOString(),
       by: "schedule" as const,
     };
-    const skip = r.skip ? Date.parse(r.skip) : Number.NaN;
+    const skip = current.routine.skip ? Date.parse(current.routine.skip) : Number.NaN;
     if (skip >= first.getTime() && skip <= slot.getTime()) {
       this.record({ ...ran, skipped: true });
       return this.spendSkip(projectId, r.id);
     }
-    this.record({ ...ran, ...(await this.started(projectId, r, "schedule")) });
+    this.record({ ...ran, ...(await this.started(projectId, current.routine, "schedule")) });
+  }
+
+  private currentRoutine(projectId: string, snapshot: RoutineEntry) {
+    const { config, error } = loadUserConfig(this.d.configFile);
+    if (error) return null;
+    const project = config.projects.find((p) => p.id === projectId);
+    const routine = project?.routines?.find((r) => r.id === snapshot.id && r.when === snapshot.when);
+    return routine ? { routine, paused: config.routines?.paused === true } : null;
+  }
+
+  private holdSlot(projectId: string, r: RoutineEntry, now: number): void {
+    this.held.set(keyOf(projectId, r.id), now);
+    const once = oneTimeOf(r.when);
+    if (!once || once.getTime() > now) return;
+    const due = once.toISOString();
+    if (routinesView.lastDue(this.d.db, projectId, r.id) === due) return;
+    this.record({ projectId, routineId: r.id, name: r.name, due, by: "schedule", skipped: true });
   }
 
   private async started(projectId: string, r: RoutineEntry, by: "schedule" | "you") {

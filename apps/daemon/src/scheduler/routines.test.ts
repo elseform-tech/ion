@@ -144,6 +144,39 @@ it("starts a one-time work routine when due and does not start it again after re
   expect(start).toHaveBeenCalledTimes(1);
 });
 
+// PR #94 review: resuming and restarting could revive work that elapsed during a pause.
+it("does not revive a one-time work routine that elapsed while paused", async () => {
+  const once = { ...morning, when: `once ${at(19, 8, 2).toISOString()}` };
+  save([once], true);
+  const old = boot();
+  await vi.advanceTimersByTimeAsync(2 * 60_000);
+  save([once]);
+  old.hold();
+  for (const stop of stops) stop();
+  boot();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(start).not.toHaveBeenCalled();
+});
+
+// PR #94 review: a tick kept using its old config after an earlier dispatch finished.
+it("does not start a later routine stopped while an earlier dispatch is pending", async () => {
+  const other = { ...morning, id: "other", name: "Other" };
+  save([morning, other]);
+  let release!: () => void;
+  const waiting = new Promise<{ chatId: string }>((resolve) => {
+    release = () => resolve({ chatId: "first" });
+  });
+  start.mockReturnValueOnce(waiting);
+  const r = new Routines({ store, db, configFile, start });
+  vi.setSystemTime(at(19, 9));
+  const tick = r.tick();
+  expect(start).toHaveBeenCalledTimes(1);
+  save([morning]);
+  release();
+  await tick;
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
 describe("routines run on their schedule", { timeout: 20_000 }, () => {
   it("runs when due, as its ion's thread, and records it", async () => {
     boot();

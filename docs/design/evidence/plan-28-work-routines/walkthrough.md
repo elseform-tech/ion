@@ -11,6 +11,10 @@ Native arm64 macOS debug builds on 3 December 2026 from the work-routine change,
 
 Ion chief and the worker used live opencode. The daemon record gives the worktree branch, outcome and hardware clock times.
 
+## PR review checks
+
+Verified on macOS with isolated fixtures that an elapsed one-time routine stays stopped after a pause and restart, a removed routine stays stopped while an earlier dispatch finishes, and the CLI can remove a completed one-time routine. The ACP regression checks the actual child PID after the session closes. The live conversation evals exercise project clarification, scheduling, moving and stopping through ion chief. The timed worker write is recorded in the native tour above.
+
 ## Design Lab
 
 The project-work walkthrough shows choosing a project, scheduling in chat, and following the resulting worker chat through Activity.
@@ -25,3 +29,4 @@ The project-work walkthrough shows choosing a project, scheduling in chat, and f
 - [900 × 700 · Completed run in Today](work-done-900.jpg)
 - [900 × 700 · Worker report and diff](worker-report-900.jpg)
 - [Scheduler record, clean source checkout and verified output](worktree-proof.txt)
+- [PR review and provider test output](review-checks.txt)

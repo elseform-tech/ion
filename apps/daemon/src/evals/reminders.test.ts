@@ -138,8 +138,12 @@ async function run(c: (typeof cases)[number]) {
   try {
     const srv = await startServer({ dataDir: join(home, "data"), configFile, home, port: 0 });
     shutdown = srv.close;
-    const agent = (await harnessInfos.settled(65_000)).find((h) => h.id === c.mode.split(":")[0]);
-    expect(agent?.signedIn, `${c.id} must be ready for the live reminder eval`).toBe(true);
+    // A cold opencode can run setup, sign-in and catalog probes in sequence. Wait from this read's start,
+    // since all repetitions share the module's harness cache and its first-server startup window.
+    const agent = (await harnessInfos.checked(95_000)).find((h) => h.id === c.mode.split(":")[0]);
+    expect(agent, `${c.id} readiness probe did not complete`).toBeDefined();
+    expect(agent?.installed, `${c.id} is not installed`).toBe(true);
+    expect(agent?.signedIn, `${c.id} is not signed in`).toBe(true);
     const client = await connect({ port: srv.port, token: srv.token });
     try {
       const events: IonEvent[] = [];
