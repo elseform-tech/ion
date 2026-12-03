@@ -7,7 +7,7 @@ import {
   type RoutinePatch,
   updateRoutine,
 } from "@ion/config";
-import { type EffortLevel, nextRun, type RoutinePatch as PatchArgs } from "@ion/schema";
+import { type EffortLevel, nextRun, oneTimeOf, type RoutinePatch as PatchArgs } from "@ion/schema";
 import { activityOf } from "../scheduler/activity.js";
 import { listIonRoutines, saveIonRoutine, stopIonRoutine } from "../scheduler/ion-routines.js";
 import { z } from "zod";
@@ -47,7 +47,7 @@ function fieldsOf(a: PatchArgs, configFile: string): RoutinePatch {
       .config.projects.find((p) => p.id === projectId)
       ?.routines?.find((x) => x.id === routineId);
     if (!r) throw new UserError(`Unknown routine: ${routineId}`);
-    fields.skip = nextRun(r.when, new Date()).toISOString();
+    fields.skip = (oneTimeOf(r.when) ?? nextRun(r.when, new Date())).toISOString();
   }
   return fields as RoutinePatch;
 }

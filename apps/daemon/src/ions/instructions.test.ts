@@ -128,8 +128,8 @@ describe("how long what an ion is told is", () => {
 describe("Plan 28 reminder instructions", () => {
   it("uses the reminder tools for timed requests in either ion, with honest limits", () => {
     for (const id of ["chief", "shop"]) {
-      expect(ionInstructions(id)).toContain("Set timed reminder routines with routine_add");
-      expect(ionInstructions(id)).toContain("Event routines and changes to work routines aren't available");
+      expect(ionInstructions(id)).toContain("Use routine_add for timed reminders");
+      expect(ionInstructions(id)).toContain("scheduled project work (work)");
       expect(ionInstructions(id, { projects: [], report: true })).not.toContain("routine_add");
     }
   });

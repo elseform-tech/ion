@@ -1,5 +1,5 @@
 import { DEFAULT_PROJECT, loadUserConfig, type ProjectEntry, type IonRoutineEntry } from "@ion/config";
-import { type ActivityInfo, EV, type RecentRun, type UpcomingRun } from "@ion/schema";
+import { type ActivityInfo, EV, oneTimeOf, type RecentRun, type UpcomingRun } from "@ion/schema";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { routinesView } from "../views/routines.js";
@@ -13,20 +13,24 @@ const ionName = (p: ProjectEntry) => p.name ?? p.id;
 /** Every routine's next run, soonest first; the paused ones after, in your config's order. */
 function upcoming(d: Deps, projects: ProjectEntry[], now: Date): UpcomingRun[] {
   const rows = projects.flatMap((p) =>
-    (p.routines ?? []).map((r): UpcomingRun => {
+    (p.routines ?? []).flatMap((r): UpcomingRun[] => {
+      const once = oneTimeOf(r.when);
+      if (once && routinesView.lastDue(d.db, p.id, r.id) === once.toISOString()) return [];
       const next = d.routines.next(r);
-      return {
-        projectId: p.id,
-        routineId: r.id,
-        name: r.name,
-        when: r.when,
-        ion: ionName(p),
-        next: next?.toISOString() ?? null,
-        effort: r.effort ?? p.effort ?? null,
-        on: r.on,
-        // A skip still ahead (one in the past was spent).
-        skipped: next !== null && r.skip !== undefined && Date.parse(r.skip) > now.getTime(),
-      };
+      return [
+        {
+          projectId: p.id,
+          routineId: r.id,
+          name: r.name,
+          when: r.when,
+          ion: ionName(p),
+          next: next?.toISOString() ?? null,
+          effort: r.effort ?? p.effort ?? null,
+          on: r.on,
+          // A skip still ahead (one in the past was spent).
+          skipped: r.skip !== undefined && Date.parse(r.skip) > now.getTime(),
+        },
+      ];
     }),
   );
   return rows;

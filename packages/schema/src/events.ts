@@ -327,6 +327,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
       effort: z.enum(["low", "medium", "high", "max"]).optional(),
       access: z.enum(["auto", "full"]).optional(),
       ...PICKED,
+      routineProject: z.string().optional(),
     }),
   }),
   /** You took it out of the queue (removed, or back in the box to edit), or its chat was archived. */

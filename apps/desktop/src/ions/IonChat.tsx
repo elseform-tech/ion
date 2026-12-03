@@ -1,14 +1,5 @@
 import type { IonClient } from "@ion/client/browser";
-import {
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  CircleAlert,
-  MessageSquare,
-  Pin,
-  Square,
-} from "@ion/design-system";
+import { Check, ChevronDown, ChevronUp, CircleAlert, MessageSquare, Pin } from "@ion/design-system";
 import {
   type ChatInfo,
   type IonCard,
@@ -23,8 +14,7 @@ import { IonHead } from "./IonHead.js";
 import { type IonItem, ionTimeline, latestThread } from "./ionTimeline.js";
 import { Markdown } from "../chats/Message.js";
 import { PickedText } from "../chats/PickChips.js";
-import { PickedBox, usePicker } from "../chats/Picks.js";
-import { onEnter, QueueLines, submit, useDoubleEsc, useEditInto, useQueue } from "../chats/Queue.js";
+import { IonBox } from "./IonBox.js";
 import { WorkBlock } from "../chats/Work.js";
 import { QuestionCard } from "./QuestionCard.js";
 import { RoutinePanel } from "./RoutinePanel.js";
@@ -73,6 +63,7 @@ type CardProps = {
   client: IonClient;
   onOpenChat: (chatId: string) => void;
   onRoutinesChanged?: () => void;
+  routineProject?: string | null;
   /** The thread open beside the chat, if any; `onPeek` opens one there. */
   peek: string | null;
   onPeek: (chatId: string) => void;
@@ -307,77 +298,6 @@ function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
   );
 }
 
-/** Send, or Stop while the ion thinks (as a chat's box has). */
-function SendOrStop(p: { thinking: boolean; canSend: boolean; onSend: () => void; onStop: () => void }) {
-  if (p.thinking)
-    return (
-      <button type="button" className="send" aria-label="Stop" onClick={p.onStop}>
-        <Square />
-      </button>
-    );
-  return (
-    <button type="button" className="send" aria-label="Send" disabled={!p.canSend} onClick={p.onSend}>
-      <ArrowUp />
-    </button>
-  );
-}
-
-/**
- * The message box for an ion: Enter sends; while it thinks (ion's word), Enter queues (⌘Enter: sends now) and Stop
- * (or Esc twice) stops its turn.
- */
-function IonBox({ client, ion }: { client: IonClient; ion: IonInfo }) {
-  const [text, setText] = useState("");
-  const q = useQueue(client, { ionId: ion.ionId });
-  const { ref, onEdit } = useEditInto(setText);
-  const stop = (ionId: string) => void client.call("ion.stop", { ionId }).catch(() => {});
-  useDoubleEsc(ion.thinking ? ion.ionId : null, stop);
-  const edit = (t: string) => {
-    setText(t);
-    q.clearError();
-  };
-  const pk = usePicker({ client, args: { ionId: ion.ionId }, text, setText: edit });
-  const send = () => {
-    if (!text.trim()) return;
-    void client.call("ion.message", pk.take({ ionId: ion.ionId, text: text.trim() })).catch(() => {});
-    edit("");
-  };
-  // A queued message keeps its picks too.
-  const brain = () => pk.take({});
-  const b = { q, working: ion.thinking, text, setText, send, brain };
-  return (
-    <div className="foot">
-      <div className="fcol">
-        <QueueLines q={q} onEdit={onEdit} />
-        <div className="cbox">
-          <PickedBox
-            pk={pk}
-            box={{
-              "aria-label": `Message ${ion.name}`,
-              ref,
-              placeholder: `Message ${ion.name}`,
-              rows: 1,
-              value: text,
-            }}
-            onEdit={edit}
-            onKey={onEnter(b)}
-          />
-          {q.error && <div className="quiet">{q.error}</div>}
-          <div className="bar">
-            <span className="sp" />
-            <SendOrStop
-              thinking={ion.thinking}
-              canSend={Boolean(text.trim())}
-              onSend={() => submit(b, false)}
-              onStop={() => stop(ion.ionId)}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function useIonSidePanel(items: IonItem[], chats: ChatInfo[]) {
   const [peek, setPeek] = useState<string | null>(null);
   const [routines, setRoutines] = useState(false);
@@ -418,7 +338,7 @@ export function IonChat(p: Omit<CardProps, "card" | "peek" | "onPeek">) {
         {...(panel ? { panel } : {})}
       />
       <Bubbles items={items} {...p} peek={open ? peek : null} onPeek={toggle} />
-      <IonBox client={p.client} ion={p.ion} />
+      <IonBox client={p.client} ion={p.ion} routineProject={p.routineProject} />
       {routines && (
         <RoutinePanel
           client={p.client}

@@ -3,6 +3,8 @@ import { whenLabel } from "@ion/schema";
 import { z } from "zod";
 import { wrapData } from "../context/index.js";
 import {
+  addWorkRoutine,
+  changeWorkRoutine,
   listIonRoutines,
   localTime,
   reminderLabel,
@@ -14,14 +16,14 @@ import {
 import { guard, ok } from "./result.js";
 
 const when = z.string().min(1).max(32);
-const id = z.string().min(1).max(64);
+const id = z.string().min(1).max(192);
 
 function registerList(server: McpServer, access: RoutineAccess) {
   server.registerTool(
     "routine_list",
     {
       description:
-        "List visible routines and the current local time. Find a reminder's ID before moving or stopping it.",
+        "List visible routines and the current local time. Find a routine's ID before moving or stopping it.",
     },
     guard(() => {
       const { paused, routines } = listIonRoutines(access);
@@ -33,6 +35,7 @@ function registerList(server: McpServer, access: RoutineAccess) {
         wrapData(
           "scheduled routines",
           [
+            ...(access.routineProject ? [`Selected project: ${access.routineProject}`] : []),
             `Local time: ${localTime(new Date())}`,
             ...(paused ? ["Routines paused."] : []),
             ...(lines.length ? lines : ["None."]),
@@ -43,33 +46,55 @@ function registerList(server: McpServer, access: RoutineAccess) {
   );
 }
 
-export function registerIonRoutines(server: McpServer, access: RoutineAccess): void {
-  registerList(server, access);
+function registerAdd(server: McpServer, access: RoutineAccess) {
+  const selected = access.routineProject ? `Selected project: ${access.routineProject}. ` : "";
+  const inputSchema = {
+    does: z.enum(["remind", "work"]),
+    text: z.string().min(1).max(4000),
+    name: z.string().min(1).max(80).optional(),
+    projectId: z.string().min(1).max(100).optional(),
+    when,
+  };
   server.registerTool(
     "routine_add",
     {
-      description: `Schedule a reminder routine for the user, owned by this ion. ${ROUTINE_WHEN}`,
-      inputSchema: { does: z.literal("remind"), text: z.string().min(1).max(300), when },
+      description: `Schedule a reminder or project work. For work supply a short name and a complete worker brief. Use only a project named by the user, their selected project, or this project ion's own project. A profile match is not a selection. Ask if unclear. Work starts in a worker's worktree when due. ${selected}${ROUTINE_WHEN}`,
+      inputSchema,
     },
-    guard(({ text, when }: { text: string; when: string }) => {
-      const r = saveIonRoutine(access, { text, when });
+    guard((input: z.infer<z.ZodObject<typeof inputSchema>>) => {
+      if (input.does === "work") {
+        return ok(
+          wrapData("saved work routine", addWorkRoutine(access, { ...input, name: input.name ?? "" })),
+        );
+      }
+      const r = saveIonRoutine(access, input);
       return ok(wrapData("saved reminder", `${reminderLabel(r)}: ${r.text}`));
     }),
   );
+}
+
+export function registerIonRoutines(server: McpServer, access: RoutineAccess): void {
+  registerList(server, access);
+  registerAdd(server, access);
   server.registerTool(
     "routine_change",
     {
-      description: `Reschedule one existing reminder by its ID from routine_list. Keep its recurrence unless the user asks to change it. ${ROUTINE_WHEN}`,
+      description: `Reschedule one existing routine by its ID from routine_list. Keep its recurrence unless the user asks to change it. ${ROUTINE_WHEN}`,
       inputSchema: { id, when },
     },
     guard(({ id, when }: { id: string; when: string }) => {
+      if (id.includes("/")) return ok(wrapData("moved work routine", changeWorkRoutine(access, id, when)));
       const r = saveIonRoutine(access, { routineId: id, when });
       return ok(wrapData("moved reminder", `${reminderLabel(r)}: ${r.text}`));
     }),
   );
   server.registerTool(
     "routine_stop",
-    { description: "Stop one existing reminder by its ID from routine_list.", inputSchema: { id } },
-    guard(({ id }: { id: string }) => ok(wrapData("stopped reminder", stopIonRoutine(access, id).text))),
+    { description: "Stop one existing routine by its ID from routine_list.", inputSchema: { id } },
+    guard(({ id }: { id: string }) =>
+      id.includes("/")
+        ? ok(wrapData("stopped work routine", changeWorkRoutine(access, id)))
+        : ok(wrapData("stopped reminder", stopIonRoutine(access, id).text)),
+    ),
   );
 }

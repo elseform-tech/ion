@@ -25,6 +25,11 @@ export const MAX_RUNS = 32;
 export const WHEN =
   /^((daily|weekdays|sun|mon|tue|wed|thu|fri|sat) ([01]\d|2[0-3]):[0-5]\d|every ([1-9]|1\d|2[0-3])h)$/;
 
+export const RoutineSchedule = z.union([
+  z.string().regex(WHEN, "must be like daily 09:00, weekdays 09:00, mon 09:00 or every 4h"),
+  z.templateLiteral(["once ", z.iso.datetime()]),
+]);
+
 /** Something a project's ion does on a schedule: a thread titled `name`, briefed with `text`. */
 /** A project's profile is a line or two (what ion chief reads to know what a project is): at most this long. */
 export const PROFILE_CHARS = 300;
@@ -33,8 +38,10 @@ export const PROFILE_CHARS = 300;
 const Routine = z.looseObject({
   id: z.string().min(1).max(64),
   name: z.string().min(1).max(80),
-  when: z.string().regex(WHEN, "must be like daily 09:00, weekdays 09:00, mon 09:00 or every 4h"),
+  when: RoutineSchedule,
   text: z.string().min(1).max(4000),
+  /** Original user request for worker briefs written by an ion. */
+  request: z.string().min(1).max(4000).optional(),
   /** Off: it doesn't run until you turn it on. */
   on: z.boolean().default(true),
   /** The effort its threads run at; absent: the project's. */

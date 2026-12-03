@@ -127,6 +127,23 @@ it("lists reminders in Activity, delivers them once after quiet hours and advanc
   ]);
 });
 
+it("starts a one-time work routine when due and does not start it again after restarting", async () => {
+  save([{ ...morning, when: `once ${at(19, 8, 2).toISOString()}` }]);
+  boot();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(start).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(start).toHaveBeenCalledExactlyOnceWith(
+    "storefront",
+    expect.objectContaining({ text: morning.text }),
+    "schedule",
+  );
+  for (const stop of stops) stop();
+  boot();
+  await vi.advanceTimersByTimeAsync(HOUR);
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
 describe("routines run on their schedule", { timeout: 20_000 }, () => {
   it("runs when due, as its ion's thread, and records it", async () => {
     boot();

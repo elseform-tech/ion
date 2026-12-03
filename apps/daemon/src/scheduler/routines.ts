@@ -6,7 +6,7 @@ import {
   type UserConfig,
   updateRoutine,
 } from "@ion/config";
-import { EV, nextRun } from "@ion/schema";
+import { EV, nextRun, oneTimeOf } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import type { Db, EventStore } from "../store/index.js";
 import { routinesView } from "../views/routines.js";
@@ -104,7 +104,10 @@ export class Routines {
   /** When it runs next (after the one you skipped); null while it's off or everything is paused. */
   next(r: RoutineEntry): Date | null {
     if (!r.on || this.paused()) return null;
-    const n = nextRun(r.when, new Date());
+    const now = new Date();
+    const once = oneTimeOf(r.when);
+    if (once) return once > now && r.skip !== once.toISOString() ? once : null;
+    const n = nextRun(r.when, now);
     return r.skip === n.toISOString() ? nextRun(r.when, n) : n;
   }
 
@@ -120,12 +123,16 @@ export class Routines {
   private async due(projectId: string, r: RoutineEntry, now: Date, paused: boolean): Promise<void> {
     const key = keyOf(projectId, r.id);
     const last = routinesView.lastDue(this.d.db, projectId, r.id);
-    const from = Math.max(last ? Date.parse(last) : this.bootedAt, this.held.get(key) ?? 0);
-    const first = nextRun(r.when, new Date(from));
-    if (first > now) return;
+    const held = this.held.get(key) ?? 0;
+    const once = oneTimeOf(r.when);
+    // An unspent one-time slot can also be caught up on startup.
+    const firstBoot = once ? 0 : this.bootedAt;
+    const from = Math.max(last ? Date.parse(last) : firstBoot, held);
+    const first = once ?? nextRun(r.when, new Date(from));
+    if (first > now || first.getTime() <= from) return;
     if (!r.on || paused) return void this.held.set(key, now.getTime());
     let slot = first;
-    for (let n = nextRun(r.when, slot); n <= now; n = nextRun(r.when, n)) slot = n;
+    if (!once) for (let n = nextRun(r.when, slot); n <= now; n = nextRun(r.when, n)) slot = n;
     const ran = {
       projectId,
       routineId: r.id,

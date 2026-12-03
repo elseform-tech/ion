@@ -136,6 +136,96 @@ const NOT_ALLOWED = { isError: true, content: [{ text: "Not allowed" }] };
 
 // The user, 2026-11-19: ion chief and project ions get real tools, each only over what it may see.
 describe("ion tools", () => {
+  it("schedules work in the selected or explicitly named project without starting it now", async () => {
+    const input = {
+      does: "work",
+      name: "Refresh refund fixtures",
+      when: "in 2m",
+      text: "Regenerate the refund fixtures under testdata/, check the golden results, and report any changed rows.",
+    };
+    const request = "In two minutes, regenerate the refund fixtures and report your checks.";
+    const selected = await client(
+      grants.create({
+        kind: "ion",
+        ionId: "chief",
+        projects: ALL,
+        turnId: "selected",
+        routineProject: "shop",
+        request,
+      }),
+    );
+    const all = await client(
+      grants.create({
+        kind: "ion",
+        ionId: "chief",
+        projects: ALL,
+        turnId: "ambiguous",
+        request,
+      }),
+    );
+    try {
+      expect(text(await all.callTool({ name: "routine_add", arguments: input }))).toMatch(/which project/i);
+      expect(
+        text(
+          await all.callTool({
+            name: "routine_add",
+            arguments: { ...input, projectId: "shop" },
+          }),
+        ),
+      ).toMatch(/which project/i);
+      const add = await selected.callTool({ name: "routine_add", arguments: input });
+      expect(add.isError).not.toBe(true);
+      expect(text(add)).toContain("shop");
+      await selected.callTool({ name: "routine_add", arguments: input });
+      const config = loadUserConfig(configFile).config;
+      expect(config.projects.find((p) => p.id === "shop")?.routines).toMatchObject([
+        { text: input.text, request, when: expect.stringMatching(/^once /) },
+      ]);
+      for (const projectId of ["private", "default"]) {
+        expect(
+          (await all.callTool({ name: "routine_add", arguments: { ...input, projectId } })).isError,
+        ).toBe(true);
+      }
+      expect(startThread).not.toHaveBeenCalled();
+    } finally {
+      await selected.close();
+      await all.close();
+    }
+  });
+
+  it("lets a project ion move and stop its work routine within its own project", async () => {
+    const input = {
+      does: "work",
+      name: "Audit fixture rows",
+      when: "mon 09:00",
+      text: "Write a Markdown report of mismatched fixture rows and leave the source fixtures unchanged.",
+    };
+    const c = await client(
+      grants.create({
+        kind: "ion",
+        ionId: "shop",
+        projects: ["shop"],
+        turnId: "project-work",
+        request: input.text,
+      }),
+    );
+    try {
+      expect(
+        (await c.callTool({ name: "routine_add", arguments: { ...input, projectId: "app" } })).isError,
+      ).toBe(true);
+      expect((await c.callTool({ name: "routine_add", arguments: input })).isError).not.toBe(true);
+      const id = "shop/audit-fixture-rows";
+      expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).toContain(id);
+      const moved = await c.callTool({ name: "routine_change", arguments: { id, when: "tue 11:30" } });
+      expect(text(moved)).toContain("Tuesdays 11:30");
+      expect((await c.callTool({ name: "routine_stop", arguments: { id } })).isError).not.toBe(true);
+      expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).not.toContain(id);
+      expect(startThread).not.toHaveBeenCalled();
+    } finally {
+      await c.close();
+    }
+  });
+
   it("does not schedule the same relative reminder twice when its tool call is retried", async () => {
     const c = await chief();
     const input = { does: "remind", text: "Compare the revised forecast", when: "in 120m" };

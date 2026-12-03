@@ -31,10 +31,10 @@ function fixture(quick: string) {
 
 type Client = Awaited<ReturnType<typeof connect>>;
 
-function talk(client: Client, events: IonEvent[], owner: string) {
+function talk(client: Client, events: IonEvent[], owner: string, routineProject?: string) {
   return async (text: string) => {
     const start = events.length;
-    await client.call("ion.message", { ionId: owner, text });
+    await client.call("ion.message", { ionId: owner, text, ...(routineProject ? { routineProject } : {}) });
     const reply = await until(
       () => events.slice(start).find((event) => event.type === EV.ionSaid && event.chatId === `ion:${owner}`),
       155_000,
@@ -94,6 +94,33 @@ async function verifyProjectRelease(env: { client: Client; events: IonEvent[]; c
   expect(reminders(), stopped).toEqual([]);
 }
 
+async function verifyWorkRoutine(env: { client: Client; events: IonEvent[]; configFile: string }) {
+  const { client, events, configFile } = env;
+  const routines = () =>
+    loadUserConfig(configFile).config.projects.find((p) => p.id === project)?.routines ?? [];
+  const askChief = talk(client, events, "chief");
+  const selected = talk(client, events, "chief", project);
+  const request =
+    "At 09:00 tomorrow, regenerate the checkout refund fixture report. Read fixtures/refunds.csv and write only the Markdown report in docs/qa-refunds.md. Leave the input alone. Set a one-time work routine.";
+  const question = await askChief(request);
+  expect(question).toContain("?");
+  expect(question).toMatch(/project|repo|storefront/i);
+  expect(routines()).toEqual([]);
+  await selected(request);
+  const [created] = routines();
+  expect(routines()).toHaveLength(1);
+  expect(created).toMatchObject({
+    when: expect.stringMatching(/^once /),
+    text: expect.stringMatching(/docs\/qa-refunds\.md/),
+    request,
+  });
+  await selected("QA moved the review. Move the refund fixture report work routine to 11:30 tomorrow.");
+  expect(routines()).toMatchObject([{ id: created!.id, when: expect.stringMatching(/^once /) }]);
+  expect(routines()[0]!.when).not.toBe(created!.when);
+  await selected("QA generated the report already. Stop that refund fixture work routine.");
+  expect(routines()).toEqual([]);
+}
+
 const cases = [
   { id: "opencode", mode: "opencode:opencode-go/deepseek-v4.1-flash", enabled: process.env.ION_LIVE },
   { id: "grok", mode: "grok-build", enabled: process.env.ION_LIVE_GROK },
@@ -117,8 +144,12 @@ async function run(c: (typeof cases)[number]) {
     try {
       const events: IonEvent[] = [];
       await client.subscribe({ fromNow: true }, (event) => events.push(event));
-      await verifyWeekendHandoff({ client, events, configFile });
-      await verifyProjectRelease({ client, events, configFile });
+      if (process.env.ION_WORK_EVAL === "1") {
+        await verifyWorkRoutine({ client, events, configFile });
+      } else {
+        await verifyWeekendHandoff({ client, events, configFile });
+        await verifyProjectRelease({ client, events, configFile });
+      }
       expect(
         events.some((e) => e.type === EV.ionSession && (e.data as { harness: string }).harness === agent?.id),
       ).toBe(true);
@@ -142,7 +173,7 @@ for (const c of cases) {
   const runs = Number(process.env.ION_REMINDER_EVAL_RUNS ?? (c.id === "opencode" ? 3 : 1));
   for (let runNumber = 1; runNumber <= runs; runNumber++) {
     it.skipIf(c.enabled !== "1")(
-      `${c.id} reminder conversations, repetition ${runNumber}`,
+      `${c.id} ${process.env.ION_WORK_EVAL === "1" ? "work routine" : "reminder"} conversations, repetition ${runNumber}`,
       () => run(c),
       970_000,
     );

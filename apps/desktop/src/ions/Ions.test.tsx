@@ -174,6 +174,21 @@ describe("Ions", () => {
     expect(c.call).toHaveBeenCalledWith("ion.message", { ionId: "chief", text: "Anything for me?" });
   });
 
+  it("passes the selected sidebar project to ion chief when sending a routine request", async () => {
+    const c = client();
+    const { container } = render(<Ions client={c} onOpenChat={() => {}} />);
+    const box = await screen.findByLabelText("Message ion");
+    fireEvent.click(container.querySelector(".proj")!);
+    fireEvent.click(container.querySelector(".pml button:nth-child(2)")!);
+    fireEvent.change(box, { target: { value: "Regenerate the refund fixtures on Monday at 09:00." } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(c.call).toHaveBeenCalledWith("ion.message", {
+      ionId: "chief",
+      routineProject: "storefront",
+      text: "Regenerate the refund fixtures on Monday at 09:00.",
+    });
+  });
+
   // Conversation design, 2026-12-03: tool details crowded out the delegation status and the worker brief.
   it("shows the worker's status and project avatar, opens its brief beside the chat, and answers a suggestion", async () => {
     const onOpenChat = vi.fn();

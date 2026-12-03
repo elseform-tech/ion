@@ -16,9 +16,17 @@ Activity shows scheduled reminders under Upcoming and delivered reminders under 
 
 ## Project work routines
 
+Ask a project ion to schedule work in its own project. For ion chief, choose a project in the
+Ions sidebar or name it in your message. If the project is missing, ion chief asks before
+creating the routine. Use a one-time schedule or a repeating one. For example, “Tomorrow at
+9, rebuild the checkout refund fixture report. Use the existing inputs and only write the
+Markdown report in the worker's worktree.” Follow up to move or stop it by name.
+
 A routine is something a project's ion does on a schedule. When it's due, the ion starts a chat for it, the same
 way it does when you message it: a chat marked `by: "ion"`, always in Auto, on the ion's agent. The chat is titled
-by the routine's name and briefed with its text.
+by the routine's name and briefed with its text. The worker edits its own worktree. Ion's tool
+checks use your original request, alongside the worker brief. Activity shows the upcoming
+schedule and then the worker's run in Today or Yesterday.
 
 ## Where they live
 
@@ -44,7 +52,7 @@ paused = true             # optional: pause all
 
 ## When
 
-Local time, one of four forms (`@ion/schema` `parseWhen`, `nextRun`; `@ion/config` checks the same format):
+Repeating schedules use local time in these forms (`@ion/schema` `parseWhen`, `nextRun`; `@ion/config` checks the same format):
 
 | Form | Runs |
 |---|---|

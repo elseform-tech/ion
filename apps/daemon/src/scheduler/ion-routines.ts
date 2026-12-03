@@ -1,6 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { DEFAULT_PROJECT, loadUserConfig, type IonRoutineEntry, saveUserConfig } from "@ion/config";
-import { type IonRoutineInfo, nextRun, parseWhen, stripControl, whenLabel, whenText } from "@ion/schema";
+import {
+  addRoutine,
+  DEFAULT_PROJECT,
+  loadUserConfig,
+  type IonRoutineEntry,
+  removeRoutine,
+  saveUserConfig,
+  updateRoutine,
+} from "@ion/config";
+import {
+  type IonRoutineInfo,
+  nextRun,
+  oneTimeOf,
+  parseWhen,
+  stripControl,
+  whenLabel,
+  whenText,
+} from "@ion/schema";
+import { changeConfig } from "../api/settings.js";
 import { UserError } from "../api/errors.js";
 import { whenOf } from "../mcp/when.js";
 import { withIonRoutines } from "./requested-reminders.js";
@@ -29,7 +46,15 @@ function schedule(when: string, now: Date): Pick<IonRoutineEntry, "nextAt" | "re
 export const reminderLabel = (r: IonRoutineEntry) =>
   r.repeat ? whenLabel(r.repeat) : localTime(new Date(r.nextAt));
 
-export type RoutineAccess = { owner: string; configFile: string; projects?: () => string[] };
+export type RoutineAccess = {
+  owner: string;
+  configFile: string;
+  projects?: () => string[];
+  routineProject?: string;
+  request?: string;
+  hold?: (projectId: string, id: string) => void;
+  authorize?: (projectId: string, request: string, brief: string) => string | null;
+};
 
 function routinesFor(access: RoutineAccess) {
   const { config, error } = loadUserConfig(access.configFile);
@@ -50,6 +75,8 @@ function routinesFor(access: RoutineAccess) {
   };
   return {
     all,
+    owners,
+    projects: config.projects,
     visible,
     work: () =>
       config.projects
@@ -123,4 +150,76 @@ export function stopIonRoutine(access: RoutineAccess, id: string): IonRoutineEnt
   const r = find(id);
   save(all.filter((entry) => entry.id !== id));
   return r;
+}
+
+const words = (value: string) =>
+  ` ${value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `;
+
+function projectForWork(access: RoutineAccess, explicit?: string): string {
+  const selected = access.owner === "chief" ? access.routineProject : access.owner;
+  const owner = explicit ?? selected;
+  if (!owner) throw new UserError("Which project should run this routine?");
+  const { owners, projects } = routinesFor(access);
+  if (!owners.includes(owner)) throw new UserError("Not allowed");
+  if (owner !== selected) {
+    const project = projects.find((p) => p.id === owner);
+    const request = words(access.request ?? "");
+    const named = [owner, project?.name].some((name) => name && request.includes(words(name)));
+    if (!named) throw new UserError("Which project should run this routine?");
+  }
+  return owner;
+}
+
+const workWhen = (when: string) => {
+  const next = schedule(when, new Date());
+  return next.repeat ?? `once ${next.nextAt}`;
+};
+
+export function addWorkRoutine(
+  access: RoutineAccess,
+  input: { projectId?: string; name: string; text: string; when: string },
+) {
+  const owner = projectForWork(access, input.projectId);
+  if (!access.request?.trim()) throw new UserError("Ask for the routine in chat first");
+  const refusal = access.authorize?.(owner, access.request, input.text);
+  if (refusal) throw new UserError(refusal);
+  const when = workWhen(input.when);
+  let id = "";
+  changeConfig(access.configFile, (config) => {
+    const list = config.projects.find((p) => p.id === owner)?.routines ?? [];
+    const at = oneTimeOf(when);
+    const sameWhen = (previous: string) =>
+      previous === when ||
+      (input.when.startsWith("in ") && at && Math.abs(Number(at) - Number(oneTimeOf(previous))) < 60_000);
+    const existing = list.find(
+      (r) => r.on && r.name === input.name.trim() && r.text === input.text.trim() && sameWhen(r.when),
+    );
+    if (existing) return config;
+    const added = addRoutine(config, owner, { ...input, when, request: access.request });
+    id = added.routine.id;
+    return added.config;
+  });
+  if (id) access.hold?.(owner, id);
+  return `${owner} · ${whenLabel(when)} · ${input.name}`;
+}
+
+export function changeWorkRoutine(access: RoutineAccess, id: string, when?: string): string {
+  const work = routinesFor(access)
+    .work()
+    .find((r) => r.id === id);
+  if (!work || work.does !== "work") throw new UserError("Can't find that routine");
+  const routineId = id.slice(work.owner.length + 1);
+  if (!when) {
+    changeConfig(access.configFile, (config) => removeRoutine(config, work.owner, routineId));
+    return `${work.owner} · ${work.name}`;
+  }
+  const schedule = workWhen(when);
+  changeConfig(access.configFile, (config) =>
+    updateRoutine(config, work.owner, routineId, { when: schedule, skip: null }),
+  );
+  access.hold?.(work.owner, routineId);
+  return `${work.owner} · ${whenLabel(schedule)} · ${work.name}`;
 }

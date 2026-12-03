@@ -206,9 +206,7 @@ describe("an ion on the web", () => {
     ];
     for (const r of bad) expect((await ionVerdict(r, ctx, turnWeb([PAGE]))).decision).toBe("deny");
     for (const id of ["chief", "storefront"])
-      expect(ionInstructions(id)).toContain(
-        "For project work that installs, edits, sends or writes, start a chat in that project (start_thread).",
-      );
+      expect(ionInstructions(id)).toContain("Project writes happen in worker chats.");
   });
 });
 

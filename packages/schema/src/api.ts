@@ -285,7 +285,7 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   "ions.list": { args: Record<string, never>; result: IonInfo[] };
   /** `skills`, `mentions`: what you picked with "/" and "@" (the ion reads them, or passes them to a thread). */
   "ion.message": {
-    args: { ionId: string; text: string; skills?: string[]; mentions?: string[] };
+    args: { ionId: string; text: string; skills?: string[]; mentions?: string[]; routineProject?: string };
     result: { ok: true };
   };
   /**
@@ -459,7 +459,7 @@ export type QueueTarget = { chatId: string } | { ionId: string };
 export type AskBrain = Pick<
   Commands["ask"]["args"],
   "harness" | "model" | "effort" | "access" | "skills" | "mentions"
->;
+> & { routineProject?: string };
 
 /** A message waiting to go out. */
 export type QueuedInfo = {

@@ -44,6 +44,7 @@ import { registerIonRoutines } from "./ion-routines.js";
 export type ThreadPicks = {
   skills?: string[];
   mentions?: string[];
+  routineProject?: string;
   harness?: string;
   model?: string;
   effort?: EffortLevel;
@@ -60,6 +61,8 @@ type StartThread = (
 export type IonDeps = Deps & {
   configFile: string;
   startThread?: StartThread;
+  holdRoutine?: (projectId: string, id: string) => void;
+  checkRoutineBrief?: (ionId: string, projectId: string, request: string, brief: string) => string | null;
   usage?: () => Promise<AgentUsage[]>;
   yourTools?: YourTools;
   /** One agent as ion knows it now (what you ask a chat to run on is checked against its sign-in). */
@@ -120,7 +123,16 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
   memoryTools(server, ion);
   // A report writes nothing and starts nothing: only the tools that read go in its prompt (Plan 22 Task 4).
   if (scope.report) return;
-  registerIonRoutines(server, { owner: scope.ionId, configFile: d.configFile, projects: () => idsOf(ion) });
+  registerIonRoutines(server, {
+    owner: scope.ionId,
+    configFile: d.configFile,
+    projects: () => idsOf(ion),
+    routineProject: scope.routineProject,
+    request: scope.request,
+    hold: d.holdRoutine,
+    authorize: (projectId, request, brief) =>
+      d.checkRoutineBrief?.(scope.ionId, projectId, request, brief) ?? null,
+  });
   threadTool(server, ion);
   usageTool(server, d.usage);
   registerQuestionTool(server, {
