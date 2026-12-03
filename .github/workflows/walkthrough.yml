@@ -1,0 +1,26 @@
+name: Walkthrough and Design Lab
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  walkthrough:
+    name: Walkthrough and Design Lab
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: node --test scripts/check-walkthrough.test.mjs
+      - name: Check PR evidence
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/check-walkthrough.py "$BASE_SHA" "$HEAD_SHA"
