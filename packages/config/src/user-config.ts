@@ -22,7 +22,7 @@ export const MAX_RUNS = 32;
  * When a routine runs, local time: "daily 09:00", "weekdays 09:00", "mon 09:00" (any weekday), "every 4h" (1-23).
  * The same format @ion/schema's `parseWhen` reads.
  */
-export const WHEN =
+const WHEN =
   /^((daily|weekdays|sun|mon|tue|wed|thu|fri|sat) ([01]\d|2[0-3]):[0-5]\d|every ([1-9]|1\d|2[0-3])h)$/;
 
 export const RoutineSchedule = z.union([
