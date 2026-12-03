@@ -166,9 +166,9 @@ function OpenChat({
   // The chat's latest model, effort and access: the timeline's own.
   const ask = { harness: t.harness, current: t, why: t.routed };
   return (
-    <>
-      <ChatHead chat={chat} panel={head} onPanel={panel.toggle} why={t.routed} />
-      <div className={`split${showPanel ? "" : " solo"}`}>
+    <div className={`chat-layout${showPanel ? "" : " solo"}`}>
+      <main className="chat">
+        <ChatHead chat={chat} panel={head} onPanel={panel.toggle} why={t.routed} />
         <div className="convo">
           <ChatView timeline={t} onFile={side.hasWorktree ? panel.show : undefined} />
           <div className="foot">
@@ -188,9 +188,9 @@ function OpenChat({
             </div>
           </div>
         </div>
-        {showPanel && <SidePanel {...side} client={client} chatId={chat.chatId} panel={panel} />}
-      </div>
-    </>
+      </main>
+      {showPanel && <SidePanel {...side} client={client} chatId={chat.chatId} panel={panel} />}
+    </div>
   );
 }
 
@@ -369,21 +369,21 @@ export function Chats({
           {...sidebarActions(client, { id: openId, set: setOpenId }, live.refreshProjects)}
         />
       </aside>
-      <main className="chat">
-        {chat ? (
-          <OpenChat
-            key={chat.chatId}
-            client={client}
-            chat={chat}
-            harnesses={live.harnesses}
-            onBrainOpen={live.refreshHarnesses}
-            panel={panel}
-            only={started}
-          />
-        ) : (
+      {chat ? (
+        <OpenChat
+          key={chat.chatId}
+          client={client}
+          chat={chat}
+          harnesses={live.harnesses}
+          onBrainOpen={live.refreshHarnesses}
+          panel={panel}
+          only={started}
+        />
+      ) : (
+        <main className="chat">
           <Fresh client={client} live={live} first={first} here={here} onSent={sent} />
-        )}
-      </main>
+        </main>
+      )}
     </>
   );
 }
