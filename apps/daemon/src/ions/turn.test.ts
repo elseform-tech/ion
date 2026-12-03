@@ -587,7 +587,7 @@ describe("an ion's turn", () => {
     const chief = ionInstructions("chief");
     expect(chief).toContain("can't read projects' files");
     expect(chief).toMatch(/needs a project's code[^.]*start a chat in that project/);
-    expect(ionInstructions("storefront")).toContain("read its project");
+    expect(ionInstructions("storefront")).toContain("Read its code to answer; start a chat for larger work.");
   });
 
   // Plan 24 live check, 2026-11-29: opencode reports a session's running cost, so each resumed turn counted the turns

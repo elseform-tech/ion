@@ -21,7 +21,6 @@ import { useEffect, useState } from "react";
 import { IonAvatar } from "./IonAvatar.js";
 import { IonHead } from "./IonHead.js";
 import { type IonItem, ionTimeline } from "./ionTimeline.js";
-import { Starting } from "../chats/ChatView.js";
 import { Markdown } from "../chats/Message.js";
 import { PickedText } from "../chats/PickChips.js";
 import { PickedBox, usePicker } from "../chats/Picks.js";
@@ -248,14 +247,14 @@ const ions = (m: IonItem | undefined) => m !== undefined && m.kind !== "you";
 
 type LineProps = Omit<CardProps, "card"> & { m: Exclude<IonItem, { kind: "you" }>; last: boolean };
 
-/** One of the ion's lines (its avatar on the last of a run): a turn's work above its words and card. */
+/** One of the ion's lines, with the avatar on the last line and finished work below the reply. */
 function IonLine({ m, last, ...p }: LineProps) {
   const w = m.work;
+  if (m.kind === "work" && !m.work.ended) return null;
   return (
     <div className="bm">
       {last ? <IonAvatar ion={p.ion} /> : <span />}
       <div>
-        {w && <WorkBlock w={w} />}
         {/* ion chief's suggestion cards carry their own words. */}
         {m.kind === "ion" && m.text && !ownWords(m.card) && (
           <div className="bi">
@@ -270,6 +269,7 @@ function IonLine({ m, last, ...p }: LineProps) {
             {...(m.muted ? { muted: m.muted } : {})}
           />
         )}
+        {w?.ended && <WorkBlock w={w} />}
       </div>
     </div>
   );
@@ -290,11 +290,14 @@ function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
             );
           return <IonLine key={i} {...p} m={m} last={!ions(p.items[i + 1])} />;
         })}
-        {/* Your message is the last thing: the ion is thinking (its reply takes this place). */}
-        {p.items.at(-1)?.kind === "you" && (
+        {p.ion.thinking && (
           <div className="bm">
-            <IonAvatar ion={p.ion} />
-            <Starting />
+            <IonAvatar ion={p.ion} state="working" />
+            <span className="typing" role="status" aria-label="Thinking">
+              <i aria-hidden="true" />
+              <i aria-hidden="true" />
+              <i aria-hidden="true" />
+            </span>
           </div>
         )}
       </div>
@@ -407,6 +410,7 @@ export function IonChat(p: Omit<CardProps, "card" | "peek" | "onPeek">) {
           key={open.chatId}
           client={p.client}
           chat={open}
+          ion={p.ions.find((i) => i.ionId === open.projectId)}
           onClose={() => setPeek(null)}
           onOpenChat={p.onOpenChat}
         />
