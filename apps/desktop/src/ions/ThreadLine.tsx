@@ -114,6 +114,7 @@ export function ThreadPeek(p: {
   const t = useTimeline(p.client, p.chat.chatId);
   const q = openQuestion(t);
   const brief = t.items.find((item) => item.kind === "you" && !item.gone);
+  const timeline = brief ? { ...t, items: t.items.filter((item) => item !== brief) } : t;
   return (
     <aside className="tpeek" aria-label={p.chat.title}>
       <Resizer name="--peek-w" label="Panel width" initial={420} min={320} max={760} edge="left" />
@@ -135,15 +136,13 @@ export function ThreadPeek(p: {
           <X />
         </button>
       </header>
-      <div className="tpeek-stream">
-        {brief?.kind === "you" && (
-          <details className="worker-brief">
-            <summary>Worker brief</summary>
-            <Markdown text={brief.text} htmlAsText />
-          </details>
-        )}
-        <ChatView timeline={brief ? { ...t, items: t.items.filter((item) => item !== brief) } : t} />
-      </div>
+      {brief?.kind === "you" && (
+        <details className="worker-brief">
+          <summary>Worker brief</summary>
+          <Markdown text={brief.text} htmlAsText />
+        </details>
+      )}
+      <ChatView key={p.chat.chatId} timeline={timeline} followLayout />
       {q && (
         <div className="foot">
           <div className="fcol">

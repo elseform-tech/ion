@@ -182,12 +182,22 @@ const Row = memo(function Row({ item, onFile }: { item: Item; onFile?: (path: st
 });
 
 /** Keeps the newest at the bottom in view, unless you've scrolled up to read. */
-function useFollow(count: number) {
+function useFollow(count: number | null) {
   const ref = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const followLatest = () => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight;
+    };
+    followLatest();
+    // The preview also changes height as its brief opens or a work block grows.
+    if (count !== null || typeof ResizeObserver === "undefined" || !el.firstElementChild) return;
+    const observer = new ResizeObserver(followLatest);
+    observer.observe(el);
+    observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
   }, [count]);
   const onScroll = () => {
     const el = ref.current;
@@ -198,10 +208,19 @@ function useFollow(count: number) {
 
 /** The conversation, as the lab's `.msgs > .col`: your messages, the agent's work and replies, quiet notes. */
 /** `onFile`: a changed file was picked (open the panel at it). */
-export function ChatView({ timeline, onFile }: { timeline: Timeline; onFile?: (path: string) => void }) {
+export function ChatView({
+  timeline,
+  onFile,
+  followLayout = false,
+}: {
+  timeline: Timeline;
+  onFile?: (path: string) => void;
+  followLayout?: boolean;
+}) {
   const last = timeline.items.at(-1);
   // Follow new items, and a streaming message as it grows.
-  const follow = useFollow(timeline.items.length * 1e6 + (last?.kind === "agent" ? last.text.length : 0));
+  const count = timeline.items.length * 1e6 + (last?.kind === "agent" ? last.text.length : 0);
+  const follow = useFollow(followLayout ? null : count);
   return (
     <div className="msgs" role="log" aria-live="polite" ref={follow.ref} onScroll={follow.onScroll}>
       <div className="col">

@@ -1148,14 +1148,14 @@ button.arow:hover{background:var(--hover)}
 /* a thread an ion started, open beside its chat (like a chat's side panel) */
 .ichat.peek{grid-template-columns:minmax(0,1fr) min(var(--peek-w,420px),calc(100% - 420px))}
 .ichat.peek>:not(.tpeek){grid-column:1}
-.tpeek{grid-column:2;grid-row:1/4;position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) auto;min-height:0;min-width:0;border-left:1px solid var(--line);background:var(--win)}
+.tpeek{grid-column:2;grid-row:1/4;position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:56px fit-content(45%) minmax(0,1fr) auto;min-height:0;min-width:0;border-left:1px solid var(--line);background:var(--win)}
 .tpeek .head{gap:8px;padding:0 10px 0 16px}
 .tpeek .head .title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tpeek .head .muted{color:var(--muted);font-size:12.5px;white-space:nowrap}
-.tpeek-stream{min-height:0;overflow:auto}
-.worker-brief{margin:12px 18px 0;padding:8px 11px;background:var(--side);border:1px solid var(--line);border-radius:9px;color:var(--muted);overflow-wrap:anywhere}
+.worker-brief{grid-row:2;min-height:0;overflow:auto;margin:12px 18px 0;padding:8px 11px;background:var(--side);border:1px solid var(--line);border-radius:9px;color:var(--muted);overflow-wrap:anywhere}
 .worker-brief summary{cursor:pointer;color:var(--ink)}.worker-brief[open] summary{margin-bottom:8px}
-.tpeek .msgs{min-height:0;overflow:auto;padding:16px 0 12px}
+.tpeek .msgs{grid-row:3;min-height:0;overflow:auto;padding:16px 0 12px}
+.tpeek .foot{grid-row:4}
 .tpeek .msgs .col,.tpeek .foot .fcol{max-width:none;padding:0 18px;grid-template-columns:minmax(0,1fr)} .tpeek .qd .why{overflow-wrap:anywhere}
 .ichat.peek .bcol{max-width:560px}
 .rin{margin-top:3px;font-size:12px;color:var(--faint);font-style:italic}
@@ -3776,7 +3776,7 @@ function tlHTML(pk,st,txt,time,est){
 function peekHTML(pk,txt,st){
   const steps=st==='run'?[['file-text','Read','package.json','ok'],['search','Grep','round(','ok'],['file-text','Read',txt.replace(/^\S+ /,''),'run']]:[['file-text','Read','package.json','ok'],['square-terminal','Bash','pnpm test','ok']];
   return `<aside class="tpeek" aria-label="${esc(txt)}"><header class="head"><span class="title">${esc(st==='run'?'Totals rounding check':txt)}</span><span class="muted">${esc(pk)}</span><span class="sp"></span><button class="ib" type="button" title="Open in Chats" data-go="code"><i data-lucide="maximize-2"></i></button><button class="ib" type="button" title="Close" data-peekx="1"><i data-lucide="x"></i></button></header>
-    <div class="msgs"><div class="col"><div class="u">${esc(st==='run'?'Check whether payments has storefront’s rounding bug.':txt)}</div><div class="work open"><button class="wh" type="button">${st==='run'?`<span class="now">${esc(txt)}</span><span class="wn">· 42s</span>`:'<i data-lucide="wrench"></i><span>Worked for 1m 12s</span>'}</button><div class="wb">${steps.map(([ic,n,a,s2])=>`<div class="ws w-${s2}">${s2==='run'?'<i class="spin"></i>':`<i data-lucide="${ic}"></i>`}<div class="wl"><b>${n}</b> <code>${esc(a)}</code></div><span></span></div>`).join('')}</div></div>${st==='run'?'':`<div class="a">${esc(txt)}.</div>`}</div></div></aside>`;
+    <details class="worker-brief"><summary>Worker brief</summary><p>${esc(st==='run'?'Check whether payments has storefront’s rounding bug.':txt)}</p></details><div class="msgs"><div class="col"><div class="work open"><button class="wh" type="button">${st==='run'?`<span class="now">${esc(txt)}</span><span class="wn">· 42s</span>`:'<i data-lucide="wrench"></i><span>Worked for 1m 12s</span>'}</button><div class="wb">${steps.map(([ic,n,a,s2])=>`<div class="ws w-${s2}">${s2==='run'?'<i class="spin"></i>':`<i data-lucide="${ic}"></i>`}<div class="wl"><b>${n}</b> <code>${esc(a)}</code></div><span></span></div>`).join('')}</div></div>${st==='run'?'':`<div class="a">${esc(txt)}.</div>`}</div></div></aside>`;
 }
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-peek]'), x=e.target.closest('[data-peekx]');
