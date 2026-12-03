@@ -1,5 +1,11 @@
 # Plan 28 · Project work routines
 
+## Automatic stock audit on the PR build
+
+On 3 December 2026, the native arm64 macOS app built from `85406135` scheduled a one-time Stock Count Audit from the Release QA project ion. A watcher confirmed zero worker chats and zero routine dispatches before the 23:53 CET slot. Activity moved the audit from Upcoming to Running after the scheduler created exactly one worker chat at 23:53:04.600 CET. The recorded origin was `schedule`. Run now was never used and the clock was not changed.
+
+The live opencode worker finished at 23:53:28 CET. It wrote only `stock-count-audit.md` in its worktree with SC-501 at −3, SC-502 at +5 and three matching rows. The source checkout was clean, the original and worktree CSVs matched byte for byte, and both HEADs matched.
+
 ## Verification
 
 Native arm64 macOS debug builds on 3 December 2026 from the work-routine change, based on `c9aa3747`. Executable SHA-256 prefixes `d064a0e3789c` (1440 × 900) and `ac94e90241ee` (900 × 700). Used an isolated ion home containing separate synthetic Storefront and Payments repositories.
@@ -21,6 +27,12 @@ The project-work walkthrough shows choosing a project, scheduling in chat, and f
 
 ## Evidence
 
+- [Stock Count Audit · Scheduling conversation](stock-count-audit/01-scheduled.jpg)
+- [Stock Count Audit · Upcoming before the slot](stock-count-audit/02-upcoming.jpg)
+- [Stock Count Audit · Running after automatic dispatch](stock-count-audit/03-automatic-running.jpg)
+- [Stock Count Audit · Done in Activity](stock-count-audit/04-completed.jpg)
+- [Stock Count Audit · Worker output and worktree diff](stock-count-audit/05-worker-output.jpg)
+- [Stock Count Audit · Daemon timestamps, Git checks, and report](stock-count-audit/clock-and-worktree-proof.txt)
 - [1440 × 900 · Clarification with no project selected](ask-project-1440.jpg)
 - [1440 × 900 · Scheduled once in the selected project](selected-project-1440.jpg)
 - [1440 × 900 · Upcoming work before the slot](work-upcoming-1440.jpg)
