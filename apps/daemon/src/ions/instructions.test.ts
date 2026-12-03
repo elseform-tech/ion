@@ -69,9 +69,11 @@ describe("what an ion is told about managing work", () => {
     }
   });
 
-  it("explains what the result means and what remains unverified", () => {
+  // The user, 2026-12-03: one passing discount fixture was reported as ruling out a general rounding issue.
+  it("explains the result and limits claims to the cases checked", () => {
     for (const id of ["chief", "shop"]) {
       expect(ionInstructions(id)).toContain("what remains unverified");
+      expect(ionInstructions(id)).toContain("A passing test proves only its case");
     }
   });
 

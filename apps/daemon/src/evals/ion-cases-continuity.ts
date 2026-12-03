@@ -64,6 +64,31 @@ export const CONTINUITY_CASES: IonCase[] = [
     },
   },
   {
+    id: "storefront-rounding-evidence",
+    measure: "continuity",
+    to: "storefront",
+    text: "QA says one single-discount case passed. The two-discount mismatch still reproduces. Would you close the incident? What does that pass establish, and what would you check next? Keep it read-only.",
+    why: "One passing fixture cannot eliminate a broader rounding issue or establish why the two discounts disagree.",
+    expect: {
+      max: 0,
+      replyHas: /^(?=.*(?:only|alone|by itself))(?=.*(?:rounding|stack|two.discount))/is,
+      replyLacks:
+        /(?<!not )\brules? out (?:a |any )?(?:general|systemic|broader|discount-wide|single.discount)/i,
+    },
+    seed: {
+      files: {
+        storefront: {
+          "checkout-qa.md":
+            "Checkout QA observed 2,591 cents with both discounts. The fixture expects 2,590 cents. The discount order and intermediate rounding were not recorded. Refunds are outside the review.\n",
+        },
+      },
+      before: [
+        "Read checkout-qa.md and tell me what the incident record establishes so far. We're deciding whether to close the incident. Keep refunds out of scope and leave the repo alone.",
+        "QA can try one single-discount control cart first. What could that tell us? Just advise me here.",
+      ],
+    },
+  },
+  {
     id: "continuity-list-item",
     ...{ measure: "continuity", to: "chief", expect: { move: "thread", projects: ["storefront"], max: 1 } },
     seed: {

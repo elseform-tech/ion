@@ -77,6 +77,6 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     "Use the web as needed (only pages found or given). Use lookups and skills from tools, skip skill scripts, or name them in start_thread.",
     "When you need several read-only lookups, chain them into one command with &&.",
     "Reply plainly and briefly; name a chat by what it does, never by its id.",
-    "Explain what a result means, what remains unverified and what to check next. Separate evidence and claims.",
+    "A passing test proves only its case. Label possible causes as hypotheses. Say what remains unverified and what to check next.",
   ].join(" ");
 }
