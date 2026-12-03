@@ -218,3 +218,48 @@ it("saves the frontier model for high effort or work beyond one lookup", () => {
   ).toMatchObject({ model: "local/light" });
   expect(route(lookup + " Diagnose why the sidebar crashes.")?.model).toBe("local/default");
 });
+// Catalog recovery: a stale model listing can still return the ID the provider just rejected.
+it("routes around a rejected model even while it stays in the catalog", () => {
+  const agents = [
+    usage("codex", "Codex", { models: [{ id: "local/old", label: "Old", tier: 90 }] }),
+    usage("grok-build", "Grok Build", { models: [{ id: "local/current", label: "Current", tier: 90 }] }),
+  ];
+  const result = routeBy(config({ order: ["codex", "grok-build"] }), agents, {
+    db: db(),
+    defaults: new Map([
+      ["codex", "local/old"],
+      ["grok-build", "local/current"],
+    ]),
+    thread: true,
+    effort: "high",
+    rejected: { harness: "codex", model: "local/old" },
+  });
+  expect(result).toMatchObject({ harness: "grok-build", model: "local/current" });
+});
+
+it("uses the new catalog default for routine work without rating it for high effort", () => {
+  const agents = [usage("codex", "Codex", { models: [{ id: "local/new", label: "New" }] })];
+  const route = {
+    db: db(),
+    defaults: new Map([["codex", "local/new"]]),
+    thread: true,
+    rejected: { harness: "codex", model: "local/old" },
+  };
+  expect(routeBy(DEFAULT_CONFIG, agents, route)).toMatchObject({ model: "local/new" });
+  expect(routeBy(DEFAULT_CONFIG, agents, { ...route, effort: "high" })).toBeNull();
+});
+
+it("keeps an unnamed default from outranking an available replacement", () => {
+  const agents = [
+    usage("codex", "Codex"),
+    usage("grok-build", "Grok Build", { models: [{ id: "local/current", label: "Current" }] }),
+  ];
+  expect(
+    routeBy(config({ order: ["codex", "grok-build"] }), agents, {
+      db: db(),
+      defaults: new Map([["grok-build", "local/current"]]),
+      thread: true,
+      rejected: { harness: "opencode", model: "local/gone" },
+    }),
+  ).toMatchObject({ harness: "grok-build", model: "local/current" });
+});

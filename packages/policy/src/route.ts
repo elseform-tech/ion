@@ -8,6 +8,7 @@ export type Candidate = {
   windows: UsageWindow[];
   checkedAt?: string;
   model?: string;
+  unavailable?: true;
   tier?: number;
   medianUsd?: number;
   price?: TokenPrice;
@@ -162,6 +163,7 @@ function fitsBecause(c: Candidate, t: Task): string {
 }
 
 const eligible = (c: Candidate, t: Task) =>
+  !c.unavailable &&
   !limited(c, t.now) &&
   !t.avoid?.includes(c.id) &&
   (!t.delegation || (strength(c, t) === 0 && !tooBig(c, t)));

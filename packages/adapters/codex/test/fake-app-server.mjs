@@ -398,6 +398,8 @@ const METHODS = {
     return {};
   },
   "thread/start": (p) => {
+    if (p.model && process.env.FAKE_CODEX_REJECT_THREAD_MODEL === p.model)
+      throw { code: -32600, message: `The '${p.model}' model is not supported` };
     thread = p;
     return threadOf("thread-1", p);
   },
@@ -414,6 +416,7 @@ const METHODS = {
       .join(" ")
       .trim()
       .split(/\s+/)[0];
+    if (word === "reject-model") throw { code: -32600, message: "The 'fake-codex-1' model is not supported" };
     variant =
       p.input
         .map((x) => x.text)

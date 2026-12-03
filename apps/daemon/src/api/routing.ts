@@ -95,6 +95,7 @@ type RouteOpts = {
   now?: Date;
   defaults?: Map<string, string>;
   thread?: boolean;
+  rejected?: { harness: string; model: string };
 };
 type Route = { harness: string; model?: string; reason: string; estimate?: TaskEstimate };
 
@@ -105,6 +106,7 @@ function routeCandidates(usage: AgentUsage[], o: RouteOpts, task: Task): Candida
     : [];
   return usage.map((u) => {
     const fallback = o.defaults?.get(u.harness);
+    const rejected = o.rejected?.harness === u.harness ? o.rejected.model : undefined;
     const base = {
       id: u.harness,
       label: u.label,
@@ -122,7 +124,10 @@ function routeCandidates(usage: AgentUsage[], o: RouteOpts, task: Task): Candida
       fallback,
     );
     if (!o.thread) return primary;
-    const others = catalog.filter((m) => m.id !== fallback).map((m) => withModel(base, m));
+    if (rejected && (!fallback || fallback === rejected)) primary.unavailable = true;
+    const others = catalog
+      .filter((m) => m.id !== fallback && m.id !== rejected)
+      .map((m) => withModel(base, m));
     return pickWorker(primary, others, task);
   });
 }
@@ -199,7 +204,7 @@ export function routeBy(c: UserConfig, usage: AgentUsage[], o: RouteOpts): Route
     lookup: !!o.thread && !deep && isHeadingLookup(o.text),
     delegation: o.thread === true,
   };
-  const candidates = routeCandidates(usage, o, task);
+  const candidates = routeCandidates(usage, o, task).filter((candidate) => !o.rejected || candidate.model);
   const r = pickAgent(candidates, task);
   if (!r.agent || !r.reason) return null;
   const worker = o.thread ? candidates.find((candidate) => candidate.id === r.agent) : undefined;
@@ -220,7 +225,7 @@ function delegationLine(route: Route, usage: AgentUsage[], worker?: Candidate): 
 export async function routed(
   d: { db: Db; configFile: string },
   known: () => Promise<HarnessInfo[]>,
-  o: { projectId?: string; effort?: EffortLevel; text?: string; thread?: boolean },
+  o: Omit<RouteOpts, "db" | "defaults" | "now">,
 ): Promise<Route | null> {
   const c = loadUserConfig(d.configFile).config;
   const infos = await known();

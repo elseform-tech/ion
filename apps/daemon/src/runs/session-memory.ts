@@ -12,7 +12,13 @@ export function withMemory(e: AdapterEvent, memory: "none" | "project" | undefin
  */
 export function resumable(
   s: { harness: string; sessionId: string; memory: string } | null,
-  l: { h: { adapter: { id: string } }; memory?: "none" | "project" },
+  l: {
+    h: { adapter: { id: string } };
+    memory?: "none" | "project";
+    handoff?: true;
+    args?: { model?: string };
+  },
 ): string | null {
+  if (l.handoff && l.args?.model) return null;
   return s && s.harness === l.h.adapter.id && s.memory === (l.memory ?? "all") ? s.sessionId : null;
 }

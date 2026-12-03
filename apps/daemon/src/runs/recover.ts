@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { EV, type IonEvent } from "@ion/schema";
+import { type EffortLevel, EV, type IonEvent } from "@ion/schema";
 import { wrapData } from "../context/index.js";
 import { cleanWhy } from "../ions/fallback.js";
 import type { Db, EventStore } from "../store/index.js";
@@ -85,6 +85,23 @@ function brokeWhy(name: string, errors: D[], status: string): string | null {
 const textOf = (e: IonEvent | undefined) => String((e?.data as D | undefined)?.text ?? "");
 const harnessOf = (e: IonEvent | undefined) => String((e?.data as D | undefined)?.harness ?? "");
 
+type ModelPick = { harness: string; model: string; effort?: EffortLevel };
+type RecoveryPick = { harness: string; model?: string; effort?: EffortLevel; reason?: string };
+
+function rejectedModel(run: IonEvent[]): ModelPick | null {
+  const queued = run.find((e) => e.type === EV.runQueued);
+  if (!queued) return null;
+  const { harness, model, effort, reason } = dataOf(queued);
+  if (!reason || typeof model !== "string" || typeof harness !== "string") return null;
+  if (
+    run.some((e) => e.type === EV.toolStarted || e.type === EV.fileChanged || e.type === EV.messageCompleted)
+  )
+    return null;
+  return { harness, model, ...(effort ? { effort: effort as EffortLevel } : {}) };
+}
+
+const isModelError = (e: IonEvent) => e.type === EV.error && dataOf(e).code === "model_not_found";
+
 /**
  * Why ion takes this run's end up again on another agent, in one line, or null (your chat, a limit, you stopped it,
  * ion stopped, done as asked, or tried enough already). `label`: an agent's name.
@@ -96,6 +113,11 @@ function recoveryReason(d: Seen, e: End): string | null {
   if (tooMany(all, Date.now())) return null;
   const events = sinceTask(all);
   const run = events.filter((x) => x.runId === e.runId);
+  if (e.status === "failed" && run.some(isModelError)) {
+    const pick = rejectedModel(run);
+    if (!pick || events.some((x) => x.type === EV.chatHandoff && dataOf(x).modelRetry)) return null;
+    return `${d.label(pick.harness)} no longer offers the selected model`;
+  }
   // A message of yours since this run: it's your task now, not one to take up again.
   if (!run.some((x) => x.type === EV.runStarted)) return null;
   const name = d.label(harnessOf(run.find((x) => x.type === EV.runStarted)));
@@ -118,7 +140,13 @@ export type RecoverDeps = {
   /** The agents a chat may go on, ready now, in your order (never one you avoid). */
   ready: () => Promise<string[]>;
   /** Starts a run in the chat on this agent with ion's brief (hidden: the chat shows its line); its run id. */
-  start: (a: { chatId: string; harness: string; text: string }, o: { request: string }) => Promise<string>;
+  start: (
+    a: { chatId: string; text: string } & Omit<RecoveryPick, "reason">,
+    o: { request: string; reason?: string },
+  ) => Promise<string>;
+  rerouteModel?: (
+    q: ModelPick & { projectId: string; text: string },
+  ) => Promise<Omit<RecoveryPick, "effort"> | null>;
   /** The chat's worktree's changed files. */
   changed: (chatId: string) => Promise<FileStat[]>;
   /** Stops a run (a stall). */
@@ -245,50 +273,89 @@ export class Recoveries {
   /** The chat goes on the next ready agent it hasn't run on for this task, or says why it can't. */
   private async goOn(end: End): Promise<void> {
     const { chatId } = end;
-    if (!this.pending.has(chatId) || this.stopping) return;
+    if (!this.waiting(chatId)) return;
     // Bounded, with backoff (the user, 2026-11-30): full jitter, 2 s × 2^n capped at 120 s, n the task's recoveries.
     const n = sinceTask(this.d.store.read({ chatId })).filter((e) => dataOf(e).kind === "recovered").length;
     await this.wait(backoffDelay(n, this.d.random ?? Math.random));
     // Everything again after the wait (commit review, 2026-11-30): archived, stopped, your message, the caps, ion's.
-    const why = this.stopping || !this.pending.has(chatId) ? null : recoveryReason(this.d, end);
+    const why = this.waiting(chatId) ? recoveryReason(this.d, end) : null;
     if (!why) return void this.pending.delete(chatId);
     const o = { why, status: end.status };
     const events = this.d.store.read({ chatId });
-    const tried = new Set(
-      sinceTask(events)
-        .filter((e) => e.type === EV.runStarted)
-        .map((e) => String(dataOf(e).harness)),
-    );
-    const to = (await this.d.ready()).find((h) => !tried.has(h));
-    // Stopped, archived or written in meanwhile: nothing goes on.
-    if (!this.pending.delete(chatId) || this.stopping) return;
-    if (!to) {
+    const task = sinceTask(events);
+    const run = task.filter((e) => e.runId === end.runId);
+    const rejected = run.some(isModelError) ? rejectedModel(run) : null;
+    const target = await this.target(chatId, task, rejected).catch(() => null);
+    if (!this.waiting(chatId)) return;
+    if (!target) {
+      this.pending.delete(chatId);
       this.line(chatId, {
         kind: "failed",
-        text: `Couldn't go on: ${o.why}; no other agent is ready`.slice(0, 200),
+        text: `Couldn't go on: ${o.why}; ${rejected ? "no replacement model fits" : "no other agent is ready"}`.slice(
+          0,
+          200,
+        ),
       });
       return this.gaveUp(chatId, o.status === "done" ? "failed" : o.status);
     }
+    await this.continueOn(end, events, { ...target, modelRetry: !!rejected }, why);
+  }
+
+  private waiting(chatId: string): boolean {
+    return !this.stopping && this.pending.has(chatId);
+  }
+
+  private async continueOn(
+    end: End,
+    events: IonEvent[],
+    target: RecoveryPick & { modelRetry: boolean },
+    why: string,
+  ): Promise<void> {
+    const { chatId } = end;
     const files = await this.d.changed(chatId).catch(() => []);
+    // A user action while the catalog or worktree was being read wins over automatic recovery.
+    if (!this.pending.delete(chatId) || this.stopping) return;
     // Its reason holds an agent's words: data, cut, never instructions (commit security review, 2026-11-30).
-    const data = wrapData("why ion moved this chat", o.why.slice(0, WHY_CHARS));
+    const data = wrapData("why ion moved this chat", why.slice(0, WHY_CHARS));
     const text = `${chatBrief(events, files)}\n${data}\nCarry on with the work in this worktree and finish the user's request.`;
     // Its request for Auto's judge: the broken run's, kept on the line for a later move; never ion's brief (Plan 26
     // Grok follow-up, 2026-11-30: with none, a harmless read was asked).
     const request = movedRequest(events, { had: end.request, byIon: true });
+    const { reason, modelRetry, ...worker } = target;
+    const change = modelRetry ? { kind: "model", modelRetry: true } : { kind: "recovered" };
     this.line(chatId, {
-      kind: "recovered",
-      text: `Continued on ${this.d.label(to)} — ${o.why}`.slice(0, 200),
-      to,
+      ...change,
+      text: `Continued on ${this.d.label(target.harness)} — ${why}`.slice(0, 200),
+      to: target.harness,
       ...(request ? { request } : {}),
     });
-    await this.d.start({ chatId, harness: to, text }, { request }).catch((x: unknown) => {
-      this.line(chatId, {
-        kind: "failed",
-        text: `Couldn't go on: ${cleanWhy((x as Error).message)}`.slice(0, 200),
+    await this.d
+      .start({ chatId, ...worker, text }, { request, ...(reason ? { reason } : {}) })
+      .catch((x: unknown) => {
+        this.line(chatId, {
+          kind: "failed",
+          text: `Couldn't go on: ${cleanWhy((x as Error).message)}`.slice(0, 200),
+        });
+        this.gaveUp(chatId, "failed");
       });
-      this.gaveUp(chatId, "failed");
-    });
+  }
+
+  private async target(
+    chatId: string,
+    task: IonEvent[],
+    rejected: ModelPick | null,
+  ): Promise<RecoveryPick | null> {
+    if (rejected) {
+      const projectId = chatsView.list(this.d.db).find((c) => c.chatId === chatId)?.projectId;
+      if (!projectId) return null;
+      const text = textOf(task.find(yours));
+      const pick = await this.d.rerouteModel?.({ ...rejected, projectId, text });
+      if (!pick?.model || (pick.harness === rejected.harness && pick.model === rejected.model)) return null;
+      return { ...pick, effort: rejected.effort };
+    }
+    const tried = new Set(task.filter((e) => e.type === EV.runStarted).map(harnessOf));
+    const harness = (await this.d.ready()).find((h) => !tried.has(h));
+    return harness ? { harness } : null;
   }
 
   private line(chatId: string, data: D): void {

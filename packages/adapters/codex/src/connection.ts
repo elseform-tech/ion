@@ -326,6 +326,8 @@ function ownServers(config: CodexConfig | null, opts: StartOpts): string[] {
 type Listed = { id: string; displayName?: unknown; hidden?: unknown; isDefault?: unknown };
 
 export const cantUse = (model: string) => `Codex can't use ${model} with this sign-in`;
+export const modelUnavailable = (message: string) => /model_not_found|model is not supported/.test(message);
+const unavailableModel = (message: string) => Object.assign(new Error(message), { code: "model_not_found" });
 
 /** The models this sign-in can use (`model/list` answers per account; hidden ones too, they work). */
 async function listModels(rpc: Rpc): Promise<Listed[]> {
@@ -352,7 +354,7 @@ async function modelFor(rpc: Rpc, opts: StartOpts, config: CodexConfig | null): 
   const listed = await listModels(rpc).catch(() => null);
   if (!listed?.length) return opts.model ?? undefined;
   if (opts.model) {
-    if (!listedHas(listed, opts.model)) throw new Error(cantUse(opts.model));
+    if (!listedHas(listed, opts.model)) throw unavailableModel(cantUse(opts.model));
     return opts.model;
   }
   if (config?.model === undefined || listedHas(listed, config.model)) return undefined;
@@ -395,6 +397,12 @@ function threadParams(opts: StartOpts, servers: ServersPlan): Record<string, unk
 
 const sandboxedRun = (opts: StartOpts) => !opts.bare && !!opts.sandbox && opts.sandbox.kind !== "none";
 
+function threadError(e: unknown, resuming: boolean, model?: string): unknown {
+  if (!(e instanceof RpcError)) return e;
+  if (modelUnavailable(e.message)) return unavailableModel(model ? cantUse(model) : e.message);
+  return resuming ? new ResumeFailed("Codex couldn't continue this chat's thread") : e;
+}
+
 async function openThread(
   rpc: Rpc,
   opts: StartOpts,
@@ -409,9 +417,7 @@ async function openThread(
       ? rpc.request("thread/resume", { ...params, threadId: opts.resume, excludeTurns: true })
       : rpc.request("thread/start", params))) as typeof r;
   } catch (e) {
-    if (opts.resume && e instanceof RpcError)
-      throw new ResumeFailed("Codex couldn't continue this chat's thread");
-    throw e;
+    throw threadError(e, !!opts.resume, model);
   }
   return {
     threadId: String(r.thread?.id),

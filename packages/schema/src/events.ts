@@ -392,6 +392,8 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     kind: z.enum(["continued", "waiting", "fresh", "routed", "failed", "stopped", "model", "recovered"]),
     text: z.string().min(1).max(200),
     to: z.string().min(1).optional(),
+    /** The recovery consumed this task's one retry on a different model. */
+    modelRetry: z.literal(true).optional(),
     until: z.iso.datetime().optional(),
     /** A wait whose reset is ion's guess: at `until` ion tries, and waits again while still limited. */
     guessed: z.literal(true).optional(),

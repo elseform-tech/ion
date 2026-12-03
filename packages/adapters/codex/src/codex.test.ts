@@ -179,6 +179,25 @@ describe("codex adapter", () => {
   describe("the model a thread gets", () => {
     afterEach(() => delete process.env.FAKE_CODEX_CONFIG_MODEL);
 
+    it("keeps a model rejection returned by thread/start", async () => {
+      process.env.FAKE_CODEX_REJECT_THREAD_MODEL = "fake-codex-1";
+      try {
+        await expect(turn("hello", { model: "fake-codex-1" })).rejects.toMatchObject({
+          code: "model_not_found",
+        });
+      } finally {
+        delete process.env.FAKE_CODEX_REJECT_THREAD_MODEL;
+      }
+    });
+
+    it("keeps a model rejection returned by turn/start", async () => {
+      const events = await turn("reject-model");
+      expect(events.find((e) => e.type === "error")?.data).toMatchObject({
+        code: "model_not_found",
+        retryable: false,
+      });
+    });
+
     it("no pick, and your config names a model this sign-in can't use: the account's default", async () => {
       process.env.FAKE_CODEX_CONFIG_MODEL = "gpt-gone";
       const events = await turn("hello");
@@ -195,9 +214,10 @@ describe("codex adapter", () => {
     });
 
     it("a pick this sign-in can't use is refused before a turn, in plain words", async () => {
-      await expect(turn("hello", { model: "gpt-gone" })).rejects.toThrow(
-        "Codex can't use gpt-gone with this sign-in",
-      );
+      await expect(turn("hello", { model: "gpt-gone" })).rejects.toMatchObject({
+        message: "Codex can't use gpt-gone with this sign-in",
+        code: "model_not_found",
+      });
     });
 
     it("model_not_found is a real failure with a plain reason, never retried with more effort", async () => {
