@@ -761,6 +761,15 @@ button.arow:hover{background:var(--hover)}
 .tpeek .msgs{grid-row:3;min-height:0;overflow:auto;padding:16px 0 12px}
 .tpeek .foot{grid-row:4}
 .tpeek .msgs .col,.tpeek .foot .fcol{max-width:none;padding:0 18px;grid-template-columns:minmax(0,1fr)} .tpeek .qd .why{overflow-wrap:anywhere}
+.routine-pane .routine-content{grid-row:3;overflow:auto;min-width:0;padding:12px 16px}
+.routine-row,.routine-form{padding:10px 0;border-bottom:1px solid var(--line)}
+.routine-row{display:flex;align-items:start;gap:8px;overflow-wrap:anywhere}
+.routine-row>div{flex:1;min-width:0}
+.routine-row>.lucide{width:16px;height:16px;flex:none;color:var(--muted);margin-top:3px}
+.routine-row .muted,.routine-form label{font-size:12px;color:var(--muted)}
+.routine-form,.routine-form label{display:grid;gap:6px;min-width:0}
+.routine-form .fin{width:100%;min-width:0}
+.routine-form .acts{display:flex;gap:6px;justify-content:end}
 .ichat.peek .bcol{max-width:560px}
 .rin{margin-top:3px;font-size:12px;color:var(--faint);font-style:italic}
 .rh2 canvas{width:18px;height:18px;display:block}

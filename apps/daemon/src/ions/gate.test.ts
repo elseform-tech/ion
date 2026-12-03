@@ -64,6 +64,16 @@ describe("an ion's gate", () => {
       expect(decideForIon(cmd(c), here), c).toBe("deny");
   });
 
+  // Justin's native routines tour, 2026-12-03: Claude Code could not discover ion's reminder tools.
+  it("allows harness tool lookup without allowing similarly named external tools", async () => {
+    for (const toolName of ["ToolSearch", "search_tool"]) {
+      const lookup = req({ kind: "other", toolName });
+      expect(decideForIon(lookup, ctx)).toBe("allow");
+      expect(await ionVerdict(lookup, ctx, new WebFound())).toMatchObject({ decision: "allow" });
+      expect(decideForIon(req({ kind: "mcp", mcpServer: "external", toolName }), ctx)).toBe("deny");
+    }
+  });
+
   it("an ion's own MCP tools are allowed and other MCP servers are denied", () => {
     const mcp = (toolName: string, mcpServer: string) => req({ kind: "mcp", toolName, mcpServer });
     expect(decideForIon(mcp("mcp__ion__projects", "ion"), ctx)).toBe("allow");
@@ -197,7 +207,7 @@ describe("an ion on the web", () => {
     for (const r of bad) expect((await ionVerdict(r, ctx, turnWeb([PAGE]))).decision).toBe("deny");
     for (const id of ["chief", "storefront"])
       expect(ionInstructions(id)).toContain(
-        "You only read: anything that installs, edits, sends or writes is a chat in that project (start_thread).",
+        "For project work that installs, edits, sends or writes, start a chat in that project (start_thread).",
       );
   });
 });

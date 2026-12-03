@@ -1157,6 +1157,15 @@ button.arow:hover{background:var(--hover)}
 .tpeek .msgs{grid-row:3;min-height:0;overflow:auto;padding:16px 0 12px}
 .tpeek .foot{grid-row:4}
 .tpeek .msgs .col,.tpeek .foot .fcol{max-width:none;padding:0 18px;grid-template-columns:minmax(0,1fr)} .tpeek .qd .why{overflow-wrap:anywhere}
+.routine-pane .routine-content{grid-row:3;overflow:auto;min-width:0;padding:12px 16px}
+.routine-row,.routine-form{padding:10px 0;border-bottom:1px solid var(--line)}
+.routine-row{display:flex;align-items:start;gap:8px;overflow-wrap:anywhere}
+.routine-row>div{flex:1;min-width:0}
+.routine-row>.lucide{width:16px;height:16px;flex:none;color:var(--muted);margin-top:3px}
+.routine-row .muted,.routine-form label{font-size:12px;color:var(--muted)}
+.routine-form,.routine-form label{display:grid;gap:6px;min-width:0}
+.routine-form .fin{width:100%;min-width:0}
+.routine-form .acts{display:flex;gap:6px;justify-content:end}
 .ichat.peek .bcol{max-width:560px}
 .rin{margin-top:3px;font-size:12px;color:var(--faint);font-style:italic}
 .rh2 canvas{width:18px;height:18px;display:block}
@@ -2045,6 +2054,14 @@ export function sumLines(lines: Line[]) {
           <li><span class="n">2</span><span><b>A routine card appears</b><span class="d">Trigger, harness, effort and instructions, picked for you. Keep, Change or Undo.</span></span></li>
           <li><span class="n">3</span><span><b>It runs on schedule</b><span class="d">Upcoming runs show in Activity; anything that needs you is pinned.</span></span></li>
           <li><span class="n">4</span><span><b>Same job elsewhere?</b><span class="d">“Do the same on payments-api” copies the routine. Each project keeps its own memory.</span></span></li>
+        </ol>
+      </div>
+      <div class="flow">
+        <div class="fh"><span class="aico sm"><i data-lucide="bell"></i></span><b>Set a reminder in an ion chat</b></div>
+        <ol class="steps">
+          <li><span class="n">1</span><span><b>Ask ion chief or a project's ion</b><span class="d">“Remind me every Monday at 9 to reconcile the refund ledger.”</span></span></li>
+          <li><span class="n">2</span><span><b>The ion confirms in the chat</b><span class="d">“I’ll remind you Mondays at 9 to reconcile the refund ledger.”</span></span></li>
+          <li><span class="n">3</span><span><b>Move or stop it in the same chat</b><span class="d">“Move it to Tuesdays at 9.” “Stop the refund ledger reminder.”</span></span></li>
         </ol>
       </div>
     </div>
@@ -3239,7 +3256,7 @@ document.addEventListener('click',e=>{
 });
 const IONS={
   lead:{name:'ion',role:'All projects',bot:'ion',state:'idle',last:'4 need you across 3 projects',harness:null,proj:'*',when:'Always on',
-    routines:[RT('Daily briefing','Every day 8:30 · all projects','Tomorrow 8:30',{effort:'low',instr:'Summarize what needs me, what merged and what failed, per project.'})],stats:{runs:41,ok:37,prs:9,cost:'$14.80'},
+    routines:[RT('Daily briefing','Every day 8:30 · all projects','Tomorrow 8:30',{effort:'low',instr:'Summarize what needs me, what merged and what failed, per project.'}),RT('Reconcile the refund ledger','Every Monday 9:15','Mon 9:15',{remind:true,repeat:'Every Monday',at:'09:15'})],stats:{runs:41,ok:37,prs:9,cost:'$14.80'},
     msgs:[
       {f:'i',t:'Morning. 4 things need you across 3 projects. They’re pinned above, most urgent first.',meta:'deep',work:'brief'},
       {sugg:'friday'},{sugg:'tw4'},
@@ -3778,10 +3795,71 @@ function peekHTML(pk,txt,st){
   return `<aside class="tpeek" aria-label="${esc(txt)}"><header class="head"><span class="title">${esc(st==='run'?'Totals rounding check':txt)}</span><span class="muted">${esc(pk)}</span><span class="sp"></span><button class="ib" type="button" title="Open in Chats" data-go="code"><i data-lucide="maximize-2"></i></button><button class="ib" type="button" title="Close" data-peekx="1"><i data-lucide="x"></i></button></header>
     <details class="worker-brief"><summary>Worker brief</summary><p>${esc(st==='run'?'Check whether payments has storefront’s rounding bug.':txt)}</p></details><div class="msgs"><div class="col"><div class="work open"><button class="wh" type="button">${st==='run'?`<span class="now">${esc(txt)}</span><span class="wn">· 42s</span>`:'<i data-lucide="wrench"></i><span>Worked for 1m 12s</span>'}</button><div class="wb">${steps.map(([ic,n,a,s2])=>`<div class="ws w-${s2}">${s2==='run'?'<i class="spin"></i>':`<i data-lucide="${ic}"></i>`}<div class="wl"><b>${n}</b> <code>${esc(a)}</code></div><span></span></div>`).join('')}</div></div>${st==='run'?'':`<div class="a">${esc(txt)}.</div>`}</div></div></aside>`;
 }
+function labRoutineButton(icon,label,attr){
+  return `<button class="ib" type="button" title="${label}" aria-label="${label}" ${attr}><i data-lucide="${icon}"></i></button>`;
+}
+function labRoutines(){
+  const rows=IONS[curIon].routines.map((r,i)=>`<div class="routine-row"><i data-lucide="${r.remind?'bell':'calendar-clock'}"></i><div><b>${esc(r.n)}</b><div class="muted">${esc(r.w)}${r.remind?' · Next '+esc(r.nx):''}</div></div>${r.remind?labRoutineButton('pencil','Edit reminder',`data-lab-reminder="${i}"`)+labRoutineButton('square','Stop reminder',`data-lab-stop="${i}"`):''}</div>`).join('');
+  return `<aside class="tpeek routine-pane" aria-label="Routines"><header class="head"><span class="title">Routines</span><span class="sp"></span>${labRoutineButton('plus','Add reminder','data-lab-reminder="new"')}${labRoutineButton('x','Close routines','data-lab-routines')}</header><div class="routine-content">${rows||'<p class="quiet">No routines</p>'}</div></aside>`;
+}
+document.addEventListener('click',e=>{
+  if(e.target.closest('[data-lab-routines]')){
+    const open=!!chatEl.querySelector('.routine-pane');
+    chatEl.querySelector('.tpeek')?.remove();
+    chatEl.querySelectorAll('.tl.on').forEach(b=>b.classList.remove('on'));
+    chatEl.classList.toggle('peek',!open);
+    chatEl.querySelector('[aria-pressed][data-lab-routines]')?.setAttribute('aria-pressed',String(!open));
+    delete chatEl.dataset.peeked;
+    if(!open){ chatEl.insertAdjacentHTML('beforeend',labRoutines()); icons(chatEl); }
+  }
+  const stop=e.target.closest('[data-lab-stop]');
+  if(stop){
+    IONS[curIon].routines.splice(Number(stop.dataset.labStop),1);
+    refreshLabRoutines();
+    return;
+  }
+  const action=e.target.closest('[data-lab-reminder]');
+  if(!action) return;
+  const r=IONS[curIon].routines[Number(action.dataset.labReminder)];
+  const area=chatEl.querySelector('.routine-content');
+  area.querySelector('.routine-form')?.remove();
+  const labels=['Once','Daily','Weekdays','Every Sunday','Every Monday','Every Tuesday','Every Wednesday','Every Thursday','Every Friday','Every Saturday','Hourly'];
+  const repeat=r?.repeat||'Once';
+  area.insertAdjacentHTML('afterbegin',`<form class="routine-form" data-lab-routine-form="${action.dataset.labReminder}"><label>Prompt<textarea class="fin" rows="3" name="prompt" required>${esc(r?.n||'')}</textarea></label><label>Repeat<select class="fin" name="repeat">${labels.map(label=>`<option${repeat===label?' selected':''}>${label}</option>`).join('')}</select></label><label><span data-lab-when></span><input class="fin" name="when" required></label><div class="acts"><button class="btn" type="reset">Cancel</button><button class="btn pri" type="submit">Save</button></div></form>`);
+  const form=area.querySelector('form');
+  labRoutineFields(form);
+  if(r) form.elements.when.value=r.at||'09:15';
+});
+function refreshLabRoutines(){
+  chatEl.querySelector('.routine-pane').outerHTML=labRoutines();
+  actSub.textContent=nextLine();
+  icons(chatEl);
+}
+function labRoutineFields(form){
+  const repeat=form.elements.repeat.value;
+  form.elements.when.type=repeat==='Once'?'datetime-local':repeat==='Hourly'?'number':'time';
+  form.querySelector('[data-lab-when]').textContent=repeat==='Once'?'Date and time':repeat==='Hourly'?'Every (hours)':'Time';
+  form.elements.when.min=repeat==='Hourly'?'1':'';
+  form.elements.when.max=repeat==='Hourly'?'23':'';
+}
+chatEl.addEventListener('reset',e=>{ if(e.target.matches('[data-lab-routine-form]')) e.target.remove(); });
+chatEl.addEventListener('change',e=>{ if(e.target.name==='repeat'&&e.target.form?.matches('[data-lab-routine-form]')) labRoutineFields(e.target.form); });
+chatEl.addEventListener('submit',e=>{
+  if(!e.target.matches('[data-lab-routine-form]')) return;
+  e.preventDefault();
+  const data=new FormData(e.target), prompt=data.get('prompt').trim(), repeat=data.get('repeat'), at=data.get('when');
+  if(!prompt) return;
+  const when=repeat==='Hourly'?`Every ${at} hours`:repeat==='Once'?at.replace('T',' '):`${repeat} ${at}`;
+  const r=RT(prompt,when,when,{remind:true,repeat,at});
+  const list=IONS[curIon].routines, slot=e.target.dataset.labRoutineForm;
+  if(slot==='new') list.push(r); else list[Number(slot)]=r;
+  refreshLabRoutines();
+});
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-peek]'), x=e.target.closest('[data-peekx]');
   if(!t&&!x) return;
   chatEl.querySelector('.tpeek')?.remove(); chatEl.querySelectorAll('.tl.on').forEach(b=>b.classList.remove('on'));
+  chatEl.querySelector('[aria-pressed][data-lab-routines]')?.setAttribute('aria-pressed','false');
   const again=t&&chatEl.dataset.peeked===t.dataset.peek+t.dataset.pt;
   if(x||again){ chatEl.classList.remove('peek'); delete chatEl.dataset.peeked; return; }
   chatEl.insertAdjacentHTML('beforeend',peekHTML(t.dataset.peek,t.dataset.pt,t.dataset.ps)); t.classList.add('on');
@@ -3791,7 +3869,7 @@ function renderIon(k,ph){
   curIon=k; const v=IONS[k]; actBtn.classList.remove('on'); chatEl.classList.remove('peek'); delete chatEl.dataset.peeked;
   document.querySelectorAll('[data-ionsel]').forEach(b=>b.classList.toggle('on',b.dataset.ionsel===k));
   let h=`<div class="head"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>${k==='lead'?'<span class="title brand hname" aria-label="ion">i<i>o</i>n</span>':`<span class="title">${esc(v.name)}</span>`}<span class="sp"></span>
-    ${k==='lead'&&openTodos().length?`<button class="ib todos" type="button" title="${openTodos().length} open to-dos" aria-label="${openTodos().length} open to-dos" data-gotodos><i data-lucide="list-todo"></i><span class="ct">${openTodos().length}</span></button>`:''}<button class="ib" type="button" title="Chats started by ${esc(v.name)}"><i data-lucide="list"></i></button><button class="ib" type="button" title="Ion settings" data-ionedit="${esc(k)}"><i data-lucide="sliders-horizontal"></i></button></div>
+    ${k==='lead'&&openTodos().length?`<button class="ib todos" type="button" title="${openTodos().length} open to-dos" aria-label="${openTodos().length} open to-dos" data-gotodos><i data-lucide="list-todo"></i><span class="ct">${openTodos().length}</span></button>`:''}<button class="ib" type="button" title="Chats started by ${esc(v.name)}"><i data-lucide="list"></i></button><button class="ib" type="button" title="Routines" aria-label="Routines" aria-pressed="false" data-lab-routines><i data-lucide="calendar-clock"></i></button><button class="ib" type="button" title="Ion settings" data-ionedit="${esc(k)}"><i data-lucide="sliders-horizontal"></i></button></div>
     <div class="bubbles">${k==='lead'?pinStrip():''}<div class="bcol">`;
   v.msgs.forEach((m,i)=>{
     const isI=x=>x&&(x.f==='i'||x.newIon||x.route||x.fanout||x.routineAdded||x.sugg||x.confirm);
@@ -3983,13 +4061,14 @@ document.addEventListener('click',e=>{
 
 /* ===== activity: routines stay attached to ions; this is one list of what's next and what happened ===== */
 const RECENT=[
+  {day:'Today',k:'lead',t:'Check the staging refund dashboard',why:'Reminder',out:'remind',cost:'',tm:'10:45'},
   {day:'Today',k:'payments-api',t:'Webhook retry backoff',why:'Asked by you',me:'Opus 5.5 · High',out:'run',cost:'$1.10',tm:'10:42'},
   {day:'Today',k:'storefront',t:'Cart drawer e2e',why:'CI triage',me:'grok-code · Medium',out:'wait',label:'Needs staging login',cost:'$0.38',tm:'09:12'},
   {day:'Today',k:'docs',t:'v2.3 changelog',why:'Changelog draft',me:'pi · Auto',out:'ok',label:'PR #490 opened',cost:'$0.21',tm:'08:30'},
   {day:'Yesterday',k:'storefront',t:'Checkout flake',why:'CI triage',out:'ok',label:'PR #487 merged',cost:'$0.64',tm:'17:05'},
   {day:'Yesterday',k:'lead',t:'Daily briefing',why:'All projects',out:'fail',label:'Rate limited',cost:'$0.05',tm:'16:00'},
   {day:'Yesterday',k:'lead',t:'Idempotency keys',why:'Handed off from a chat',out:'ok',label:'Plan approved',cost:'$0.47',tm:'11:20'}];
-const OUT={run:['<i class="spin"></i>','Running'],wait:['<i class="wd"></i>',''],ok:['<i data-lucide="circle-check" class="ok"></i>',''],fail:['<i data-lucide="circle-x" class="no"></i>','']};
+const OUT={remind:['<i data-lucide="bell" aria-label="Reminder delivered"></i>',''],run:['<i class="spin"></i>','Running'],wait:['<i class="wd"></i>',''],ok:['<i data-lucide="circle-check" class="ok"></i>',''],fail:['<i data-lucide="circle-x" class="no"></i>','']};
 const ORD=['Tomorrow 6:00','Tomorrow 7:00','Tomorrow 8:30','Mon 9:00','Fri 14:00','Next PR','After v2.4','Next CI failure','Next rejection'];
 /* resource features: runs that wait (power, memory) and projects near their disk budget. Quiet, never pinned. */
 let WAITS=[
@@ -4024,13 +4103,14 @@ function renderActivity(){
   h+=waitsHTML();
   h+=`<div class="ag">Upcoming</div><div class="group">`;
   h+=up.map(({k,v,r,i})=>{ const off=!r.on||pausedAll;
+    if(r.remind) return `<button class="arow${off?' off':''}" type="button" data-ionsel="${k}">${av(k)}<span class="g"><b>${esc(r.n)}</b><small>ion chief · Reminder</small></span><span class="when">${off?'Paused':esc(r.nx)}</span><span class="ra"><i data-lucide="bell"></i></span></button>`;
     return `<div class="arow${off?' off':''}">${av(k)}<span class="g"><b>${esc(r.n)}</b><small>${esc(v.name)} · ${esc(pj(v))} · ${esc(effLabel(r.effort||roleEffort(k)))}</small></span>
       <span class="when">${off?'<i data-lucide="pause"></i>Paused':r.skip?'Skipped once':esc(r.nx)}</span>
       <span class="ra"><button class="ib" type="button" title="Run now" data-run="${k}" data-i="${i}"${pausedAll?' disabled':''}><i data-lucide="play"></i></button><button class="ib" type="button" title="${r.skip?'Undo skip':'Skip next run'}" data-skip="${k}" data-i="${i}"><i data-lucide="${r.skip?'undo-2':'skip-forward'}"></i></button><button class="ib" type="button" title="${r.on?'Pause':'Resume'}" data-rtoggle="${k}" data-i="${i}"><i data-lucide="${r.on?'pause':'play-circle'}"></i></button></span></div>`; }).join('')||`<div class="srow"><div class="g s">No routines yet. Ask an ion to do something on a schedule.</div></div>`;
   h+=`</div>`;
   ['Today','Yesterday'].forEach(d=>{
     const rows=RECENT.filter(x=>x.day===d&&IONS[x.k]&&IONS[x.k].status!=='gone'&&inProj(x.k)); if(!rows.length) return;
-    h+=`<div class="ag">${d}</div><div class="group">`+rows.map(x=>`<button class="arow" type="button" data-go="code">${av(x.k)}<span class="g"><b>${esc(x.t)}</b><small>${esc(who(x.k))} · ${esc(x.why)}${x.me?` · ${esc(x.me)}`:''}</small></span>
+    h+=`<div class="ag">${d}</div><div class="group">`+rows.map(x=>`<button class="arow" type="button" ${x.out==='remind'?'data-ionsel="'+x.k+'"':'data-go="code"'}>${av(x.k)}<span class="g"><b>${esc(x.t)}</b><small>${esc(who(x.k))} · ${esc(x.why)}${x.me?` · ${esc(x.me)}`:''}</small></span>
       <span class="out">${OUT[x.out][0]}${esc(x.label||OUT[x.out][1])}</span><span class="cost">${esc(x.cost)}</span><span class="when">${esc(x.tm)}</span></button>`).join('')+`</div>`;
   });
   h+=`</div></div>`;

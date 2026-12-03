@@ -181,7 +181,7 @@ function useUpcoming(client: IonClient, projectId: string): [UpcomingRun[], () =
   const read = useCallback(
     () =>
       void client.call("activity.list", {}).then(
-        (a) => setUp(a.upcoming.filter((u) => u.projectId === projectId)),
+        (a) => setUp(a.upcoming.filter((u) => u.projectId === projectId && u.does !== "remind")),
         () => {},
       ),
     [client, projectId],

@@ -1,4 +1,5 @@
 import type { ApprovalRequest } from "@ion/adapter-kit";
+import { isToolLookup } from "./gate.js";
 import type { Verdict } from "./web.js";
 
 /**
@@ -12,17 +13,11 @@ export const DREAM_SKIPPED = "Dream skipped:";
 /** ion's memory tools: `mcp__ion__memory_*` (Claude Code) or `ion__memory_*` (Grok). */
 const MEMORY_TOOL = /^(mcp__)?ion__memory_(index|search|read|write|forget)$/;
 
-/**
- * An agent's own lookup of its tools, which reads no file: Grok's `search_tool`, Claude Code's `ToolSearch`. Without
- * it Grok can't find ion's memory tools (live, Grok, 2026-11-22: every call refused, nothing tidied).
- */
-const TOOL_LOOKUP = new Set(["search_tool", "ToolSearch"]);
-
 /** The dream's calls: ion's memory tools, nothing else (no files, no commands, no web, no other server). */
 export function dreamVerdict(req: ApprovalRequest): Verdict {
   if (req.kind === "mcp" && req.mcpServer === "ion" && MEMORY_TOOL.test(req.toolName))
     return { decision: "allow" };
-  if (req.kind !== "mcp" && TOOL_LOOKUP.has(req.toolName)) return { decision: "allow" };
+  if (isToolLookup(req)) return { decision: "allow" };
   return { decision: "deny", reason: "The dream only tidies memory, with ion's memory tools." };
 }
 

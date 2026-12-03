@@ -184,7 +184,8 @@ export function Ions({
   const [activity, readActivity] = useActivity(client);
   const open = openId === ACTIVITY ? undefined : (ions.find((x) => x.ionId === openId) ?? ions[0]);
   const addProject = (name: string) => client.call("project.create", { name }).then(changed);
-  const page = { client, activity, ions, reload: readActivity, onOpenChat };
+  const openActivityChat = (id: string) => (id.startsWith("ion:") ? setOpenId(id.slice(4)) : onOpenChat(id));
+  const page = { client, activity, ions, reload: readActivity, onOpenChat: openActivityChat };
   return (
     <>
       <IonsPanel
@@ -204,6 +205,7 @@ export function Ions({
           waiting={live.needs}
           ions={ions}
           onOpenChat={onOpenChat}
+          onRoutinesChanged={readActivity}
         />
       )}
     </>

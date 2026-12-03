@@ -136,6 +136,85 @@ const NOT_ALLOWED = { isError: true, content: [{ text: "Not allowed" }] };
 
 // The user, 2026-11-19: ion chief and project ions get real tools, each only over what it may see.
 describe("ion tools", () => {
+  it("does not schedule the same relative reminder twice when its tool call is retried", async () => {
+    const c = await chief();
+    const input = { does: "remind", text: "Compare the revised forecast", when: "in 120m" };
+    try {
+      await c.callTool({ name: "routine_add", arguments: input });
+      await c.callTool({ name: "routine_add", arguments: input });
+      expect(loadUserConfig(configFile).config.routines?.entries).toHaveLength(1);
+    } finally {
+      await c.close();
+    }
+  });
+
+  it("creates, moves, and stops a reminder through each ion's own chat tools", async () => {
+    for (const [open, subject, when] of [
+      [chief, "Review the corrected invoice before paying", "2099-12-04 10:15"],
+      [shopIon, "Review storefront refund exceptions", "mon 09:00"],
+    ] as const) {
+      const c = await open();
+      const add = await c.callTool({
+        name: "routine_add",
+        arguments: { does: "remind", text: subject, when },
+      });
+      expect(add.isError).not.toBe(true);
+      expect(text(add)).toContain(subject);
+      const duplicate = await c.callTool({
+        name: "routine_add",
+        arguments: { does: "remind", text: subject, when },
+      });
+      expect(duplicate.isError).not.toBe(true);
+      const list = text(await c.callTool({ name: "routine_list", arguments: {} }));
+      const matches = list.split("\n").filter((line) => line.includes(subject));
+      expect(matches).toHaveLength(1);
+      const id = /\b(routine_[0-9a-f]+)\b/.exec(matches[0]!)?.[1];
+      expect(id).toBeDefined();
+      const next = when.startsWith("mon") ? "tue 09:00" : "2099-12-05 11:30";
+      const moved = await c.callTool({ name: "routine_change", arguments: { id, when: next } });
+      expect(moved.isError).not.toBe(true);
+      expect(text(moved)).toContain(next.startsWith("tue") ? "Tuesdays 9:00" : "2099-12-05 11:30");
+      const stopped = await c.callTool({ name: "routine_stop", arguments: { id } });
+      expect(stopped.isError).not.toBe(true);
+      expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).not.toContain(subject);
+      await c.close();
+    }
+    expect(startThread).not.toHaveBeenCalled();
+  });
+
+  it("keeps a private project reminder outside other ions' scopes and report turns", async () => {
+    const privateIon = await client(
+      grants.create({ kind: "ion", ionId: "private", projects: ["private"], turnId: "priv" }),
+    );
+    const add = await privateIon.callTool({
+      name: "routine_add",
+      arguments: { does: "remind", text: "Review the private release note", when: "daily 09:00" },
+    });
+    expect(add.isError).not.toBe(true);
+    const list = text(await privateIon.callTool({ name: "routine_list", arguments: {} }));
+    const id = /\b(routine_[0-9a-f]+)\b/.exec(list)?.[1];
+    expect(id).toBeDefined();
+    const report = await client(
+      grants.create({
+        kind: "ion",
+        ionId: "private",
+        projects: ["private"],
+        turnId: "priv-report",
+        report: true,
+      }),
+    );
+    expect((await report.listTools()).tools.map((t) => t.name)).not.toContain("routine_stop");
+    for (const c of [await chief(), await shopIon()]) {
+      expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).not.toContain(
+        "private release",
+      );
+      expect((await c.callTool({ name: "routine_stop", arguments: { id } })).isError).toBe(true);
+      await c.close();
+    }
+    await report.close();
+    await privateIon.close();
+  });
+
   // Plan 21 Task 5, 2026-11-28: the nightly check's key gets one tool, its word, and nothing of yours.
   it("a check's key has only the check tool, which gives its word", async () => {
     const c = await client(
@@ -456,7 +535,7 @@ describe("ion tools", () => {
   it("a run's key opens no ion tools and an ion's key no run tools", async () => {
     const run = await client(grants.create({ kind: "run", projectId: "app", chatId: "c1", runId: "r1" }));
     const runTools = (await run.listTools()).tools.map((t) => t.name);
-    for (const n of ["projects", "start_thread", "set_profile", "set_chats_model"])
+    for (const n of ["projects", "start_thread", "set_profile", "set_chats_model", "routine_add"])
       expect(runTools).not.toContain(n);
     await run.close();
     const c = await chief();
@@ -474,6 +553,10 @@ describe("ion tools", () => {
       "projects",
       // Plan 24 Task 6: a hook the user asks for is proposed, then added on their click.
       "propose_hook",
+      "routine_add",
+      "routine_change",
+      "routine_list",
+      "routine_stop",
       "search_chats",
       "set_chats_model",
       "show_question",

@@ -1,5 +1,5 @@
 import type { IonClient } from "@ion/client/browser";
-import { List, ListTodo, PanelRight } from "@ion/design-system";
+import { CalendarClock, List, ListTodo, PanelRight } from "@ion/design-system";
 import type { ChatInfo, IonInfo } from "@ion/schema";
 import { useRef, useState } from "react";
 import { useDismiss } from "../chats/dismiss.js";
@@ -93,6 +93,7 @@ export function IonHead(p: {
   onOpenChat: (chatId: string) => void;
   /** Shows or hides its threads' panel; absent while it has started none. */
   panel?: { open: boolean; toggle: () => void };
+  routines: { open: boolean; toggle: () => void };
 }) {
   return (
     <header className="head" data-tauri-drag-region>
@@ -101,6 +102,16 @@ export function IonHead(p: {
       <span className="sp" />
       {p.ion.ionId === "chief" && <Todos client={p.client} />}
       <Started ion={p.ion} chats={p.chats} onOpenChat={p.onOpenChat} />
+      <button
+        type="button"
+        className={`ib${p.routines.open ? " on" : ""}`}
+        title="Routines"
+        aria-label="Routines"
+        aria-pressed={p.routines.open}
+        onClick={p.routines.toggle}
+      >
+        <CalendarClock />
+      </button>
       {p.panel && <PanelToggle {...p.panel} />}
     </header>
   );

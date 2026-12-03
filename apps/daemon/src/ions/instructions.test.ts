@@ -125,15 +125,13 @@ describe("how long what an ion is told is", () => {
   });
 });
 
-// Plan 26 live run on opencode, 2026-11-30 (reminders 3/7): "Added to your to-dos: call the bank (today, in 2 hours)";
-// a hook proposed for "remind me when the build fails"; "which Monday one?" about the user's own routine. Ions can keep
-// a to-do by day only: anything else they say plainly, never as set.
-describe("what an ion is told about reminders it can't keep", () => {
-  it("says plainly what it can't keep, and never says it's set", () => {
-    for (const id of ["chief", "shop"])
-      expect(ionInstructions(id)).toContain(
-        "you can't remind at a time of day, repeat a reminder, remind on an event, or make, change or stop a routine",
-      );
+describe("Plan 28 reminder instructions", () => {
+  it("uses the reminder tools for timed requests in either ion, with honest limits", () => {
+    for (const id of ["chief", "shop"]) {
+      expect(ionInstructions(id)).toContain("Set timed reminder routines with routine_add");
+      expect(ionInstructions(id)).toContain("Event routines and changes to work routines aren't available");
+      expect(ionInstructions(id, { projects: [], report: true })).not.toContain("routine_add");
+    }
   });
 });
 

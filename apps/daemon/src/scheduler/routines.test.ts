@@ -6,6 +6,7 @@ import { EV } from "@ion/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
+import { activityOf } from "./activity.js";
 import { Routines } from "./routines.js";
 
 let db: Db;
@@ -61,6 +62,70 @@ const ran = () =>
     .read({})
     .filter((e) => e.type === EV.routineRan)
     .map((e) => e.data as Record<string, unknown>);
+
+// Activity omitted reminders from Upcoming and Today (Justin, 2026-12-03).
+it("lists reminders in Activity, delivers them once after quiet hours and advances recurring reminders", async () => {
+  const { config } = loadUserConfig(configFile);
+  saveUserConfig(configFile, {
+    ...config,
+    notifications: { ...config.notifications, quiet: { on: true, from: "08:00", to: "09:00" } },
+    routines: {
+      paused: false,
+      entries: [
+        {
+          id: "one",
+          does: "remind",
+          owner: "chief",
+          text: "Review the variance",
+          nextAt: at(19, 8, 30).toISOString(),
+        },
+        {
+          id: "weekly",
+          does: "remind",
+          owner: "storefront",
+          text: "Review refund exceptions",
+          nextAt: at(19, 8, 45).toISOString(),
+          repeat: "thu 08:45",
+        },
+      ],
+    },
+  });
+  const routines = boot();
+  const activity = () => activityOf({ db, store, configFile, routines }, new Date());
+  expect(activity().upcoming.slice(0, 2)).toMatchObject([
+    { routineId: "one", projectId: "chief", does: "remind" },
+    { routineId: "weekly", projectId: "storefront", does: "remind" },
+  ]);
+  await vi.advanceTimersByTimeAsync(59 * 60_000);
+  expect(store.read({ types: [EV.notify] })).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(store.read({ chatId: "ion:chief", types: [EV.ionSaid] })[0]?.data).toEqual({
+    text: "Reminder: Review the variance",
+  });
+  expect(store.read({ chatId: "ion:storefront", types: [EV.ionSaid] })[0]?.data).toEqual({
+    text: "Reminder: Review refund exceptions",
+  });
+  expect(store.read({ types: [EV.notify] })).toHaveLength(2);
+  for (const stop of stops) stop();
+  boot();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(store.read({ types: [EV.notify] })).toHaveLength(2);
+  expect(activity().today).toHaveLength(2);
+  expect(activity().today).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ title: "Review the variance", status: "reminded", chatId: "ion:chief" }),
+      expect.objectContaining({
+        title: "Review refund exceptions",
+        status: "reminded",
+        chatId: "ion:storefront",
+      }),
+    ]),
+  );
+  expect(activity().upcoming.some((r) => r.routineId === "one")).toBe(false);
+  expect(loadUserConfig(configFile).config.routines?.entries).toMatchObject([
+    { id: "weekly", nextAt: at(26, 8, 45).toISOString() },
+  ]);
+});
 
 describe("routines run on their schedule", { timeout: 20_000 }, () => {
   it("runs when due, as its ion's thread, and records it", async () => {

@@ -43,6 +43,15 @@ const Routine = z.looseObject({
   skip: z.string().optional(),
 });
 
+const IonRoutine = z.object({
+  id: z.string().min(1).max(64),
+  owner: z.string().min(1),
+  does: z.literal("remind"),
+  text: z.string().trim().min(1).max(300),
+  nextAt: z.iso.datetime(),
+  repeat: z.string().regex(WHEN).optional(),
+});
+
 const Project = z.looseObject({
   id: z.string().min(1),
   path: z.string().min(1),
@@ -164,7 +173,9 @@ const UserConfigSchema = z.looseObject({
     })
     .prefault({}),
   /** Pause all: no routine runs until you resume. Absent: none paused. */
-  routines: z.looseObject({ paused: z.boolean().default(false) }).optional(),
+  routines: z
+    .looseObject({ paused: z.boolean().default(false), entries: z.array(IonRoutine).optional() })
+    .optional(),
   resources: z
     .looseObject({
       max_runs: z.union([z.literal("auto"), z.number().int().min(MIN_RUNS).max(MAX_RUNS)]).default("auto"),
@@ -226,6 +237,7 @@ const UserConfigSchema = z.looseObject({
 export type UserConfig = z.infer<typeof UserConfigSchema>;
 export type ProjectEntry = UserConfig["projects"][number];
 export type RoutineEntry = NonNullable<ProjectEntry["routines"]>[number];
+export type IonRoutineEntry = z.infer<typeof IonRoutine>;
 export type HookEntry = UserConfig["tools"]["hooks"][number];
 
 export const DEFAULT_CONFIG: UserConfig = Object.freeze(UserConfigSchema.parse({})) as UserConfig;

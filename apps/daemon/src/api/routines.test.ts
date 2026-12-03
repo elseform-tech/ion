@@ -49,6 +49,25 @@ describe("routines and activity", () => {
   const add = () =>
     client.call("routine.add", { projectId: "app", name: "Morning check", when: "daily 9:00", text: "edit" });
 
+  it("manually creates, moves and stops a reminder in an ion's routines", async () => {
+    const ionId = "app";
+    await add();
+    const created = await client.call("routine.save", {
+      ionId,
+      when: "mon 09:00",
+      text: "Reconcile the refund export",
+    });
+    const list = () => client.call("routine.list", { ionId });
+    expect((await list()).routines).toMatchObject([
+      { id: created.id, owner: ionId, does: "remind", repeat: "mon 09:00" },
+      { owner: ionId, does: "work", text: "edit" },
+    ]);
+    await client.call("routine.save", { ionId, routineId: created.id, when: "tue 11:30" });
+    expect((await list()).routines[0]).toMatchObject({ id: created.id, repeat: "tue 11:30" });
+    await client.call("routine.stop", { ionId, routineId: created.id });
+    expect((await list()).routines).toMatchObject([{ does: "work" }]);
+  });
+
   it("adds one to the project's ion, and refuses a bad one", async () => {
     expect(await add()).toEqual({
       id: "morning-check",

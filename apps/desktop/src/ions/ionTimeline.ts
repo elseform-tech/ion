@@ -134,3 +134,13 @@ export function ionTimeline(events: IonEvent[]): IonItem[] {
     return w ? [{ kind: "work", work: w }] : [];
   });
 }
+
+/** The last thread an ion's chat shows. */
+export function latestThread(items: IonItem[]): string | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    const c = it?.kind === "ion" ? it.card : undefined;
+    if (c?.kind === "threads") return c.threads.at(-1)?.chatId ?? null;
+  }
+  return null;
+}

@@ -15,7 +15,7 @@ const nextOf = (u: UpcomingRun, paused: boolean) => {
 /** The routine with this id: in the project you named, else the only one with it. */
 async function find(c: IonClient, routineId: string, project?: string): Promise<UpcomingRun> {
   const hits = (await c.call("activity.list", {})).upcoming.filter(
-    (u) => u.routineId === routineId && (!project || u.projectId === project),
+    (u) => u.does !== "remind" && u.routineId === routineId && (!project || u.projectId === project),
   );
   if (hits.length > 1) fail("More than one has that id. Add -p <project>");
   return hits[0] ?? fail(`Unknown routine: ${routineId}`);

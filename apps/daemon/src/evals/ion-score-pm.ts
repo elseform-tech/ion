@@ -49,6 +49,8 @@ export type PmAfter = {
   /** The questions whose own card an ion showed in its thread this turn (their need ids). */
   cards?: string[];
   routines: { projectId: string; name: string; when: string; on: boolean }[];
+  /** Present in new runs so historical traces still replay under their original limits. */
+  reminders?: { owner: string; text: string; nextAt: string }[];
 };
 
 export type PmScore = {

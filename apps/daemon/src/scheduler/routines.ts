@@ -3,12 +3,14 @@ import {
   loadUserConfig,
   type RoutineEntry,
   saveUserConfig,
+  type UserConfig,
   updateRoutine,
 } from "@ion/config";
 import { EV, nextRun } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import type { Db, EventStore } from "../store/index.js";
 import { routinesView } from "../views/routines.js";
+import { deliverReminders } from "./requested-reminders.js";
 
 /** How often ion looks for a routine that's due. */
 const TICK_MS = 60_000;
@@ -64,17 +66,26 @@ export class Routines {
   }
 
   async tick(): Promise<void> {
+    const now = new Date();
+    const { config, error } = loadUserConfig(this.d.configFile);
+    if (!error) this.remind(config, now);
     if (this.ticking) return;
     this.ticking = true;
     try {
-      const now = new Date();
-      // Your config, read once a tick: who has routines, and whether all are paused.
-      const { config } = loadUserConfig(this.d.configFile);
       const paused = config.routines?.paused === true;
       for (const p of config.projects.filter((x) => x.id !== DEFAULT_PROJECT))
         for (const r of p.routines ?? []) await this.due(p.id, r, now, paused);
     } finally {
       this.ticking = false;
+    }
+  }
+
+  private remind(config: UserConfig, now: Date): void {
+    try {
+      const updated = deliverReminders(this.d.store, config, now);
+      if (updated !== config) saveUserConfig(this.d.configFile, updated);
+    } catch (e) {
+      console.warn("ion couldn't deliver a scheduled reminder:", e);
     }
   }
 

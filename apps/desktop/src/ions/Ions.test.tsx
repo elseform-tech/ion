@@ -81,6 +81,7 @@ function client(events: IonEvent[] = [], thinking = false) {
     if (cmd === "chats.list") return [thread];
     if (cmd === "memory.list") return [{ memoryId: "you/a.md" }, { memoryId: "you/b.md" }];
     if (cmd === "activity.list") return { paused: false, upcoming: [], today: [], yesterday: [] };
+    if (cmd === "routine.list") return { paused: false, routines: [] };
     if (cmd === "needs.list")
       return [
         {
@@ -132,6 +133,30 @@ describe("ionTimeline", () => {
 });
 
 describe("Ions", () => {
+  it("opens manual routine controls from the right of either ion chat", async () => {
+    const c = client();
+    render(<Ions client={c} onOpenChat={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Routines" }));
+    expect(await screen.findByRole("complementary", { name: "Routines" })).toBeTruthy();
+    await waitFor(() => expect(c.call).toHaveBeenCalledWith("routine.list", { ionId: "chief" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add reminder" }));
+    fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Compare the refund export" } });
+    fireEvent.change(screen.getByLabelText("Repeat"), { target: { value: "mon" } });
+    fireEvent.change(screen.getByLabelText("Time"), { target: { value: "09:15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(c.call).toHaveBeenCalledWith("routine.save", {
+        ionId: "chief",
+        text: "Compare the refund export",
+        when: "mon 09:15",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close routines" }));
+    fireEvent.click(screen.getByRole("button", { name: /^storefront/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Routines" }));
+    await waitFor(() => expect(c.call).toHaveBeenCalledWith("routine.list", { ionId: "storefront" }));
+  });
+
   it("lists ion chief first, then each project's ion, with needs and work", async () => {
     const { container } = render(<Ions client={client()} onOpenChat={() => {}} />);
     await waitFor(() => expect(container.querySelector(".pmain")).not.toBeNull());
