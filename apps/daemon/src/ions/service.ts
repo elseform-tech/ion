@@ -9,10 +9,10 @@ import { wrapData } from "../context/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { queueView } from "../views/queue.js";
-import { type ChatsPick, chatsPick, projectAgent } from "./brain.js";
+import type { ChatsPick } from "./brain.js";
 import { Confirms } from "./confirms.js";
 import { tracesTo } from "./trace.js";
-import { plainReport, refusedPick, signedInPick } from "./project.js";
+import { plainReport, refusedPick, type RouteWorker, signedInPick, workerChoice } from "./project.js";
 import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
 
 type Ask = (
@@ -99,13 +99,10 @@ export type IonsDeps = {
   /** One agent, asked alone. */
   agent?: (id: string) => Promise<HarnessInfo | undefined>;
   /** Pick by usage (when it's on): a thread's agent, and why in one line; null to go on the project's. */
-  route?: (
-    projectId: string,
-    o: { effort?: Effort; text?: string },
-  ) => Promise<{ harness: string; reason: string } | null>;
+  route?: RouteWorker;
 };
 
-type Thread = { chatId: string; projectId: string };
+type Thread = { chatId: string; projectId: string; reason?: string };
 
 /**
  * The ions: ion chief, and one per project (never `default`). Each message to an ion is a turn of its own agent
@@ -133,6 +130,9 @@ export class Ions {
   private stopped = false;
   /** Told when an ion's turn ends and it has said its line (its queue sends the next). */
   private readonly ends: ((ionId: string) => void)[] = [];
+
+  // ponytail: serialize selection until run.queued records the reservation; use per-agent reservations if preparation becomes slow.
+  private nextThread = Promise.resolve();
 
   /** One-click confirms in ions' threads (security scan, 2026-11-24). */
   readonly confirms: Confirms;
@@ -267,7 +267,7 @@ export class Ions {
     brief: string,
     turn: { ionId: string; request: string; turnId: string },
     picks: ThreadPicks = {},
-  ): Promise<{ chatId: string } | { why: string } | { asked: string }> {
+  ): Promise<{ chatId: string; reason?: string } | { why: string } | { asked: string }> {
     const refused =
       this.refusal(projectId, turn.ionId, brief) ?? (await refusedPick(this.d.agent, askedOf(picks)));
     if (refused) return { why: refused };
@@ -291,7 +291,7 @@ export class Ions {
       this.fromChief.add(t.chatId);
       this.say(projectId, "On it.", threadsCard([t]));
     }
-    return { chatId: t.chatId };
+    return { chatId: t.chatId, ...(t.reason ? { reason: t.reason } : {}) };
   }
 
   /**
@@ -347,9 +347,10 @@ export class Ions {
     text: string,
     avoid: Record<string, { avoid?: boolean } | undefined>,
   ): Promise<string | null> {
-    const { pick } = await this.threadAgent(projectId, { asked: {} }, text);
+    const { pick } = await workerChoice(this.d, projectId, { asked: {} }, text);
     if (pick.harness) return null;
     const ready = ((await this.d.agents?.().catch(() => [])) ?? []).filter((h) => h.installed && h.signedIn);
+    if (ready.some((h) => !avoid[h.id]?.avoid)) return null;
     const order = agentOrder(loadUserConfig(this.d.configFile).config.routing.order);
     const ids = byPreference(
       ready.map((h) => h.id),
@@ -391,35 +392,28 @@ export class Ions {
   }
 
   /**
-   * A thread's agent, model and effort (the user, 2026-11-24): what you asked for this chat through the ion, else the
-   * project's own, else "Chats ions start run on" (chatsPick); none set, Automatic picks the agent (with why), else
-   * the project's ion's usual one.
-   */
-  private async threadAgent(projectId: string, o: { effort?: Effort; asked: ChatsPick }, text: string) {
-    const pick = chatsPick(loadUserConfig(this.d.configFile).config, projectId, o.asked);
-    const effort = o.effort ?? pick.effort;
-    if (pick.harness) return { pick: { ...pick, ...(effort ? { effort } : {}) }, route: null };
-    const route =
-      (await this.d.route?.(projectId, { text, ...(effort ? { effort } : {}) }).catch(() => null)) ?? null;
-    const harness = route?.harness ?? (await projectAgent(this.d, projectId));
-    return { pick: { ...(harness ? { harness } : {}), ...(effort ? { effort } : {}) }, route };
-  }
-
-  /**
    * Starts a thread in the project: the thread, or why it couldn't. `o.request` is what the judge treats as your
    * request: your own message, never a brief an ion's agent wrote. `o.title`: the thread's title; `o.effort`: its
    * effort, over the project's; `o.harness`/`model`: what you asked this chat to run on (checked first).
    */
-  private async thread(
+  private thread(projectId: string, text: string, o: Parameters<Ions["startWork"]>[2] = {}) {
+    const next = this.nextThread.then(() => this.startWork(projectId, text, o));
+    this.nextThread = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  private async startWork(
     projectId: string,
     text: string,
     o: { request?: string; title?: string; effort?: Effort } & ThreadPicks = {},
   ): Promise<Thread | { why: string }> {
     const asked = askedOf(o);
-    const { pick, route } = await signedInPick(
-      await this.threadAgent(projectId, { asked, ...effortOf(o) }, text),
-      this.d,
-    );
+    const choice = await workerChoice(this.d, projectId, { asked, ...effortOf(o) }, text);
+    if (choice.blocked) return { why: choice.blocked };
+    const { pick, route } = await signedInPick(choice, this.d);
     try {
       // ion's threads always run in Auto: every action an agent takes there still goes through ion's checks.
       const args = { ...{ projectId, text, ...pick }, ...namedPicks(o), access: "auto" as const };
@@ -428,7 +422,7 @@ export class Ions {
         ...(route ? { routed: route.reason } : {}),
       };
       const { chatId } = await this.d.runs.ask(args, o.title ? { ...opts, title: o.title } : opts);
-      return { chatId, projectId };
+      return { chatId, projectId, ...(route ? { reason: route.reason } : {}) };
     } catch (e) {
       if (e instanceof UserError) return { why: e.message };
       throw e;

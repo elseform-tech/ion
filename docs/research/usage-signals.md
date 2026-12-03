@@ -1,5 +1,8 @@
 # Usage signals: what each agent reports
 
+[Live usage](live-usage.md#native-acceptance-check) records the background account reads and native acceptance checks added by Plan 25. This page describes what a run can report.
+
+
 Plan 20 (usage-aware agents). ion keeps what each agent really reports about its usage and limits, and nothing it
 doesn't. Probed on 2026-11-22 on this machine. No account details, keys or tokens were printed or kept: only field
 names, units and the kind of sign-in.

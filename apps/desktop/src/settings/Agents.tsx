@@ -9,6 +9,7 @@ import {
   ownUseLine,
   type SettingsPatch,
   usageLine,
+  modelCardText,
 } from "@ion/schema";
 import { Fragment, type ReactNode, useCallback, useEffect, useState } from "react";
 import { inOrder, PreferOrder } from "./AgentOrder.js";
@@ -41,7 +42,17 @@ function UsageMeter({ u }: { u: AgentUsage | undefined }) {
   const line = usageLine(u, new Date());
   const hi = line.limited || (line.percent ?? 0) >= 80;
   return (
-    <div className={`meter${hi ? " hi" : ""}`}>
+    <div
+      className={`meter${hi ? " hi" : ""}`}
+      title={
+        [
+          ...u.windows.map((w) =>
+            [w.model, `${Math.round(w.usedPercent)}% of ${w.name}`].filter(Boolean).join(" · "),
+          ),
+          ...(u.models ?? []).map(modelCardText),
+        ].join("\n") || undefined
+      }
+    >
       {/* Tour, 2026-11-22: "resets Mon 01:57" broke across lines; it wraps only between its parts. */}
       <span>
         {line.text.split(" · ").map((part, i) => (
@@ -187,6 +198,7 @@ function AgentRow(p: {
 
 /** What changes an agent's usage line: its usage, a limit it hit, a run or turn that ended (it may clear one). */
 const changesUsage = (e: { type: string; data: unknown }) =>
+  e.type === EV.usageRead ||
   e.type === EV.usageReported ||
   e.type === EV.runFinished ||
   (e.type === EV.error && !!(e.data as { limit?: unknown } | null)?.limit);

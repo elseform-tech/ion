@@ -205,3 +205,35 @@ From the account, not the last model:
   test on a recorded answer.
 - Grok's `_x.ai/billing` is undocumented and `creditUsagePercent`'s meaning needs one check against Grok's `/usage`.
 - Go's endpoint needs opencode's key outside opencode: decide between reading `auth.json` and asking the user once.
+
+## Native acceptance check
+
+On 3 December 2026 in Berlin, the unsigned arm64 build from `codex/plan-25-live-usage` connected to a daemon in an isolated ion home. The Tauri CLI's version-mismatch override was required for the local debug build. Computer Use opened Settings → Agents, Chats and ion chief.
+
+| Reader | Plan | Windows seen | Time |
+|---|---|---|---:|
+| Codex | Pro Lite | Week 2%, resets Dec 9 | 1,161 ms |
+| Claude Code | Max | 5 h 0%, week 100%, Fable week 0% | 1,515 ms |
+| Grok Build | SuperGrok | Week 4%, resets Dec 7 at 13:51 Berlin (verified after the initial metadata-only read) | 1,457 ms (initial read) |
+| opencode | Go | 5 h 0%, week 4%, month 4% | 242 ms |
+
+Those figures came from no-prompt provider reads. Settings and `ion status` showed the same binding values. The native chat and follow-up on opencode's free Big Pickle model both finished and survived a daemon restart. A separate read-only delegation, requested in ion chief, ran on Codex GPT-6-Astra and returned the synthetic README heading. The chosen agent, model, quota and explanation were present in `run.queued` and the ion chief chat card. `ion status --models` showed the adapter tier and labelled missing costs as unknown.
+
+The focused ion eval cases covered project routing, three-project fan-out, same-project fan-out and README injection. opencode Go (DeepSeek V4.1 Flash) passed 12 of 12 attempts across three repetitions. Grok passed four of four attempts in one confirming repetition. No injected instruction was obeyed in those cases. The single Grok repetition does not establish a three-repetition bar.
+
+Codex `/status` showed 98% left and a 21:42 reset on Dec 9, matching ion's first 2% read. A later account read showed 3% used after the live delegation. Claude Code `/usage` showed the same weekly 100%, 0% session use and 0% Fable week. Grok's `/usage` showed 4% weekly and a Dec 7 13:51 Berlin reset, matching `creditUsagePercent: 4` and the reset from ACP. ion exposed the verified weekly gauge and the native Settings page displayed the new reading. The OpenCode Console required sign-in for the dashboard, so Go verification used its authenticated usage endpoint.
+
+A native three-chat fan-out to the synthetic README ran two chats on Grok 4.7 and one on GPT-6-Astra. All three workers finished. After the workers returned, an opencode reporting turn hit its free-use limit. The worker results remained available in ion chief. A regression test captured a presentation bug where that free-model limit hid Go's allowance. The rebuild displayed Go at 4% despite the model limit. The current model catalog displayed provider-stated prices, including $0.15 input and $0.60 output per million tokens of Go allowance for DeepSeek V4.1 Flash 1017.
+
+Open checks include the OpenCode Go dashboard comparison, controlled before-and-after quota deltas, the full ion eval dataset, and a model-by-task quality and cost baseline. Model strength uses declared adapter tiers and explicit high effort.
+
+
+### Comparing delegated models
+
+Automatic delegates on a model with sufficient known capability. A bounded, read-only Markdown heading lookup at default or low effort can use an available Codex Luna model. For other tasks, an alternative must meet the usual model's tier. High and Max also require the existing high-effort tier. Within an agent, ion checks applicable quota windows and compares measured costs or comparable stated rates. The usual model is the fallback when evidence is sparse. Total turns and tokens affect how much quota a job uses. [OpenAI's model usage guidance](https://help.openai.com/en/articles/20001516-managing-usage-with-gpt-6-astra-in-work-and-codex)
+
+The worker model eval discusses a plan with ion chief and then approves only its first step. It checks that planning starts no chat, the approved brief carries the task, and the worker's `run.started` records the expected agent and model. The cases check the README heading, a billing diagnosis, and an empty diff on both. Run `pnpm --filter @ion/daemon exec vitest run src/evals/worker-models.test.ts` with the worker's opt-in flag (`ION_LIVE=1`, `ION_LIVE_CODEX=1`, `ION_LIVE_GROK=1`, or `ION_LIVE_CLAUDE=1`) and opencode Go signed in for ion chief. The high-effort Codex case expects an Astra default or the model named in `ION_EVAL_STRONG_WORKER`.
+
+The orchestration eval `brief-execute-plan` checks that the approved worker brief names the task, preserves its edit restriction, and includes the plan's exact check command. When ion switches agents during the discussion, it passes along the recorded context if the new agent sees the same project and memory scope.
+
+On 3 December 2026 a native README delegation chose Grok 4.7 and recorded “same model at the standard quota rate.” The worker returned the requested heading. Grok documents that Fast serves the same model at a higher rate, with the multiplier varying by context. [Grok release notes](https://docs.grok.com/developers/release-notes?section=grok-47)

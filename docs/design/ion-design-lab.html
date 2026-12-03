@@ -3191,7 +3191,7 @@ const effLabel=e=>EFF.find(x=>x[0]===e)[1];
 /* one place for connections: each harness signs in with its own CLI login; ion thinks with a connected harness */
 /* line: each ready agent's usage in one quiet line (Plan 20, the user 2026-11-21), the same in `ion status`; use: the
    window's percent when the agent reports one (a bar), lim: limited until its reset. Never a gauge ion made up. */
-const HCONN={claude:{st:'on',how:'Signed in',line:'limited until 16:00',lim:1,rules:3},grok:{st:'on',how:'Signed in',line:'No usage info'},codex:{st:'on',how:'Signed in',line:'62% of 5 h · resets 14:20',use:62},
+const HCONN={claude:{st:'on',how:'Signed in',line:'limited until 16:00',lim:1,rules:3},grok:{st:'on',how:'Signed in',line:'SuperGrok · 4% of week · resets Mon 13:51',use:4},codex:{st:'on',how:'Signed in',line:'Pro Lite · 62% of week · resets 14:20 · 18 min ago',use:62},
   gemini:{st:'on',how:'Signed in',line:'this week $4.20'},cursor:{st:'off',how:'Not signed in'},pi:{st:'missing',how:'Not installed'}};
 const IONBRAIN={fast:['claude','Haiku 5.5'],deep:['claude','Opus 5.5'],judge:null,eff:'high',when:'auto',use:4,week:1.8};
 const S2WHEN=[['auto','When needed'],['always','Always'],['never','Never']];

@@ -201,6 +201,19 @@ describe("an ion always answers", () => {
 
 // Plan 09, Plan 14: a thread an ion's turn starts (start_thread) runs in Auto, by ion, on the project's agent.
 describe("a thread an ion starts", () => {
+  // Plan 25 PR review: a failed usage lookup must not silently bypass the worker requirements.
+  it("reports an unavailable route when automatic worker selection fails", async () => {
+    const route = vi.fn().mockRejectedValue(new Error("usage unavailable"));
+    const t = await new Ions({ store, db, configFile, runs: { ask }, turns: { turn }, route }).startThread(
+      "storefront",
+      "Diagnose cart rounding",
+      { ionId: "storefront", request: "Diagnose cart rounding", turnId: "turn_1" },
+      { effort: "high" },
+    );
+    expect(t).toEqual({ why: "No agent is available for this chat" });
+    expect(ask).not.toHaveBeenCalled();
+  });
+
   it("runs on the project's agent in Auto, judged by your own words", async () => {
     const t = await ions().startThread("payments-api", "Check totals rounding", {
       ionId: "payments-api",

@@ -2,6 +2,8 @@ import type { AdapterEvent } from "@ion/adapter-kit";
 import {
   EV,
   type IonEvent,
+  type Billing,
+  type UsageReading,
   type NewEvent,
   type OwnPurpose,
   type OwnUse,
@@ -15,6 +17,10 @@ export type AgentUsageRow = {
   week: { tokens: number; costUsd: number };
   windows: UsageWindow[];
   limitedUntil: string | null;
+  billing?: Billing;
+  plan?: string;
+  checkedAt?: string;
+  source?: "live" | "run";
   /** The models it ran in the last 7 days (how it bills follows them). */
   models: string[];
   /** The limit didn't say when it resets: limitedUntil is ion's guess (it may be free sooner; trying tells). */
@@ -62,8 +68,9 @@ function reported(db: Db, e: IonEvent, harness: string, d: Data): void {
   // Every token it processed when the agent counts them all; else what it said (a partial count has no total).
   const total = typeof d.totalTokens === "number" ? d.totalTokens : null;
   const tokens = total ?? Number(d.inputTokens ?? 0) + Number(d.outputTokens ?? 0);
-  const cost = typeof d.costUsd === "number" ? d.costUsd : 0;
   const model = typeof d.model === "string" ? d.model : null;
+  const allowance = harness === "opencode" && model?.startsWith("opencode-go/");
+  const cost = !allowance && typeof d.costUsd === "number" ? d.costUsd : 0;
   // Its chat and the windows as it reported them: what estimates learn from (views/estimate.ts).
   const windows = Array.isArray(d.windows) && d.windows.length ? JSON.stringify(d.windows) : null;
   db.prepare(
@@ -72,9 +79,9 @@ function reported(db: Db, e: IonEvent, harness: string, d: Data): void {
   ).run(e.runId, e.chatId, harness, e.ts, tokens, total, cost, model, windows, purposeOf(e, d));
   // Its windows as this run reported them: none (it stopped reporting) clears the last ones, never keeps them.
   db.prepare(
-    `INSERT INTO view_usage_agents (harness, windows) VALUES (?, ?)
-     ON CONFLICT (harness) DO UPDATE SET windows = excluded.windows`,
-  ).run(harness, JSON.stringify(Array.isArray(d.windows) ? d.windows : []));
+    `INSERT INTO view_usage_agents (harness, windows, windows_at) VALUES (?, ?, ?)
+     ON CONFLICT (harness) DO UPDATE SET windows = excluded.windows, windows_at = excluded.windows_at`,
+  ).run(harness, JSON.stringify(Array.isArray(d.windows) ? d.windows : []), e.ts);
 }
 
 /** With no window to check against, a stated reset is believed this far ahead at most. */
@@ -162,6 +169,45 @@ const sums = (db: Db, since: string) =>
 
 const money = (n: number) => Math.round(n * 100) / 100;
 
+type Mark = {
+  harness: string;
+  windows: string | null;
+  windowsAt: string | null;
+  until: string | null;
+  guessed: number | null;
+  live: string | null;
+  liveAt: string | null;
+};
+
+function addWindows(r: AgentUsageRow, m: Mark, now: number): void {
+  const run = JSON.parse(m.windows ?? "[]") as UsageWindow[];
+  const live = m.live ? (JSON.parse(m.live) as UsageReading) : null;
+  const useLive = !!live && (!run.length || (m.liveAt ?? "") >= (m.windowsAt ?? ""));
+  const windows = useLive ? live!.windows : run;
+  r.windows = windows.filter((w) => w.resetsAt === null || Date.parse(w.resetsAt) > now);
+  const at = useLive ? m.liveAt : m.windowsAt;
+  if (at && windows.length) {
+    r.checkedAt = at;
+    r.source = useLive ? "live" : "run";
+  }
+  Object.assign(r, { billing: live?.billing, plan: live?.plan });
+  addLimit(r, m, live, now);
+}
+
+function addLimit(r: AgentUsageRow, m: Mark, live: UsageReading | null, now: number): void {
+  const liveLimit = live?.limitedUntil;
+  const runMark = m.until && Date.parse(m.until) > now ? m.until : null;
+  r.limitedUntil = liveLimit && Date.parse(liveLimit) > now ? liveLimit : runMark;
+  if (r.limitedUntil && r.limitedUntil === runMark && m.guessed === 1) r.limitGuessed = true;
+}
+
+function read(db: Db, e: IonEvent, harness: string): void {
+  db.prepare(
+    `INSERT INTO view_usage_agents (harness, live, live_at) VALUES (?, ?, ?)
+     ON CONFLICT (harness) DO UPDATE SET live = excluded.live, live_at = excluded.live_at`,
+  ).run(harness, JSON.stringify(e.data), e.ts);
+}
+
 /** Each agent's usage, by harness id: tokens and cost (since midnight, the last 7 days), windows, its limit. */
 function agents(db: Db, now: Date): Record<string, AgentUsageRow> {
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
@@ -184,15 +230,39 @@ function agents(db: Db, now: Date): Record<string, AgentUsageRow> {
     .all(new Date(now.getTime() - WEEK_MS).toISOString()) as { harness: string; model: string }[];
   for (const r of ran) row(r.harness).models.push(r.model);
   const marks = db
-    .prepare("SELECT harness, windows, limited_until AS until, guessed FROM view_usage_agents")
-    .all() as { harness: string; windows: string | null; until: string | null; guessed: number | null }[];
-  for (const m of marks) {
-    const r = row(m.harness);
-    r.windows = JSON.parse(m.windows ?? "[]") as UsageWindow[];
-    r.limitedUntil = m.until && Date.parse(m.until) > now.getTime() ? m.until : null;
-    if (r.limitedUntil && m.guessed === 1) r.limitGuessed = true;
-  }
+    .prepare(
+      `SELECT harness, windows, windows_at AS windowsAt, limited_until AS until, guessed, live, live_at AS liveAt
+       FROM view_usage_agents`,
+    )
+    .all() as Mark[];
+  for (const m of marks) addWindows(row(m.harness), m, now.getTime());
   return out;
+}
+
+/** Median reported dollars per finished chat run, with at least three observations. */
+function modelCosts(db: Db, now: Date): Map<string, number> {
+  const rows = db
+    .prepare(`
+    WITH totals AS (
+      SELECT v.harness, v.model, sum(v.cost) AS cost
+      FROM view_usage v JOIN view_runs r USING (run_id)
+      WHERE v.at >= ? AND v.model IS NOT NULL AND r.status = 'done' AND v.chat_id IS NOT NULL
+      GROUP BY v.harness, v.model, v.run_id HAVING sum(v.cost) > 0
+    ), ranked AS (
+      SELECT *, row_number() OVER (PARTITION BY harness, model ORDER BY cost) AS n,
+        count(*) OVER (PARTITION BY harness, model) AS samples
+      FROM totals
+    )
+    SELECT harness, model, avg(cost) AS cost FROM ranked
+    WHERE samples >= 3 AND n BETWEEN (samples + 1) / 2 AND (samples + 2) / 2
+    GROUP BY harness, model
+  `)
+    .all(new Date(now.getTime() - WEEK_MS).toISOString()) as {
+    harness: string;
+    model: string;
+    cost: number;
+  }[];
+  return new Map(rows.map((r) => [`${r.harness}:${r.model}`, r.cost]));
 }
 
 /** ion's own use over the 7 days before `now` (Plan 22 Task 1): its tokens by purpose, biggest first; your chats apart. */
@@ -240,13 +310,14 @@ export type Recorder = ReturnType<typeof recordTo>;
 /** Each agent's usage ledger (tokens, cost, windows) and its limit, from its runs' events. */
 export const usageView: View & {
   agents(db: Db, now: Date): Record<string, AgentUsageRow>;
+  modelCosts(db: Db, now: Date): Map<string, number>;
   own(db: Db, now: Date): OwnUse;
 } = {
   name: "usage",
   // 2: a limit's mark says whether its reset was guessed. 3: each usage row's model. 4: its chat and windows
   // (estimates). 5: its total (every token, cached context too; none when the agent's count is partial). 6: what it
   // was for (ion's own purposes, "chats", "other").
-  version: 6,
+  version: 7,
   // view_usage_edits: version 4's, dropped.
   tables: ["view_usage", "view_usage_agents", "view_usage_edits"],
   migrate(db) {
@@ -256,13 +327,18 @@ export const usageView: View & {
     db.exec("CREATE INDEX IF NOT EXISTS view_usage_chat ON view_usage (harness, chat_id)");
     db.exec("CREATE INDEX IF NOT EXISTS view_usage_at ON view_usage (at)");
     db.exec(`CREATE TABLE IF NOT EXISTS view_usage_agents (
-      harness TEXT PRIMARY KEY, windows TEXT, limited_until TEXT, limited_at TEXT, guessed INTEGER)`);
+      harness TEXT PRIMARY KEY, windows TEXT, limited_until TEXT, limited_at TEXT, guessed INTEGER,
+      windows_at TEXT, live TEXT, live_at TEXT)`);
   },
   reset(db) {
     db.exec("DELETE FROM view_usage");
     db.exec("DELETE FROM view_usage_agents");
   },
   apply(db, e) {
+    if (e.type === EV.usageRead) {
+      read(db, e, (e.data as { harness: string }).harness);
+      return;
+    }
     const watched = e.type === EV.usageReported || e.type === EV.error || e.type === EV.runFinished;
     if (!watched) return;
     const d = e.data as Data;
@@ -277,4 +353,5 @@ export const usageView: View & {
   },
   agents,
   own,
+  modelCosts,
 };

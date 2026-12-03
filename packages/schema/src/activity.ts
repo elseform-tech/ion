@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { EffortLevel } from "./capabilities.js";
 
 /** A routine's next run, for Activity. `next` is null while it, or every routine, is paused. */
@@ -37,3 +38,14 @@ export type ActivityInfo = {
   today: RecentRun[];
   yesterday: RecentRun[];
 };
+
+export const runQueued = z.object({
+  access: z.enum(["auto", "full"]).optional(),
+  waiting: z.string().min(1).max(200).optional(),
+  reason: z.string().min(1).max(200).optional(),
+  /** The agent the run will use (the chat shows it while the run waits). */
+  harness: z.string().min(1).optional(),
+  /** The model and effort the run was asked with, when named: a follow-up that names none keeps them. */
+  model: z.string().min(1).optional(),
+  effort: z.string().min(1).optional(),
+});

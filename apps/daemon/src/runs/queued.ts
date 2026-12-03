@@ -65,6 +65,7 @@ export function queuedLines(
     access: r.access,
     harness: r.harness,
     ...asked,
+    ...(how.routed ? { reason: how.routed } : {}),
     ...(how.waiting ? { waiting: how.waiting } : {}),
   };
   store.append({ chatId, runId, origin: "daemon", type: EV.runQueued, data: queued });

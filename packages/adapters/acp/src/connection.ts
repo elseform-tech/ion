@@ -1,5 +1,5 @@
 import { type ChildProcessByStdio, spawn } from "node:child_process";
-import type { Readable, Writable } from "node:stream";
+import { addAbortSignal, type Readable, type Writable } from "node:stream";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +16,7 @@ import {
   type StartOpts,
   withPaths,
 } from "@ion/adapter-kit";
+import type { UsageReading } from "@ion/schema";
 import type { AcpHarness } from "./harnesses.js";
 
 type Choice = { value?: unknown; name?: unknown; options?: Choice[] };
@@ -76,11 +77,15 @@ export type Spawned = {
 };
 
 /** Spawns the agent (never through a shell) in the run's sandbox, with the agent's own paths added. */
-export function spawnAgent(h: AcpHarness, bin: string, o: ConnectOpts): Spawned {
+export function spawnAgent(h: AcpHarness, bin: string, o: ConnectOpts, processCwd?: string): Spawned {
   // In a run's sandbox (with the agent's own paths), so every process it starts is too.
   const sb = withPaths(o.sandbox, h.sandboxPaths?.(o.ownTools) ?? {});
   const run = sandboxed(sb, bin, o.args ?? h.args);
-  const child = spawn(run.command, run.args, { stdio: ["pipe", "pipe", "pipe"], env: envOf(h, o) });
+  const child = spawn(run.command, run.args, {
+    cwd: processCwd,
+    stdio: ["pipe", "pipe", "pipe"],
+    env: envOf(h, o),
+  });
   const rpc = createRpc({ stdin: child.stdin, stdout: child.stdout });
   // Gone (or never started): its output ends, so nothing waits on it.
   for (const gone of ["error", "exit"] as const) child.on(gone, () => child.stdout.destroy());
@@ -261,16 +266,91 @@ export type ProbePlace = {
   sandbox?: (cwd: string, harness: string) => RunSandbox | undefined;
 };
 
-/** Opens the agent for a check (no prompt) where `place` says, hands the connection to `use`, and cleans up. */
-async function probing<T>(
+function probeDirectory(root = tmpdir()): string {
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  return realpathSync(mkdtempSync(join(root, "ion-probe-")));
+}
+
+type ProbeOpts = { timeoutMs?: number; place?: ProbePlace };
+
+const GROK_PLANS = new Map([
+  ["supergrok", "SuperGrok"],
+  ["supergrok heavy", "SuperGrok Heavy"],
+]);
+
+/** Grok's ACP account extensions work after initialize, before any session exists. */
+export async function readGrokUsage(
   h: AcpHarness,
   bin: string,
-  o: { timeoutMs?: number; place?: ProbePlace },
-  use: (c: Connection) => T,
-): Promise<T> {
-  const root = o.place?.root ?? tmpdir();
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  const dir = realpathSync(mkdtempSync(join(root, "ion-probe-")));
+  o: ProbeOpts,
+  signal: AbortSignal,
+): Promise<UsageReading | null> {
+  if (signal.aborted) return null;
+  const dir = probeDirectory(o.place?.root);
+  try {
+    const sandbox = o.place?.sandbox?.(dir, h.id);
+    const opts = { cwd: dir, timeoutMs: o.timeoutMs, sandbox };
+    const { rpc, child } = spawnAgent(h, bin, opts, dir);
+    try {
+      addAbortSignal(signal, child.stdin);
+      return await inTime(h, opts, grokSubscription(rpc));
+    } finally {
+      child.stdin.destroy();
+      child.kill("SIGKILL");
+    }
+  } catch {
+    return null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+type GrokBilling = {
+  subscription_tier?: unknown;
+  config?: { creditUsagePercent?: unknown; currentPeriod?: { type?: unknown; end?: unknown } };
+};
+
+function grokWindows(config: GrokBilling["config"]): UsageReading["windows"] {
+  const usedPercent = config?.creditUsagePercent;
+  const period = config?.currentPeriod;
+  if (period?.type !== "USAGE_PERIOD_TYPE_WEEKLY") return [];
+  if (
+    typeof usedPercent !== "number" ||
+    !Number.isFinite(usedPercent) ||
+    usedPercent < 0 ||
+    usedPercent > 100
+  )
+    return [];
+  const reset = typeof period.end === "string" ? Date.parse(period.end) : NaN;
+  return [
+    {
+      name: "week",
+      usedPercent,
+      resetsAt: usedPercent > 0 && Number.isFinite(reset) ? new Date(reset).toISOString() : null,
+      ...(usedPercent === 100 ? { status: "limited" } : {}),
+    },
+  ];
+}
+
+async function grokSubscription(rpc: Rpc): Promise<UsageReading | null> {
+  await initialize(rpc);
+  const [billing, subscription] = await Promise.all([
+    rpc.request("_x.ai/billing", {}) as Promise<GrokBilling>,
+    rpc.request("_x.ai/auth/check_subscription", {}) as Promise<{
+      authenticated?: unknown;
+      meta?: { subscription_tier?: unknown };
+    }>,
+  ]);
+  if (subscription?.authenticated !== true) return null;
+  const tier = subscription.meta?.subscription_tier ?? billing?.subscription_tier;
+  const plan = typeof tier === "string" ? GROK_PLANS.get(tier.toLowerCase()) : undefined;
+  // Weekly used percent and reset matched the provider's /usage screen (2026-12-03).
+  return plan ? { billing: "subscription", plan, windows: grokWindows(billing?.config) } : null;
+}
+
+/** Opens the agent for a check (no prompt) where `place` says, hands the connection to `use`, and cleans up. */
+async function probing<T>(h: AcpHarness, bin: string, o: ProbeOpts, use: (c: Connection) => T): Promise<T> {
+  const dir = probeDirectory(o.place?.root);
   try {
     const sandbox = o.place?.sandbox?.(dir, h.id);
     // Not set up yet (opencode's plugin package): once outside the sandbox first, as a run's start does.
@@ -290,7 +370,7 @@ async function probing<T>(
 export async function probeSignedIn(
   h: AcpHarness,
   bin: string,
-  o: { timeoutMs?: number; place?: ProbePlace } = {},
+  o: ProbeOpts = {},
 ): Promise<"yes" | "no" | "not-responding"> {
   try {
     return await probing(h, bin, o, () => "yes" as const);
@@ -300,11 +380,7 @@ export async function probeSignedIn(
 }
 
 /** The agent's models: the choices of its model option (groups flattened), from a session opened without a prompt. */
-export async function probeModels(
-  h: AcpHarness,
-  bin: string,
-  o: { timeoutMs?: number; place?: ProbePlace } = {},
-): Promise<Catalog> {
+export async function probeModels(h: AcpHarness, bin: string, o: ProbeOpts = {}): Promise<Catalog> {
   return probing(h, bin, o, (c) => {
     const opt = c.options.find((x) => x.category === "model");
     const flat = (cs: Choice[]): Choice[] =>

@@ -12,7 +12,7 @@ import {
   whichAgent,
 } from "@ion/adapter-kit";
 import type { Billing, Capabilities } from "@ion/schema";
-import { afterHookOn, connect, type Launch, probeModels } from "./connection.js";
+import { afterHookOn, connect, type Launch, probeModels, readCodexUsage } from "./connection.js";
 import { codexAfterCall, codexClaudeCall, codexGateCall } from "./gate.js";
 import { startCodexSession } from "./session.js";
 
@@ -118,6 +118,8 @@ const TAKES = {
   judge: { model: "gpt-5.6-luna" },
   // ion's brain: its frontier model (ranks: Claude 100, Codex 90, Grok 80, opencode 40).
   brain: { model: "gpt-6-astra", rank: 90 },
+  // OpenAI recommends Luna for focused extraction and other small tasks.
+  workerModels: { "gpt-5.6-luna": { tier: 40, lookup: true }, "gpt-6-luna": { tier: 40, lookup: true } },
 } as const;
 
 /** OpenAI's Codex CLI, driven through its app-server (JSON-RPC on stdio): `codex app-server`. */
@@ -146,6 +148,10 @@ export function createCodexAdapter(deps: CodexDeps = {}): HarnessAdapter {
       return { installed: true, ...(version ? { version } : {}), path: l.bin };
     },
     auth: codexAuth(launch),
+    async readUsage(signal) {
+      const l = launch();
+      return l ? readCodexUsage(l, signal) : null;
+    },
     gateCall: codexGateCall,
     afterCall: codexAfterCall,
     afterOn: afterHookOn,

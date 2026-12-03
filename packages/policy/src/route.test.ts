@@ -153,3 +153,55 @@ describe("Automatic", () => {
     expect(pickAgent([agent("claude")], task({ order, last: ["claude"] })).agent).toBe("claude");
   });
 });
+
+// Plan 25: a stale reading and a different model's limit can't count against this model.
+it("compares only recent windows that apply to the model", () => {
+  const high = [{ name: "week", usedPercent: 99, resetsAt: later(60) }];
+  const a = agent("opencode", { checkedAt: later(-31), windows: high });
+  const b = agent("grok", { checkedAt: later(-1), windows: [{ ...high[0]!, usedPercent: 40 }] });
+  expect(pickAgent([a, b], task()).agent).toBe("grok");
+  expect(
+    pickAgent(
+      [{ ...a, checkedAt: later(-1), windows: [{ ...high[0]!, model: "different" }] }, agent("grok")],
+      task(),
+    ).agent,
+  ).toBe("opencode");
+});
+
+// Plan 25: automatic delegation uses the strength and measured cost that were available at selection.
+it("picks a strong model for high effort and saves cost on light work", () => {
+  const cheap = agent("opencode", { tier: 40, medianUsd: 0.003 });
+  const strong = agent("codex", { tier: 90, medianUsd: 0.05 });
+  const cheaperStrong = agent("grok", { tier: 80, medianUsd: 0.01 });
+  expect(pickAgent([cheap, strong, cheaperStrong], task({ delegation: true, deep: true })).agent).toBe(
+    "grok",
+  );
+  expect(pickAgent([cheap, strong, cheaperStrong], task({ delegation: true })).agent).toBe("opencode");
+  expect(pickAgent([cheap], task({ delegation: true, deep: true })).agent).toBeNull();
+});
+
+// Plan 25: queued delegations reserve room in their agent's binding window.
+it("holds further delegations when existing work uses the remaining quota", () => {
+  const active = agent("opencode", {
+    inFlight: 1,
+    windows: [{ name: "week", usedPercent: 70, resetsAt: later(60) }],
+  });
+  const estimate = { opencode: { window: "week", unit: "percent" as const, low: 10, high: 20 } };
+  const delegation = task({ delegation: true, estimate });
+  expect(pickAgent([active, agent("codex")], delegation).agent).toBe("codex");
+  expect(pickAgent([active], delegation).agent).toBeNull();
+  expect(pickAgent([{ ...active, inFlight: 0 }], delegation).agent).toBe("opencode");
+});
+
+// Plan 25: the shared weekly quota must not hide a tighter weekly limit for the same model.
+it("checks any applicable window that matches the estimate", () => {
+  const candidate = agent("codex", {
+    model: "test",
+    windows: [
+      { name: "week", usedPercent: 40, resetsAt: later(60) },
+      { name: "week", model: "test", usedPercent: 80, resetsAt: later(60) },
+    ],
+  });
+  const estimate = { codex: { window: "week", unit: "percent" as const, low: 10, high: 25 } };
+  expect(pickAgent([candidate], task({ delegation: true, estimate })).agent).toBeNull();
+});

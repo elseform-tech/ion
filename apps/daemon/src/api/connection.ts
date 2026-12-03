@@ -1,9 +1,9 @@
 import type { ApiError, IonEvent, Push, Reply, Request } from "@ion/schema";
-import type { WebSocket } from "ws";
+import type { WebSocket, WebSocketServer } from "ws";
 import { readBacklog } from "./backlog.js";
 import { type Ctx, handlers, UserError } from "./commands.js";
 import { AskFirst } from "./errors.js";
-import { RUN_ENDED, type RunCaller, runRefusal } from "./run-calls.js";
+import { RUN_ENDED, type RunCaller, runRefusal, type wsAccess } from "./run-calls.js";
 
 type Handler = (args: unknown, ctx: Ctx) => unknown;
 
@@ -11,7 +11,7 @@ type Handler = (args: unknown, ctx: Ctx) => unknown;
  * One authenticated client: parses requests, runs commands, streams subscriptions. `caller`: a chat's agent (it came
  * with its run's key), which may only use ion's commands for tools.
  */
-export class Connection {
+class Connection {
   private readonly offs: (() => void)[] = [];
   private subN = 0;
   private readonly ctx: Ctx;
@@ -87,4 +87,20 @@ function parseRequest(raw: string): Request | null {
   } catch {
     return null;
   }
+}
+
+/** Attach session handlers and track user clients for polling. */
+export function bindConnections(wss: WebSocketServer, ctx: Ctx, who: ReturnType<typeof wsAccess>) {
+  let clients = 0;
+  wss.on("connection", (ws, req) => {
+    const caller = who.callerOf(req);
+    if (!caller) {
+      clients++;
+      ws.once("close", () => {
+        clients--;
+      });
+    }
+    return new Connection(ws, ctx, caller);
+  });
+  return () => clients > 0;
 }

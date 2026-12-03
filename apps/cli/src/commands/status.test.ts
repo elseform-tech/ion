@@ -1,6 +1,6 @@
 import type { AgentUsage } from "@ion/schema";
 import { describe, expect, it } from "vitest";
-import { agentLines, usageLines } from "./status.js";
+import { agentLines, modelLines, usageLines } from "./status.js";
 
 const none = { tokens: 0, costUsd: 0 };
 const usage = (harness: string, label: string, u: Partial<AgentUsage> = {}): AgentUsage => ({
@@ -62,4 +62,27 @@ describe("ion status: ion's own use", () => {
     };
     expect(usageLines(list, mixed, local(12)).at(-1)).toBe("ion's own use this week: 2k tokens · judge 100%");
   });
+});
+
+// Plan 25: the status card distinguishes adapter tiers from measured prices.
+it("labels the sources for model strength and cost", () => {
+  expect(
+    modelLines([
+      usage("opencode", "opencode", {
+        models: [{ id: "local/test", label: "Test", tier: 40, medianUsd: 0.003 }],
+      }),
+    ]),
+  ).toEqual(["opencode · Test · adapter tier 40 · $0.003 median per run"]);
+});
+
+// Native tour, 2026-12-03: a free opencode turn hit its limit and hid the account's live Go allowance.
+it("keeps the opencode Go account visible when an individual model reports a limit", () => {
+  const resetsAt = local(16).toISOString();
+  const go = usage("opencode", "opencode", {
+    billing: "subscription",
+    plan: "Go",
+    limitedUntil: resetsAt,
+    windows: [{ name: "week", provider: "opencode-go", usedPercent: 4, resetsAt }],
+  });
+  expect(agentLines([go], local(12))).toEqual(["opencode · Go · 4% of week · resets 16:00"]);
 });
