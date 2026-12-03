@@ -108,6 +108,10 @@ Old CLI words (`ion harnesses`, `ion needs`, `--harness`) keep working for one r
   When an Ions UI change affects both ion chief and project ions, capture both conversations. Record the build or
   commit, steps, observed result, and whether the agent or provider was live or simulated. For changes with no
   visible UI, capture the relevant command or test output. Keep secrets and real user data out of the evidence.
+- **Include the walkthrough evidence in the PR when you change the app or CLI.** The Walkthrough and Design Lab
+  check reads a review copy under `docs/design/evidence/<change>/walkthrough.md` and the files it links. Update
+  the Design Lab when the design changes, or explain in that entry why the current design still matches.
+  See [the walkthrough check](docs/design/walkthrough-ci.md) for the format.
 - **Check every UI element against the design lab** (`docs/design/ion-design-lab.html`) side by side, at the
   same size: icons, glyphs, groups, headers, menus, counts, spacing. Anything that differs is a bug unless the
   PR says why and the lab is updated to match. Look for what's inconsistent between screens (the same thing drawn
