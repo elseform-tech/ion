@@ -327,6 +327,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
       effort: z.enum(["low", "medium", "high", "max"]).optional(),
       access: z.enum(["auto", "full"]).optional(),
       ...PICKED,
+      routineProject: z.string().optional(),
     }),
   }),
   /** You took it out of the queue (removed, or back in the box to edit), or its chat was archived. */
@@ -343,6 +344,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
    * started, why it couldn't start, or that you skipped this one. One per slot: missed slots run once, as the last.
    */
   "routine.ran": z.object({
+    does: z.literal("remind").optional(),
     projectId: z.string(),
     routineId: z.string(),
     name: z.string(),

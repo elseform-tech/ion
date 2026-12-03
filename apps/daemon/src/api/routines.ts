@@ -7,8 +7,10 @@ import {
   type RoutinePatch,
   updateRoutine,
 } from "@ion/config";
-import { type EffortLevel, nextRun, type RoutinePatch as PatchArgs } from "@ion/schema";
+import { type EffortLevel, nextRun, oneTimeOf, type RoutinePatch as PatchArgs } from "@ion/schema";
 import { activityOf } from "../scheduler/activity.js";
+import { listIonRoutines, saveIonRoutine, stopIonRoutine } from "../scheduler/ion-routines.js";
+import { z } from "zod";
 import type { Handlers } from "./commands.js";
 import { UserError } from "./errors.js";
 import { changeConfig } from "./settings.js";
@@ -22,6 +24,15 @@ function checkEffort(e: unknown): EffortLevel | undefined {
 }
 
 const PATCHABLE = ["name", "when", "text", "on", "effort"] as const;
+const ionId = z.string().min(1);
+const routineId = z.string().min(1).max(64);
+const saveArgs = z.object({
+  ionId,
+  routineId: routineId.optional(),
+  text: z.string().max(300).optional(),
+  when: z.string().min(1).max(32),
+});
+const stopArgs = z.object({ ionId, routineId });
 
 /** Your patch as config fields: skip becomes the time of the next run (the one skipped), or none. */
 function fieldsOf(a: PatchArgs, configFile: string): RoutinePatch {
@@ -36,7 +47,7 @@ function fieldsOf(a: PatchArgs, configFile: string): RoutinePatch {
       .config.projects.find((p) => p.id === projectId)
       ?.routines?.find((x) => x.id === routineId);
     if (!r) throw new UserError(`Unknown routine: ${routineId}`);
-    fields.skip = nextRun(r.when, new Date()).toISOString();
+    fields.skip = (oneTimeOf(r.when) ?? nextRun(r.when, new Date())).toISOString();
   }
   return fields as RoutinePatch;
 }
@@ -60,7 +71,15 @@ export function addRoutineTo(
 /** Routines (kept in your config, per project) and Activity. */
 export const routineHandlers: Pick<
   Handlers,
-  "routine.add" | "routine.update" | "routine.remove" | "routine.run" | "routines.pause" | "activity.list"
+  | "routine.add"
+  | "routine.update"
+  | "routine.remove"
+  | "routine.list"
+  | "routine.save"
+  | "routine.stop"
+  | "routine.run"
+  | "routines.pause"
+  | "activity.list"
 > = {
   "routine.add": (a, ctx) => {
     const effort = checkEffort(a.effort);
@@ -79,6 +98,16 @@ export const routineHandlers: Pick<
       removeRoutine(c, String(a.projectId ?? ""), String(a.routineId ?? "")),
     );
     return { ok: true as const };
+  },
+  "routine.list": (a, ctx) => listIonRoutines({ configFile: ctx.configFile, owner: ionId.parse(a.ionId) }),
+  "routine.save": (a, ctx) => {
+    const data = saveArgs.parse(a);
+    return saveIonRoutine({ configFile: ctx.configFile, owner: data.ionId }, data);
+  },
+  "routine.stop": (a, ctx) => {
+    const data = stopArgs.parse(a);
+    stopIonRoutine({ configFile: ctx.configFile, owner: data.ionId }, data.routineId);
+    return { ok: true };
   },
   "routine.run": (a, ctx) => ctx.routines.run(String(a.projectId ?? ""), String(a.routineId ?? "")),
   "routines.pause": (a, ctx) => {

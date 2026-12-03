@@ -22,9 +22,10 @@ import { clearOwnFolders, forgetSession, ownFolder, ownStart, resumeOf, startSes
 import { errLine, type IonLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
 import { ionRules, ionVerdict } from "./gate.js";
 export { ionRules } from "./gate.js";
+import { scopeOfTurn } from "./turn-scope.js";
 import { ionInstructions } from "./instructions.js";
 import { ionIndex, type MemoryFiles } from "../memory/index.js";
-import { ionCaller, ionMemory, sessionProjects } from "../memory/switch.js";
+import { ionCaller, sessionProjects } from "../memory/switch.js";
 import { ownAgentStart } from "../access/runner.js";
 import { type Net, systemNet } from "../secrets/oauth-net.js";
 import { type TurnWeb, WebFound } from "./web.js";
@@ -51,6 +52,7 @@ type Thread = { chatId: string; projectId: string };
 /** Skills and servers a thread starts with, by name ("/" and "@"; the user, 2026-11-21). */
 type Picks = { skills?: string[]; mentions?: string[] };
 type TurnRef = { ionId: string; turnId: string };
+type TurnRoutine = { routineProject?: string; request?: string | null };
 
 /**
  * Starts a thread for an ion's turn: its chat, or why it couldn't. `turn.request` is your own message (what the
@@ -67,7 +69,7 @@ type StartIonThread = (
  * How a turn may act: `request`: your own words, what the judge reads for a thread it starts (by default the
  * turn's text); `noThreads`: a turn the daemon asked for (a report) starts none, and has no request of yours.
  */
-export type TurnOpts = { request?: string; noThreads?: true; dream?: DreamTurn };
+export type TurnOpts = { request?: string; noThreads?: true; dream?: DreamTurn; routineProject?: string };
 
 /** One pass of ion's dream: which files it sees and changes, how many changes are left, and how long it has. */
 export type DreamTurn = { pass: DreamPass; max: number; ms: number };
@@ -253,7 +255,11 @@ export class IonTurns {
     const request = o.noThreads ? null : (o.request ?? text);
     this.starting.set(ionId, request !== null);
     try {
-      return await this.think(ionId, text, { request, ...(o.dream ? { dream: o.dream } : {}) });
+      return await this.think(ionId, text, {
+        request,
+        routineProject: o.routineProject,
+        ...(o.dream ? { dream: o.dream } : {}),
+      });
     } finally {
       this.starting.delete(ionId);
       this.stopAsked.delete(ionId);
@@ -265,7 +271,11 @@ export class IonTurns {
    * order ion picks in), and its reply says so in one line (Plan 19's checks, 2026-11-22: a project's ion failed on
    * its agent and said only "I couldn't reach my agent"). A dream keeps its own agent.
    */
-  private async think(ionId: string, text: string, o: Pick<Live, "request" | "dream">): Promise<TurnResult> {
+  private async think(
+    ionId: string,
+    text: string,
+    o: Pick<Live, "request" | "dream"> & TurnRoutine,
+  ): Promise<TurnResult> {
     const cwd = this.folderOf(ionId);
     // A turn nobody asked for (a report: no request of yours) is routine, Medium at most (PR #36 re-review).
     const brain = await ionBrain(this.d, ionId, { routine: o.request === null }).catch(() => null);
@@ -292,7 +302,7 @@ export class IonTurns {
   private async once(
     ionId: string,
     text: string,
-    o: Pick<Live, "request" | "dream"> & { cwd: string; turnId: string },
+    o: Pick<Live, "request" | "dream"> & TurnRoutine & { cwd: string; turnId: string },
     brain: IonBrain,
   ): Promise<Tried<TurnResult>> {
     const { request, cwd, turnId } = o;
@@ -307,7 +317,17 @@ export class IonTurns {
     if (o.dream) live.dream = o.dream;
     this.live.set(turnId, live);
     try {
-      const t = { ionId, turnId, text, cwd, rules, report: request === null, dream: o.dream };
+      const t = {
+        ionId,
+        turnId,
+        text,
+        cwd,
+        rules,
+        report: request === null,
+        request,
+        routineProject: o.routineProject,
+        dream: o.dream,
+      };
       const { end, projects } = await this.session(t, brain, h.adapter);
       const said = this.stopping ? NONE : settle(this.d, ionId, { harness: brain.harness, projects }, end);
       this.sizes.ended(ionId, end);
@@ -366,43 +386,16 @@ export class IonTurns {
   }
 
   /**
-   * The projects an ion's tools may see (sorted): ion chief those shared with it, a project's ion its own. A report
-   * turn's key says so: its tools write nothing.
-   */
-  private scopeOf(t: TurnRef & { report: boolean; dream?: DreamTurn }): IonScope {
-    const config = loadUserConfig(this.d.configFile).config;
-    const all = config.projects.filter((p) => p.id !== DEFAULT_PROJECT);
-    const projects =
-      t.ionId === "chief" || t.ionId === DREAM_ION
-        ? all
-            .filter((p) => p.shareWithIon !== false)
-            .map((p) => p.id)
-            .sort()
-        : [t.ionId];
-    const dream = t.dream ? { dream: { ...t.dream.pass, max: t.dream.max } } : {};
-    // What of its memory is off (the user, 2026-11-23): no tools, index or word of it for that.
-    const memory = ionMemory(config, projects, t.ionId !== "chief" && t.ionId !== DREAM_ION);
-    return {
-      kind: "ion",
-      ionId: t.ionId,
-      projects,
-      turnId: t.turnId,
-      ...(t.report ? { report: true } : {}),
-      ...dream,
-      ...(memory ? { memory } : {}),
-    };
-  }
-
-  /**
    * Starts (or resumes) the ion's session with its keys, sends your message, and reads it to its end or limit; how
    * it ended, and the projects it saw.
    */
   private async session(
-    t: TurnRef & { text: string; cwd: string; rules: RuleCtx; report: boolean; dream?: DreamTurn },
+    t: TurnRef &
+      TurnRoutine & { text: string; cwd: string; rules: RuleCtx; report: boolean; dream?: DreamTurn },
     brain: IonBrain,
     adapter: HarnessAdapter,
   ): Promise<{ end: Ended; projects: string[] }> {
-    const scope = this.scopeOf(t);
+    const scope = scopeOfTurn(this.d.configFile, t);
     const mcpKey = this.d.grants.create(scope);
     const gateKey = adapter.gateCall ? this.d.grants.create(scope, "gate") : null;
     const abort = new AbortController();

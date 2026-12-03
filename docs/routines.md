@@ -1,8 +1,32 @@
 # Routines and Activity (Plan 10)
 
+## Reminders in ion chats (Plan 28)
+
+In ion chief or a project's ion, ask for a reminder at a specific time, in a number of minutes or hours,
+or on a daily, weekday, or weekly schedule. For example, “Remind me Mondays at 9 to check the refund ledger.”
+Follow up with “move that reminder to Tuesdays at 10” or “stop the refund ledger reminder.” For a day-only
+to-do, the existing morning nudge still applies.
+
+To set one up by hand, open the calendar beside the ion’s chat and choose Add reminder. Enter the prompt and choose its schedule. Use the pencil to move or edit it and the square to stop it. Chat changes appear in the same list.
+
+An ion confirms a saved change in its chat. A reminder posts there when due and sends a system notification.
+Quiet hours defer delivery. If ion was closed during several recurring slots, it delivers once and resumes
+the schedule. A project ion can see its own reminders. Ion chief can also see reminders from shared projects.
+Activity shows scheduled reminders under Upcoming and delivered reminders under Today or Yesterday. Pause all holds delivery. Existing work routines appear in the panel and are editable in project Settings.
+
+## Project work routines
+
+Ask a project ion to schedule work in its own project. For ion chief, choose a project in the
+Ions sidebar or name it in your message. If the project is missing, ion chief asks before
+creating the routine. Use a one-time schedule or a repeating one. For example, “Tomorrow at
+9, rebuild the checkout refund fixture report. Use the existing inputs and only write the
+Markdown report in the worker's worktree.” Follow up to move or stop it by name.
+
 A routine is something a project's ion does on a schedule. When it's due, the ion starts a chat for it, the same
 way it does when you message it: a chat marked `by: "ion"`, always in Auto, on the ion's agent. The chat is titled
-by the routine's name and briefed with its text.
+by the routine's name and briefed with its text. The worker edits its own worktree. Ion's tool
+checks use your original request, alongside the worker brief. Activity shows the upcoming
+schedule and then the worker's run in Today or Yesterday.
 
 ## Where they live
 
@@ -28,7 +52,7 @@ paused = true             # optional: pause all
 
 ## When
 
-Local time, one of four forms (`@ion/schema` `parseWhen`, `nextRun`; `@ion/config` checks the same format):
+Repeating schedules use local time in these forms (`@ion/schema` `parseWhen`, `nextRun`; `@ion/config` checks the same format):
 
 | Form | Runs |
 |---|---|
@@ -70,7 +94,7 @@ ion routines remove morning-check
 
 ## App
 
-- The Ions panel's Activity row: what runs next ("Next: storefront · 9:00"), or "No routines scheduled".
+- The Ions panel's Activity row: the next reminder or work routine ("Next: storefront · 9:00"), or "No routines scheduled".
 - The Activity page: Pause all; Upcoming, each with run now, skip next and pause; Today and Yesterday.
 - An ion's Settings page: a Routines group, a row per routine (when, what it does, effort, next run, on/off,
   remove), and Add routine (name, when from a picker, what to do).

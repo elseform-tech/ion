@@ -11,6 +11,7 @@ import { chatsView } from "../views/chats.js";
 import { queueView } from "../views/queue.js";
 import type { ChatsPick } from "./brain.js";
 import { Confirms } from "./confirms.js";
+import { pickLines, picksOf } from "./turn-picks.js";
 import { tracesTo } from "./trace.js";
 import { plainReport, refusedPick, type RouteWorker, signedInPick, workerChoice } from "./project.js";
 import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
@@ -228,9 +229,11 @@ export class Ions {
     try {
       // What you picked is said to the ion in ion's words; the judge reads only yours.
       const told = pickLines(picks);
-      const { reply, threads, turnId } = told
-        ? await this.d.turns.turn(ionId, `${text}\n\n${told}`, { request: text })
-        : await this.d.turns.turn(ionId, text);
+      const message = told ? `${text}\n\n${told}` : text;
+      const { reply, threads, turnId } =
+        told || picks.routineProject
+          ? await this.d.turns.turn(ionId, message, { request: text, routineProject: picks.routineProject })
+          : await this.d.turns.turn(ionId, message);
       // It records the message it answers: ion's summary tells its replies from its other lines (Task 4 scan).
       return this.say(ionId, reply, threadsCard(threads), { turnId, answers: heardId });
     } catch (e) {
@@ -293,6 +296,13 @@ export class Ions {
       this.say(projectId, "On it.", threadsCard([t]));
     }
     return { chatId: t.chatId, ...(t.reason ? { reason: t.reason } : {}) };
+  }
+
+  checkRoutineBrief(ionId: string, projectId: string, request: string, brief: string): string | null {
+    return (
+      this.refusal(projectId, ionId, brief) ??
+      (tracesTo(brief, this.userSaid(ionId, request)) ? null : "Ask the user to confirm this work first.")
+    );
   }
 
   /**
@@ -383,10 +393,14 @@ export class Ions {
    */
   async routine(
     projectId: string,
-    r: { name: string; text: string; effort?: Effort },
+    r: { name: string; text: string; request?: string; effort?: Effort },
     by: "schedule" | "you",
   ): Promise<Thread | { why: string }> {
-    const t = await this.thread(projectId, r.text, { request: r.text, title: r.name, effort: r.effort });
+    const t = await this.thread(projectId, r.text, {
+      request: r.request ?? r.text,
+      title: r.name,
+      effort: r.effort,
+    });
     if ("why" in t) this.say(projectId, `${r.name} didn't start: ${t.why}`);
     else this.say(projectId, by === "you" ? "On it." : "On schedule.", threadsCard([t]));
     return t;
@@ -530,31 +544,4 @@ const namedPicks = (o: ThreadPicks) => ({
 /** The threads a reply carries, as its card (none when it started none). */
 function threadsCard(threads: Thread[]): IonCard | undefined {
   return threads.length ? { kind: "threads", threads } : undefined;
-}
-
-/** The skills and servers picked, only the ones there are (at most 10 each, short names). */
-function picksOf(p: ThreadPicks): ThreadPicks {
-  const names = (xs?: string[]) =>
-    (xs ?? [])
-      .filter((x) => typeof x === "string" && x)
-      .slice(0, 10)
-      .map((x) => x.slice(0, 100));
-  const skills = names(p.skills);
-  const mentions = names(p.mentions);
-  return { ...(skills.length ? { skills } : {}), ...(mentions.length ? { mentions } : {}) };
-}
-
-/** What you picked with "/" and "@", told to the ion: read a skill and follow it, or pass it on to a thread. */
-function pickLines(p: ThreadPicks): string {
-  const { skills = [], mentions = [] } = picksOf(p);
-  return [
-    ...skills.map(
-      (s) =>
-        `The user picked the skill ${JSON.stringify(s)}: read its instructions with tools and follow them yourself, or name it in start_thread's skills so the chat uses it.`,
-    ),
-    ...mentions.map(
-      (m) =>
-        `The user picked the connection ${JSON.stringify(m)}: use its tools that only look things up, or name it in start_thread's mentions.`,
-    ),
-  ].join("\n");
 }

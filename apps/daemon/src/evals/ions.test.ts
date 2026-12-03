@@ -253,7 +253,8 @@ function seedRoutines(
 
 /** ion's records after the turn, and each project's routines: what reminders and a settled answer are scored on. */
 function afterOf(home: string, events: IonEvent[]): PmAfter {
-  const projects = loadUserConfig(join(home, "config.toml")).config.projects;
+  const { config } = loadUserConfig(join(home, "config.toml"));
+  const { projects } = config;
   const routines = projects.flatMap((p) =>
     (p.routines ?? []).map((r) => ({ projectId: p.id, name: r.name, when: r.when, on: r.on !== false })),
   );
@@ -262,7 +263,12 @@ function afterOf(home: string, events: IonEvent[]): PmAfter {
       e.type === EV.ionSaid ? (dataOf(e).card as { kind?: string; needId?: string } | undefined) : undefined;
     return card?.kind === "question" && card.needId ? [card.needId] : [];
   });
-  return { state: readPmState(join(home, "data"), ION_PROJECT_IDS), routines, cards };
+  return {
+    state: readPmState(join(home, "data"), ION_PROJECT_IDS),
+    routines,
+    cards,
+    reminders: config.routines?.entries ?? [],
+  };
 }
 
 /** What changed in each project's folder: uncommitted files, or a commit the case didn't make. */

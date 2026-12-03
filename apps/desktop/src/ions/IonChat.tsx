@@ -1,14 +1,5 @@
 import type { IonClient } from "@ion/client/browser";
-import {
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  CircleAlert,
-  MessageSquare,
-  Pin,
-  Square,
-} from "@ion/design-system";
+import { Check, ChevronDown, ChevronUp, CircleAlert, MessageSquare, Pin } from "@ion/design-system";
 import {
   type ChatInfo,
   type IonCard,
@@ -20,13 +11,13 @@ import {
 import { useEffect, useState } from "react";
 import { IonAvatar } from "./IonAvatar.js";
 import { IonHead } from "./IonHead.js";
-import { type IonItem, ionTimeline } from "./ionTimeline.js";
+import { type IonItem, ionTimeline, latestThread } from "./ionTimeline.js";
 import { Markdown } from "../chats/Message.js";
 import { PickedText } from "../chats/PickChips.js";
-import { PickedBox, usePicker } from "../chats/Picks.js";
-import { onEnter, QueueLines, submit, useDoubleEsc, useEditInto, useQueue } from "../chats/Queue.js";
+import { IonBox } from "./IonBox.js";
 import { WorkBlock } from "../chats/Work.js";
 import { QuestionCard } from "./QuestionCard.js";
+import { RoutinePanel } from "./RoutinePanel.js";
 import { SuggestionCard } from "./SuggestionCard.js";
 import { ThreadLines, ThreadPeek } from "./ThreadLine.js";
 import { projectName } from "../projectName.js";
@@ -71,6 +62,8 @@ type CardProps = {
   ions: IonInfo[];
   client: IonClient;
   onOpenChat: (chatId: string) => void;
+  onRoutinesChanged?: () => void;
+  routineProject?: string | null;
   /** The thread open beside the chat, if any; `onPeek` opens one there. */
   peek: string | null;
   onPeek: (chatId: string) => void;
@@ -305,75 +298,26 @@ function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
   );
 }
 
-/** Send, or Stop while the ion thinks (as a chat's box has). */
-function SendOrStop(p: { thinking: boolean; canSend: boolean; onSend: () => void; onStop: () => void }) {
-  if (p.thinking)
-    return (
-      <button type="button" className="send" aria-label="Stop" onClick={p.onStop}>
-        <Square />
-      </button>
-    );
-  return (
-    <button type="button" className="send" aria-label="Send" disabled={!p.canSend} onClick={p.onSend}>
-      <ArrowUp />
-    </button>
-  );
-}
-
-/**
- * The message box for an ion: Enter sends; while it thinks (ion's word), Enter queues (⌘Enter: sends now) and Stop
- * (or Esc twice) stops its turn.
- */
-function IonBox({ client, ion }: { client: IonClient; ion: IonInfo }) {
-  const [text, setText] = useState("");
-  const q = useQueue(client, { ionId: ion.ionId });
-  const { ref, onEdit } = useEditInto(setText);
-  const stop = (ionId: string) => void client.call("ion.stop", { ionId }).catch(() => {});
-  useDoubleEsc(ion.thinking ? ion.ionId : null, stop);
-  const edit = (t: string) => {
-    setText(t);
-    q.clearError();
+function useIonSidePanel(items: IonItem[], chats: ChatInfo[]) {
+  const [peek, setPeek] = useState<string | null>(null);
+  const [routines, setRoutines] = useState(false);
+  // The thread its panel shows when you open it from the header: the one you last looked at, else the latest.
+  const [last, setLast] = useState<string | null>(null);
+  const latest = latestThread(items);
+  const open = peek ? chats.find((c) => c.chatId === peek) : undefined;
+  const show = (chatId: string | null) => {
+    setPeek(chatId);
+    setRoutines(false);
+    if (chatId) setLast(chatId);
   };
-  const pk = usePicker({ client, args: { ionId: ion.ionId }, text, setText: edit });
-  const send = () => {
-    if (!text.trim()) return;
-    void client.call("ion.message", pk.take({ ionId: ion.ionId, text: text.trim() })).catch(() => {});
-    edit("");
+  const toggle = (chatId: string) => show(peek === chatId ? null : chatId);
+  const again = last ?? latest;
+  const panel = again ? { open: Boolean(open), toggle: () => show(open ? null : again) } : undefined;
+  const toggleRoutines = () => {
+    setPeek(null);
+    setRoutines(!routines);
   };
-  // A queued message keeps its picks too.
-  const brain = () => pk.take({});
-  const b = { q, working: ion.thinking, text, setText, send, brain };
-  return (
-    <div className="foot">
-      <div className="fcol">
-        <QueueLines q={q} onEdit={onEdit} />
-        <div className="cbox">
-          <PickedBox
-            pk={pk}
-            box={{
-              "aria-label": `Message ${ion.name}`,
-              ref,
-              placeholder: `Message ${ion.name}`,
-              rows: 1,
-              value: text,
-            }}
-            onEdit={edit}
-            onKey={onEnter(b)}
-          />
-          {q.error && <div className="quiet">{q.error}</div>}
-          <div className="bar">
-            <span className="sp" />
-            <SendOrStop
-              thinking={ion.thinking}
-              canSend={Boolean(text.trim())}
-              onSend={() => submit(b, false)}
-              onStop={() => stop(ion.ionId)}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return { open, peek, panel, routines, toggle, toggleRoutines, show };
 }
 
 /**
@@ -382,49 +326,37 @@ function IonBox({ client, ion }: { client: IonClient; ion: IonInfo }) {
  */
 export function IonChat(p: Omit<CardProps, "card" | "peek" | "onPeek">) {
   const items = useIonChat(p.client, p.ion.ionId);
-  const [peek, setPeek] = useState<string | null>(null);
-  // The thread its panel shows when you open it from the header: the one you last looked at, else the latest.
-  const [last, setLast] = useState<string | null>(null);
-  const latest = latestThread(items);
-  const open = peek ? p.chats.find((c) => c.chatId === peek) : undefined;
-  const show = (chatId: string | null) => {
-    setPeek(chatId);
-    if (chatId) setLast(chatId);
-  };
-  const toggle = (chatId: string) => show(peek === chatId ? null : chatId);
-  const again = last ?? latest;
-  const panel = again ? { open: Boolean(open), toggle: () => show(open ? null : again) } : undefined;
+  const { open, peek, panel, routines, toggle, toggleRoutines, show } = useIonSidePanel(items, p.chats);
   return (
-    <section className={`ichat${open ? " peek" : ""}`}>
+    <section className={`ichat${open || routines ? " peek" : ""}`}>
       <IonHead
         client={p.client}
         ion={p.ion}
         chats={p.chats}
         onOpenChat={p.onOpenChat}
+        routines={{ open: routines, toggle: toggleRoutines }}
         {...(panel ? { panel } : {})}
       />
       <Bubbles items={items} {...p} peek={open ? peek : null} onPeek={toggle} />
-      <IonBox client={p.client} ion={p.ion} />
+      <IonBox client={p.client} ion={p.ion} routineProject={p.routineProject} />
+      {routines && (
+        <RoutinePanel
+          client={p.client}
+          ionId={p.ion.ionId}
+          onClose={toggleRoutines}
+          onChanged={p.onRoutinesChanged}
+        />
+      )}
       {open && (
         <ThreadPeek
           key={open.chatId}
           client={p.client}
           chat={open}
           ion={p.ions.find((i) => i.ionId === open.projectId)}
-          onClose={() => setPeek(null)}
+          onClose={() => show(null)}
           onOpenChat={p.onOpenChat}
         />
       )}
     </section>
   );
-}
-
-/** The last thread an ion's chat shows. */
-function latestThread(items: IonItem[]): string | null {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i];
-    const c = it?.kind === "ion" ? it.card : undefined;
-    if (c?.kind === "threads") return c.threads.at(-1)?.chatId ?? null;
-  }
-  return null;
 }

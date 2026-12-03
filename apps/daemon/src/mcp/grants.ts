@@ -21,6 +21,8 @@ export type IonScope = {
   kind: "ion";
   ionId: string;
   projects: string[];
+  routineProject?: string;
+  request?: string;
   turnId: string;
   report?: true;
   /** ion's dream's pass: which files it sees and changes, and how many changes it has left. */

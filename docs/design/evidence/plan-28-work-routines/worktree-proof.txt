@@ -1,0 +1,25 @@
+Synthetic Storefront fixture, isolated native macOS daemon, 3 December 2026
+Scheduled slot (UTC): 2026-12-03T22:16:24.269Z
+Worker chat created (UTC): 2026-12-03T22:16:34.489Z
+Routine event (UTC): 2026-12-03T22:16:34.519Z
+Run origin: schedule
+Worker: opencode opencode-go/deepseek-v4.1-flash
+Worker access: Auto, observed in the native Changes capture
+Finished: done. Scheduler events: 1. Worker chats: 1.
+Worktree branch: ion/refund-qa-summary-03115a
+Worktree HEAD matches source HEAD. No commit was made.
+Only worktree change: ?? refund-qa-summary.md
+The Storefront source checkout and Payments are clean. The CSV matches byte for byte.
+
+Verified output:
+# Refund QA Summary
+
+## Mismatched fixtures
+
+| Fixture ID | Difference (cents) |
+|---|---|
+| RF-201 | 1 |
+
+## Matching rows
+
+Total matching rows: 2

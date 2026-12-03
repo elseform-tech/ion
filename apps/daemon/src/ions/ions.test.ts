@@ -884,6 +884,16 @@ describe("a routine's thread", () => {
     ]);
   });
 
+  it("keeps the user's authorization separate from a scheduled worker brief", async () => {
+    const request = "At 9 tomorrow, write only the checkout fixture report.";
+    const text = "Read the checkout fixture, write the report in the worktree, then report the checks.";
+    await ions().routine("payments-api", { ...routine, request, text }, "schedule");
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "payments-api", text, access: "auto" }),
+      expect.objectContaining({ by: "ion", request }),
+    );
+  });
+
   it("says it started when you run it now, and why when it can't", async () => {
     await ions().routine("payments-api", routine, "you");
     expect(said("payments-api")[0]?.text).toBe("On it.");

@@ -1,0 +1,35 @@
+Stock Count Audit · native macOS schedule verification
+Build commit: 85406135b29764b71d04952e20162c39fc106b90
+Executable SHA-256: 49f18da35943db3e6ac2335682f69f4a0bb2bd2864652d32d03e40d23f85fd67
+Isolated ion home and synthetic Release QA Git repository.
+
+Before the slot: 0 worker chats and 0 routine dispatch events.
+Due:               2026-12-03 23:53:00 CET (2026-12-03T22:53:00.000Z)
+Worker chat made:  2026-12-03 23:53:04 CET (2026-12-03T22:53:04.600Z)
+Scheduler record:  2026-12-03 23:53:04 CET (2026-12-03T22:53:04.605Z)
+Worker started:    2026-12-03 23:53:09 CET (2026-12-03T22:53:09.387Z)
+Worker finished:   2026-12-03 23:53:28 CET (2026-12-03T22:53:28.745Z)
+Delay from due to chat creation: 4.600s
+Dispatch reason recorded by daemon: schedule. Routine dispatches: 1. Worker chats: 1.
+The app remained on Activity until automatic dispatch. Run now was never used and the clock was not changed.
+Worker: live opencode / opencode-go/deepseek-v4.1-flash. Result: done.
+
+Worktree branch: ion/stock-count-audit-e5961e
+Source and worktree HEAD: 01eaddd9ac111e799180d0de7de9b2cd7a3be4bb
+Input CSV identical in both checkouts. SHA-256: 1e8e0c389a0db95e03de958faa2da96d87d2c8f3e49e7de0daeac0afc4c8e77b
+Source checkout: clean.
+Worker worktree: ?? stock-count-audit.md
+
+Verified Markdown from the worker worktree:
+# Stock Count Audit
+
+## Mismatches
+
+| SKU | Expected | Actual | Signed difference (actual - expected) |
+|---|---|---|---|
+| SC-501 | 20 | 17 | -3 |
+| SC-502 | 3 | 8 | +5 |
+
+## Matching rows
+
+3 rows where actual equals expected exactly (SC-503, SC-504, SC-505).

@@ -1,8 +1,15 @@
 import { DEFAULT_PROJECT, projectIdOf } from "./projects.js";
-import { type RoutineEntry, type UserConfig, WHEN } from "./user-config.js";
+import { type RoutineEntry, RoutineSchedule, type UserConfig } from "./user-config.js";
 
 type Effort = NonNullable<RoutineEntry["effort"]>;
-export type NewRoutine = { name: string; when: string; text: string; effort?: Effort; on?: boolean };
+export type NewRoutine = {
+  name: string;
+  when: string;
+  text: string;
+  effort?: Effort;
+  on?: boolean;
+  request?: string;
+};
 /** Each field set, or null to clear it (effort: the project's again; skip: run the next one). */
 export type RoutinePatch = {
   name?: string;
@@ -15,12 +22,14 @@ export type RoutinePatch = {
 
 /** "Daily 9:00" → "daily 09:00": the one way a schedule is written. Throws when it isn't one. */
 function normalWhen(when: string): string {
-  const t = when
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .replace(/ (\d):/, " 0$1:");
-  if (!WHEN.test(t)) throw new Error("Pick when it runs");
+  const value = when.trim();
+  const t = /^once /i.test(value)
+    ? `once ${value.slice(5).toUpperCase()}`
+    : value
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .replace(/ (\d):/, " 0$1:");
+  if (!RoutineSchedule.safeParse(t).success) throw new Error("Pick when it runs");
   return t;
 }
 
@@ -68,6 +77,7 @@ export function addRoutine(
     text: checkedText(r.text),
     on: r.on !== false,
     ...(r.effort ? { effort: r.effort } : {}),
+    ...(r.request ? { request: checkedText(r.request) } : {}),
   };
   return { config: withRoutines(c, projectId, [...list, routine]), routine };
 }
@@ -79,7 +89,10 @@ export function updateRoutine(c: UserConfig, projectId: string, id: string, patc
   const fields: Record<string, unknown> = { ...patch };
   if (patch.name !== undefined) fields.name = checkedName(patch.name);
   if (patch.when !== undefined) fields.when = normalWhen(patch.when);
-  if (patch.text !== undefined) fields.text = checkedText(patch.text);
+  if (patch.text !== undefined) {
+    fields.text = checkedText(patch.text);
+    fields.request = null;
+  }
   const next = list.map((r) => {
     if (r.id !== id) return r;
     const out: Record<string, unknown> = { ...r };

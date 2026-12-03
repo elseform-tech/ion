@@ -1,4 +1,4 @@
-import { type ChildProcessByStdio, spawn } from "node:child_process";
+import { type ChildProcess, type ChildProcessByStdio, spawn } from "node:child_process";
 import { addAbortSignal, type Readable, type Writable } from "node:stream";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,6 +25,7 @@ type ConfigOption = { id: string; category?: string; currentValue?: unknown; opt
 type AgentChild = { kill(): unknown; on(event: "exit", listener: () => void): unknown };
 export type Connection = {
   child: AgentChild;
+  close?: () => Promise<void>;
   rpc: Rpc;
   sessionId: string;
   options: ConfigOption[];
@@ -112,13 +113,33 @@ export async function inTime<T>(h: AcpHarness, o: ConnectOpts, work: Promise<T>)
   }
 }
 
+/** Wait for the process to leave before removing its files or starting another probe. */
+function stopChild(child: ChildProcess): Promise<void> {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const hard = setTimeout(() => child.kill("SIGKILL"), 750);
+    const deadline = setTimeout(() => {
+      child.removeListener("exit", done);
+      reject(new Error("ACP child did not exit"));
+    }, 1500);
+    function done() {
+      clearTimeout(hard);
+      clearTimeout(deadline);
+      resolve();
+    }
+    child.once("exit", done);
+    child.kill();
+  });
+}
+
 async function open(h: AcpHarness, bin: string, o: ConnectOpts): Promise<Connection> {
   const a = spawnAgent(h, bin, o);
+  const close = () => stopChild(a.child);
   try {
     const session = async () => openSession(h, a.rpc, await initialize(a.rpc), o);
-    return { ...a, ...(await inTime(h, o, session())) };
+    return { ...a, close, ...(await inTime(h, o, session())) };
   } catch (e) {
-    a.child.kill();
+    await close().catch(() => {});
     throw startError(h, o, e);
   }
 }
@@ -248,7 +269,7 @@ export async function setUpOutside(
       timeoutMs: o.timeoutMs,
       ...(o.ownTools ? { ownTools: true } : {}),
     });
-    c.child.kill();
+    await c.close?.();
   } catch {
     // the sandboxed start says what's wrong
   } finally {
@@ -296,7 +317,7 @@ export async function readGrokUsage(
       return await inTime(h, opts, grokSubscription(rpc));
     } finally {
       child.stdin.destroy();
-      child.kill("SIGKILL");
+      await stopChild(child);
     }
   } catch {
     return null;
@@ -357,9 +378,9 @@ async function probing<T>(h: AcpHarness, bin: string, o: ProbeOpts, use: (c: Con
     if (sandbox && h.prepare && !h.prepare()) await setUpOutside(h, bin, { timeoutMs: o.timeoutMs });
     const at: ConnectOpts = { cwd: dir, timeoutMs: o.timeoutMs, ...(sandbox ? { sandbox } : {}) };
     const c = await connect(h, bin, at);
-    c.child.kill();
+    await c.close?.();
     // Its session goes from the agent's history (final review, 2026-11-22: Grok kept every check's).
-    forget(h, bin, at, c.sessionId);
+    await forget(h, bin, at, c.sessionId);
     return use(c);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -414,7 +435,7 @@ export async function setOption(
  * Has the agent delete a judge's (or a check's) session from its history (Grok: `grok sessions delete`; opencode: `opencode session
  * delete`), so ion's verdicts don't pile up among your own sessions. In the same sandbox; its failure changes nothing.
  */
-export function forget(h: AcpHarness, bin: string, o: ConnectOpts, sessionId: string): void {
+export async function forget(h: AcpHarness, bin: string, o: ConnectOpts, sessionId: string): Promise<void> {
   const args = h.forgetArgs?.(sessionId);
   if (!args) return;
   const run = sandboxed(withPaths(o.sandbox, h.sandboxPaths?.() ?? {}), bin, args);
@@ -422,6 +443,15 @@ export function forget(h: AcpHarness, bin: string, o: ConnectOpts, sessionId: st
   const env = { ...agentEnv(process.env, o.envDrop), ...o.env, ...o.lastEnv };
   // Not in the session's folder: it may be gone by now.
   const child = spawn(run.command, run.args, { stdio: "ignore", env });
-  child.on("error", () => {});
-  child.unref();
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(() => void stopChild(child).then(done, done), 3000);
+    function done() {
+      clearTimeout(timer);
+      child.removeListener("error", done);
+      child.removeListener("exit", done);
+      resolve();
+    }
+    child.once("error", done);
+    child.once("exit", done);
+  });
 }

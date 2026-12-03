@@ -250,6 +250,13 @@ export function startAcpSession(c: Connection, opts: StartOpts, run: AcpRun): Se
   const state = createAcpState(projectRoots(opts.cwd));
   let finished = false;
   let interrupted = false;
+  let closing: Promise<void> | undefined;
+  const close = () =>
+    (closing ??=
+      c.close?.() ??
+      Promise.resolve().then(() => {
+        c.child.kill();
+      }));
   const emit = batchingEmitter(events, () => finished);
   const finish = (
     status: "done" | "interrupted" | "failed",
@@ -269,7 +276,7 @@ export function startAcpSession(c: Connection, opts: StartOpts, run: AcpRun): Se
     emit({ type: EV.runFinished, data: { status } });
     finished = true;
     events.end();
-    setTimeout(() => c.child.kill(), 100).unref();
+    void close().catch(() => {});
   };
 
   const quiet = silence(run.silent, c, (why, limited) => finish("failed", quietFailure(why, limited)));
@@ -320,9 +327,7 @@ export function startAcpSession(c: Connection, opts: StartOpts, run: AcpRun): Se
       c.rpc.notify("session/cancel", { sessionId: c.sessionId });
       setTimeout(() => c.child.kill(), 3000).unref();
     },
-    async close() {
-      if (!finished) c.child.kill();
-    },
+    close,
   };
 }
 

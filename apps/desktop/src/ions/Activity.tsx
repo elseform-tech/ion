@@ -1,6 +1,7 @@
 import type { IonClient } from "@ion/client/browser";
 import {
   Activity as ActivityIcon,
+  Bell,
   CircleCheck,
   CirclePause,
   CirclePlay,
@@ -24,7 +25,13 @@ import { effortLabel } from "../chats/BrainPopover.js";
 import { IonAvatar } from "./IonAvatar.js";
 
 /** What changes Activity: a routine running, a thread starting or ending. */
-const ACTIVITY_CHANGE = new Set<string>([EV.routineRan, EV.chatCreated, EV.runStarted, EV.runFinished]);
+const ACTIVITY_CHANGE = new Set<string>([
+  EV.routineRan,
+  EV.chatCreated,
+  EV.runStarted,
+  EV.runFinished,
+  EV.ionSaid,
+]);
 const MINUTE = 60_000;
 
 /** Activity, kept live: read again when something it shows changes, and each minute (times move on). */
@@ -81,6 +88,22 @@ export function ActivityRow(p: { activity: ActivityInfo | null; on: boolean; onO
 type Act = (cmd: "routine.update" | "routine.run", u: UpcomingRun, extra?: object) => void;
 
 /** A routine's next run: its ion, name, effort and time, then run now, skip next and pause. */
+function UpcomingReminder({ u, ion, onOpen }: { u: UpcomingRun; ion?: IonInfo; onOpen: () => void }) {
+  return (
+    <button className={`arow${u.next ? "" : " off"}`} type="button" onClick={onOpen}>
+      {ion ? <IonAvatar ion={ion} /> : <span />}
+      <span className="g">
+        <b>{u.name}</b>
+        <small>{u.ion} · Reminder</small>
+      </span>
+      <span className="when">{u.next ? timeLabel(new Date(u.next), new Date()) : "Paused"}</span>
+      <span className="ra">
+        <Bell />
+      </span>
+    </button>
+  );
+}
+
 function UpcomingRow({ u, ion, paused, act }: { u: UpcomingRun; ion?: IonInfo; paused: boolean; act: Act }) {
   const off = !u.on || paused;
   let when = u.next ? timeLabel(new Date(u.next), new Date()) : "";
@@ -145,6 +168,12 @@ const ENDED: Record<string, { label: string; ok: boolean }> = {
 
 /** How a run went: an icon (named on hover) once it ended; "Running" shimmers while it goes. */
 function Outcome({ status }: { status: string }) {
+  if (status === "reminded")
+    return (
+      <span aria-label="Reminder delivered" title="Reminder delivered" role="img">
+        <Bell />
+      </span>
+    );
   const e = ENDED[status];
   if (!e) return <span className="now">Running</span>;
   return (
@@ -204,15 +233,15 @@ function Upcoming(p: PageProps & { paused: boolean; run: Run }) {
     <>
       <div className="ag">Upcoming</div>
       <div className="group">
-        {list.map((u) => (
-          <UpcomingRow
-            key={`${u.projectId}/${u.routineId}`}
-            u={u}
-            ion={p.ions.find((x) => x.ionId === u.projectId)}
-            paused={p.paused}
-            act={act}
-          />
-        ))}
+        {list.map((u) => {
+          const key = `${u.projectId}/${u.routineId}`;
+          const ion = p.ions.find((x) => x.ionId === u.projectId);
+          if (u.does === "remind")
+            return (
+              <UpcomingReminder key={key} u={u} ion={ion} onOpen={() => p.onOpenChat(`ion:${u.projectId}`)} />
+            );
+          return <UpcomingRow key={key} u={u} ion={ion} paused={p.paused} act={act} />;
+        })}
         {!list.length && (
           <div className="srow">
             <div className="g s">No routines yet</div>

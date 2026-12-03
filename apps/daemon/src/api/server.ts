@@ -193,6 +193,8 @@ function httpServer(ctx: Ctx, turns: IonTurns, base: () => string) {
     // ion's key adds a hook ion proposed, once you click Add (Plan 24 Task 6).
     ...{ store, db, grants, decisions, configFile, memory, sign: ctx.tools.sign, subagents: ctx.subagents },
     startThread: turns.startThread,
+    holdRoutine: (projectId, id) => ctx.routines.hold(projectId, id),
+    checkRoutineBrief: ctx.ions.checkRoutineBrief.bind(ctx.ions),
     usage: () => usageNow({ db, configFile }, harnessInfos.cached()),
     showQuestion: showQuestionOf(ctx),
     agent: (id: string) => harnessInfos.one(id),

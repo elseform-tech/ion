@@ -1,0 +1,8 @@
+Isolated macOS daemon and synthetic Storefront project, 2026-12-03.
+Delivered reminders (UTC timestamp, owner, prompt):
+2026-12-03T21:46:26.601Z | chief | Check the QA handoff note for the refund export.
+2026-12-03T21:48:26.599Z | storefront | Review the QA evidence bundle before the recurring Storefront handoff.
+Reminder notifications: 2
+Worker chats: 0
+Remaining schedules (owner, repeat, next in UTC):
+storefront | tue 09:15 | 2026-12-08T08:15:00.000Z

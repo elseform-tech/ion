@@ -37,7 +37,15 @@ export function whenText(w: When): string {
 }
 
 /** A schedule as people say it: "Every day 9:00", "Fridays 14:00", "Every 4 hours". */
+export function oneTimeOf(when: string): Date | null {
+  if (!when.startsWith("once ")) return null;
+  const at = new Date(when.slice(5));
+  return Number.isFinite(at.getTime()) ? at : null;
+}
+
 export function whenLabel(text: string): string {
+  const once = oneTimeOf(text);
+  if (once) return timeLabel(once, new Date());
   const w = parseWhen(text);
   if (!w) return text;
   if (w.kind === "hours") return w.every === 1 ? "Every hour" : `Every ${w.every} hours`;
