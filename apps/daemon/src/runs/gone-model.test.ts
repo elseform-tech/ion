@@ -61,6 +61,14 @@ const lines = (chatId: string) =>
     .filter((e) => e.data.kind === "model")
     .map((e) => e.data.text);
 
+// A refreshed catalog may lose a model between automatic routing and launch.
+it("refuses a routed model removed before enqueueing instead of starting the default", async () => {
+  known = info(["fake"]);
+  const ask = { text: "hi", projectId: "repo", harness: "fake", model: "fake-big", effort: "high" as const };
+  await expect(runs.ask(ask, { by: "ion", routed: "On Fake" })).rejects.toThrow("Unknown model");
+  expect(store.read({ types: [EV.runQueued] })).toHaveLength(0);
+});
+
 it("a chat whose model the agent no longer offers says so once and runs on the agent's default", async () => {
   const first = await runs.ask({ text: "hi", projectId: "repo", harness: "fake", model: "fake-big" });
   await ended(first.runId);

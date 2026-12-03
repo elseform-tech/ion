@@ -26,10 +26,12 @@ export function Resizer({ name, label, initial, min, max, edge }: Props) {
     width.current = Number.parseInt(root().getPropertyValue(name), 10) || initial;
   }, [name, initial]);
   const sign = edge === "right" ? 1 : -1;
+  const visibleWidth = (handle: Element) =>
+    handle.parentElement?.getBoundingClientRect().width || width.current;
   const onMouseDown = (e: MouseEvent) => {
     e.preventDefault();
     const from = e.clientX;
-    const start = width.current;
+    const start = visibleWidth(e.currentTarget);
     const move = (m: globalThis.MouseEvent) => set(start + sign * (m.clientX - from));
     const up = () => {
       document.removeEventListener("mousemove", move);
@@ -44,7 +46,7 @@ export function Resizer({ name, label, initial, min, max, edge }: Props) {
     const d = { ArrowRight: STEP, ArrowLeft: -STEP }[e.key];
     if (d === undefined) return;
     e.preventDefault();
-    set(width.current + sign * d);
+    set(visibleWidth(e.currentTarget) + sign * d);
   };
   return (
     // biome-ignore lint/a11y/useSemanticElements: a draggable splitter has no element of its own; it's a separator

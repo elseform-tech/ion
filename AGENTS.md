@@ -96,6 +96,11 @@ Old CLI words (`ion harnesses`, `ion needs`, `--harness`) keep working for one r
   (its question card, plan mode, permissions) meet ion for real. Read the daemon's log and the chat's events
   afterwards for errors a screen doesn't show ("Method not found", a tool that failed). Say in the PR what you
   ran, on which agent, and what happened.
+- **Update the ion walkthrough for every completed change.** Add screenshots or a screen recording showing the work
+  in `/Users/cutedandelion/Documents/ChatGPT/ion-handoff/walkthrough/index.html`. Use the native macOS app for
+  desktop behavior. Record the build or commit, the steps and observed result, and whether the agent or provider
+  was live or simulated. For changes with no visible UI, capture the relevant command or test output. Keep secrets
+  and real user data out of the evidence.
 - **Check every UI element against the design lab** (`docs/design/ion-design-lab.html`) side by side, at the
   same size: icons, glyphs, groups, headers, menus, counts, spacing. Anything that differs is a bug unless the
   PR says why and the lab is updated to match. Look for what's inconsistent between screens (the same thing drawn

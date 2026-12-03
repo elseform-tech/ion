@@ -6,7 +6,7 @@ import { signedOutLine } from "./run-words.js";
 import type { Db, EventStore } from "../store/index.js";
 import { runMemory } from "../memory/switch.js";
 import { chatsView } from "../views/chats.js";
-import { withoutGone } from "./gone-model.js";
+import { notOffered, withoutGone } from "./gone-model.js";
 
 const TITLE_MAX = 60;
 
@@ -136,10 +136,21 @@ export class Readiness {
   async checkAsk<A extends { model?: string }>(
     h: HarnessEntry,
     args: A,
-    c: { store: EventStore; db: Db; agents?: KnownAgents; chatId: string | null; by?: "ion" },
+    c: {
+      store: EventStore;
+      db: Db;
+      agents?: KnownAgents;
+      chatId: string | null;
+      by?: "ion";
+      routed?: boolean;
+    },
   ): Promise<A> {
     const on = { chatId: c.chatId, harness: h.adapter.id, byIon: c.by === "ion" || byIon(c.db, c.chatId) };
-    const next = await withoutGone(c, on, args);
+    if (c.routed && args.model) {
+      const info = await c.agents?.known(on.harness).catch(() => undefined);
+      if (notOffered(info, args.model)) throw new UserError(`Unknown model for ${h.label}: ${args.model}`);
+    }
+    const next = c.routed ? args : await withoutGone(c, on, args);
     await this.check(h, next.model, c.agents);
     return next;
   }

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EV, type NewEvent } from "@ion/schema";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NeedsService } from "../needs/service.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
@@ -15,7 +15,8 @@ let db: Db;
 let store: EventStore;
 let wt: string;
 let ready: string[];
-let started: { chatId: string; harness: string; text: string; request?: string }[];
+let started: { chatId: string; harness: string; model?: string; text: string; request?: string }[];
+const rerouteModel = vi.fn();
 /** The request each live run was given (runs.requestOf). */
 let requests: Record<string, string>;
 let stopped: string[];
@@ -53,8 +54,10 @@ beforeEach(() => {
   clock = 0;
   waited = [];
   requests = {};
+  rerouteModel.mockReset();
   r = new Recoveries({
     ...{ store, db, label: (h) => LABELS[h] ?? h, ready: async () => ready },
+    ...{ rerouteModel },
     start: async (a, o) => {
       started.push({ ...a, request: o.request });
       return "next";
@@ -74,6 +77,53 @@ afterEach(() => r.stop());
 
 const lines = (chatId: string) =>
   store.read({ chatId, types: [EV.chatHandoff] }).map((e) => (e.data as { text: string }).text);
+
+// Catalog recovery: a worker can reject a model before emitting run.started.
+it("reroutes a rejected automatic worker once and preserves its effort", async () => {
+  const reject = (runId: string, model: string) => {
+    put({
+      chatId: "c1",
+      runId,
+      type: EV.runQueued,
+      data: { harness: "fake", model, effort: "high", access: "auto", reason: "On Fake" },
+    });
+    put({
+      chatId: "c1",
+      runId,
+      type: EV.error,
+      data: { code: "model_not_found", retryable: false, message: "Model unavailable" },
+    });
+    put({ chatId: "c1", runId, type: EV.runFinished, data: { status: "failed" } });
+  };
+  chat("c1");
+  requests["r1"] = "Create the file";
+  rerouteModel.mockResolvedValue({
+    harness: "fake",
+    model: "current",
+    modelLabel: "Current model",
+    reason: "On Fake",
+  });
+  reject("r1", "retired");
+  await settle();
+  expect(rerouteModel).toHaveBeenCalledWith({
+    projectId: "shop",
+    harness: "fake",
+    model: "retired",
+    effort: "high",
+    text: TASK,
+  });
+  expect(started).toMatchObject([
+    { chatId: "c1", harness: "fake", model: "current", effort: "high", request: "Create the file" },
+  ]);
+  // Native tour, 2026-12-03: the retry line repeated the error and hid the replacement's name.
+  expect(store.read({ chatId: "c1", types: [EV.chatHandoff] })).toContainEqual(
+    expect.objectContaining({ data: expect.objectContaining({ text: "Retrying on Fake · Current model" }) }),
+  );
+  reject("next", "current");
+  await settle();
+  expect(rerouteModel).toHaveBeenCalledTimes(1);
+  expect(started).toHaveLength(1);
+});
 
 // Plan 26 Task 2 (2026-11-30): recovery-crash 0/3 on Grok and opencode: a worker chat's crashed run was retried on the
 // same broken agent and left. It goes on the next ready agent, with ion's brief, and says so.

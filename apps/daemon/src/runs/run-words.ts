@@ -69,6 +69,7 @@ export function startFailed(
   l: RunOf,
   agents?: KnownAgents,
 ): RunErr {
+  if (e.code === "model_not_found") return { code: e.code, retryable: false, message: e.message };
   agents?.recheck(l.h.adapter.id);
   const failed = { code: "start", retryable: false, message: e.message };
   // Only its own binary that won't spawn: a worktree or config file that's gone keeps its words (Task 2 re-review).

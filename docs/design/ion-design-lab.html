@@ -68,7 +68,7 @@ button{font:inherit;color:inherit}
 
 .body{display:grid;grid-template-rows:40px minmax(0,1fr);min-height:0;min-width:0;background:var(--rail)}
 .mode{display:grid;min-height:0;min-width:0;margin:0 8px 8px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--win)}
-.mode[hidden],.chat[hidden],.tools[hidden],.panel[hidden]{display:none!important}
+.mode[hidden],.chat[hidden],.chat-layout[hidden],.tools[hidden],.panel[hidden]{display:none!important}
 
 /* chats sidebar */
 .chats{grid-template-columns:var(--side-w,256px) minmax(0,1fr)}
@@ -92,10 +92,17 @@ button{font:inherit;color:inherit}
 .r .tm{font-size:11.5px;color:var(--faint)}
 
 /* chat */
-.chat{display:grid;grid-template-rows:48px minmax(0,1fr);min-height:0;min-width:0}
+.chat-layout{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;min-height:0}
+.chat-layout:not(.solo){grid-template-columns:minmax(0,1fr) min(var(--tools-w,400px),calc(100% - 360px));gap:10px;padding:10px}
+.chat-layout:not(.solo)>:is(.chat,.tools){min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--win)}
+.chat-layout>.tools{position:relative}
+.chat-layout>.tools>.rz::after{content:"";position:absolute;left:2px;top:calc(50% - 14px);width:3px;height:28px;border-radius:4px;background:var(--line)}
+@media (max-width:1180px){.chats:has(.chat-layout:not(.solo):not([hidden])){grid-template-columns:minmax(0,1fr)}.chats:has(.chat-layout:not(.solo):not([hidden]))>.side{display:none}}
+.chat{display:grid;grid-template:48px minmax(0,1fr)/minmax(0,1fr);min-height:0;min-width:0}
 .head{display:flex;align-items:center;gap:8px;padding:0 10px 0 20px;border-bottom:1px solid var(--line)}
 .head .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .head .muted{color:var(--faint);font-size:12.5px;white-space:nowrap}.head .why{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.chat>.head .why{max-width:45%}
 .head .sp{flex:1}
 .head canvas{width:22px;height:22px}
 .split{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}
@@ -1430,7 +1437,8 @@ details a{color:var(--accent)}
         </section>
 
         <!-- coding chat -->
-        <section class="chat" data-screen="code" hidden>
+        <section class="chat-layout" data-screen="code" id="split" hidden>
+          <div class="chat">
           <div class="head">
             <span class="title">Fix checkout rounding</span>
             <span class="muted">storefront</span>
@@ -1438,7 +1446,6 @@ details a{color:var(--accent)}
             <button class="ib" type="button" title="Open in editor"><i data-lucide="square-arrow-out-up-right"></i></button>
             <button class="ib on" type="button" title="Toggle panel" id="panelToggle"><i data-lucide="panel-right"></i></button>
           </div>
-          <div class="split" id="split">
             <div class="convo">
               <div class="msgs"><div class="col">
                 <div class="u">Totals are off by a cent with 3+ discounted items. Fix it and add a test.</div>
@@ -1510,6 +1517,7 @@ export function sumLines(lines: Line[]) {
                 </div>
               </div></div>
             </div>
+          </div>
             <aside class="tools" id="tools">
               <div class="ttabs" role="tablist" aria-label="Panel">
                 <button class="ib" type="button" role="tab" data-tab="preview" title="Preview"><i data-lucide="globe"></i></button>
@@ -1567,13 +1575,12 @@ export function sumLines(lines: Line[]) {
                 <div><i data-lucide="folder"></i>e2e</div>
               </div></div>
             </aside>
-          </div>
         </section>
 
         <!-- plain chat -->
-        <section class="chat" data-screen="chat" hidden>
+        <section class="chat-layout solo" data-screen="chat" id="psplit" hidden>
+          <div class="chat">
           <div class="head"><span class="title">Pricing page headline</span><span class="sp"></span><button class="ib" type="button" title="Share"><i data-lucide="share"></i></button><button class="ib" type="button" title="More"><i data-lucide="ellipsis"></i></button></div>
-          <div class="split solo" id="psplit">
           <div class="convo">
               <div class="msgs"><div class="col">
                 <div class="u">Three headline directions for the pricing page. Short.</div>
@@ -1624,8 +1631,8 @@ export function sumLines(lines: Line[]) {
                 </div>
               </div></div>
             </div>
-            <aside class="tools pview" id="pview" hidden></aside>
           </div>
+          <aside class="tools pview" id="pview" hidden></aside>
         </section>
         <!-- an agent's question waits: its box above the message box, open; the message box is locked -->
         <section class="chat" data-screen="ask" hidden>
@@ -4105,10 +4112,10 @@ function openViewer(id,keep){
   if(m.ion){ go('ions'); renderIon(m.ion); return; }
   if(visibleScreen()!==m.chat||railMode!=='chats') go(m.chat);
   if(m.chat==='code'){ if(tools.hidden) pt.click(); const t=document.querySelector('.ttabs [data-tab="view"]'); t.click(); const el=document.getElementById('vPanel'); el.innerHTML=viewerHTML(id); icons(el); }
-  else { const pv=document.getElementById('pview'); pv.hidden=false; document.getElementById('psplit').classList.add('open'); pv.innerHTML=viewerHTML(id); icons(pv); }
+  else { const pv=document.getElementById('pview'); pv.hidden=false; document.getElementById('psplit').classList.remove('solo'); pv.innerHTML=viewerHTML(id); icons(pv); }
 }
 function closeViewer(){ curView=null;
-  if(visibleScreen()==='chat'){ document.getElementById('pview').hidden=true; document.getElementById('psplit').classList.remove('open'); }
+  if(visibleScreen()==='chat'){ document.getElementById('pview').hidden=true; document.getElementById('psplit').classList.add('solo'); }
   else document.querySelector('.ttabs [data-tab="diff"]').click(); }
 /* Files tab: everything attached to or produced in this chat */
 function renderAllowed(){ const el=document.getElementById('allowed'); el.hidden=!ALW.length;
@@ -4319,7 +4326,7 @@ document.querySelectorAll('.ttabs [data-tab]').forEach(b=>b.addEventListener('cl
   document.querySelectorAll('.tools .panel').forEach(p=>p.hidden=p.dataset.panel!==b.dataset.tab);
 }));
 const pt=document.getElementById('panelToggle'), tools=document.getElementById('tools'), split=document.getElementById('split');
-pt.addEventListener('click',()=>{ const open=tools.hidden; tools.hidden=!open; split.style.gridTemplateColumns=open?'':'minmax(0,1fr)'; pt.classList.toggle('on',open); });
+pt.addEventListener('click',()=>{ const open=tools.hidden; tools.hidden=!open; split.classList.toggle('solo',!open); pt.classList.toggle('on',open); });
 
 /* search: ⌘K palette over chats, ions and actions; free text falls through to "Ask ion" */
 const CHATS=[

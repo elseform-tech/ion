@@ -37,7 +37,7 @@
 
 .body{display:grid;grid-template-rows:40px minmax(0,1fr);min-height:0;min-width:0;background:var(--rail)}
 .mode{display:grid;min-height:0;min-width:0;margin:0 8px 8px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--win)}
-.mode[hidden],.chat[hidden],.tools[hidden],.panel[hidden]{display:none!important}
+.mode[hidden],.chat[hidden],.chat-layout[hidden],.tools[hidden],.panel[hidden]{display:none!important}
 
 /* chats sidebar */
 .chats{grid-template-columns:var(--side-w,256px) minmax(0,1fr)}
@@ -61,10 +61,17 @@
 .r .tm{font-size:11.5px;color:var(--faint)}
 
 /* chat */
-.chat{display:grid;grid-template-rows:48px minmax(0,1fr);min-height:0;min-width:0}
+.chat-layout{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;min-height:0}
+.chat-layout:not(.solo){grid-template-columns:minmax(0,1fr) min(var(--tools-w,400px),calc(100% - 360px));gap:10px;padding:10px}
+.chat-layout:not(.solo)>:is(.chat,.tools){min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--win)}
+.chat-layout>.tools{position:relative}
+.chat-layout>.tools>.rz::after{content:"";position:absolute;left:2px;top:calc(50% - 14px);width:3px;height:28px;border-radius:4px;background:var(--line)}
+@media (max-width:1180px){.chats:has(.chat-layout:not(.solo):not([hidden])){grid-template-columns:minmax(0,1fr)}.chats:has(.chat-layout:not(.solo):not([hidden]))>.side{display:none}}
+.chat{display:grid;grid-template:48px minmax(0,1fr)/minmax(0,1fr);min-height:0;min-width:0}
 .head{display:flex;align-items:center;gap:8px;padding:0 10px 0 20px;border-bottom:1px solid var(--line)}
 .head .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .head .muted{color:var(--faint);font-size:12.5px;white-space:nowrap}.head .why{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.chat>.head .why{max-width:45%}
 .head .sp{flex:1}
 .head canvas{width:22px;height:22px}
 .split{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}

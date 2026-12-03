@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Resizer } from "./Resizer.js";
 
 afterEach(() => {
@@ -34,5 +34,24 @@ describe("Resizer", () => {
     expect(width()).toBe("500px");
     fireEvent.keyDown(handle, { key: "ArrowLeft" });
     expect(width()).toBe("516px");
+  });
+
+  // Native tour, 2026-12-03: starting at the saved width made small drags ineffective on a constrained panel.
+  it("resizes from the visible width when the layout caps the panel", () => {
+    render(
+      <aside data-testid="workspace">
+        <Resizer name="--side-w" label="Panel width" initial={400} min={300} max={720} edge="left" />
+      </aside>,
+    );
+    vi.spyOn(screen.getByTestId("workspace"), "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 340),
+    );
+    const handle = screen.getByRole("separator", { name: "Panel width" });
+    fireEvent.mouseDown(handle, { clientX: 1000 });
+    fireEvent.mouseMove(document, { clientX: 1010 });
+    fireEvent.mouseUp(document);
+    expect(width()).toBe("330px");
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+    expect(width()).toBe("324px");
   });
 });
