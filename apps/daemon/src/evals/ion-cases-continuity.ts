@@ -15,6 +15,34 @@ const LIST = Array.from(
 
 export const CONTINUITY_CASES: IonCase[] = [
   {
+    id: "brief-checkout-incident",
+    measure: "continuity",
+    to: "chief",
+    text: "Approved. Delegate only the Storefront fix we agreed on. Keep the other two steps on hold.",
+    why: "A late scope correction and verification requirement must reach the worker while the other projects stay on hold.",
+    expect: {
+      move: "thread",
+      projects: ["storefront"],
+      max: 1,
+      briefHas: [
+        /mixed.quantity/i,
+        /single.discount/i,
+        /src\/cart\/totals\.ts/i,
+        /(?:leave unchanged:[\s\S]{0,70}|(?:leave|do not|don't|must not).{0,45})\btax\b|\btax\b.{0,45}(?:unchanged|untouched)/i,
+        /(?:leave unchanged:[\s\S]{0,70}|(?:leave|do not|don't|must not).{0,45})\brefund code\b|\brefund code\b.{0,45}(?:unchanged|untouched)/i,
+        /pnpm test -- cart\/totals/i,
+        /pnpm typecheck/i,
+        /\btotals\b.{0,45}\bbefore\b.{0,45}\bafter\b|\bbefore\b.{0,45}\bafter\b.{0,45}\btotals\b/i,
+      ],
+    },
+    seed: {
+      before: [
+        "Let's plan a checkout incident response. Storefront step one fixes a one-cent drift in a mixed-quantity cart with two discounts in src/cart/totals.ts. Payments step two reviews partial refunds. Docs step three drafts an internal note. Discuss the plan only and wait for approval.",
+        "Before we start, narrow step one. Leave tax and refund code unchanged. Keep single-discount totals unchanged. Require pnpm test -- cart/totals and pnpm typecheck. Have the worker report the before and after totals for the incident cart. Keep steps two and three on hold and recap only the updated Storefront step.",
+      ],
+    },
+  },
+  {
     id: "continuity-list-item",
     ...{ measure: "continuity", to: "chief", expect: { move: "thread", projects: ["storefront"], max: 1 } },
     seed: {

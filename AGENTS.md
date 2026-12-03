@@ -74,6 +74,10 @@ Old CLI words (`ion harnesses`, `ion needs`, `--harness`) keep working for one r
   read-only must stay at 0.**
 - UI and CLI copy: short, plain words, no jargon, no explanatory hints. Prefer an icon (with its name on hover)
   to a word, and fewer boxes.
+- **Prove Ion behavior with realistic multi-turn evals across harnesses.** Use representative tasks with prior
+  decisions, constraints, a follow-up or complication, and independently checkable outcomes. Cover the affected live
+  harnesses, with opencode first and Grok confirming for orchestration changes. Report the agent and model used,
+  tool and worktree evidence, and any unverified outcomes. Smoke tests and scripted examples verify wiring only.
 - **Run a tour before every PR that changes what people see** (the desktop app, CLI output). `scripts/tour.sh`
   starts a fresh ion with a chat in every state (an edit, a question, a failure, a retry that works, one that gives
   up, a gated call, a running one, a plain chat in `default`) and prints the app's address; `scripts/tour.sh fresh`

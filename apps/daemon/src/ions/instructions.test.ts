@@ -63,8 +63,15 @@ describe("what an ion is told about managing work", () => {
   it("what a brief carries: the request, its limits, how to tell it's done, and only facts it has (briefs invented)", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
-      expect(told).toContain("every limit they gave, and how the agent will tell it's done");
+      expect(told).toContain("self-contained worker brief");
+      expect(told).toContain("prior decisions, all limits, exact checks");
       expect(told).toContain("never guess what code does or which files, tools or people exist");
+    }
+  });
+
+  it("explains what the result means and what remains unverified", () => {
+    for (const id of ["chief", "shop"]) {
+      expect(ionInstructions(id)).toContain("what remains unverified");
     }
   });
 
