@@ -1,4 +1,12 @@
-import type { Billing, Capabilities, Decision, EffortLevel, NewEvent, UsageReading } from "@ion/schema";
+import type {
+  Billing,
+  Capabilities,
+  Decision,
+  EffortLevel,
+  NewEvent,
+  UsageReading,
+  WorkerRating,
+} from "@ion/schema";
 import type { PickStyle } from "./picks.js";
 import type { AgentLogin, AgentLogout } from "./login.js";
 import type { EnvDrop } from "./run-env.js";
@@ -242,6 +250,7 @@ export interface HarnessAdapter {
    * stronger). No model: its own default. Absent: rank 0.
    */
   brain?: { model?: string; rank: number };
+  workerModels?: Record<string, WorkerRating>;
   /**
    * How its runs are sandboxed (docs/research/sandbox.md): "own", its own sandbox told to keep ion's folders out
    * (Codex); "ion", ion's wrapper around its process (the rest). Absent: never (the fake agent starts no process).

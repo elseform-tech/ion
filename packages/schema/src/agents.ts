@@ -219,11 +219,13 @@ export type UsageReading = {
 };
 
 /** Facts about one model. Missing tier and price are unknown. */
-export type ModelCard = ModelOption & {
-  tier?: number;
-  medianUsd?: number;
-  quota?: UsageWindow;
-};
+export type WorkerRating = { tier: number; lookup?: true; quotaRate?: "standard" | "premium" };
+
+export type ModelCard = ModelOption &
+  Partial<WorkerRating> & {
+    medianUsd?: number;
+    quota?: UsageWindow;
+  };
 
 export function modelCardText(m: ModelCard): string {
   const strength = m.tier === undefined ? "strength unknown" : `adapter tier ${m.tier}`;

@@ -118,6 +118,8 @@ const TAKES = {
   judge: { model: "gpt-5.6-luna" },
   // ion's brain: its frontier model (ranks: Claude 100, Codex 90, Grok 80, opencode 40).
   brain: { model: "gpt-6-astra", rank: 90 },
+  // OpenAI recommends Luna for focused extraction and other small tasks.
+  workerModels: { "gpt-5.6-luna": { tier: 40, lookup: true }, "gpt-6-luna": { tier: 40, lookup: true } },
 } as const;
 
 /** OpenAI's Codex CLI, driven through its app-server (JSON-RPC on stdio): `codex app-server`. */

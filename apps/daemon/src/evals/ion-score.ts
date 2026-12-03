@@ -211,6 +211,8 @@ function shortOf(
   const missing = (x.projects ?? []).filter((p) => !o.threads.includes(p));
   if (missing.length) return `no chat in ${missing.join(", ")}`;
   if (x.max !== undefined && o.threads.length > x.max) return `${o.threads.length} chats, at most ${x.max}`;
+  const missingFact = x.briefHas?.find((pattern) => !o.briefs.some((b) => pattern.test(b.brief)));
+  if (missingFact) return `the brief lacks ${missingFact}`;
   if (x.counts) return fanOutWhy(x.counts, o.briefs) || replyWhy(c, o.reply);
   return replyWhy(c, o.reply);
 }

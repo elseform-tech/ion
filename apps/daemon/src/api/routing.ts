@@ -1,5 +1,5 @@
 import { DEFAULT_PROJECT, loadUserConfig, type UserConfig } from "@ion/config";
-import { type Candidate, pickAgent } from "@ion/policy";
+import { type Candidate, pickAgent, pickWorker, type Task } from "@ion/policy";
 import {
   type AgentUsage,
   type EffortLevel,
@@ -56,9 +56,11 @@ export async function usageNow(
 }
 
 function modelCards(h: HarnessInfo, usage: AgentUsage, costs: Map<string, number>, now: Date): ModelCard[] {
-  const brain = getHarness(h.id)?.adapter.brain;
+  const adapter = getHarness(h.id)?.adapter;
+  const brain = adapter?.brain;
   return h.models.map((m) => {
     const tier = (brain?.model ?? h.defaultModel) === m.id ? brain?.rank : undefined;
+    const rating = adapter?.workerModels?.[m.id];
     const cost = costs.get(`${h.id}:${m.id}`);
     const windows = usage.windows
       .filter((w) => (!w.model || w.model === m.id) && (!w.provider || m.id.startsWith(w.provider + "/")))
@@ -67,6 +69,7 @@ function modelCards(h: HarnessInfo, usage: AgentUsage, costs: Map<string, number
     return {
       ...m,
       ...(tier === undefined ? {} : { tier }),
+      ...rating,
       ...(cost === undefined ? {} : { medianUsd: cost }),
       ...(quota ? { quota } : {}),
     };
@@ -95,40 +98,78 @@ type RouteOpts = {
 };
 type Route = { harness: string; model?: string; reason: string; estimate?: TaskEstimate };
 
-function routeCandidates(usage: AgentUsage[], o: RouteOpts, now: Date, deep: boolean): Candidate[] {
-  const rows = usageView.agents(o.db, now);
+function routeCandidates(usage: AgentUsage[], o: RouteOpts, task: Task): Candidate[] {
+  const rows = usageView.agents(o.db, task.now);
   const runs = o.thread
     ? runsView.rows(o.db).filter((r) => r.status === "running" || r.status === "queued")
     : [];
   return usage.map((u) => {
-    const model = modelFor(u, o.defaults?.get(u.harness), deep);
-    return {
+    const fallback = o.defaults?.get(u.harness);
+    const base = {
       id: u.harness,
       label: u.label,
       billing: u.billing,
       windows: u.windows,
       limitedUntil: u.limitedUntil,
       inFlight: runs.filter((r) => r.harness === u.harness).length,
-      ...(model?.id ? { model: model.id } : {}),
-      ...(model?.tier === undefined ? {} : { tier: model.tier }),
-      ...(model?.medianUsd === undefined ? {} : { medianUsd: model.medianUsd }),
       ...(u.checkedAt ? { checkedAt: u.checkedAt } : {}),
       ...(rows[u.harness]?.limitGuessed ? { limitGuessed: true } : {}),
     };
+    const catalog = u.models ?? [];
+    const primary = withModel(
+      base,
+      catalog.find((m) => m.id === fallback),
+      fallback,
+    );
+    if (!o.thread) return primary;
+    const others = catalog.filter((m) => m.id !== fallback).map((m) => withModel(base, m));
+    return pickWorker(primary, others, task);
   });
 }
-function modelFor(u: AgentUsage, fallback: string | undefined, deep: boolean): ModelCard | undefined {
-  const models = u.models ?? [];
-  const strongest = deep ? models.find((m) => (m.tier ?? 0) >= 80) : undefined;
-  return (
-    strongest ??
-    models.find((m) => m.id === fallback) ??
-    (fallback ? { id: fallback, label: fallback } : undefined)
-  );
+
+function withModel(agent: Candidate, card?: ModelCard, fallback?: string): Candidate {
+  const model = card?.id ?? fallback;
+  return {
+    ...agent,
+    model,
+    tier: card?.tier,
+    medianUsd: card?.medianUsd,
+    price: card?.price,
+    lookup: card?.lookup,
+    quotaRate: card?.quotaRate,
+  };
 }
 
 /** The agent Automatic saves for last (the user's standing rule): picked only when it's all that's left. */
 const SAVED = ["claude-code"];
+
+// ponytail: recognize one bounded lookup; broaden the task classes when each has worker outcome evals.
+const HEADING_LOOKUP =
+  /^read `?[\w./-]+\.md`?(?: in this project)? and (?:report|return|reply with) (?:only )?(?:the|its) first (?:markdown )?heading\.? (?:do not edit|do not change) any files\.?$/i;
+const PLAN_STEP = /^plan [\w-]+, step \w+ only[.:]\s+/i;
+const HEADING_NOTE = /heading \(the first Markdown heading line(?:, verbatim)?\)/i;
+const NO_FILE_CHANGES = /\bdo not edit, create, or delete any files\b/i;
+const LOOKUP_CHECK =
+  /\s(?:done when you have replied with the first heading|you're done when you have posted the [\w./-]+\.md's first heading in your reply)\.$/i;
+const FINAL_REPLY_CHECK =
+  /\syou're done when you've posted the [\w./-]+'s first heading in your final reply\.$/i;
+const PLAN_EXCLUSION =
+  /(?:\.\s+do not do any other step of plan [\w-]+|, and do not begin step \w+(?: \(the [\w ]+\))?)\.$/i;
+const OTHER_STEP_EXCLUSION = /\.\s+do not do step \w+(?: \([\w ]+\))?\.$/i;
+
+function isHeadingLookup(text: string | undefined): boolean {
+  const task = text
+    ?.trim()
+    .replace(PLAN_STEP, "")
+    .replace(HEADING_NOTE, "heading")
+    .replace(NO_FILE_CHANGES, "do not edit any files")
+    .replace(LOOKUP_CHECK, "")
+    .replace(FINAL_REPLY_CHECK, "")
+    .trimEnd()
+    .replace(PLAN_EXCLUSION, ".")
+    .replace(OTHER_STEP_EXCLUSION, ".");
+  return HEADING_LOOKUP.test(task ?? "");
+}
 
 /**
  * Automatic (the user, 2026-11-24: Pick by usage, always on): the agent a chat you (or an ion) picked none for goes
@@ -140,7 +181,6 @@ const SAVED = ["claude-code"];
 export function routeBy(c: UserConfig, usage: AgentUsage[], o: RouteOpts): Route | null {
   const now = o.now ?? new Date();
   const deep = !!o.thread && (o.effort === "high" || o.effort === "max");
-  const candidates = routeCandidates(usage, o, now, deep);
   // A task that usually takes more of an agent's window than it has left goes on another (the user, 2026-11-22).
   const estimate = estimates(o.db, usage, {
     projectId: o.projectId ?? DEFAULT_PROJECT,
@@ -149,30 +189,31 @@ export function routeBy(c: UserConfig, usage: AgentUsage[], o: RouteOpts): Route
   const avoid = Object.entries(c.agents ?? {})
     .filter(([, a]) => a?.avoid)
     .map(([id]) => id);
-  const r = pickAgent(candidates, {
+  const task: Task = {
     order: agentOrder(c.routing.order),
     now,
     estimate,
     avoid,
     last: SAVED,
     deep,
+    lookup: !!o.thread && !deep && isHeadingLookup(o.text),
     delegation: o.thread === true,
-  });
+  };
+  const candidates = routeCandidates(usage, o, task);
+  const r = pickAgent(candidates, task);
   if (!r.agent || !r.reason) return null;
-  const model = candidates.find((candidate) => candidate.id === r.agent)?.model;
-  const route = delegationLine({ harness: r.agent, reason: r.reason }, usage, o.thread ? model : undefined);
+  const worker = o.thread ? candidates.find((candidate) => candidate.id === r.agent) : undefined;
+  const route = delegationLine({ harness: r.agent, reason: r.reason }, usage, worker);
   const mine = estimate[r.agent];
   return { ...route, ...(mine ? { estimate: mine } : {}) };
 }
 
-function delegationLine(route: Route, usage: AgentUsage[], model?: string): Route {
+function delegationLine(route: Route, usage: AgentUsage[], worker?: Candidate): Route {
+  const model = worker?.model;
   if (!model) return route;
   const card = usage.find((u) => u.harness === route.harness)?.models?.find((m) => m.id === model);
-  return {
-    ...route,
-    model,
-    reason: card ? `${route.reason} · ${modelCardText(card)}`.slice(0, 200) : route.reason,
-  };
+  const details = [worker.modelReason, card && modelCardText(card)].filter(Boolean);
+  return { ...route, model, reason: [route.reason, ...details].join(" · ").slice(0, 200) };
 }
 
 /** Automatic for a chat, from the agents ion knows now. */

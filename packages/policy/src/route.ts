@@ -1,4 +1,4 @@
-import type { Billing, TaskEstimate, UsageWindow } from "@ion/schema";
+import type { Billing, ModelCard, TaskEstimate, TokenPrice, UsageWindow } from "@ion/schema";
 
 /** One agent signed in now: how it bills, the windows it reports (none: learned from errors), its limit mark. */
 export type Candidate = {
@@ -10,6 +10,10 @@ export type Candidate = {
   model?: string;
   tier?: number;
   medianUsd?: number;
+  price?: TokenPrice;
+  lookup?: true;
+  quotaRate?: NonNullable<ModelCard["quotaRate"]>;
+  modelReason?: string;
   inFlight?: number;
   /** Until when it's limited (ISO), or null. */
   limitedUntil: string | null;
@@ -28,6 +32,7 @@ export type Task = {
   project?: string;
   /** The work needs ion's deep model. */
   deep?: boolean;
+  lookup?: boolean;
   delegation?: boolean;
   /** ion's deep model's agent: kept for deep work. */
   deepAgent?: string;
@@ -160,6 +165,51 @@ const eligible = (c: Candidate, t: Task) =>
   !limited(c, t.now) &&
   !t.avoid?.includes(c.id) &&
   (!t.delegation || (strength(c, t) === 0 && !tooBig(c, t)));
+
+/** Compare rates only when they use the same units and neither token rate is higher. */
+function lowerRates(pick: TokenPrice, other: TokenPrice): boolean {
+  return (
+    !!pick.allowance === !!other.allowance &&
+    pick.input <= other.input &&
+    pick.output <= other.output &&
+    (pick.input < other.input || pick.output < other.output)
+  );
+}
+
+function workerReason(pick: Candidate, other: Candidate, t: Task): string | undefined {
+  if (!eligible(other, t)) return limited(other, t.now) ? "the other model hit its limit" : "fits the work";
+  if (isNear(pick, t.now) !== isNear(other, t.now))
+    return isNear(other, t.now) ? "more quota left" : undefined;
+  if (t.lookup && pick.lookup !== other.lookup)
+    return pick.lookup ? "a lighter model fits this lookup" : undefined;
+  return workerCostReason(pick, other);
+}
+
+function workerCostReason(pick: Candidate, other: Candidate): string | undefined {
+  if (pick.quotaRate && other.quotaRate && pick.quotaRate !== other.quotaRate)
+    return pick.quotaRate === "standard" ? "same model at the standard quota rate" : undefined;
+  if (pick.price && other.price && lowerRates(pick.price, other.price))
+    return pick.price.allowance ? "lower allowance rates" : "lower token rates";
+  if (pick.medianUsd !== undefined && other.medianUsd !== undefined && pick.medianUsd < other.medianUsd)
+    return "lower measured cost";
+  return undefined;
+}
+
+/** A rated lookup model can handle a bounded lookup. Other models must meet the default tier. */
+export function pickWorker(defaultModel: Candidate, alternatives: Candidate[], t: Task): Candidate {
+  const minimum = t.deep
+    ? Math.max(80, defaultModel.tier ?? 0)
+    : (defaultModel.tier ?? Number.POSITIVE_INFINITY);
+  let pick = { ...defaultModel };
+  for (const candidate of alternatives) {
+    const fits = (t.lookup && candidate.lookup) || (candidate.tier ?? 0) >= minimum;
+    if (!fits || !eligible(candidate, t)) continue;
+    const modelReason = workerReason(candidate, pick, t);
+    if (modelReason) pick = { ...candidate, modelReason };
+    else if (eligible(pick, t)) pick.modelReason ??= workerReason(pick, candidate, t);
+  }
+  return { ...pick, modelReason: pick.modelReason ?? "no proven saving on another model" };
+}
 
 /**
  * The agent a chat goes on when you picked none: never a limited one (one limited only by ion's guess is tried after

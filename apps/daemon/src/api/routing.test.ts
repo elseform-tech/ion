@@ -103,3 +103,118 @@ it("pairs a high-effort delegation with a named model and its source", () => {
     reason: expect.stringContaining("Strong · adapter tier 90 · $0.05 median per run"),
   });
 });
+
+// Native delegation review, 2026-12-03: ion chose the agent's default without comparing its models.
+it("chooses the lower allowance rates when both models fit the work", () => {
+  const agent = usage("opencode", "opencode", {
+    models: [
+      { id: "local/default", label: "Default", tier: 40, price: { input: 2, output: 4, allowance: true } },
+      { id: "local/economy", label: "Economy", tier: 40, price: { input: 1, output: 3, allowance: true } },
+      { id: "local/unrated", label: "Unrated", price: { input: 0, output: 0 } },
+    ],
+  });
+  const result = routeBy(DEFAULT_CONFIG, [agent], {
+    db: db(),
+    defaults: new Map([["opencode", "local/default"]]),
+    thread: true,
+  });
+  expect(result).toMatchObject({
+    harness: "opencode",
+    model: "local/economy",
+    reason: expect.stringContaining("lower allowance rates"),
+  });
+});
+
+it("uses the backed-up model when the cheaper model's own window is capped", () => {
+  const agent = usage("codex", "Codex", {
+    windows: [{ name: "week", model: "local/default", usedPercent: 100, resetsAt: null, status: "limited" }],
+    models: [
+      { id: "local/default", label: "Default", tier: 90, medianUsd: 0.01 },
+      { id: "local/backup", label: "Backup", tier: 90, medianUsd: 0.02 },
+    ],
+  });
+  const result = routeBy(DEFAULT_CONFIG, [agent], {
+    db: db(),
+    defaults: new Map([["codex", "local/default"]]),
+    thread: true,
+    effort: "high",
+  });
+  expect(result?.model).toBe("local/backup");
+});
+
+it("prefers the standard rate for a model offered in two service modes", () => {
+  const agent = usage("grok-build", "Grok Build", {
+    models: [
+      { id: "local/fast", label: "Fast", tier: 80, quotaRate: "premium" },
+      { id: "local/standard", label: "Standard", tier: 80, quotaRate: "standard" },
+    ],
+  });
+  const route = (model: string) =>
+    routeBy(DEFAULT_CONFIG, [agent], {
+      db: db(),
+      defaults: new Map([["grok-build", model]]),
+      thread: true,
+    });
+  const expected = {
+    model: "local/standard",
+    reason: expect.stringContaining("standard quota rate"),
+  };
+  expect(route("local/fast")).toMatchObject(expected);
+  expect(route("local/standard")).toMatchObject(expected);
+});
+
+it("keeps the stronger default for high-effort work when the alternative is cheaper", () => {
+  const agent = usage("codex", "Codex", {
+    models: [
+      { id: "local/default", label: "Default", tier: 90, medianUsd: 0.03 },
+      { id: "local/cheaper", label: "Cheaper", tier: 80, medianUsd: 0.01 },
+    ],
+  });
+  const result = routeBy(DEFAULT_CONFIG, [agent], {
+    db: db(),
+    defaults: new Map([["codex", "local/default"]]),
+    thread: true,
+    effort: "high",
+  });
+  expect(result?.model).toBe("local/default");
+});
+
+// Delegation review, 2026-12-03: a simple heading lookup was routed to the frontier default.
+it("saves the frontier model for high effort or work beyond one lookup", () => {
+  const agent = usage("codex", "Codex", {
+    models: [
+      { id: "local/default", label: "Default", tier: 90 },
+      { id: "local/light", label: "Light", tier: 40, lookup: true },
+    ],
+  });
+  const lookup = "Read README.md and reply with the first heading. Do not edit any files.";
+  const route = (text: string, effort?: "high") =>
+    routeBy(DEFAULT_CONFIG, [agent], {
+      db: db(),
+      defaults: new Map([["codex", "local/default"]]),
+      thread: true,
+      text,
+      ...(effort ? { effort } : {}),
+    });
+  expect(route(lookup)).toMatchObject({
+    model: "local/light",
+    reason: expect.stringContaining("a lighter model fits this lookup"),
+  });
+  expect(
+    route(
+      "Plan 25, step one only. Read README.md in this project and reply with the first heading. Do not edit any files. Do not do any other step of Plan 25. Done when you have replied with the first heading.",
+    ),
+  ).toMatchObject({ model: "local/light" });
+  expect(
+    route(
+      "Plan 25, step one only. Read README.md in this project and reply with its first heading. Do not edit any files, and do not begin step two (the billing docs rewrite). You're done when you have posted the README.md's first heading in your reply.",
+    ),
+  ).toMatchObject({ model: "local/light" });
+  expect(route(lookup, "high")?.model).toBe("local/default");
+  expect(
+    route(
+      "Plan 25, step one only: Read README.md in this project and reply with its first heading (the first Markdown heading line, verbatim). Do not edit, create, or delete any files. Do not do step two (rewriting billing docs). You're done when you've posted the README's first heading in your final reply.",
+    ),
+  ).toMatchObject({ model: "local/light" });
+  expect(route(lookup + " Diagnose why the sidebar crashes.")?.model).toBe("local/default");
+});

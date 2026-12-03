@@ -10,7 +10,7 @@ import {
   type GateCall,
   type SandboxPaths,
 } from "@ion/adapter-kit";
-import type { Billing, EffortLevel } from "@ion/schema";
+import type { Billing, EffortLevel, WorkerRating } from "@ion/schema";
 import { opencodeListing, opencodeModelsBilling, opencodePrices } from "./opencode-pricing.js";
 export { opencodeBilling, opencodeModelsBilling } from "./opencode-pricing.js";
 import { grokBareEnv, grokBarePaths, grokHome, grokLean, writeFresh } from "./grok-bare.js";
@@ -154,6 +154,7 @@ export type AcpHarness = {
   judge?: { model: string; checked?: string };
   /** Its strongest model for ion's brain and its rank (HarnessAdapter.brain). */
   brain?: { model?: string; rank: number };
+  workerModels?: Record<string, WorkerRating>;
   /**
    * A start with no web (ion's dream), given a daemon-only folder for its own files: its command line, environment
    * (after the harness's own) and the paths its sandbox may read. Absent: it can't turn its web off.
@@ -241,6 +242,12 @@ export const GROK_BUILD: AcpHarness = {
   judge: { model: "grok-4.7-build-fast", checked: "2026-11-28" },
   // ion's brain: its full model (ranks: Claude 100, Codex 90, Grok 80, opencode 40).
   brain: { model: "grok-4.7", rank: 80 },
+  // https://docs.grok.com/developers/release-notes?section=grok-47
+  // Fast serves the same model at a premium. The multiplier depends on context.
+  workerModels: {
+    "grok-4.7": { tier: 80, quotaRate: "standard" },
+    "grok-4.7-build-fast": { tier: 80, quotaRate: "premium" },
+  },
   // ion's dream: a profile with no tool of its own (no web), ion's MCP server found with search_tool.
   noWeb: ({ dir }) => ({ args: grokDreamArgs(dir), read: [dir] }),
   forgetArgs: (id) => ["sessions", "delete", id],
@@ -415,6 +422,8 @@ export const OPENCODE: AcpHarness = {
   judge: { model: "opencode/big-pickle" },
   // ion's brain: its own default free model, last of the agents ion knows (ranks: Claude 100, Codex 90, Grok 80).
   brain: { rank: 40 },
+  // This model has run ion's routing and fan-out evals. Keep it in the routine-work tier.
+  workerModels: { "opencode-go/deepseek-v4.1-flash": { tier: 40 } },
   noWeb: ({ own }) => opencodeNoWeb(own),
   forgetArgs: (id) => ["session", "delete", id],
   // Free only when opencode prices the model ion runs at 0 (its Zen free models; review, 2026-11-22: not assumed).

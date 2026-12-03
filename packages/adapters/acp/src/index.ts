@@ -95,6 +95,7 @@ export function createAcpAdapter(h: AcpHarness, deps: AcpDeps = {}): HarnessAdap
   const catalog = acpCatalog(h, binary, deps);
   return {
     id: h.id,
+    workerModels: h.workerModels,
     // ion's sandbox around the agent's process: neither opencode nor Grok has one of its own that keeps a folder away.
     sandbox: "ion",
     async detect() {

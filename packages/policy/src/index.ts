@@ -1,1 +1,1 @@
-export { type Candidate, type Pick, pickAgent, type Task } from "./route.js";
+export { type Candidate, type Pick, pickAgent, pickWorker, type Task } from "./route.js";
