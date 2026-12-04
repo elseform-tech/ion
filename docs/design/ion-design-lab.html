@@ -4771,6 +4771,24 @@ document.querySelector('[data-update-demo]').addEventListener('click', e=>{
   progress.title='Downloading ion update: 42%';
   progress.textContent='42%';
   button.replaceWith(progress);
+  setTimeout(()=>{
+    const restart=document.createElement('button');
+    restart.type='button';
+    restart.className='rb app-update';
+    restart.title='Restart ion to finish update';
+    restart.setAttribute('aria-label',restart.title);
+    restart.innerHTML='<i data-lucide="rotate-cw"></i>';
+    progress.replaceWith(restart);
+    icons(restart);
+    restart.addEventListener('click',()=>{
+      progress.removeAttribute('aria-valuenow');
+      progress.title='Waiting for ion to restart';
+      progress.setAttribute('aria-label',progress.title);
+      progress.innerHTML='<i class="spin" aria-hidden="true"></i>';
+      restart.replaceWith(progress);
+      icons(progress);
+    },{once:true});
+  },1200);
 });
 function icons(root){ try{ window.lucide&&lucide.createIcons({root:root||document}); }catch(e){ try{ lucide.createIcons(); }catch(_){} } }
 icons();

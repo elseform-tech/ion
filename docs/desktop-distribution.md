@@ -20,8 +20,7 @@ creation is unavailable, `ION_DESKTOP_APP_ONLY=1` produces the app and a ZIP. Li
 AppImage and Debian packages. These are previews without a production update key. The manual
 **Desktop package preview** GitHub workflow builds the Apple Silicon and Linux x64 artifacts and
 checksums without creating a release. Running the workflow requires the branch to be available
-to GitHub. Preview branch builds use the isolated debug-only override for the pre-existing Tauri
-minor-version mismatch; signed builds do not.
+to GitHub. Preview builds use the debug profile.
 
 For installation acceptance, test the actual downloaded file on a clean machine. Verify the app
 can open its database and reach its first-run screen without a development Node install. Check the
@@ -31,12 +30,12 @@ distro and check the launcher icon and sandbox. The Debian install leaves update
 
 ## Gates before public distribution
 
-- Align the Rust and JS Tauri versions, settle supported platform minimums, and run fresh-install and
-  upgrade checks on clean machines. Verify how an update hands off from a daemon that is already
-  running: this build intentionally does not stop someone’s work to replace that daemon.
+- Set supported platform minimums and run fresh-install and upgrade checks on clean machines.
+  Verify that Restart waits for an active chat, then relaunches with the updated daemon.
+  On Linux, verify that Bubblewrap is installed and available to the daemon.
 - Use an Apple Developer ID Application certificate, sign the app and bundled code, and notarize the
   downloaded Mac package. Keep Apple credentials and the separate updater signing key in a release
-  secret store. Use a standard release build, not the debug preview override.
+  secret store. Use the release profile.
 - Build signed updater assets matching the exact version, and provide `latest.json` for the
   supported platforms and architectures. GitHub excludes prereleases and drafts from
   `releases/latest`; a real beta channel needs a distinct manifest endpoint. The current public

@@ -54,8 +54,7 @@ fi
 export CARGO_TARGET_DIR="${ION_DESKTOP_BUILD_TARGET:-$work/target}" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
 args=()
 if [ "$signed" = 0 ]; then
-  # The repository currently pins mismatched Tauri minors. Never bypass this check for release builds.
-  args=(--debug --ignore-version-mismatches)
+  args=(--debug)
   # Portable previews isolate ION data without embedding a build host's home path.
   export ION_PACKAGE_PREVIEW=1
   if [ -n "${ION_PACKAGE_SMOKE_HOME:-}" ]; then

@@ -19,8 +19,11 @@ export function AppUpdateButton({ update, onUpdate }: { update: AppUpdate; onUpd
   if (update.kind === "downloading")
     return <UpdateProgress percent={update.percent} label="Downloading ion update" />;
   if (update.kind === "installing") return <UpdateProgress percent={null} label="Installing ion update" />;
+  if (update.kind === "restarting")
+    return <UpdateProgress percent={null} label="Waiting for ion to restart" />;
   const restart = update.kind === "ready";
   let label = "Restart ion to finish update";
+  if (restart && update.message) label = update.message;
   if (update.kind === "failed") label = "Update failed. Try again";
   if (update.kind === "available") label = `Update ion to ${update.version}`;
   return (

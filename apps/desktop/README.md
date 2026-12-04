@@ -53,7 +53,10 @@ See the [desktop packaging guide](../../docs/desktop-distribution.md) for instal
 
 When a new version is available, the left rail shows **Update ion** directly above Settings. Click it
 to download and install; the rail shows the percentage when the server provides the size. Restart
-when the rail offers it to finish. Checking for an update never installs one.
+when the rail offers it to finish. Restart lets active chats and ion turns finish, then waits for
+the old engine to exit before opening the updated app. If work hasn't finished after two minutes,
+try Restart again later. This requires an installed build with the restart handoff; older builds
+cannot use it retroactively. Checking for an update never installs one.
 
 For a release, build with a real increasing version and set `ION_UPDATER_PUBLIC_KEY` to the approved
 Tauri updater public key at compile time. Put the same public key in `plugins.updater.pubkey`

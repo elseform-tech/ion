@@ -1830,6 +1830,7 @@ dependencies = [
 name = "ion-desktop"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "reqwest",
  "serde",
  "serde_json",
@@ -1839,6 +1840,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-updater",
+ "tokio",
 ]
 
 [[package]]

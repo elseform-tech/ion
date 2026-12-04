@@ -4,6 +4,7 @@
 //! the system's folder picker; everything else goes through the daemon's WebSocket API.
 
 mod app_update;
+mod update_restart;
 
 use std::path::PathBuf;
 
@@ -78,9 +79,14 @@ pub fn launch_args(
     env: impl Fn(&str) -> Option<String>,
     script: &std::path::Path,
 ) -> (String, Vec<String>) {
+    let fallback = if cfg!(target_os = "linux") {
+        "/bin/bash"
+    } else {
+        "/bin/zsh"
+    };
     let shell = env("SHELL")
-        .filter(|s| s.starts_with('/'))
-        .unwrap_or_else(|| "/bin/zsh".to_string());
+        .filter(|s| s.starts_with('/') && std::path::Path::new(s).is_file())
+        .unwrap_or_else(|| fallback.to_string());
     let args = vec![
         "-l".into(),
         "-c".into(),
@@ -132,6 +138,8 @@ fn desktop_env(key: &str) -> Option<String> {
     #[cfg(feature = "update-smoke")]
     match key {
         "ION_HOME" => return Some(env!("ION_UPDATE_SMOKE_HOME").into()),
+        "ION_AGENTS_HOME" => return Some(concat!(env!("ION_UPDATE_SMOKE_HOME"), "/agents").into()),
+        "ION_ALLOW_FAKE" | "ION_TOUR" => return Some("1".into()),
         "USER" => return Some("Y".into()),
         _ => {}
     }
@@ -162,9 +170,8 @@ fn desktop_env(key: &str) -> Option<String> {
 
 /// Starts the installed daemon in its own process group. An already-running daemon is left alone.
 #[tauri::command]
-fn start_daemon(app: tauri::AppHandle) -> bool {
-    if cfg!(feature = "update-smoke") {
-        // The script launches the isolated daemon with its synthetic agent home.
+fn start_daemon(app: tauri::AppHandle, update: tauri::State<'_, app_update::UpdateState>) -> bool {
+    if update.engine_start_held() {
         return false;
     }
     use std::os::unix::process::CommandExt;
@@ -208,20 +215,29 @@ fn start_daemon(app: tauri::AppHandle) -> bool {
     if let Some(cli) = cli {
         command.env("ION_CLI_BIN", cli);
     }
-    for key in ["ION_HOME", "ION_AGENTS_HOME", "ION_TOUR"] {
+    for key in ["ION_HOME", "ION_AGENTS_HOME", "ION_TOUR", "ION_ALLOW_FAKE"] {
         if let Some(value) = env(key) {
             command.env(key, value);
         }
     }
-    command
+    let child = command
         .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(log)
         .stderr(err)
         // Its own process group: closing the app doesn't stop ion.
         .process_group(0)
-        .spawn()
-        .is_ok()
+        .spawn();
+    match child {
+        Ok(mut child) => {
+            // Reap while the window is open; dropping Child alone leaves exited engines as zombies.
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 #[tauri::command]
@@ -364,7 +380,17 @@ mod tests {
                 "/repo/apps/daemon/dist/main.js"
             ]
         );
-        assert_eq!(launch_args(env(&[]), &script).0, "/bin/zsh");
+        // Desktop preview review, 2026-12-04: Linux launchers may supply no usable login shell.
+        let fallback = if cfg!(target_os = "linux") {
+            "/bin/bash"
+        } else {
+            "/bin/zsh"
+        };
+        assert_eq!(launch_args(env(&[]), &script).0, fallback);
+        assert_eq!(
+            launch_args(env(&[("SHELL", "/not-installed/ion-shell")]), &script).0,
+            fallback
+        );
     }
 
     #[test]

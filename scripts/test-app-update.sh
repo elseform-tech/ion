@@ -30,7 +30,7 @@ cd "$(dirname "$0")/.."
 repo=$PWD
 umask 077
 root=$(mktemp -d "${TMPDIR:-/tmp}/ion-update-test.XXXXXX")
-mkdir -p "$root/feed" "$root/agents" "$root/home" "$root/install"
+mkdir -p "$root/feed" "$root/home/agents" "$root/install"
 server_pid=
 cleanup() {
   if [ -f "$root/home/data/daemon.json" ]; then
@@ -89,8 +89,7 @@ print(json.dumps({
 }))
 PYCONFIG
 )
-  # The repo currently pins Rust Tauri 2.12 and the JS API 2.13. This override is for the isolated debug fixture only.
-  pnpm --filter @ion/desktop tauri build --debug --ignore-version-mismatches --features update-smoke --bundles app --config "$config" >"$root/build-$version.log" 2>&1 ||
+  pnpm --filter @ion/desktop tauri build --debug --features update-smoke --bundles app --config "$config" >"$root/build-$version.log" 2>&1 ||
     { echo "Could not build ion $version; see $root/build-$version.log" >&2; tail -30 "$root/build-$version.log" >&2; return 1; }
 }
 bundle="$CARGO_TARGET_DIR/debug/bundle/macos/ion Update Test.app"
@@ -125,8 +124,6 @@ ditto "$bundle" "$installed"
 [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$installed/Contents/Info.plist")" = 0.1.0 ]
 codesign --verify --strict "$installed"
 printf '[ion]\nquick = "fake"\n[access]\njudge = "fake"\n[folders]\nprojects = "%s/projects"\n' "$root" >"$root/home/config.toml"
-ION_HOME="$root/home" ION_AGENTS_HOME="$root/agents" ION_ALLOW_FAKE=1 ION_DEBUG=1 \
-  node "$repo/apps/cli/dist/index.js" daemon start >"$root/daemon-start.log" 2>&1
 printf 'Installed 0.1.0: %s\n' "$installed"
 printf 'Signed 0.1.1 feed: %s/latest.json\n' "$origin"
 printf 'Click Update ion beside Settings, then Restart. Ctrl-C stops the test.\n'

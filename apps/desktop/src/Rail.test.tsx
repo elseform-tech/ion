@@ -56,6 +56,20 @@ describe("Rail", () => {
     expect(act).toHaveBeenCalledOnce();
   });
 
+  it("shows a wait above Settings while the engine drains and allows a retry after a timeout", () => {
+    const act = vi.fn();
+    const props = { mode: "chats" as const, setMode: vi.fn(), initial: "Y", needs: 0, onUpdate: act };
+    const { rerender } = render(<Rail {...props} update={{ kind: "restarting" }} />);
+    const waiting = screen.getByRole("progressbar", { name: "Waiting for ion to restart" });
+    expect(waiting.nextElementSibling).toBe(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(waiting);
+    expect(act).not.toHaveBeenCalled();
+    const message = "Work is still running. Try again when it's done";
+    rerender(<Rail {...props} update={{ kind: "ready", message }} />);
+    fireEvent.click(screen.getByRole("button", { name: message }));
+    expect(act).toHaveBeenCalledOnce();
+  });
+
   // Plan 21 Task 4: the lab's Search sits under Ions, so a page tucked under More is one click away.
   it("opens Search from the rail", () => {
     const onSearch = vi.fn();

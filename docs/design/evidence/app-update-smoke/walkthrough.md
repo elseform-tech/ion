@@ -17,13 +17,19 @@ CLI version check override on the disposable debug build only. No test provider 
 
 The normal ION install was not changed. No public release, signing key, notarization, or merge was used.
 
+The follow-up builds on macOS and Ubuntu ARM64 also verified that Restart replaced the daemon.
+The macOS daemon was idle. On Ubuntu ARM64 a simulated chat finished before the old daemon closed.
+Both tests used signed disposable builds and isolated data. The macOS window briefly showed the
+connection-loss screen during restart, then reconnected automatically.
+
 ## Evidence
 
 - [Actual signed download at 69%](01-signed-download.jpg)
 - [Installed, ready for restart](02-restart-ready.jpg)
 - [Reopened without another update to install](03-updated.jpg)
+- [Observed macOS and Ubuntu daemon changes](restart-handoff.txt)
 
 ## Design Lab
 
 The rail design was already updated with the download icon above Settings and a percentage state.
-This change exercises the same UI with the real Tauri updater and does not change the design.
+The restart addition in the lab shows the waiting indicator and the retry state.

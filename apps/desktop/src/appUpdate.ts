@@ -6,7 +6,8 @@ export type AppUpdate =
   | { kind: "failed"; version: string }
   | { kind: "downloading"; percent: number | null }
   | { kind: "installing" }
-  | { kind: "ready" };
+  | { kind: "ready"; message?: string }
+  | { kind: "restarting" };
 
 type Progress = { phase: "download"; percent: number | null } | { phase: "install" };
 type Backend = {
@@ -89,7 +90,13 @@ export function useAppUpdate() {
     const source = backend();
     if (!source || !update) return;
     if (update.kind === "ready") {
-      void source.restart().catch(() => {});
+      setUpdate({ kind: "restarting" });
+      void source.restart().catch((message: unknown) =>
+        setUpdate({
+          kind: "ready",
+          message: typeof message === "string" ? message : "Restart failed. Try again",
+        }),
+      );
       return;
     }
     if (locked.current || (update.kind !== "available" && update.kind !== "failed")) return;

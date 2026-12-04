@@ -1,6 +1,6 @@
 //! The webview can request a version check or install, but cannot set the feed, public key, or comparison.
 use serde::Serialize;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
 use std::time::Duration;
 use tauri::{ipc::Channel, AppHandle, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -26,9 +26,16 @@ fn smoke_cert() -> Result<reqwest::Certificate, String> {
 const IDLE: u8 = 0;
 const UPDATING: u8 = 1;
 const READY: u8 = 2;
+const RESTARTING: u8 = 3;
 
 #[derive(Default)]
-pub struct UpdateState(AtomicU8);
+pub struct UpdateState(AtomicU8, AtomicU32);
+
+impl UpdateState {
+    pub fn engine_start_held(&self) -> bool {
+        self.0.load(Ordering::Acquire) == RESTARTING || self.1.load(Ordering::Acquire) != 0
+    }
+}
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "phase", rename_all = "lowercase")]
@@ -132,9 +139,21 @@ pub async fn install_app_update(
 }
 
 #[tauri::command]
-pub fn restart_after_update(app: AppHandle, state: State<'_, UpdateState>) -> Result<(), String> {
-    if state.0.load(Ordering::Acquire) != READY {
-        return Err("No ion update is ready to restart".into());
+pub async fn restart_after_update(
+    app: AppHandle,
+    state: State<'_, UpdateState>,
+) -> Result<(), String> {
+    state
+        .0
+        .compare_exchange(READY, RESTARTING, Ordering::AcqRel, Ordering::Acquire)
+        .map_err(|_| "No ion update is ready to restart")?;
+    let result = match crate::data_dir(crate::desktop_env) {
+        Some(dir) => crate::update_restart::drain(&dir, &state.1).await,
+        None => Err("Couldn't find ion's data folder"),
+    };
+    if let Err(message) = result {
+        state.0.store(READY, Ordering::Release);
+        return Err(message.into());
     }
     app.request_restart();
     Ok(())

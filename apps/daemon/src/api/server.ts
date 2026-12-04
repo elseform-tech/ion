@@ -2,12 +2,13 @@ import type { GateCall } from "@ion/adapter-kit";
 import { stopWarmAgents } from "../adapters/registry.js";
 import { loadUserConfig, migrateUserConfig } from "@ion/config";
 import { agentsHome, dropInheritedMarkers } from "../env.js";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, type RequestListener } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
 import { runsView } from "../views/runs.js";
 import { createAuth } from "./auth.js";
+import { updateRestart } from "./update-restart.js";
 import { wsAccess } from "./run-calls.js";
 import { connectionsOf } from "./connections.js";
 import { bindConnections } from "./connection.js";
@@ -81,6 +82,7 @@ type ServerOpts = {
   configFile: string;
   port?: number;
   liveUsage?: boolean;
+  requestUpdateRestart?: () => void;
   /** Where keys and tokens are kept: the OS keychain unless given (tests keep them in memory). */
   secrets?: Secrets;
   /** How ion reaches remote servers to sign in (tests: nothing leaves the computer). */
@@ -129,10 +131,11 @@ export async function startServer(
 ): Promise<{ port: number; token: string; oauth: OAuth; grants: Grants; close(): Promise<void> }> {
   const opts = withAgentsHome(given);
   let port = 0;
-  const { ctx, turns } = openState(opts, () => `http://127.0.0.1:${port}`);
+  const base = () => `http://127.0.0.1:${port}`;
+  const { ctx, turns } = openState(opts, base);
   const auth = createAuth();
   const who = wsAccess(auth, ctx.grants);
-  const http = httpServer(ctx, turns, () => `http://127.0.0.1:${port}`);
+  const http = httpServer(ctx, turns, base, updateRestart(auth, ctx.runs, turns, opts.requestUpdateRestart));
   const wss = new WebSocketServer({
     server: http,
     maxPayload: MAX_MESSAGE_BYTES,
@@ -184,7 +187,7 @@ export async function startServer(
  * One port: the WebSocket API (upgrades), ion's MCP server at /mcp and the gate at /gate/<key>, both for runs and
  * ions' turns (with their own keys), and ion's gateway to your remote MCP servers at /mcp/s/<name> (runs only).
  */
-function httpServer(ctx: Ctx, turns: IonTurns, base: () => string) {
+function httpServer(ctx: Ctx, turns: IonTurns, base: () => string, restart: RequestListener) {
   const { store, db, grants, decisions, configFile, memory } = ctx;
   // The plugins' subagents through ion's `subagent` tool (Plan 27): on the calling chat run's agent, reading only.
   ctx.subagents = subagentsOf(ctx, () => `${base()}/gate`);
@@ -230,7 +233,8 @@ function httpServer(ctx: Ctx, turns: IonTurns, base: () => string) {
   ctx.runs.onEnded(() => gateway.closeEnded());
   return createServer((req, res) => {
     const path = (req.url ?? "/").split("?")[0]!;
-    if (path.startsWith("/mcp/s/")) void gateway.handle(req, res).catch(() => res.destroy());
+    if (path === "/desktop/update-restart") restart(req, res);
+    else if (path.startsWith("/mcp/s/")) void gateway.handle(req, res).catch(() => res.destroy());
     else if (path === "/mcp") void mcp(req, res).catch(() => res.destroy());
     else if (path.startsWith("/gate/")) void gate(req, res).catch(() => res.destroy());
     else res.writeHead(404).end();
