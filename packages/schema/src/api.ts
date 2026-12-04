@@ -143,13 +143,27 @@ export type SettingsPatch = Partial<
  * A process a chat's agent left running, in its worktree or anywhere else. `where`: "" in the worktree, null when
  * unknown, else its working folder, your home shown as ~.
  */
-export type TaskInfo = {
+export type RunningTaskInfo = {
+  status?: "running";
   pid: number;
   command: string;
   elapsed: string;
   ports: number[];
   where: string | null;
 };
+
+/** A task that ended. Process listings alone cannot report an exit code or captured output. */
+export type ExitedTaskInfo = {
+  status: "exited";
+  id: string;
+  command: string;
+  elapsed: string;
+  ok?: boolean;
+  exitCode?: number;
+  output?: string;
+};
+
+export type TaskInfo = RunningTaskInfo | ExitedTaskInfo;
 
 /** A file a chat's runs made, as the Artifacts tab lists it; `path` is relative to the worktree. */
 export type ArtifactInfo = {
@@ -221,8 +235,8 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   "judge.check": { args: { harness: string }; result: JudgeCheckInfo };
   /** An ion's threads' runs over the last 30 days (ion chief: every ion's). */
   "ion.stats": { args: { ionId: string }; result: IonStats };
-  /** What a chat's agent left running (dev servers, watchers), wherever it runs, with PIDs and ports. */
-  "chat.tasks": { args: { chatId: string }; result: TaskInfo[] };
+  /** A chat's running processes and, when requested, its recent exits. */
+  "chat.tasks": { args: { chatId: string; includeExited?: boolean }; result: TaskInfo[] };
   /** What's allowed past ion's sandbox for this chat: its Allow once items and its project's Always items. */
   "chat.allowed": { args: { chatId: string }; result: import("./sandbox.js").AllowedLine[] };
   /** Takes one of them back (yours alone): in the sandbox again, asked again if it's blocked. */

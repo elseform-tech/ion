@@ -169,9 +169,18 @@ function itemCompleted(item: Json, s: CodexState): AdapterEvent[] {
   if (!s.tools.delete(id)) return [];
   const ok = item.status === "completed" || (item.type === "webSearch" && item.status === undefined);
   const text = outputOf(item);
+  const exitCode =
+    item.type === "commandExecution" &&
+    typeof item.exitCode === "number" &&
+    Number.isSafeInteger(item.exitCode)
+      ? item.exitCode
+      : undefined;
   const out: AdapterEvent[] = [
     ...(text ? [{ type: EV.toolOutput, data: { toolId: id, text } } as AdapterEvent] : []),
-    { type: EV.toolFinished, data: { toolId: id, ok, summary: null } },
+    {
+      type: EV.toolFinished,
+      data: { toolId: id, ok, summary: null, ...(exitCode === undefined ? {} : { exitCode }) },
+    },
   ];
   if (item.type !== "fileChange" || !ok) return out;
   return [...out, ...changesOf(item).map((c) => fileChanged(c, s.roots))];

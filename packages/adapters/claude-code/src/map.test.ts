@@ -327,4 +327,26 @@ describe("tool input and output", () => {
     expect(out[0]).toEqual({ type: "tool.output", data: { toolId: "t1", text: "a.ts" } });
     expect(out[1]).toMatchObject({ type: "tool.finished", data: { toolId: "t1", ok: true } });
   });
+  it("distinguishes a backgrounded Bash result from a process exit", () => {
+    const st = state();
+    mapSdkMessage(
+      {
+        type: "assistant",
+        message: { content: [{ type: "tool_use", id: "dev", name: "Bash", input: { command: "pnpm dev" } }] },
+      },
+      st,
+    );
+    const out = mapSdkMessage(
+      {
+        type: "user",
+        tool_use_result: { backgroundTaskId: "server" },
+        message: { content: [{ type: "tool_result", tool_use_id: "dev", content: "Started" }] },
+      },
+      st,
+    );
+    expect(out.at(-1)).toMatchObject({
+      type: "tool.finished",
+      data: { toolId: "dev", ok: true, background: true },
+    });
+  });
 });
