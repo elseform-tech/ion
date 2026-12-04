@@ -4,6 +4,7 @@
 |---|---|
 | [design/ion-design-lab.html](design/ion-design-lab.html) | The product spec: screens, design system, architecture, engineering, CLI (canvas v34). Open in a browser. Since Plan 06: approvals (the approval bar, allow/deny) are replaced by agents' questions (Needs you, answered by choice), and every chat has a project, so "Plain chat" means a chat in `default`. Since Plan 09: the sidebar's project groups (star to keep a project open, "N more", rename and archive), shimmer instead of spinners, the changed-files box, the question box above a locked composer. Since 2026-11-30: the redesigned question box (numbered options with their one line, a number twice to answer, a typed answer under them; the same box in ion chief's thread). |
 | [design/walkthrough-ci.md](design/walkthrough-ci.md) | How to attach walkthrough evidence and record Design Lab coverage for CI. |
+| [Ion-launched subagents walkthrough](design/evidence/ion-subagents/walkthrough.md) | Chat-to-workspace links, findings and failures at both window sizes. |
 | [Desktop distribution](desktop-distribution.md) | Build and verify self-contained Mac and Linux installers. |
 | [Desktop app updates](../apps/desktop/README.md#app-updates) | How the rail offers a signed update and how to configure release signing. [Native walkthrough](design/evidence/app-update/walkthrough.md). |
 | [design/question-box-mockup.html](design/question-box-mockup.html) | The question box mockup the user approved on 2026-11-30 (light and dark), clickable: what the lab's question box follows. |

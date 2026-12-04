@@ -1,0 +1,127 @@
+/* Workspace study in the Design Lab. */
+.worker-face {
+  width: 32px;
+  height: 32px;
+  display: block;
+  flex: none;
+}
+.worker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.worker-head h3 {
+  margin: 0;
+  font: 600 14px var(--body);
+}
+.worker-head small,
+.worker-meta,
+.worker-info dt {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.worker-list {
+  padding: 14px;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.worker-row {
+  border-radius: 8px;
+  background: var(--side);
+  min-width: 0;
+}
+.worker-row summary {
+  list-style: none;
+  padding: 9px;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.worker-row summary::-webkit-details-marker {
+  display: none;
+}
+.worker-row summary:hover {
+  background: var(--hover);
+  border-radius: 8px;
+}
+.worker-row summary b,
+.worker-meta {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.worker-row summary b {
+  font-size: 12.5px;
+}
+.worker-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.worker-state .lucide,
+.worker-state .spin {
+  width: 13px;
+  height: 13px;
+}
+.worker-state .lucide-chevron-down {
+  width: 12px;
+}
+.worker-row[open] .lucide-chevron-down {
+  transform: rotate(180deg);
+}
+.worker-done .lucide-circle-check {
+  color: var(--good);
+}
+.worker-failed .lucide-circle-x {
+  color: var(--bad);
+}
+.worker-info {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 10px;
+  margin: 0;
+  padding: 9px 11px 11px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.worker-info dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.worker-info dd:last-child {
+  font-variant-numeric: tabular-nums;
+}
+.worker-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  max-width: 100%;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--win);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+.worker-link:hover {
+  border-color: var(--accent);
+}
+.worker-link span {
+  overflow-wrap: anywhere;
+}
+.worker-link .worker-face {
+  width: 16px;
+  height: 16px;
+}

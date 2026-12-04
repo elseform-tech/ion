@@ -102,6 +102,12 @@ that kind for that project). ion chief's suggestions live on `ion:chief`; the co
 A `need.raised` with `kind: "ask"` is an agent's question with `choices`; its `need.resolved` has
 `decision: "answered"`, the `choice` and its `scope`. Old allow/deny needs still read.
 
+A subagent launched through ion reports `subagent.updated` on its parent chat run. Updates share an invocation ID.
+The start records its name, task, and agent. A model update comes from the child agent's start report. The finish
+records its status and any findings or reason, with an optional receipt to fold the matching tool output into the
+chat's Subagents shortcut. Replay marks a child whose outcome is missing when the parent ends as stopped.
+
+
 ## Adapter interface
 
 ```ts

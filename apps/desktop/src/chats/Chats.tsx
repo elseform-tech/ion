@@ -12,8 +12,9 @@ import { Sidebar } from "./Sidebar.js";
 import { useLive } from "./live.js";
 import { FirstRun } from "../start/FirstRun.js";
 import { FirstAnswer } from "../start/FirstAnswer.js";
-import type { Item } from "./timeline.js";
+import type { Item, Timeline } from "./timeline.js";
 import { NO_PROJECT, projectName } from "../projectName.js";
+import type { SubagentFocus, SubagentPanel } from "./Subagents.js";
 
 type Question = Extract<Item, { kind: "question" }>;
 
@@ -22,14 +23,24 @@ function usePanel(): Panel {
   const [open, setOpen] = useState(false);
   // A count with the path, so picking the same file again scrolls to it again.
   const [focus, setFocus] = useState<Focus | null>(null);
+  const [subagent, setSubagent] = useState<(SubagentFocus & { chatId: string }) | null>(null);
+  const showFile = useCallback((path: string) => {
+    setSubagent(null);
+    setFocus((f) => ({ path, n: (f?.n ?? 0) + 1 }));
+    setOpen(true);
+  }, []);
+  const showSubagent = useCallback((chatId: string, id: string) => {
+    setFocus(null);
+    setSubagent({ chatId, id });
+    setOpen(true);
+  }, []);
   return {
     open,
     focus,
+    subagent,
     toggle: () => setOpen((o) => !o),
-    show: (path) => {
-      setFocus((f) => ({ path, n: (f?.n ?? 0) + 1 }));
-      setOpen(true);
-    },
+    show: showFile,
+    showSubagent,
   };
 }
 
@@ -102,7 +113,14 @@ function ChatHead(p: { chat: ChatInfo; panel: boolean | null; onPanel: () => voi
 }
 
 /** The side panel: one choice for the window, closed until you open it; `focus` is a file to show. */
-type Panel = { open: boolean; toggle: () => void; focus: Focus | null; show: (path: string) => void };
+type Panel = {
+  open: boolean;
+  toggle: () => void;
+  focus: Focus | null;
+  show: (path: string) => void;
+  subagent: (SubagentFocus & { chatId: string }) | null;
+  showSubagent: (chatId: string, id: string) => void;
+};
 
 /** The side panel: the chat's changes, files and what's allowed for it; with no worktree, only what's allowed. */
 function SidePanel(p: {
@@ -112,14 +130,20 @@ function SidePanel(p: {
   allowed: AllowedLines;
   hasWorktree: boolean;
   panel: Panel;
+  subagents: SubagentPanel;
 }) {
-  if (!p.hasWorktree) return <AllowedPanel allowed={p.allowed} />;
+  if (!p.hasWorktree && !p.subagents.workers.length) return <AllowedPanel allowed={p.allowed} />;
   return (
     <ToolsPanel
-      {...p.changes}
-      focus={p.panel.focus}
-      client={p.client}
-      chatId={p.chatId}
+      {...(p.hasWorktree
+        ? {
+            ...p.changes,
+            focus: p.panel.focus,
+            client: p.client,
+            chatId: p.chatId,
+          }
+        : { diff: null, error: null })}
+      subagents={p.subagents}
       allowed={p.allowed}
     />
   );
@@ -140,15 +164,7 @@ function useSide(client: IonClient, chat: ChatInfo, t: { changes: number; items:
   return { hasWorktree, changes, allowed, sidePanel: hasWorktree || allowed.lines.length > 0 };
 }
 
-/** An open chat: its header, timeline, any open question, and the message box. */
-function OpenChat({
-  client,
-  chat,
-  harnesses,
-  onBrainOpen,
-  panel,
-  only,
-}: {
+type OpenChatProps = {
   client: IonClient;
   chat: ChatInfo;
   harnesses: HarnessInfo[];
@@ -156,40 +172,70 @@ function OpenChat({
   panel: Panel;
   /** Your first run's chat: after its first answer, one line points to what ion remembers (once). */
   only: (() => void) | null;
-}) {
-  const t = useTimeline(client, chat.chatId);
+};
+
+function ChatFooter(
+  p: Pick<OpenChatProps, "client" | "chat" | "harnesses" | "onBrainOpen" | "only"> & { timeline: Timeline },
+) {
+  const { client, chat, harnesses, onBrainOpen, only, timeline: t } = p;
   const open = t.items.filter((i): i is Question => i.kind === "question" && !i.resolved).at(-1);
-  const side = useSide(client, chat, t);
-  const head = side.sidePanel ? panel.open : null;
-  const showPanel = side.sidePanel && panel.open;
   const seen = only && !t.running && chat.lastRunStatus === "done" ? only : null;
-  // The chat's latest model, effort and access: the timeline's own.
-  const ask = { harness: t.harness, current: t, why: t.routed };
+  return (
+    <div className="foot">
+      <div className="fcol">
+        {seen && <FirstAnswer client={client} onSeen={seen} />}
+        {open && <QuestionBar key={open.needId} client={client} question={open} />}
+        <Composer
+          client={client}
+          harnesses={harnesses}
+          onBrainOpen={onBrainOpen}
+          to={{ chatId: chat.chatId }}
+          running={t.running}
+          locked={Boolean(open)}
+          harness={t.harness}
+          current={t}
+          why={t.routed}
+          onSent={() => {}}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** An open chat: its header, timeline, any open question, and the message box. */
+function OpenChat({ client, chat, harnesses, onBrainOpen, panel, only }: OpenChatProps) {
+  const t = useTimeline(client, chat.chatId);
+  const side = useSide(client, chat, t);
+  const workers = Object.values(t.subagents);
+  const subagents = {
+    workers,
+    harnesses,
+    focus: panel.subagent?.chatId === chat.chatId ? panel.subagent : null,
+  };
+  const hasPanel = side.sidePanel || workers.length > 0;
+  const head = hasPanel ? panel.open : null;
+  const showPanel = hasPanel && panel.open;
+  const { showSubagent } = panel;
+  const openSubagent = useCallback(
+    (id: string) => showSubagent(chat.chatId, id),
+    [chat.chatId, showSubagent],
+  );
   return (
     <div className={`chat-layout${showPanel ? "" : " solo"}`}>
       <main className="chat">
         <ChatHead chat={chat} panel={head} onPanel={panel.toggle} why={t.routed} />
         <div className="convo">
-          <ChatView timeline={t} onFile={side.hasWorktree ? panel.show : undefined} />
-          <div className="foot">
-            <div className="fcol">
-              {seen && <FirstAnswer client={client} onSeen={seen} />}
-              {open && <QuestionBar key={open.needId} client={client} question={open} />}
-              <Composer
-                client={client}
-                harnesses={harnesses}
-                onBrainOpen={onBrainOpen}
-                to={{ chatId: chat.chatId }}
-                running={t.running}
-                locked={Boolean(open)}
-                {...ask}
-                onSent={() => {}}
-              />
-            </div>
-          </div>
+          <ChatView
+            timeline={t}
+            onFile={side.hasWorktree ? panel.show : undefined}
+            onSubagent={openSubagent}
+          />
+          <ChatFooter {...{ client, chat, harnesses, onBrainOpen, only }} timeline={t} />
         </div>
       </main>
-      {showPanel && <SidePanel {...side} client={client} chatId={chat.chatId} panel={panel} />}
+      {showPanel && (
+        <SidePanel {...side} client={client} chatId={chat.chatId} panel={panel} subagents={subagents} />
+      )}
     </div>
   );
 }

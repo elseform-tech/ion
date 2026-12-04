@@ -140,6 +140,66 @@ describe("ion's subagent run", () => {
     expect(spent).toMatchObject([{ chatId: "c1", runId: "r1", data: { costUsd: 0.01, harness: "codex" } }]);
   });
 
+  it("records independent results for two calls to the same reviewer", async () => {
+    const report = { type: EV.runStarted, data: { model: "reported-model" } } as AdapterEvent;
+    const failure = { type: EV.error, data: { message: "Review could not finish" } } as AdapterEvent;
+    const agent = fakeAgent(() => [], { hang: true });
+    const first = agent.adapter.start;
+    let sent = 0;
+    let release!: () => void;
+    const together = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    agent.adapter.start = async (opts) => {
+      const session = await first(opts);
+      const send = session.send;
+      session.send = async (message) => {
+        await send(message);
+        if (++sent === 2) release();
+        await together;
+        const queue = session.events() as ReturnType<typeof createEventQueue<AdapterEvent>>;
+        if (message.text === "Check first") {
+          queue.push(report);
+          queue.push(said("First finding"));
+          queue.end();
+        } else {
+          queue.push(failure);
+          queue.end();
+        }
+      };
+      return session;
+    };
+    const { subagents, scope, store } = await setup(agent);
+    await Promise.allSettled([
+      subagents.run(scope, "rk-reviewer", "Check first"),
+      subagents.run(scope, "rk-reviewer", "Check second"),
+    ]);
+    const events = store.read({ chatId: "c1", types: [EV.subagentUpdated] });
+    const firstId = (
+      events.find((e) => (e.data as { task?: string }).task === "Check first")?.data as { id?: string }
+    )?.id;
+    const secondId = (
+      events.find((e) => (e.data as { task?: string }).task === "Check second")?.data as { id?: string }
+    )?.id;
+    expect(sent).toBe(2);
+    expect(firstId).toBeTruthy();
+    expect(secondId).toBeTruthy();
+    expect(firstId).not.toEqual(secondId);
+    expect(events.map((e) => e.data)).toEqual(
+      expect.arrayContaining([
+        { id: firstId, phase: "model", model: "reported-model" },
+        {
+          id: firstId,
+          phase: "finished",
+          status: "done",
+          findings: "First finding",
+          responseId: expect.stringMatching(/^[0-9a-f]{16}$/),
+        },
+        { id: secondId, phase: "finished", status: "failed", reason: "Review could not finish" },
+      ]),
+    );
+  });
+
   it("refuses a subagent that's off, or a run that ended", async () => {
     const { subagents, scope, live } = await setup(fakeAgent(() => [said("x")]));
     await expect(subagents.run(scope, "rk-other", "x")).rejects.toThrow("No subagent named rk-other is on");

@@ -14,6 +14,7 @@ import type { Grants, RunScope } from "../mcp/grants.js";
 import type { Plugins } from "../tools/plugins/index.js";
 import { readSubagent, type Subagent } from "./file.js";
 import { ONLY_READS, readOnlyIn, subagentRules, subagentVerdict } from "./gate.js";
+import { type Heard, SubagentReport } from "./report.js";
 
 export type { Subagent } from "./file.js";
 
@@ -77,9 +78,6 @@ export function noteRefused(l: Pick<Live, "refused" | "refusedAll">, line: strin
   if (l.refused.length < REFUSED_KEPT && !l.refused.includes(line)) l.refused.push(line);
 }
 
-/** How a subagent run ended: what it last said, and why it stopped early, if it did. */
-type Heard = { last: string; failed: string; cost: number; stopped?: string };
-
 /** What a subagent is told before its own text: who started it, and that it only reads. */
 const frame = (s: Subagent) =>
   `You are the subagent "${s.name}" (from the plugin ${s.plugin}), started by ion for a chat's agent. You only read: ` +
@@ -131,8 +129,8 @@ export class Subagents {
       throw new UserError("That's enough subagents for one run");
     this.count(scope.runId, 1);
     try {
-      const heard = await this.once({ sub, caller, adapter, task, callerRun: scope.runId });
-      return answerOf(sub, heard);
+      const { heard, response } = await this.once({ sub, caller, adapter, task, callerRun: scope.runId });
+      return response ?? answerOf(sub, heard);
     } finally {
       this.count(scope.runId, -1);
     }
@@ -166,26 +164,41 @@ export class Subagents {
     adapter: HarnessAdapter;
     task: string;
     callerRun: string;
-  }): Promise<Heard> {
+  }): Promise<{ heard: Heard; response: string | null }> {
     const { caller, adapter } = o;
     const id = `sub_${randomUUID()}`;
     const live: Live = { adapter, cwd: caller.cwd, read: 0, refused: [], refusedAll: 0 };
     const began = Date.now();
+    const report = new SubagentReport((event) => this.d.store.append(event), {
+      id,
+      chatId: caller.chatId,
+      runId: o.callerRun,
+    });
+    report.started(o.sub.name, o.task, caller.harness);
     this.live.set(id, live);
-    const own = ownFolder(this.d.dataDir, "subagent", id);
+    let own: string | undefined;
     const abort = new AbortController();
     let session: Session | undefined;
     try {
+      own = ownFolder(this.d.dataDir, "subagent", id);
       const opts = await this.startOpts({ ...o, id, own, signal: abort.signal, live });
       session = await adapter.start(opts);
-      const heard = await this.within(session, abort, { ...o, startedAt: new Date().toISOString() });
+      const heard = await this.within(session, abort, { ...o, report });
+      const response = heard.last ? answerOf(o.sub, heard) : null;
+      report.heard(heard, response);
       said(o, { live, heard, ms: Date.now() - began });
-      return heard;
+      return { heard, response };
+    } catch (error) {
+      report.finished({
+        status: "failed",
+        reason: error instanceof UserError ? error.message : "The subagent could not run.",
+      });
+      throw error;
     } finally {
       this.live.delete(id);
       this.d.grants.revoke(id);
       await session?.close().catch(() => {});
-      rmSync(own, { recursive: true, force: true });
+      if (own) rmSync(own, { recursive: true, force: true });
     }
   }
 
@@ -233,7 +246,7 @@ export class Subagents {
   private async within(
     session: Session,
     abort: AbortController,
-    o: { caller: Caller; task: string; callerRun: string; startedAt: string },
+    o: { caller: Caller; task: string; callerRun: string; report: SubagentReport },
   ): Promise<Heard> {
     const heard: Heard = { last: "", failed: "", cost: 0 };
     const stop = (why: string) => {
@@ -259,9 +272,11 @@ export class Subagents {
   private hear(
     e: { type: string; data: unknown },
     heard: Heard,
-    o: { caller: Caller; callerRun: string },
+    o: { caller: Caller; callerRun: string; report: SubagentReport },
   ): void {
     const d = (e.data ?? {}) as Record<string, unknown>;
+    if (e.type === EV.runStarted) o.report.model(d.model);
+    if (e.type === EV.runFinished) heard.status = String(d.status ?? "");
     if (e.type === EV.messageCompleted) heard.last = String(d.text ?? "");
     if (e.type === EV.error) heard.failed = String(d.message ?? "");
     if (e.type !== EV.usageReported) return;

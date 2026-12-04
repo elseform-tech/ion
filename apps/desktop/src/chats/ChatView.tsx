@@ -16,6 +16,7 @@ import { Answered, isLinked, Linked, Quiet, Reply } from "./Asked.js";
 import { Markdown } from "./Message.js";
 import { empty, type FileChange, type Item, reduce, type Timeline } from "./timeline.js";
 import { WorkBlock } from "./Work.js";
+import { SubagentLink } from "./Subagents.js";
 
 const step = (t: Timeline, a: IonEvent | "reset"): Timeline => (a === "reset" ? empty() : reduce(t, a));
 
@@ -83,7 +84,12 @@ function yours(item: Extract<Item, { kind: "you" }>): ReactNode {
   );
 }
 
-function show(item: Item, onFile?: (path: string) => void): ReactNode {
+type OpenLinks = {
+  onFile?: ((path: string) => void) | undefined;
+  onSubagent?: ((id: string) => void) | undefined;
+};
+
+function show(item: Exclude<Item, { kind: "subagent" | "work" }>, onFile: OpenLinks["onFile"]): ReactNode {
   if (isLinked(item)) return <Linked item={item} />;
   switch (item.kind) {
     case "you":
@@ -94,8 +100,6 @@ function show(item: Item, onFile?: (path: string) => void): ReactNode {
           <Markdown text={item.text} />
         </div>
       );
-    case "work":
-      return <WorkBlock w={item} />;
     case "ion":
       return <Quiet text={item.text} icon={item.tone === "deny" ? ShieldX : Info} />;
     case "question":
@@ -177,7 +181,12 @@ function Files({ files, onFile }: { files: FileChange[]; onFile?: (path: string)
 }
 
 /** One item. Unchanged items keep their identity, so a new event re-renders only what changed. */
-const Row = memo(function Row({ item, onFile }: { item: Item; onFile?: (path: string) => void }) {
+const Row = memo(function Row({ item, onFile, onSubagent }: { item: Item } & OpenLinks) {
+  if (item.kind === "work") return <WorkBlock w={item} foldSubagents={Boolean(onSubagent)} />;
+  if (item.kind === "subagent")
+    return onSubagent ? (
+      <SubagentLink id={item.id} name={item.name} task={item.task} onOpen={onSubagent} />
+    ) : null;
   return <>{show(item, onFile)}</>;
 });
 
@@ -211,12 +220,9 @@ function useFollow(count: number | null) {
 export function ChatView({
   timeline,
   onFile,
+  onSubagent,
   followLayout = false,
-}: {
-  timeline: Timeline;
-  onFile?: (path: string) => void;
-  followLayout?: boolean;
-}) {
+}: { timeline: Timeline; followLayout?: boolean } & OpenLinks) {
   const last = timeline.items.at(-1);
   // Follow new items, and a streaming message as it grows.
   const count = timeline.items.length * 1e6 + (last?.kind === "agent" ? last.text.length : 0);
@@ -225,7 +231,7 @@ export function ChatView({
     <div className="msgs" role="log" aria-live="polite" ref={follow.ref} onScroll={follow.onScroll}>
       <div className="col">
         {timeline.items.map((item, i) => (
-          <Row key={i} item={item} onFile={onFile} />
+          <Row key={i} item={item} onFile={onFile} onSubagent={onSubagent} />
         ))}
         {timeline.running &&
           last?.kind === "you" &&
