@@ -36,11 +36,11 @@ const connection = new IonConnection({
 });
 
 /** The app's connection to ion: its state, and the client while it's up. */
-export function useIon(): { state: ConnState; client: IonClient | null } {
+export function useIon(): { state: ConnState; client: IonClient | null; retry: () => void } {
   useEffect(() => {
     connection.start();
     return () => connection.stop();
   }, []);
   const state = useSyncExternalStore(connection.subscribe, () => connection.state);
-  return { state, client: state === "up" ? connection.client : null };
+  return { state, client: state === "up" ? connection.client : null, retry: connection.retryNow };
 }

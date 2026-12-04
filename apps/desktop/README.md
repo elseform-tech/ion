@@ -7,9 +7,10 @@ through `@ion/client/browser`, and it keeps nothing of its own (lint: no `node:*
   (`$ION_HOME/data`, else `$XDG_DATA_HOME/ion`, else `~/.local/share/ion`); `user_initial` gives the rail your
   initial. Core permissions, plus dragging the window by its header: no shell, no file system. The CSP allows
   `ws://127.0.0.1:*` and nothing remote; fonts are bundled.
-- `src/connection.ts`: connects, shows "ion isn't running" while the daemon is down, tries again every 2 s, and
-  reconnects when ion restarts (new port and token). A development build starts ion itself (Plan 21); the packaged
-  package resolves its bundled Node runtime and daemon; development builds can still use the checkout.
+- `src/connection.ts`: starts or connects to the local engine. The startup screen shows ion chief and the
+  current stage, not a guessed percentage. If startup fails, **Try again** retries without reloading the window.
+  Automatic reconnect uses bounded backoff and refreshes the port and token. Packaged apps use their bundled
+  Node and daemon; development builds can still use the checkout.
 - `src/chats/`: the Chats screen, drawn with the design lab's own CSS and markup (`@ion/design-system/lab.css`).
   - `timeline.ts` (with `steps.ts`) turns a chat's events into what it shows (pure, tested).
   - `live.ts` keeps the sidebar's lists live; `Sidebar` and `ProjectMenu` are the lab's sidebar (Needs you,

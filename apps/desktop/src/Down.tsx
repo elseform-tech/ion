@@ -1,25 +1,30 @@
-import { Button } from "@ion/design-system";
+import { Avatar, Button } from "@ion/design-system";
+
+type StartupStage = "starting" | "connecting";
+const startupLabel: Record<StartupStage, string> = {
+  starting: "Starting the local engine…",
+  connecting: "Connecting to ion…",
+};
 
 // The packaged app starts its own service. Development builds may still start it from the CLI.
-export function Down(p: { onRetry: () => void; starting?: boolean; packaged?: boolean }) {
-  const { onRetry, starting = false } = p;
-  if (starting)
+export function Down(p: { onRetry: () => void; stage?: StartupStage; packaged?: boolean }) {
+  if (p.stage)
     return (
-      <div className="down">
-        <h1>
-          <i className="spin" /> Starting ion…
-        </h1>
-      </div>
+      <main className="down down--startup">
+        <Avatar ion="chief" state="working" />
+        <h1>Starting ion</h1>
+        <p role="status">{startupLabel[p.stage]}</p>
+      </main>
     );
   return (
-    <div className="down">
+    <main className="down">
       <h1>{p.packaged ? "ion couldn't start" : "ion isn't running"}</h1>
       {!p.packaged && (
         <p>
           Start it with: <code>ion daemon start</code>
         </p>
       )}
-      <Button onClick={onRetry}>Try again</Button>
-    </div>
+      <Button onClick={p.onRetry}>Try again</Button>
+    </main>
   );
 }

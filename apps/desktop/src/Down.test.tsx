@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Down } from "./Down.js";
 
 afterEach(cleanup);
@@ -18,5 +18,24 @@ describe("Down", () => {
     render(<Down onRetry={() => {}} />);
     expect(screen.getByText("ion daemon start")).toBeTruthy();
     expect(screen.queryByText(/doesn't include ion/)).toBeNull();
+  });
+});
+
+describe("Starting ion", () => {
+  it.each([
+    ["starting", "Starting the local engine…"],
+    ["connecting", "Connecting to ion…"],
+  ] as const)("announces %s without inventing a percentage", (stage, label) => {
+    render(<Down onRetry={() => {}} stage={stage} packaged />);
+    expect(screen.getByRole("status").textContent).toBe(label);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("offers a working retry after the startup failed", () => {
+    const retry = vi.fn();
+    render(<Down onRetry={retry} packaged />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledOnce();
   });
 });

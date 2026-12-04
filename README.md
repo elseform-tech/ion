@@ -8,19 +8,29 @@ Status: early. Working: daemon, event log, config, architecture lint rules, CI, 
 Grok Build and opencode. Each chat works in its own git worktree; anything outside it waits for you
 (`ion questions`); runs queue and retry.
 
-## Quick start (development)
+## Quick start from source
+
+You don't need an Apple Developer account to build ION for your own machine. Install Git, Node.js 24+
+and the pnpm version pinned in `package.json`. For the desktop app, also install Rust and the
+[Tauri build prerequisites for your OS](https://v2.tauri.app/start/prerequisites/).
+
+From an ION checkout:
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm build
-node apps/cli/dist/index.js daemon start
-node apps/cli/dist/index.js status
-node apps/cli/dist/index.js projects add ~/code/my-app
-node apps/cli/dist/index.js ask "Explain the build" -p my-app --agent opencode
+pnpm --filter @ion/desktop tauri dev
 ```
 
-For development, `pnpm --filter @ion/desktop tauri dev` can start ion from the checkout.
-The [desktop packaging guide](docs/desktop-distribution.md) covers the self-contained Mac and Linux previews.
+The desktop app starts the local ION engine. Install and sign in to a supported coding agent to
+send your first chat. Use the same checkout to try the CLI without Rust:
+
+```sh
+node apps/cli/dist/index.js daemon start
+node apps/cli/dist/index.js status
+```
+
+The [desktop packaging guide](docs/desktop-distribution.md) covers self-contained Mac and Linux previews.
 
 ## Install a test app and try an update (macOS)
 
