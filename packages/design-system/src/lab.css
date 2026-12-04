@@ -118,6 +118,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 /* tools */
 .tools{border-left:1px solid var(--line);display:grid;grid-template-rows:48px minmax(0,1fr);min-height:0}
 .ttabs{display:flex;align-items:center;gap:2px;padding:0 8px;border-bottom:1px solid var(--line)}
+.workspace-tabs{display:flex;align-items:center;gap:2px;flex:1}
 .ttabs .sp{flex:1}
 .panel{overflow:auto;min-height:0}
 .panel[hidden]{display:none}
