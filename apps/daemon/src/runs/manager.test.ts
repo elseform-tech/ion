@@ -808,9 +808,8 @@ describe("your MCP servers in a chat's runs", () => {
       const groups = JSON.parse(readFileSync(join(dataDir, MCP_GROUPS), "utf8")) as { pgid: number }[];
       expect(groups).toHaveLength(1);
       const { pgid } = groups[0]!;
-      expect(Number(execFileSync("ps", ["-o", "ppid=", "-p", String(pgid)], { encoding: "utf8" }))).toBe(
-        process.pid,
-      );
+      const parent = execFileSync("ps", ["-o", "ppid=", "-p", String(pgid)], { encoding: "utf8" });
+      expect(Number(parent)).toBe(process.pid);
       expect(me.env.TINY_KEY).toBe("key-secret-3b");
       await runs.stopChat(store.read({ runId })[0]!.chatId!);
       await finished(runId);

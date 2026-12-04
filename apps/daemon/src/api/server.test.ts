@@ -55,7 +55,6 @@ describe("daemon api", () => {
       try {
         await owner.call("project.create", { name: "shared-fixture" });
         const mcp = join(shared, "mcp.json");
-        expect(statSync(mcp).isFile()).toBe(true);
         expect(JSON.parse(readFileSync(mcp, "utf8"))).toEqual({ mcpServers: {} });
       } finally {
         owner.close();

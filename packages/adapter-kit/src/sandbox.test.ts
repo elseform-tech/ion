@@ -91,9 +91,16 @@ describe("the sandbox's rules", () => {
       writeFileSync(config, "fixture only");
       mkdirSync(data);
       writeFileSync(note, "data fixture only");
-      const args = bwrapArgs({ deny: [config, data], read: [], write: [], noWrite: [] }, {});
+      const paths = { deny: [config, data], read: [], write: [], noWrite: [] };
       const check = 'test -z "$(cat "$1" 2>/dev/null)" && test ! -e "$2"';
-      const observed = spawnSync("bwrap", [...args, "--", "/bin/sh", "-c", check, "sh", config, note], {
+      const run = sandboxed({ kind: "bwrap", paths, dataDir: data }, "/bin/sh", [
+        "-c",
+        check,
+        "sh",
+        config,
+        note,
+      ]);
+      const observed = spawnSync(run.command, run.args, {
         encoding: "utf8",
         timeout: 5000,
       });
