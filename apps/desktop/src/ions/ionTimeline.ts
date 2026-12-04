@@ -13,9 +13,18 @@ export type IonItem =
    * `answered`: your answer to its suggestion card (keep or not), once you've given it; `muted`: no more like it;
    * `work`: what its turn did, when this is a turn's reply.
    */
-  | { kind: "ion"; text: string; card?: IonCard; answered?: boolean; muted?: true; work?: Work };
+  | {
+      kind: "ion";
+      text: string;
+      card?: IonCard;
+      answered?: boolean;
+      muted?: true;
+      undo?: UndoOutcome;
+      work?: Work;
+    };
 
 type Answer = { keep: boolean; mute?: true };
+export type UndoOutcome = "removed" | "changed";
 
 /** Your message to an ion, with its picks when it had any. */
 function heardOf(d: Record<string, unknown>): Extract<Raw, { kind: "you" }> {
@@ -92,16 +101,23 @@ function said(acc: Acc, e: IonEvent): Acc {
 }
 
 /** The ion's line, with your answer to its suggestion card if you gave one, and its turn's work if it's a reply. */
-function line(e: IonEvent, answers: Map<string, Answer>, work: Work | undefined): IonItem {
+function line(
+  e: IonEvent,
+  answers: Map<string, Answer>,
+  outcomes: Map<string, UndoOutcome>,
+  work: Work | undefined,
+): IonItem {
   const d = e.data as { text?: string; card?: IonCard };
   const id = suggestionIdOf(d.card);
   const a = id ? answers.get(id) : undefined;
+  const undo = d.card?.kind === "routineSaved" ? outcomes.get(d.card.undoId) : undefined;
   return {
     kind: "ion",
     text: d.text ?? "",
     ...(d.card ? { card: d.card } : {}),
     ...(a ? { answered: a.keep } : {}),
     ...(a?.mute ? { muted: true as const } : {}),
+    ...(undo ? { undo } : {}),
     ...(work ? { work } : {}),
   };
 }
@@ -112,6 +128,14 @@ export function ionTimeline(events: IonEvent[]): IonItem[] {
     events
       .filter((e) => e.type === EV.suggestionAnswered)
       .map((e) => [(e.data as { suggestionId: string }).suggestionId, e.data as Answer]),
+  );
+  const outcomes = new Map(
+    events
+      .filter((e) => e.type === EV.routineUndone)
+      .map((e) => {
+        const { undoId, changed } = e.data as { undoId: string; changed?: true };
+        return [undoId, changed ? "changed" : "removed"] as const;
+      }),
   );
   let acc: Acc = { raw: [], t: empty(), heard: null };
   for (const e of events) {
@@ -129,7 +153,7 @@ export function ionTimeline(events: IonEvent[]): IonItem[] {
   const replied = new Set(acc.raw.flatMap((r) => (r.kind === "said" && r.e.runId ? [r.e.runId] : [])));
   return acc.raw.flatMap((r): IonItem[] => {
     if (r.kind === "you") return [r];
-    if (r.kind === "said") return [line(r.e, answers, workOf(r.e.runId))];
+    if (r.kind === "said") return [line(r.e, answers, outcomes, workOf(r.e.runId))];
     const w = replied.has(r.runId) ? undefined : workOf(r.runId);
     return w ? [{ kind: "work", work: w }] : [];
   });
