@@ -85,8 +85,23 @@ const BUILT_DAEMON: Option<&str> = Some(concat!(env!("CARGO_MANIFEST_DIR"), "/..
 const BUILT_DAEMON: Option<&str> = None;
 
 /// Starts the daemon in the background, its output in `<data>/daemon.log`; false when there's none to start.
+/// The disposable update test owns a separate data folder, including across restart from Finder.
+fn desktop_env(key: &str) -> Option<String> {
+    #[cfg(feature = "update-smoke")]
+    match key {
+        "ION_HOME" => return Some(env!("ION_UPDATE_SMOKE_HOME").into()),
+        "USER" => return Some("Y".into()),
+        _ => {}
+    }
+    std::env::var(key).ok()
+}
+
 #[tauri::command]
 fn start_daemon() -> bool {
+    if cfg!(feature = "update-smoke") {
+        // The script launches the isolated daemon with its synthetic agent home.
+        return false;
+    }
     use std::os::unix::process::CommandExt;
     let env = |k: &str| std::env::var(k).ok();
     let (Some(script), Some(data)) = (daemon_script(env, BUILT_DAEMON.map(std::path::Path::new)), data_dir(env)) else {
@@ -113,12 +128,12 @@ fn start_daemon() -> bool {
 
 #[tauri::command]
 fn user_initial() -> String {
-    initial_of(std::env::var("USER").ok())
+    initial_of(desktop_env("USER"))
 }
 
 #[tauri::command]
 fn daemon_info() -> Option<DaemonInfo> {
-    read_daemon_info(&data_dir(|k| std::env::var(k).ok())?)
+    read_daemon_info(&data_dir(desktop_env)?)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -132,7 +147,7 @@ pub fn run() {
         .setup(|app| {
             // The window may open your mcp.json (Settings → Tools → Open config file) and ion's memory folder and
             // its files (Settings → Memory), nothing else.
-            let env = |k: &str| std::env::var(k).ok();
+            let env = desktop_env;
             let mut paths: Vec<PathBuf> = mcp_file(env).into_iter().collect();
             paths.extend(memory_paths(env).into_iter().flatten());
             if !paths.is_empty() {

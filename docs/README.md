@@ -55,6 +55,7 @@
 | [25 Live usage](superpowers/plans/2026-11-29-25-live-usage.md): background account reads, binding quota windows, model details in Settings and `ion status --models`, usage-aware delegation | In progress. [Native acceptance evidence and remaining checks](research/live-usage.md#native-acceptance-check) |
 | [28 Routines for any ion](superpowers/plans/2026-11-30-28-routines-for-any-ion.md) | [Timed reminders and project work routines](routines.md#reminders-in-ion-chats-plan-28) in review |
 
+| [Test a signed app update](superpowers/plans/2026-12-04-app-update-smoke.md) | One-command isolated macOS install and upgrade test. |
 | [App update indicator](superpowers/plans/2026-12-04-app-update.md) | Implemented and verified with a native fixture; release signing and publishing remain separate. |
 
 ## Packages

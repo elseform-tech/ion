@@ -5,7 +5,24 @@ use std::time::Duration;
 use tauri::{ipc::Channel, AppHandle, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+#[cfg(not(feature = "update-smoke"))]
 const FEED: &str = "https://github.com/elseform-tech/ion/releases/latest/download/latest.json";
+#[cfg(feature = "update-smoke")]
+const FEED: &str = env!("ION_UPDATE_SMOKE_URL");
+
+#[cfg(all(feature = "update-smoke", not(debug_assertions)))]
+compile_error!("The local update feed must not be built into release binaries");
+
+#[cfg(feature = "update-smoke")]
+fn smoke_cert() -> Result<reqwest::Certificate, String> {
+    let endpoint: tauri::Url = FEED.parse().map_err(|_| "Invalid update test URL")?;
+    if endpoint.scheme() != "https" || endpoint.host_str() != Some("127.0.0.1") {
+        return Err("The update test feed must use loopback HTTPS".into());
+    }
+    reqwest::Certificate::from_pem(include_bytes!(env!("ION_UPDATE_SMOKE_CA")))
+        .map_err(|_| "Invalid update test certificate".into())
+}
+
 const IDLE: u8 = 0;
 const UPDATING: u8 = 1;
 const READY: u8 = 2;
@@ -32,15 +49,23 @@ async fn offered(app: &AppHandle) -> Result<Option<Update>, String> {
     };
     let failed = || "Couldn't check for an ion update".to_owned();
     let endpoint = FEED.parse().map_err(|_| failed())?;
+    #[cfg(feature = "update-smoke")]
+    let ca = smoke_cert()?;
     app.updater_builder()
         .pubkey(key.trim())
         .endpoints(vec![endpoint])
         .map_err(|_| failed())?
-        .configure_client(|client| {
-            client
+        .configure_client(move |client| {
+            let client = client
                 .https_only(true)
                 .connect_timeout(Duration::from_secs(15))
-                .read_timeout(Duration::from_secs(30))
+                .read_timeout(Duration::from_secs(30));
+            #[cfg(feature = "update-smoke")]
+            let client = client
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .tls_certs_only([ca.clone()]);
+            client
         })
         .build()
         .map_err(|_| failed())?

@@ -53,7 +53,8 @@ to download and install; the rail shows the percentage when the server provides 
 when the rail offers it to finish. Checking for an update never installs one.
 
 For a release, build with a real increasing version and set `ION_UPDATER_PUBLIC_KEY` to the approved
-Tauri updater public key at compile time. Enable `bundle.createUpdaterArtifacts` in the release build
+Tauri updater public key at compile time. Put the same public key in `plugins.updater.pubkey`
+in the release configuration so the bundle signer can check it. Enable `bundle.createUpdaterArtifacts` in the release build
 configuration, and sign the artifacts with the corresponding private key using the release secret
 store. The updater requires a version-bound signature, so sign each bundle for that exact version.
 Tauri's build binds the version automatically; use `tauri signer sign --app-version <version>` if
@@ -66,3 +67,11 @@ For walkthroughs, run a native development build against a synthetic tour home w
 `VITE_ION_UPDATE_WALKTHROUGH=1` on its development server. This drives the available, download and
 restart states without checking a feed or installing a release. The fixture is not present in
 production builds.
+
+
+To exercise actual signature verification and installation without publishing a release, run
+`bash scripts/test-app-update.sh` from the repository root. The command bundles two debug versions
+under a distinct app identifier, uses a disposable data folder and signing key, and trusts only a
+test certificate for its loopback HTTPS feed. The test feed is unavailable in production builds.
+Once you click the update icon and then Restart, check that the terminal reports version 0.1.1
+and the restarted app no longer offers the update. Ctrl-C stops the test services.
