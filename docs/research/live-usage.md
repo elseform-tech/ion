@@ -227,6 +227,8 @@ A native three-chat fan-out to the synthetic README ran two chats on Grok 4.7 an
 
 Open checks include the OpenCode Go dashboard comparison, controlled before-and-after quota deltas, the full ion eval dataset, and a model-by-task quality and cost baseline. Model strength uses declared adapter tiers and explicit high effort.
 
+The [quota and approval walkthrough](../design/evidence/plan-25-quota-acceptance/walkthrough.md) exercises the daemon's WebSocket API with an aged reading, a controlled increase to an exhausted quota, and an exact project approval across a restart. Its account readings are simulated.
+
 
 ### Comparing delegated models
 
