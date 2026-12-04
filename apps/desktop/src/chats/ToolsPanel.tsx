@@ -1,6 +1,14 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
 import type { FileDiff } from "@ion/schema";
-import { Cpu, Eye, File as FileIcon, FolderOpen, FolderTree, GitCompare } from "@ion/design-system";
+import {
+  Cpu,
+  Eye,
+  File as FileIcon,
+  FolderOpen,
+  FolderTree,
+  GitCompare,
+  SquareTerminal,
+} from "@ion/design-system";
 import { Allowed, type AllowedLines } from "./Allowed.js";
 import { InChat, useArtifacts } from "./Artifacts.js";
 import { Preview, Tasks } from "./Preview.js";
@@ -103,12 +111,68 @@ function Tabs({ tab, onTab, live }: { tab: Tab; onTab: (t: Tab) => void; live: b
     </button>
   );
   return (
-    <div className="ttabs" role="tablist" aria-label="Panel">
+    <div className="workspace-tabs" role="tablist" aria-label="Panel">
       {one("diff", "Changes", GitCompare)}
       {one("files", "Files", FolderTree)}
       {live && one("preview", "Preview", Eye)}
       {live && one("tasks", "Tasks", Cpu)}
     </div>
+  );
+}
+
+type WorkspaceChat = { client: IonClient; chatId: string };
+
+function TerminalAction({ client, chatId, onError }: WorkspaceChat & { onError: (failed: boolean) => void }) {
+  const [opening, setOpening] = useState(false);
+  const launch = () => {
+    setOpening(true);
+    onError(false);
+    void client.call("chat.openTerminal", { chatId }).then(
+      () => setOpening(false),
+      () => {
+        setOpening(false);
+        onError(true);
+      },
+    );
+  };
+  return (
+    <button
+      type="button"
+      className="ib"
+      aria-label="Open Terminal Here"
+      title="Open Terminal Here"
+      disabled={opening}
+      onClick={launch}
+    >
+      <SquareTerminal />
+    </button>
+  );
+}
+
+function WorkspaceToolbar(p: {
+  tab: Tab;
+  onTab: (t: Tab) => void;
+  chat: WorkspaceChat | null;
+  onTerminalError: (failed: boolean) => void;
+}) {
+  return (
+    <div className="ttabs">
+      <Tabs tab={p.tab} onTab={p.onTab} live={p.chat !== null} />
+      {p.chat && <TerminalAction {...p.chat} onError={p.onTerminalError} />}
+    </div>
+  );
+}
+
+function WorkspaceErrors({ terminal, changes }: { terminal: boolean; changes: string | null }) {
+  return (
+    <>
+      {terminal && (
+        <div className="changes-empty" role="alert">
+          Couldn't open Terminal
+        </div>
+      )}
+      {changes && <div className="changes-empty">{changes}</div>}
+    </>
   );
 }
 
@@ -216,6 +280,7 @@ function ChangeTabs(p: {
 export function ToolsPanel({ diff, error, focus, client, chatId, version, allowed }: PanelProps) {
   const [tab, setTab] = useState<Tab>("diff");
   const [pick, setPick] = useState<string | null>(null);
+  const [terminalError, setTerminalError] = useState(false);
   useFocus(focus, diff !== null, setTab);
   const omitted = diff?.omitted ?? 0;
   const files = diff?.files ?? [];
@@ -230,9 +295,9 @@ export function ToolsPanel({ diff, error, focus, client, chatId, version, allowe
   return (
     <aside className="tools" aria-label="Changes">
       <Resizer name="--tools-w" label="Panel width" initial={400} min={300} max={760} edge="left" />
-      <Tabs tab={tab} onTab={setTab} live={chat !== null} />
+      <WorkspaceToolbar tab={tab} onTab={setTab} chat={chat} onTerminalError={setTerminalError} />
       <div className="panel">
-        {error && <div className="changes-empty">{error}</div>}
+        <WorkspaceErrors terminal={terminalError} changes={error} />
         <Allowed allowed={allowed} shown={tab === "files"} />
         {inChat && <InChat made={made} onOpen={open} />}
         <ChangeTabs

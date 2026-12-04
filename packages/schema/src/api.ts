@@ -236,6 +236,8 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   "task.stop": { args: { chatId: string; pid: number }; result: { ok: true } };
   /** A file in a chat's worktree, for the preview (at most 1 MB). */
   "chat.file": { args: { chatId: string; path: string }; result: FilePreview };
+  /** Opens the user's terminal in the chat's worktree. */
+  "chat.openTerminal": { args: { chatId: string }; result: { ok: true } };
   "chat.create": { args: { title: string; projectId?: string | null }; result: IonEvent };
   /** fromNow: only events from now on, no backlog. */
   "events.subscribe": {
@@ -491,6 +493,7 @@ export const COMMANDS = [
   "chat.takeBack",
   "task.stop",
   "chat.file",
+  "chat.openTerminal",
   "settings.set",
   "judge.check",
   "chat.create",
