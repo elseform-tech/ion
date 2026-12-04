@@ -13,6 +13,7 @@ import type { McpServer } from "../tools/index.js";
 import { allViews } from "../views/index.js";
 import { needsView } from "../views/needs.js";
 import { ionInstructions } from "../ions/instructions.js";
+import { Ions } from "../ions/service.js";
 import { createGrants, createMcpHandler, type Grants } from "./index.js";
 
 let db: Db;
@@ -108,7 +109,11 @@ beforeEach(async () => {
   shopDir = root;
   yourTools = vi.fn(async (dirs: string[]) => yourToolsFixture(dirs));
   confirm = vi.fn();
-  const handle = createMcpHandler({ store, db, grants, memory, configFile, startThread, yourTools, confirm });
+  const ions = new Ions({ store, db, configFile, runs: { ask: vi.fn() }, turns: { turn: vi.fn() } });
+  const handle = createMcpHandler({
+    ...{ store, db, grants, memory, configFile, startThread, yourTools, confirm },
+    checkRoutineReport: ions.checkRoutineReport.bind(ions),
+  });
   http = createServer((req, res) => void handle(req, res));
   await new Promise<void>((r) => http.listen(0, "127.0.0.1", r));
   const addr = http.address();
@@ -136,6 +141,66 @@ const NOT_ALLOWED = { isError: true, content: [{ text: "Not allowed" }] };
 
 // The user, 2026-11-19: ion chief and project ions get real tools, each only over what it may see.
 describe("ion tools", () => {
+  // Independent review: a model request to save recurring paid work isn't itself user authorization.
+  it("only lets the authorized ion schedule a report the user asked for", async () => {
+    const args = { does: "report", text: "Summarize refund exceptions", when: "daily 09:00" };
+    const without = await chief();
+    const withRequest = await client(
+      grants.create({
+        kind: "ion",
+        ionId: "chief",
+        projects: ALL,
+        turnId: "requested-report",
+        request: "Every day at 9, summarize refund exceptions.",
+      }),
+    );
+    try {
+      expect((await without.callTool({ name: "routine_add", arguments: args })).isError).toBe(true);
+      expect(
+        (await withRequest.callTool({ name: "routine_add", arguments: { ...args, projectId: "shop" } }))
+          .isError,
+      ).toBe(true);
+      expect((await withRequest.callTool({ name: "routine_add", arguments: args })).isError).not.toBe(true);
+      expect(loadUserConfig(configFile).config.routines?.entries).toMatchObject([
+        { owner: "chief", does: "report", text: args.text, repeat: args.when },
+      ]);
+      expect(startThread).not.toHaveBeenCalled();
+    } finally {
+      await without.close();
+      await withRequest.close();
+    }
+  });
+
+  it("requires matching schedule authority before a report can repeat more often", async () => {
+    const text = "Summarize refund exceptions";
+    const nextAt = "2099-12-04T10:15:00.000Z";
+    const { config } = loadUserConfig(configFile);
+    saveUserConfig(configFile, {
+      ...config,
+      routines: { paused: false, entries: [{ id: "refunds", owner: "chief", does: "report", text, nextAt }] },
+    });
+    const edit = (request: string, turnId: string) =>
+      client(grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId, request }));
+    const one = await edit("Move tomorrow's refund exceptions report to 9.", "one-time");
+    const daily = await edit("Post the refund exceptions report every day at 9.", "daily");
+    const hourly = await edit("Post the refund exceptions report every two hours.", "frequent");
+    const change = (c: Client, when: string) =>
+      c.callTool({ name: "routine_change", arguments: { id: "refunds", when } });
+    try {
+      expect((await change(one, "daily 09:00")).isError).toBe(true);
+      expect((await change(daily, "daily 09:00")).isError).not.toBe(true);
+      expect((await change(one, "daily 10:00")).isError).not.toBe(true);
+      expect((await change(daily, "every 2h")).isError).toBe(true);
+      expect((await change(hourly, "every 1h")).isError).toBe(true);
+      expect((await change(hourly, "every 2h")).isError).not.toBe(true);
+      expect(loadUserConfig(configFile).config.routines?.entries).toMatchObject([{ repeat: "every 2h" }]);
+    } finally {
+      await one.close();
+      await daily.close();
+      await hourly.close();
+    }
+  });
+
   it("schedules work in the selected or explicitly named project without starting it now", async () => {
     const input = {
       does: "work",

@@ -63,6 +63,7 @@ export type IonDeps = Deps & {
   startThread?: StartThread;
   holdRoutine?: (projectId: string, id: string) => void;
   checkRoutineBrief?: (ionId: string, projectId: string, request: string, brief: string) => string | null;
+  checkRoutineReport?: (ionId: string, request: string, text: string, when: string) => string | null;
   usage?: () => Promise<AgentUsage[]>;
   yourTools?: YourTools;
   /** One agent as ion knows it now (what you ask a chat to run on is checked against its sign-in). */
@@ -132,6 +133,10 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
     hold: d.holdRoutine,
     authorize: (projectId, request, brief) =>
       d.checkRoutineBrief?.(scope.ionId, projectId, request, brief) ?? null,
+    authorizeReport: (request, text, when) =>
+      d.checkRoutineReport
+        ? d.checkRoutineReport(scope.ionId, request, text, when)
+        : "Ask the user to confirm this report and schedule first.",
   });
   threadTool(server, ion);
   usageTool(server, d.usage);

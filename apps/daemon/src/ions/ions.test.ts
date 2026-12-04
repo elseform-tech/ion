@@ -64,6 +64,31 @@ const said = (ionId: string) =>
     .filter((e: IonEvent) => e.type === EV.ionSaid)
     .map((e) => e.data as { text: string; card?: unknown });
 
+// Independent review: matching an old topic alone does not authorize recurring agent work.
+it("authorizes a report only from the current request or its accepted proposal", async () => {
+  const i = ions();
+  const topic = "Summarize refund exceptions";
+  const daily = "daily 09:00";
+  await i.message("chief", "Every day at 9, summarize refund exceptions.");
+  expect(i.checkRoutineReport("chief", "How is the team today?", topic, daily)).toBeTruthy();
+  expect(i.checkRoutineReport("chief", "Don't post a refund report every day.", topic, daily)).toBeTruthy();
+  expect(
+    i.checkRoutineReport("chief", "Tomorrow at 9, summarize refund exceptions.", topic, daily),
+  ).toBeTruthy();
+  expect(
+    i.checkRoutineReport("chief", "Every day at 9, summarize refund exceptions.", topic, daily),
+  ).toBeNull();
+  expect(
+    i.checkRoutineReport("storefront", "Tomorrow at 9, summarize refund exceptions.", topic, "in 2m"),
+  ).toBeNull();
+
+  turn.mockResolvedValueOnce({ reply: "Should I summarize refund exceptions daily at 9?", threads: [] });
+  await i.message("storefront", "Could you suggest a routine for refund exceptions?");
+  await i.message("storefront", "Yes.");
+  expect(i.checkRoutineReport("storefront", "Yes.", topic, daily)).toBeNull();
+  expect(i.checkRoutineReport("chief", "Yes.", topic, daily)).toBeTruthy();
+});
+
 // The user, 2026-11-19: "ions require tools, reasoning and their harness power". An ion no longer decides with one
 // bare model call returning JSON: each message is a turn of its own agent session (IonTurns), with ion's tools.
 describe("an ion thinks through a turn", () => {
