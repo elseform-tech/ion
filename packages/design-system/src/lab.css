@@ -798,7 +798,7 @@ button.arow:hover{background:var(--hover)}
 /* lab: the question box above the message box and in ion chief's thread; the message box locked while it waits */
 /* the question box (the user, 2026-11-30): a plain border and a soft shadow, an accent question mark, the question in
    plain sentences (who or what in bold, a path or a command in a tinted mono pill; never scrolled, never cut), numbered
-   options each with one muted line on its trade-off (the recommended one tinted, with a solid tag), and a "Type here…"
+   options each with a muted trade-off that wraps (the recommended one tinted, with a solid tag), and a "Type here…"
    field when it takes your words. Click, or press a number twice (once arms it); arrows and Enter; Esc folds it. While
    it waits the message box is dimmed and out of reach; Stop still works. The same box in ion chief's thread (.qcard). */
 .qbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;background:var(--win);box-shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px -12px rgba(30,40,120,.55);font-size:13px;min-width:0}
@@ -815,10 +815,12 @@ button.arow:hover{background:var(--hover)}
 .qdetail{margin-left:26px;font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--code);border-radius:8px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 .qdetail.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .qopts{display:grid;gap:4px;list-style:none;margin:0;padding:0 0 0 26px}
+.foot .qopts{max-height:45vh;overflow-y:auto;scrollbar-width:thin}
+.foot .qopt:focus-visible{outline-offset:-2px}
 .qopt{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--win);font:inherit;font-size:13px;color:var(--ink);text-align:left}
 .qopt .n{grid-row:span 2;width:22px;height:22px;border-radius:999px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--hl-bg);color:var(--hl);font-variant-numeric:tabular-nums}
 .qopt .lab{font-weight:500;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;overflow-wrap:anywhere}
-.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
 .qopt .rec{font-size:11px;font-weight:600;color:var(--win);background:var(--accent);border-radius:999px;padding:0 7px}
 .qopt:hover{border-color:var(--accent)}
 .qopt.recd{background:var(--hl-bg);border-color:transparent}.qopt.recd:hover{border-color:var(--accent)}

@@ -28,9 +28,9 @@ h1{font-size:20px;margin:0 0 4px;font-weight:600}
 .qtext b{font-weight:600;color:var(--hl)}
 .qtext code{font-family:var(--mono);font-size:13px;color:var(--hl);background:var(--hl-bg);padding:1px 6px;border-radius:6px}
 .opts{display:grid;gap:4px;list-style:none;margin:0;padding:0 0 0 24px}
-.opt{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--panel);font:inherit;font-size:13px;color:inherit;text-align:left}
+.opt{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--panel);font:inherit;font-size:13px;color:inherit;text-align:left}
 .opt .lab{font-weight:500;display:flex;gap:8px;align-items:center;min-width:0}
-.opt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.opt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
 .opt .rec{font-size:11px;font-weight:600;color:var(--panel);background:var(--accent);border-radius:999px;padding:0 7px}
 .opt.chosen .why,.opt.chosen .rec{color:var(--panel);background:transparent}
 .opt:hover{border-color:var(--accent);transform:translateY(-1px)}
@@ -103,7 +103,7 @@ h1{font-size:20px;margin:0 0 4px;font-weight:600}
     <ul class="notes">
       <li>A plain border and a question-mark icon. The question never scrolls and is never cut: ion writes its own questions to fit in 4 lines, and a longer question from an agent is shown in full.</li>
       <li>No hint lines under options; each option says what it does ("Always in storefront").</li>
-      <li>Numbered options, each with one short line on its trade-off, so you can choose without reading a wall of text; the one ion or the agent recommends is marked. Click, or press the number twice; arrows and Enter work; Esc collapses the box.</li>
+      <li>Numbered options show the trade-off in full and mark the recommendation. Click an option or press its number twice. Arrow keys and Enter also work. Esc collapses the box.</li>
       <li>Questions that take a typed answer get a quiet "Type here…" line under the options; Enter sends it.</li>
       <li>The composer is dimmed and blocked until you answer; Stop still works, and queued messages still send after.</li>
     </ul>

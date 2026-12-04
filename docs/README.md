@@ -6,7 +6,7 @@
 | [design/walkthrough-ci.md](design/walkthrough-ci.md) | How to attach walkthrough evidence and record Design Lab coverage for CI. |
 | [Desktop distribution](desktop-distribution.md) | Build and verify self-contained Mac and Linux installers. |
 | [Desktop app updates](../apps/desktop/README.md#app-updates) | How the rail offers a signed update and how to configure release signing. [Native walkthrough](design/evidence/app-update/walkthrough.md). |
-| [design/question-box-mockup.html](design/question-box-mockup.html) | The question box mockup the user approved on 2026-11-30 (light and dark), clickable: what the lab's question box follows. |
+| [design/question-box-mockup.html](design/question-box-mockup.html) | The interactive question box in light and dark. [Walkthrough of long choices](design/evidence/question-choices/walkthrough.md). |
 | [architecture/contract.md](architecture/contract.md) | Event envelope and types, adapter interface, retries, import walls. |
 | [tools.md](tools.md) | Tools (Plan 18): `mcp.json` and consent, keys in the keychain and tokens in the vault, OAuth sign-in, ion's gateway to your servers, agents bring their own tools ("Use its own tools", per agent; Settings → Tools shows them beside ion's), Import from your agents (`ION_AGENTS_HOME`), hooks (Auto-approval built in), skills, `ion mcp\|skills\|hooks` for agents (added off), and what ion refuses vs. only guesses ("ion is wary of this"). |
 | [routines.md](routines.md) | Routines: where they live, the schedule format, how the daemon runs them, Activity, the CLI. |
