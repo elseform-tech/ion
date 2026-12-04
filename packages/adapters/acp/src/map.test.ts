@@ -185,6 +185,21 @@ describe("a command step", () => {
     expect(done.at(-1)?.data).toMatchObject({ toolId: "b1", summary: "pnpm test" });
   });
 
+  it("keeps a structured command exit code without guessing it from the tool status", () => {
+    const st = s();
+    mapUpdate({ sessionUpdate: "tool_call", toolCallId: "b2", title: "bash", kind: "execute" }, st);
+    const done = mapUpdate(
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "b2",
+        status: "completed",
+        rawOutput: { output: "A test failed", exitCode: 1 },
+      },
+      st,
+    );
+    expect(done.at(-1)?.data).toMatchObject({ ok: true, exitCode: 1 });
+  });
+
   it("is summarized by its command when it comes with the start", () => {
     const st = s();
     const started = mapUpdate(

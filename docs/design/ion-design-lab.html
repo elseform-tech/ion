@@ -724,6 +724,17 @@ button.arow:hover{background:var(--hover)}
 .task .te{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums}
 .task .ib{grid-row:1/span 2;grid-column:2}
 .task:has(.tw) .ib{grid-row:1/span 3}
+.task-heading{display:flex;justify-content:space-between;align-items:center;min-width:0;gap:8px}
+.task-state{display:flex;align-items:center;gap:5px;font-size:11.5px;white-space:nowrap;color:var(--muted)}
+.task-state .lucide{width:13px;height:13px}
+.task-state .ion-spinner{display:block;width:11px;height:11px}
+.task .tm{flex-wrap:wrap}
+.task-ended{display:block}
+.task-ended summary{cursor:pointer;list-style:none}
+.task-ended summary::-webkit-details-marker{display:none}
+.task-ended[open] .task-chevron{transform:rotate(180deg)}
+.task-ended .tm{margin-top:6px;color:var(--muted);font-size:12px}
+.task-output{max-height:180px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0 0;padding:8px;border-radius:6px;background:var(--code);color:var(--muted);font:12px/1.5 var(--mono)}
 /* pin evidence */
 .pev{grid-column:1/-1;display:grid;gap:6px;margin-top:4px;padding:10px;border-radius:10px;background:var(--code);box-shadow:0 0 0 1px var(--line)}
 .pev pre{margin:0;font-family:var(--mono);font-size:11.5px;line-height:1.6;color:var(--muted);white-space:pre-wrap}
@@ -1458,10 +1469,6 @@ details a{color:var(--accent)}
 .scene-pane{overflow:auto;padding:12px}
 .scene-pane[hidden]{display:none}
 .scene-pane .worker-list{padding:0}
-.scene-task{margin-bottom:8px;padding:9px;border-radius:8px;background:var(--side)}
-.scene-task summary{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px}
-.scene-task p{font-size:12px;margin:6px 0 0}
-.scene-task pre{margin:8px 0 0;padding:8px;border-radius:6px;background:var(--code);white-space:pre-wrap;font:12px/1.5 var(--mono);color:var(--muted)}
 </style>
 
 <div class="wrap">
@@ -3156,18 +3163,19 @@ recordings_keep    = <span class="v">"30d"</span></pre>
           </div>
           <div class="scene-pane" id="scene-tasks" role="tabpanel" aria-labelledby="scene-tasks-tab" hidden>
             <div class="worker-head"><h3>Tasks</h3><small>1 running</small></div>
-            <details class="scene-task">
-              <summary><code>pnpm dev</code><span class="worker-state"><i class="spin" aria-hidden="true"></i>Running</span></summary>
-              <p>Port 5173 · 4m 12s elapsed</p>
-              <pre>Vite ready
-Local: http://localhost:5173/</pre>
-            </details>
-            <details class="scene-task" id="scene-finished-test" open>
-              <summary><code>pnpm test totals</code><span class="worker-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Finished</span></summary>
-              <p>Exit code 0 · 812ms</p>
-              <pre>src/cart/totals.test.ts
+            <div class="tasks">
+              <div class="task">
+                <div class="task-heading"><code class="tc">pnpm dev</code><span class="task-state"><i class="spin" aria-hidden="true"></i>Running</span></div>
+                <div class="tm"><span class="chip mono">PID 4242</span><span class="chip mono">:5173</span><span class="te">04:12</span></div>
+                <button class="ib" type="button" aria-label="Stop 4242" title="Stop"><i data-lucide="square" aria-hidden="true"></i></button>
+              </div>
+              <details class="task task-ended" id="scene-finished-test" open>
+                <summary class="task-heading"><code class="tc">pnpm test totals</code><span class="task-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Finished<i data-lucide="chevron-down" class="task-chevron" aria-hidden="true"></i></span></summary>
+                <div class="tm"><span>Exit code 0</span><span class="te">812ms</span></div>
+                <pre class="task-output">src/cart/totals.test.ts
 14 passed</pre>
-            </details>
+              </details>
+            </div>
           </div>
         </aside>
       </div>

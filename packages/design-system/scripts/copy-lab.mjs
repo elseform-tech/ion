@@ -50,11 +50,7 @@ const BLOCKS = [
   [".pinl{", ".pmenu .nb+.ck{", "pins, await (hidden), project menu search"],
   [".nic{", ".seg.sm button{", "notification icons; segmented control, small"],
   ["/* ===== media ===== */", ".aic{", "media: code blocks"],
-  [
-    ".inchat{",
-    ".task:has(.tw) .ib{",
-    "panel: in this chat (.inchat), its label (.lh2), media rows (.mrow); tasks",
-  ],
+  [".inchat{", ".task-output{", "panel: in this chat (.inchat), its label (.lh2), media rows (.mrow); tasks"],
   [".pins.mini{", ".pinh .ib{", "ions: needs strip, collapsed"],
   ["/* brain picker */", ".wsrc{", "brain picker; work"],
   ["/* suggestions: ", ".sugg .done .lucide{", "ions: suggestion cards"],
