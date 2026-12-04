@@ -5,13 +5,13 @@ import { Down } from "./Down.js";
 
 afterEach(cleanup);
 
-// Plan 21 final review (2026-11-28, I4): the packaged app doesn't include ion yet, so it can't start it; it said "Start
-// it with: ion daemon start" as if ion were there. A release build says so in one line, with how to get ion.
+// The installed app bundles ion; don't send its users to a development checkout.
 describe("Down", () => {
-  it("the packaged app says it doesn't include ion yet, and how to get it", () => {
+  it("the packaged app offers retry without asking for developer tools", () => {
     render(<Down onRetry={() => {}} packaged />);
-    expect(screen.getByText(/This app doesn't include ion yet/)).toBeTruthy();
-    expect(screen.getByText("pnpm install && pnpm build")).toBeTruthy();
+    expect(screen.getByText("ion couldn't start")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByText(/pnpm|daemon start/)).toBeNull();
   });
 
   it("elsewhere, how to start it", () => {

@@ -19,8 +19,8 @@ node apps/cli/dist/index.js projects add ~/code/my-app
 node apps/cli/dist/index.js ask "Explain the build" -p my-app --agent opencode
 ```
 
-The desktop app doesn't include ion yet: a packaged build can't start ion and says so. Build ion as above and
-start it (`daemon start`); a development build of the app (`pnpm --filter @ion/desktop tauri dev`) starts it for you.
+For development, `pnpm --filter @ion/desktop tauri dev` can start ion from the checkout.
+The [desktop packaging guide](docs/desktop-distribution.md) covers the self-contained Mac and Linux previews.
 
 ## Install a test app and try an update (macOS)
 
@@ -34,7 +34,7 @@ It creates and opens a disposable **ion Update Test** 0.1.0, then serves a real 
 over local HTTPS. Click the update icon above Settings and then Restart. Keep the terminal open;
 it prints a verification line when the installed bundle becomes 0.1.1. Pass `--no-open` to open the
 printed app yourself. The test uses its own app, data and throwaway keys, not your existing install.
-Ctrl-C stops the feed and the test daemon. See [the desktop README](apps/desktop/README.md#app-updates-macos)
+Ctrl-C stops the feed and the test daemon. See [the desktop README](apps/desktop/README.md#app-updates)
 for how a public release will work.
 
 ## Docs

@@ -5,7 +5,7 @@ import { type ConnState, type DaemonInfo, IonConnection } from "./connection.js"
 
 const inTauri = () => "__TAURI_INTERNALS__" in window;
 
-/** The packaged app (a Tauri release build): it doesn't include ion yet, so it can't start it (Plan 21 final review). */
+/** A packaged Tauri build, rather than a developer starting ion from a checkout. */
 export const packaged = (): boolean => inTauri() && import.meta.env.PROD;
 
 /**

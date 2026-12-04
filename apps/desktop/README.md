@@ -9,7 +9,7 @@ through `@ion/client/browser`, and it keeps nothing of its own (lint: no `node:*
   `ws://127.0.0.1:*` and nothing remote; fonts are bundled.
 - `src/connection.ts`: connects, shows "ion isn't running" while the daemon is down, tries again every 2 s, and
   reconnects when ion restarts (new port and token). A development build starts ion itself (Plan 21); the packaged
-  app doesn't include ion yet, so a release build says so on that screen, with how to get ion (`Down.tsx`).
+  package resolves its bundled Node runtime and daemon; development builds can still use the checkout.
 - `src/chats/`: the Chats screen, drawn with the design lab's own CSS and markup (`@ion/design-system/lab.css`).
   - `timeline.ts` (with `steps.ts`) turns a chat's events into what it shows (pure, tested).
   - `live.ts` keeps the sidebar's lists live; `Sidebar` and `ProjectMenu` are the lab's sidebar (Needs you,
@@ -46,7 +46,9 @@ pnpm --filter @ion/desktop dev             # or the UI alone in a browser, dev b
 
 Tests: `pnpm vitest run apps/desktop` (React parts run in jsdom), `cargo test` in `src-tauri`.
 
-## App updates (macOS)
+## App updates
+
+See the [desktop packaging guide](../../docs/desktop-distribution.md) for installer and release tasks.
 
 When a new version is available, the left rail shows **Update ion** directly above Settings. Click it
 to download and install; the rail shows the percentage when the server provides the size. Restart

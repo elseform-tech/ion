@@ -43,6 +43,11 @@ fn percent(received: u64, total: Option<u64>) -> Option<u8> {
 }
 
 async fn offered(app: &AppHandle) -> Result<Option<Update>, String> {
+    // A native Linux package is updated by its package manager, not overwritten by the app.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("APPIMAGE").is_none() {
+        return Ok(None);
+    }
     let Some(key) = option_env!("ION_UPDATER_PUBLIC_KEY").filter(|key| !key.trim().is_empty())
     else {
         return Ok(None);
