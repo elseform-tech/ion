@@ -27,6 +27,7 @@ import { IonAvatar } from "./IonAvatar.js";
 /** What changes Activity: a routine running, a thread starting or ending. */
 const ACTIVITY_CHANGE = new Set<string>([
   EV.routineRan,
+  EV.routineUndone,
   EV.chatCreated,
   EV.runStarted,
   EV.runFinished,

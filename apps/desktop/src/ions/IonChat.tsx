@@ -11,13 +11,14 @@ import {
 import { useEffect, useState } from "react";
 import { IonAvatar } from "./IonAvatar.js";
 import { IonHead } from "./IonHead.js";
-import { type IonItem, ionTimeline, latestThread } from "./ionTimeline.js";
+import { type IonItem, ionTimeline, latestThread, type UndoOutcome } from "./ionTimeline.js";
 import { Markdown } from "../chats/Message.js";
 import { PickedText } from "../chats/PickChips.js";
 import { IonBox } from "./IonBox.js";
 import { WorkBlock } from "../chats/Work.js";
 import { QuestionCard } from "./QuestionCard.js";
 import { RoutinePanel } from "./RoutinePanel.js";
+import { SavedRoutine } from "./SavedRoutine.js";
 import { SuggestionCard } from "./SuggestionCard.js";
 import { ThreadLines, ThreadPeek } from "./ThreadLine.js";
 import { projectName } from "../projectName.js";
@@ -70,6 +71,7 @@ type CardProps = {
   /** A suggestion card's recorded answer, when you've given it. */
   answered?: boolean;
   muted?: true;
+  undo?: UndoOutcome;
 };
 
 /** What needs you, pinned atop ion chief's chat (the lab's): one quiet line until you open it. */
@@ -220,6 +222,16 @@ function Card(p: CardProps) {
   if (p.card.kind === "suggest") return <Suggest {...p} card={p.card} />;
   if (p.card.kind === "confirm") return <Confirm {...p} card={p.card} />;
   if (p.card.kind === "question") return <QuestionCard {...p} needs={p.waiting ?? p.needs} card={p.card} />;
+  if (p.card.kind === "routineSaved")
+    return (
+      <SavedRoutine
+        key={p.card.undoId}
+        card={p.card}
+        client={p.client}
+        ionId={p.ion.ionId}
+        outcome={p.undo}
+      />
+    );
   if (p.card.kind === "routine" || p.card.kind === "stalled" || p.card.kind === "todo")
     return <SuggestionCard {...p} card={p.card} />;
   return (
@@ -232,6 +244,7 @@ function Card(p: CardProps) {
 
 const ownWords = (c?: IonCard) =>
   c?.kind === "routine" ||
+  c?.kind === "routineSaved" ||
   c?.kind === "stalled" ||
   c?.kind === "todo" ||
   c?.kind === "confirm" ||
@@ -260,6 +273,7 @@ function IonLine({ m, last, ...p }: LineProps) {
             card={m.card}
             {...(m.answered !== undefined ? { answered: m.answered } : {})}
             {...(m.muted ? { muted: m.muted } : {})}
+            {...(m.undo ? { undo: m.undo } : {})}
           />
         )}
         {w?.ended && <WorkBlock w={w} />}

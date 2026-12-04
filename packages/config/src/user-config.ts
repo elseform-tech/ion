@@ -34,6 +34,8 @@ export const RoutineSchedule = z.union([
 /** A project's profile is a line or two (what ion chief reads to know what a project is): at most this long. */
 export const PROFILE_CHARS = 300;
 
+const RoutineUndo = z.object({ id: z.uuid(), ionId: z.string().min(1), version: z.string().min(1) });
+
 // Loose, as a project is: a key you added by hand (or a newer ion did) survives a save.
 const Routine = z.looseObject({
   id: z.string().min(1).max(64),
@@ -48,6 +50,7 @@ const Routine = z.looseObject({
   effort: Effort.optional(),
   /** The due time (ISO) of the one run you skipped. */
   skip: z.string().optional(),
+  ionUndo: RoutineUndo.optional(),
 });
 
 const IonRoutine = z.object({
@@ -57,6 +60,7 @@ const IonRoutine = z.object({
   text: z.string().trim().min(1).max(300),
   nextAt: z.iso.datetime(),
   repeat: z.string().regex(WHEN).optional(),
+  ionUndo: RoutineUndo.optional(),
 });
 
 const Project = z.looseObject({

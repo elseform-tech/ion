@@ -10,6 +10,7 @@ import {
 import { type EffortLevel, nextRun, oneTimeOf, type RoutinePatch as PatchArgs } from "@ion/schema";
 import { activityOf } from "../scheduler/activity.js";
 import { listIonRoutines, saveIonRoutine, stopIonRoutine } from "../scheduler/ion-routines.js";
+import { undoRoutine } from "../scheduler/routine-undo.js";
 import { z } from "zod";
 import type { Handlers } from "./commands.js";
 import { UserError } from "./errors.js";
@@ -33,6 +34,7 @@ const saveArgs = z.object({
   when: z.string().min(1).max(32),
 });
 const stopArgs = z.object({ ionId, routineId });
+const undoArgs = z.object({ ionId, undoId: z.uuid() });
 
 /** Your patch as config fields: skip becomes the time of the next run (the one skipped), or none. */
 function fieldsOf(a: PatchArgs, configFile: string): RoutinePatch {
@@ -77,6 +79,7 @@ export const routineHandlers: Pick<
   | "routine.list"
   | "routine.save"
   | "routine.stop"
+  | "routine.undo"
   | "routine.run"
   | "routines.pause"
   | "activity.list"
@@ -107,6 +110,11 @@ export const routineHandlers: Pick<
   "routine.stop": (a, ctx) => {
     const data = stopArgs.parse(a);
     stopIonRoutine({ configFile: ctx.configFile, owner: data.ionId }, data.routineId);
+    return { ok: true };
+  },
+  "routine.undo": (a, ctx) => {
+    const { ionId, undoId } = undoArgs.parse(a);
+    undoRoutine(ctx, ionId, undoId);
     return { ok: true };
   },
   "routine.run": (a, ctx) => ctx.routines.run(String(a.projectId ?? ""), String(a.routineId ?? "")),

@@ -35,6 +35,7 @@ import { DREAM_ION } from "../memory/dream-rules.js";
 import { ionCaller, ionMemory, leastIonMemory } from "../memory/switch.js";
 import { type Deps, needsData, SEARCH_MAX, searchData } from "./tools.js";
 import { registerIonRoutines } from "./ion-routines.js";
+import { noteRoutineSaved } from "../scheduler/routine-undo.js";
 
 /** Skills and servers a thread starts with, by name (the user, 2026-11-21: "/" and "@" for ions too). */
 /**
@@ -132,6 +133,7 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
     hold: d.holdRoutine,
     authorize: (projectId, request, brief) =>
       d.checkRoutineBrief?.(scope.ionId, projectId, request, brief) ?? null,
+    created: (schedule) => noteRoutineSaved(d.store, schedule),
   });
   threadTool(server, ion);
   usageTool(server, d.usage);

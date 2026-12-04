@@ -1,11 +1,16 @@
 import { DEFAULT_PROJECT, type IonRoutineEntry, type UserConfig } from "@ion/config";
-import { EV, nextRun } from "@ion/schema";
+import { EV, nextRun, whenLabel } from "@ion/schema";
+import { whenOf } from "../mcp/when.js";
 import { quietNow } from "../notify/clock.js";
 import type { EventStore } from "../store/index.js";
 
 export function withIonRoutines(config: UserConfig, entries: IonRoutineEntry[]): UserConfig {
   return { ...config, routines: { paused: false, ...config.routines, entries } };
 }
+
+export const localTime = (date: Date) => whenOf(date.toISOString(), date).slice(0, 16);
+export const reminderLabel = (r: IonRoutineEntry) =>
+  r.repeat ? whenLabel(r.repeat) : localTime(new Date(r.nextAt));
 
 /** A slot has distinct durable events for the chat and notification, so retrying a save can't repeat either. */
 function deliver(store: EventStore, r: IonRoutineEntry): void {
