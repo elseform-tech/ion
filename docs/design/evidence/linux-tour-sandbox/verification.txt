@@ -29,3 +29,14 @@ Installed synthetic plugins: tour-kit and commit-guard
 
 The cloud image lacks secret-tool. The tour used a temporary secret-tool fixture
 restricted to its own disposable vault key. No real agent was asked to run.
+
+Final CLI fixture check
+- The stand-in agent now records a version probe and the helper records startup readiness.
+- The full suite verified the live helper stopped with its daemon.
+
+$ pnpm check && pnpm build
+Check: 40 successful, 40 total
+Daemon: 2074 passed
+CLI: 124 passed, including the shutdown fixture
+Code health: no metric got worse
+Build: 13 successful, 13 total

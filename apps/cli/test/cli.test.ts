@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { killUnder, processesUnder } from "@ion/test-temp/procs";
 
 const BIN = fileURLToPath(new URL("../dist/index.js", import.meta.url));
@@ -324,25 +324,51 @@ describe("ion cli", { timeout: 20_000 }, () => {
     expect(isIonDaemon(pid!) && alive(pid!)).toBe(false);
   });
 
-  // 2026-11-23: `opencode acp` and grok children (and what they start: servers, tools) outlived their daemons. Here a
-  // stand-in opencode that starts a helper of its own, which nothing else ever stops.
+  // 2026-11-23: agents and their helpers outlived the daemon. Cloud CI later failed to observe the helper before
+  // shutdown. Keep the stand-in executable outside ion's denied home and wait for its helper to report readiness.
   it("the agents ion started, and what they started, stop with it", async () => {
-    const bin = join(home, "bin");
-    mkdirSync(bin);
-    const helper = `${process.execPath} -e 'setTimeout(() => {}, 300_000)' agent-helper`;
+    const fixture = mkdtempSync(join(tmpdir(), "ion-cli-agent-"));
+    const helper = join(fixture, "agent-helper.cjs");
+    const version = join(fixture, "version-probed");
+    const ready = join(fixture, "helper-ready");
     writeFileSync(
-      join(bin, "opencode"),
-      `#!/bin/sh\n[ "$1" = --version ] && { echo 1.2.3; exit 0; }\n${helper} &\nexec ${process.execPath} -e 'setTimeout(() => {}, 300_000)'\n`,
+      helper,
+      `require("node:fs").writeFileSync(${JSON.stringify(ready)}, "ready");
+setTimeout(() => {}, 300_000);
+`,
+    );
+    writeFileSync(
+      join(fixture, "grok"),
+      `#!/usr/bin/env node
+if (process.argv.includes("--version")) {
+  require("node:fs").writeFileSync(${JSON.stringify(version)}, "ready");
+  console.log("1.2.3");
+  process.exit(0);
+}
+require("node:child_process").spawn(process.execPath, [${JSON.stringify(helper)}], {
+  argv0: "ion-agent-helper",
+  env: { ...process.env, ION_CLI_HELPER_FIXTURE: ${JSON.stringify(fixture)} },
+  stdio: "ignore",
+});
+setTimeout(() => {}, 300_000);
+`,
       { mode: 0o755 },
     );
-    expect((await ionWith({ ION_AGENTS_PATH: bin }, "daemon", "start")).out).toBe("Started");
-    const helpers = () => processesUnder(home).filter((p) => p.command.includes("agent-helper"));
-    for (let i = 0; i < 100 && helpers().length === 0; i++) await new Promise((r) => setTimeout(r, 100));
-    expect(helpers().length).toBeGreaterThan(0);
-    expect((await ion("daemon", "stop")).out).toBe("Stopped");
-    for (let i = 0; i < 50 && helpers().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
-    expect(helpers()).toEqual([]);
-  });
+    try {
+      expect((await ionWith({ ION_AGENTS_PATH: fixture }, "daemon", "start")).out).toBe("Started");
+      await vi.waitFor(() => expect(existsSync(version), "agent version checked").toBe(true), {
+        timeout: 5000,
+      });
+      await vi.waitFor(() => expect(existsSync(ready), "helper started").toBe(true), { timeout: 15_000 });
+      // The helper signals readiness. The process scan observes its host PID even in a separate PID namespace.
+      const helpers = () => processesUnder(fixture).filter((p) => p.command.includes("ion-agent-helper"));
+      expect(helpers()).not.toEqual([]);
+      expect((await ion("daemon", "stop")).out).toBe("Stopped");
+      await vi.waitFor(() => expect(helpers()).toEqual([]), { timeout: 5000, interval: 100 });
+    } finally {
+      killUnder(fixture);
+    }
+  }, 60_000);
 
   // 2026-11-28: `pnpm check` started the real claude (`claude auth status`), opencode (`opencode acp`) and grok
   // (`grok agent stdio`): a test daemon's sign-in and model checks found your agents on PATH. Here stand-ins on PATH,
