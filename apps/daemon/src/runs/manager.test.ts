@@ -17,6 +17,7 @@ import { serversFor } from "../tools/run-servers.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { allViews } from "../views/index.js";
+import { MCP_GROUPS } from "../workspace/server-groups.js";
 import { RunManager } from "./manager.js";
 
 /** How often a fake harness was asked whether it's installed. */
@@ -801,18 +802,20 @@ describe("your MCP servers in a chat's runs", () => {
         method: "tools/call",
         params: { name: "whoami", arguments: {} },
       })) as { result: { content: { text: string }[] } };
-      const me = JSON.parse(who.result.content[0]!.text) as {
-        ppid: number;
-        pid: number;
-        env: Record<string, string>;
-      };
-      expect(me.ppid).toBe(process.pid);
+      const me = JSON.parse(who.result.content[0]!.text) as { env: Record<string, string> };
+      // Cloud handoff, 2026-12-04: bubblewrap gives the server a private PID namespace. Check the
+      // host-side launcher recorded by the daemon to verify who started it and when its group ends.
+      const groups = JSON.parse(readFileSync(join(dataDir, MCP_GROUPS), "utf8")) as { pgid: number }[];
+      expect(groups).toHaveLength(1);
+      const { pgid } = groups[0]!;
+      const parent = execFileSync("ps", ["-o", "ppid=", "-p", String(pgid)], { encoding: "utf8" });
+      expect(Number(parent)).toBe(process.pid);
       expect(me.env.TINY_KEY).toBe("key-secret-3b");
       await runs.stopChat(store.read({ runId })[0]!.chatId!);
       await finished(runId);
       // PR A verification, 2026-11-21: on a loaded machine the server's exit lands just after the run's end event
       // (pnpm check failed twice this way); it must be gone within a few seconds.
-      await vi.waitFor(() => expect(() => process.kill(me.pid, 0)).toThrow(), { timeout: 5000 });
+      await vi.waitFor(() => expect(() => process.kill(-pgid, 0)).toThrow(), { timeout: 5000 });
     } finally {
       delete process.env.TINY_TEST_KEY_3B;
     }

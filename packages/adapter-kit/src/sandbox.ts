@@ -278,8 +278,8 @@ function writeLimits(p: SandboxPaths, write: string[], noWrite: string[], m: str
 }
 
 /**
- * bubblewrap's arguments for a run (before the command): the whole filesystem as it is, an empty folder over each
- * of ion's, the run's own paths bound back (read-only or writable), the agent's config read-only. Not `--ro-bind /
+ * bubblewrap's arguments for a run (before the command): the whole filesystem as it is, ion's directories and
+ * files masked, the run's own paths bound back (read-only or writable), the agent's config read-only. Not `--ro-bind /
  * /`: a read-only root would stop agents writing their own sessions, caches and temp files, which stay as they are.
  * Its own process list (`--unshare-pid`, a fresh /proc): `/proc/<ion's pid>/root` would reach the real folders.
  * Its own session (no TIOCSTI into the terminal), its own /dev/shm, and no D-Bus session socket (task review,
@@ -293,13 +293,21 @@ export function bwrapArgs(p: SandboxPaths, env: NodeJS.ProcessEnv = process.env)
     ...(p.noNetwork ? ["--unshare-net"] : []),
   ];
   // Each path is its own argument (no shell reads them); one with a NUL or a line break is refused (CodeQL, PR #25).
-  if (env.XDG_RUNTIME_DIR) args.push("--tmpfs", checked(join(env.XDG_RUNTIME_DIR, "bus")));
+  const mask = env.XDG_RUNTIME_DIR ? [join(env.XDG_RUNTIME_DIR, "bus"), ...p.deny] : p.deny;
   const deny = allForms(p.deny);
-  for (const d of deny) args.push("--tmpfs", d);
+  for (const d of new Set(mask.map((path) => checked(realForms(checked(path)).at(-1)!))))
+    args.push(...bwrapMask(d));
   for (const r of letThrough(p.read, deny)) args.push("--ro-bind-try", r, r);
   for (const w of p.readOnly ? [] : letThrough(p.write, deny)) args.push("--bind-try", w, w);
   for (const n of allForms(p.noWrite)) args.push("--ro-bind-try", n, n);
   return args;
+}
+
+/** Mount only at the resolved path: an existing file or socket can't take a directory mount. */
+function bwrapMask(path: string): string[] {
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  if (entry?.isSymbolicLink()) throw new Error(`ion: can't mask an unresolved sandbox path: ${path}`);
+  return !entry || entry.isDirectory() ? ["--tmpfs", path] : ["--ro-bind", "/dev/null", path];
 }
 
 /** The rules files this process wrote, removed when it ends. */

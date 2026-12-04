@@ -1,0 +1,42 @@
+Linux cloud worktree based on f5bfb60.
+Bubblewrap 0.12.0, Git 2.56.1, Node 24.22.3, pnpm 10.34.9.
+
+Before the fixes
+- The existing config-file path was passed to bubblewrap as a tmpfs mount.
+- The new worktree fixture failed with "The chat's worktree isn't as ion made it".
+  Git created the directory inside bubblewrap's temporary mount because the host path
+  did not yet exist.
+
+After the fixes
+$ pnpm exec turbo run build --filter='@ion/cli...' --filter='@ion/desktop...' --concurrency=2
+Tasks:    13 successful, 13 total
+
+$ pnpm exec tsc -b apps/daemon
+$ pnpm exec vitest run packages/adapter-kit/src/sandbox.test.ts apps/daemon/src/workspace/worktrees.test.ts
+Test Files  2 passed (2)
+     Tests  50 passed | 14 skipped (64)
+
+$ pnpm exec vitest run apps/daemon/src/api/server.test.ts -t "keeps the MCP file usable"
+Test Files  1 passed (1)
+     Tests  1 passed | 43 skipped (44)
+
+$ ION_TOUR_HOME=<isolated synthetic home> ION_TOUR_APP=http://127.0.0.1:15821 scripts/tour.sh
+Tour HTTP status: 200
+Host worktree directories: 21
+Installed synthetic plugins: tour-kit and commit-guard
+1440 × 900: both visible in Settings → Tools → Plugins
+900 × 700: both visible in Settings → Tools → Plugins
+
+The cloud image lacks secret-tool. The tour used a temporary secret-tool fixture
+restricted to its own disposable vault key. No real agent was asked to run.
+
+Final CLI fixture check
+- The stand-in agent now records a version probe and the helper records startup readiness.
+- The full suite verified the live helper stopped with its daemon.
+
+$ pnpm check && pnpm build
+Check: 40 successful, 40 total
+Daemon: 2074 passed
+CLI: 124 passed, including the shutdown fixture
+Code health: no metric got worse
+Build: 13 successful, 13 total
