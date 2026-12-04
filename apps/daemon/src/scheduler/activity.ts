@@ -47,7 +47,7 @@ function upcomingReminders(
   return entries
     .filter((r) => names.has(r.owner))
     .map((r) => ({
-      does: "remind",
+      does: r.does,
       projectId: r.owner,
       routineId: r.id,
       name: r.text,
@@ -62,8 +62,14 @@ function upcomingReminders(
 
 function delivered(store: EventStore, names: Map<string, string>, since: Date): RecentRun[] {
   return store.read({ types: [EV.routineRan], since: since.toISOString() }).flatMap((e) => {
-    const { does, projectId, name } = e.data as { does?: string; projectId: string; name: string };
-    if (does !== "remind" || !names.has(projectId)) return [];
+    const { does, projectId, name, why } = e.data as {
+      does?: "remind" | "report";
+      projectId: string;
+      name: string;
+      why?: string;
+    };
+    if (!does || !names.has(projectId)) return [];
+    const reportOutcome = why ? "failed" : "done";
     return [
       {
         runId: e.id,
@@ -72,7 +78,7 @@ function delivered(store: EventStore, names: Map<string, string>, since: Date): 
         projectId,
         ion: nameOf(names, projectId),
         routine: null,
-        status: "reminded",
+        status: does === "remind" ? "reminded" : reportOutcome,
         costUsd: null,
         at: e.ts,
       },

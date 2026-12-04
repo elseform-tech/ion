@@ -54,7 +54,46 @@ export type RoutineAccess = {
   request?: string;
   hold?: (projectId: string, id: string) => void;
   authorize?: (projectId: string, request: string, brief: string) => string | null;
+  authorizeReport?: (request: string, text: string, when: string) => string | null;
 };
+
+export function requireReportAuthority(
+  access: RoutineAccess,
+  input: { owner: string; text: string; when: string },
+): void {
+  if (input.owner !== access.owner) throw new UserError("Ask that ion in its own chat");
+  if (!access.request?.trim() || !access.authorizeReport)
+    throw new UserError("Ask the user to confirm this report and schedule first.");
+  const why = access.authorizeReport(access.request, input.text, input.when);
+  if (why) throw new UserError(why);
+}
+
+/** Expected slots in a week. A one-time entry has no recurring slots. */
+function frequency(repeat: string | undefined): number {
+  const schedule = parseWhen(repeat ?? "");
+  switch (schedule?.kind) {
+    case "hours":
+      return 7 * Math.ceil(24 / schedule.every);
+    case "daily":
+      return 7;
+    case "weekdays":
+      return 5;
+    case "weekly":
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+function checkReportExpansion(
+  access: RoutineAccess,
+  old: IonRoutineEntry | undefined,
+  when: string,
+  repeat: string | undefined,
+): void {
+  if (old?.does === "report" && access.authorizeReport && frequency(repeat) > frequency(old.repeat))
+    requireReportAuthority(access, { owner: old.owner, text: old.text, when });
+}
 
 function routinesFor(access: RoutineAccess) {
   const { config, error } = loadUserConfig(access.configFile);
@@ -127,20 +166,23 @@ function sameDue(
 export function saveIonRoutine(
   access: RoutineAccess,
   input: { routineId?: string; text?: string; when: string },
+  does: IonRoutineEntry["does"] = "remind",
 ): IonRoutineEntry {
   const state = routinesFor(access);
   const old = input.routineId ? state.find(input.routineId) : undefined;
   const dates = schedule(input.when, new Date());
   const text = reminderText(input.text ?? old?.text);
   const owner = old?.owner ?? access.owner;
+  const kind = old?.does ?? does;
+  checkReportExpansion(access, old, input.when, dates.repeat);
   if (!old) {
     const duplicate = state.all.find(
-      (r) => r.owner === owner && r.text === text && sameDue(r, dates, input.when),
+      (r) => r.owner === owner && r.does === kind && r.text === text && sameDue(r, dates, input.when),
     );
     if (duplicate) return duplicate;
   }
   const id = old?.id ?? `routine_${randomUUID().replaceAll("-", "")}`;
-  const r = { id, owner, text, does: "remind" as const, ...dates };
+  const r = { id, owner, text, does: kind, ...dates };
   state.save(old ? state.all.map((entry) => (entry.id === id ? r : entry)) : [...state.all, r]);
   return r;
 }

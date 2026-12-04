@@ -10,8 +10,9 @@ import {
 import { type EffortLevel, nextRun, oneTimeOf, type RoutinePatch as PatchArgs } from "@ion/schema";
 import { activityOf } from "../scheduler/activity.js";
 import { listIonRoutines, saveIonRoutine, stopIonRoutine } from "../scheduler/ion-routines.js";
+import { Routines } from "../scheduler/routines.js";
 import { z } from "zod";
-import type { Handlers } from "./commands.js";
+import type { Ctx, Handlers } from "./commands.js";
 import { UserError } from "./errors.js";
 import { changeConfig } from "./settings.js";
 
@@ -33,6 +34,10 @@ const saveArgs = z.object({
   when: z.string().min(1).max(32),
 });
 const stopArgs = z.object({ ionId, routineId });
+
+export function routinesOf({ ions, ...deps }: Pick<Ctx, "store" | "db" | "configFile" | "ions">): Routines {
+  return new Routines({ ...deps, start: ions.routine.bind(ions), report: ions.scheduledReport.bind(ions) });
+}
 
 /** Your patch as config fields: skip becomes the time of the next run (the one skipped), or none. */
 function fieldsOf(a: PatchArgs, configFile: string): RoutinePatch {

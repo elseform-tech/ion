@@ -11,6 +11,7 @@ import { UserError } from "../api/errors.js";
 import type { Db, EventStore } from "../store/index.js";
 import { routinesView } from "../views/routines.js";
 import { deliverReminders } from "./requested-reminders.js";
+import { deliverReports } from "./scheduled-reports.js";
 
 /** How often ion looks for a routine that's due. */
 const TICK_MS = 60_000;
@@ -53,14 +54,27 @@ export class Routines {
   /** A routine that never ran waits for its first slot after ion started. */
   private readonly bootedAt = Date.now();
   private ticking = false;
+  private reporting = false;
+  private stopped = false;
 
-  constructor(private readonly d: { store: EventStore; db: Db; configFile: string; start: StartThread }) {}
+  constructor(
+    private readonly d: {
+      store: EventStore;
+      db: Db;
+      configFile: string;
+      start: StartThread;
+      report?: (owner: string, text: string) => Promise<{ why?: string }>;
+    },
+  ) {}
 
   /** Looks now (a run missed while ion was stopped goes now), then every minute. Returns stop. */
   start(): () => void {
     const timer = setInterval(() => void this.tick(), TICK_MS);
     void this.tick();
-    return () => clearInterval(timer);
+    return () => {
+      this.stopped = true;
+      clearInterval(timer);
+    };
   }
 
   /** After you add, change or turn on a routine (no `routineId`: every one, after pause all): no catching up. */
@@ -73,9 +87,15 @@ export class Routines {
   }
 
   async tick(): Promise<void> {
+    if (this.stopped) return;
     const now = new Date();
     const { config, error } = loadUserConfig(this.d.configFile);
-    if (!error) this.remind(config, now);
+    if (error) return;
+    this.remind(config, now);
+    await Promise.all([this.tickWork(config, now), this.tickReports()]);
+  }
+
+  private async tickWork(config: UserConfig, now: Date): Promise<void> {
     if (this.ticking) return;
     this.ticking = true;
     try {
@@ -83,6 +103,19 @@ export class Routines {
         for (const r of p.routines ?? []) await this.due(p.id, r, now);
     } finally {
       this.ticking = false;
+    }
+  }
+
+  private async tickReports(): Promise<void> {
+    const report = this.d.report;
+    if (!report || this.reporting) return;
+    this.reporting = true;
+    try {
+      await deliverReports({ ...this.d, report }, () => !this.stopped);
+    } catch (error) {
+      console.warn("ion couldn't deliver a scheduled report:", error);
+    } finally {
+      this.reporting = false;
     }
   }
 
