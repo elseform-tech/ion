@@ -47,6 +47,7 @@ export const DAEMON_EVENT_TYPES = [
   "checks.finished",
   "routine.proposed",
   "routine.ran",
+  "routine.cursor",
   "briefing.written",
   "signal.raised",
   "proposal.made",
@@ -112,6 +113,7 @@ export const EV = {
   checksFinished: "checks.finished",
   routineProposed: "routine.proposed",
   routineRan: "routine.ran",
+  routineCursor: "routine.cursor",
   briefingWritten: "briefing.written",
   signalRaised: "signal.raised",
   proposalMade: "proposal.made",
@@ -353,6 +355,15 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     chatId: z.string().optional(),
     why: z.string().optional(),
     skipped: z.literal(true).optional(),
+    sourceEventId: z.string().optional(),
+  }),
+  /** The latest event seen by an event-triggered routine, and when it last claimed work. */
+  "routine.cursor": z.object({
+    projectId: z.string(),
+    routineId: z.string(),
+    when: z.string(),
+    afterId: z.string().nullable(),
+    attemptedAt: z.iso.datetime().nullable(),
   }),
   /**
    * A system notification (on the "notify" stream): the project's name (or "ion"), what it's about in a line, and

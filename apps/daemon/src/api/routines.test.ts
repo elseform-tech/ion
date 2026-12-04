@@ -110,6 +110,24 @@ describe("routines and activity", () => {
     ).rejects.toThrow("Unknown routine: morning-check");
   });
 
+  it("sets a project trigger without assigning a due time", async () => {
+    await client.call("routine.add", {
+      projectId: "app",
+      name: "Inspect failures",
+      when: "on chat-failed",
+      text: "Summarize why the test failed.",
+    });
+    expect((await client.call("activity.list", {})).upcoming[0]).toMatchObject({
+      routineId: "inspect-failures",
+      when: "on chat-failed",
+      next: null,
+      on: true,
+    });
+    await expect(
+      client.call("routine.update", { projectId: "app", routineId: "inspect-failures", skip: true }),
+    ).rejects.toThrow("Pause this routine to hold its events");
+  });
+
   // Review, 2026-11-19: routine.update wrote any field it was sent into your config.
   it("changes only a routine's own fields", async () => {
     await add();
