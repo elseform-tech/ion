@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createAcpState, mapUpdate } from "./map.js";
 
 // The files under /repo are there already (made-up paths: nothing is read).
-const s = () => createAcpState(["/repo"], () => true);
+const s = () => createAcpState(["/repo"], { exists: () => true });
 
 describe("mapUpdate", () => {
   it("message and thought chunks", () => {

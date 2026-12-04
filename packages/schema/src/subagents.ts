@@ -13,12 +13,14 @@ export const subagentUpdate = z.discriminatedUnion("phase", [
     name: z.string().min(1),
     task: z.string().min(1).max(SUBAGENT_TASK_MAX),
     harness: z.string().min(1),
+    /** The native tool call, when the agent reports a trustworthy correlation ID. */
+    toolId: id.optional(),
   }),
   z.strictObject({ id, phase: z.literal("model"), model: z.string().min(1) }),
   z.strictObject({
     id,
     phase: z.literal("finished"),
-    status: z.enum(["done", "failed", "interrupted"]),
+    status: z.enum(["done", "failed", "interrupted", "unknown"]),
     findings: z.string().max(SUBAGENT_FINDINGS_MAX).optional(),
     reason: z.string().max(SUBAGENT_REASON_MAX).optional(),
     responseId: z

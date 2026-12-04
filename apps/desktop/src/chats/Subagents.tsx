@@ -2,6 +2,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   CircleCheck,
+  CircleHelp,
   CircleX,
   Square,
   Spinner,
@@ -57,6 +58,7 @@ const STATUS: Record<SubagentRun["status"], { label: string; icon: LucideIcon | 
   done: { label: "Done", icon: CircleCheck },
   failed: { label: "Failed", icon: CircleX },
   interrupted: { label: "Stopped", icon: Square },
+  unknown: { label: "Unknown", icon: CircleHelp },
 };
 
 function Elapsed({ started, ended }: { started: string; ended?: string | undefined }) {
@@ -91,7 +93,7 @@ function WorkerDetails({ worker: w }: { worker: SubagentRun }) {
           <dd>{w.reason}</dd>
         </>
       )}
-      <dt>Elapsed</dt>
+      <dt>{w.status === "unknown" ? "Observed for" : "Elapsed"}</dt>
       <dd>
         <Elapsed started={w.started} ended={w.ended} />
       </dd>

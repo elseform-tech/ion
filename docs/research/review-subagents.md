@@ -79,6 +79,18 @@ and drops the file's `model` and `tools`. Never on an ion's turn.
 | opencode | inline `agent.<name>` (`mode: subagent`), called by its `task` tool | edit, shell, web, task and to-dos denied; no shell at all, since opencode's globs match the whole line (`git diff; rm -rf x` passed `git diff*`; commit security review, 2026-11-30) |
 | Codex, and every agent | ion's `subagent` tool on ion's MCP server (its description lists the subagents on, as labelled data, each description capped at 200 characters) | a short run of ion's: on the chat's agent and model, in the chat's folder, the run sandbox with that folder read-only (it doesn't start where the computer has a sandbox the agent can't take), ion's gate allowing only reads inside the folder (a chained or hidden command refused), no MCP server so no nesting, 5 minutes and $0.50 at most; its answer goes back as data, what it spent counts as the chat run's, one line in the daemon's log per run |
 
+## Native subagent visibility
+
+| Agent | Signals used | Limits |
+|---|---|---|
+| opencode | ACP Task calls identified by the `think` kind, with start and completion paired by call ID. The completion metadata can give the resolved child model. | An explicit background dispatch or promoted call shows Unknown after the last observation. |
+| Grok Build | The ACP `spawn_subagent` call. Only `run_in_background: false` identifies a blocking call. | A default background spawn only acknowledges dispatch. The row shows Unknown after that acknowledgment. The model stays unreported. |
+| Claude Code | The Agent SDK's structured `task_started` and `task_notification` frames, by task and execution ID. The SDK's terminal notification supplies the summary. | The model stays unreported. A notification after the parent stream closes is outside the visible run. |
+
+ion shows **Unknown** if a native subagent was observed but no terminal state arrived. A tool result that only acknowledges
+a background dispatch does not count as a completed subagent. Native telemetry does not replace the results ion
+records for its own subagent tool. [Walkthrough and provider references](../design/evidence/native-subagents/walkthrough.md)
+
 ## Live checks (2026-11-30, fresh ion home, made-up `shop` repo)
 
 - **opencode** (`deepseek-v4.1-flash`), asked to add `searchOrders` and "have the code reviewer subagent review your
