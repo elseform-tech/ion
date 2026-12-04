@@ -30,6 +30,7 @@ const LONG =
   "This conversation grew long, so it goes on in a new session: the summary above is what came before.";
 const EACH =
   "Each of your turns is a new session: the summary above is what came before in this conversation.";
+const SWITCH = "This turn is on another agent. The summary above is the conversation so far.";
 
 type Deps = { db: Db; store: EventStore; memory?: MemoryFiles };
 type Scope = Pick<IonScope, "ionId" | "projects" | "memory">;
@@ -207,13 +208,14 @@ export function goOn(
   t: { sizes: SessionSizes; d: Deps; fresh: boolean },
   scope: Scope,
   text: string,
-  last: string | undefined,
+  last: string | null | undefined,
 ): { resume?: string; text: string } {
   // An agent whose lean start keeps nothing (security scan, 2026-11-28): never resumed; told what ion recorded.
-  if (t.fresh) {
+  if (t.fresh || last === null) {
     // The ion's chat read once a turn (final review, Minor 2); nothing said before: no summary.
     const said = lastMessages(t.d.store, scope.ionId, text);
-    return { text: (said.length ? ionSummary(t.d, scope, { said, why: EACH }) : "") + text };
+    const why = last === null ? SWITCH : EACH;
+    return { text: (said.length ? ionSummary(t.d, scope, { said, why }) : "") + text };
   }
   if (!last || !t.sizes.long(scope.ionId, last)) return { ...(last ? { resume: last } : {}), text };
   return { text: ionSummary(t.d, scope, { said: lastMessages(t.d.store, scope.ionId, text) }) + text };

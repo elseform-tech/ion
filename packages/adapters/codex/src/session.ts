@@ -12,7 +12,7 @@ import {
   type StartOpts,
 } from "@ion/adapter-kit";
 import { EV, type UsageWindow } from "@ion/schema";
-import { cantUse, type Connection, effortOf, SIGNED_OUT } from "./connection.js";
+import { cantUse, type Connection, effortOf, modelUnavailable, SIGNED_OUT } from "./connection.js";
 import { unwrapShell } from "./gate.js";
 import {
   type CodexState,
@@ -43,9 +43,6 @@ function limitOf(windows: UsageWindow[] | null): { resetsAt?: string } {
   return full.length ? { resetsAt: full.sort().at(-1)! } : {};
 }
 
-/** Codex 0.153.2 on a ChatGPT sign-in, live: "The 'x' model is not supported…", code model_not_found. */
-const MODEL_GONE = /model_not_found|model is not supported/;
-
 /**
  * Codex's error kinds: a rate limit or a dropped connection is worth retrying; a used-up plan isn't, and is its
  * limit (until the full window resets); a model the sign-in can't use is a plain failure (Plan 20 builder,
@@ -53,7 +50,7 @@ const MODEL_GONE = /model_not_found|model is not supported/;
  */
 function failureOf(e: TurnError | null, windows: UsageWindow[] | null, model: string): Failure {
   const message = e?.message || "Codex failed";
-  if (MODEL_GONE.test(message)) {
+  if (modelUnavailable(message)) {
     const named = /The '([^']+)' model/.exec(message)?.[1] ?? model;
     return { code: "model_not_found", retryable: false, message: cantUse(named) };
   }
@@ -294,7 +291,7 @@ function startTurn(r: Run, text: string): void {
       r.turnId = String(((res as { turn?: { id?: unknown } }).turn ?? {}).id);
     })
     .catch((e: Error) =>
-      endWith(r, e instanceof RpcError ? { code: "agent", retryable: false, message: e.message } : CRASH),
+      endWith(r, e instanceof RpcError ? failureOf({ message: e.message }, null, c.model) : CRASH),
     );
 }
 

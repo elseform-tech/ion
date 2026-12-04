@@ -29,7 +29,13 @@ async function main() {
   // Your local servers an earlier ion left running (it died without stopping them): stopped before any run starts.
   await sweepGroups(join(dataDir, MCP_GROUPS));
   const infoFile = join(dataDir, "daemon.json");
-  const srv = await startServer({ dataDir, configFile, home });
+  const srv = await startServer({
+    requestUpdateRestart: () => void stop(),
+    dataDir,
+    configFile,
+    home,
+    liveUsage: !process.env.ION_TOUR && !process.env.ION_TESTRUN_LEASE,
+  });
   // Ask each agent what it is now, so the app's first list of agents and models doesn't wait.
   harnessInfos.warm();
   // Then each agent's model list read again, one at a time, a while later (the last one read shows meanwhile).

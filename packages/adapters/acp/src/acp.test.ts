@@ -60,6 +60,27 @@ describe("acp adapter", () => {
     }
   });
 
+  // PR #94 live eval: a completed Grok turn still owned an ACP child at teardown.
+  it("waits for the ACP child to exit after a completed turn", async () => {
+    const log = join(mkdtempSync(join(tmpdir(), "ion-acp-close-")), "record");
+    const a = createAcpAdapter(
+      { ...fake, env: () => ({ FAKE_ACP_RECORD: log }) },
+      { which: () => process.execPath },
+    );
+    const s = await a.start({
+      cwd,
+      model: null,
+      effort: null,
+      signal: new AbortController().signal,
+      decide: async () => "allow",
+    });
+    const { pid } = JSON.parse(readFileSync(log, "utf8"));
+    await s.send({ text: "hello" });
+    await Array.fromAsync(s.events());
+    await s.close();
+    expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+  });
+
   it("streams text in batches and reports the model and cost", async () => {
     const s = await make().start({
       cwd,

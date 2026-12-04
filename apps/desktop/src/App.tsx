@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { useAppUpdate } from "./appUpdate.js";
 import { Chats } from "./chats/Chats.js";
 import { Down } from "./Down.js";
 import { Frame, useSidebar } from "./Frame.js";
@@ -52,12 +53,14 @@ function watched(mode: Mode, openId: string | null, ionId: string): string | nul
  * Chats, Ions or Settings screen. ion's notifications show as the system's own; clicking one opens its chat.
  */
 export function App() {
-  const { state, client } = useIon();
+  const { state, client, retry } = useIon();
   const initial = useInitial();
   const needs = useNeedCount(client);
+
   // The open chat outlives a dropped connection: after ion comes back you're where you were.
   const [openId, setOpenId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("chats");
+  const rail = { mode, setMode, initial, needs, onSearch: openSearch, ...useAppUpdate() };
   // The ion the Ions screen opens on (Settings' "Open chat" picks one).
   const [ionId, setIonId] = useState("chief");
   const [sidebar, toggleSidebar] = useSidebar();
@@ -66,14 +69,11 @@ export function App() {
   const watching = watched(mode, openId, ionId);
   const go = { setIonId, setOpenId, setMode };
   useSystemNotifications(client, (chatId) => openChat(chatId, go), watching);
-  if (state === "connecting") return <div className="app--empty" />;
-  if (state === "down" || state === "starting" || !client)
-    return (
-      <Down onRetry={() => window.location.reload()} starting={state === "starting"} packaged={packaged()} />
-    );
+  const stage = state === "starting" || state === "connecting" ? state : undefined;
+  if (!client) return <Down onRetry={retry} stage={stage} packaged={packaged()} />;
   return (
     <div className={`win${sidebar ? "" : " side-off"}`}>
-      <Rail mode={mode} setMode={setMode} initial={initial} needs={needs} onSearch={openSearch} />
+      <Rail {...rail} />
       <div className="body">
         <Frame sidebar={sidebar} onSidebar={toggleSidebar} />
         {mode === "chats" && (

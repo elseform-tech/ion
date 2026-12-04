@@ -144,6 +144,22 @@ describe("Activity", () => {
     expect(onOpenChat).toHaveBeenCalledWith("t1");
   });
 
+  // Justin, 2026-12-03: the sidebar did not show reminders from the Routines panel.
+  it("summarizes scheduled reminders and opens their owner from delivery history", async () => {
+    const { onOpenChat } = await open(
+      activity({
+        upcoming: [up({ does: "remind", name: "Reconcile the refund ledger" })],
+        today: [ran({ chatId: "ion:storefront", title: "Check QA exports", status: "reminded" })],
+      }),
+    );
+    expect(await screen.findByText("Next: storefront · 23:59")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Reconcile the refund ledger.*Reminder/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Check QA exports/ }));
+    expect(await screen.findByRole("combobox", { name: "Message storefront" })).toBeTruthy();
+    expect(onOpenChat).not.toHaveBeenCalled();
+  });
+
   it("pauses all, and says so", async () => {
     const { c } = await open();
     fireEvent.click(screen.getByRole("switch", { name: "Pause all" }));

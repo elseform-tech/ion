@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- A still, small-size rendering of ion chief (design-system/src/bots.ts). -->
+  <rect x="72" y="72" width="880" height="880" rx="204" fill="#131417"/>
+  <g transform="translate(512 518) rotate(-24)">
+    <path d="M-328 0A328 111 0 0 1 328 0" fill="none" stroke="#7D93FF" stroke-opacity=".62" stroke-width="31" stroke-linecap="round"/>
+    <circle cx="-275" cy="-61" r="26" fill="#5BC67A"/>
+  </g>
+  <circle cx="512" cy="512" r="207" fill="#ECEDF0"/>
+  <g transform="translate(512 518) rotate(-24)">
+    <path d="M328 0A328 111 0 0 1-328 0" fill="none" stroke="#7D93FF" stroke-width="31" stroke-linecap="round"/>
+    <circle cx="275" cy="61" r="29" fill="#D97757"/>
+    <circle cx="-189" cy="90" r="26" fill="#4285F4"/>
+  </g>
+  <rect x="428" y="444" width="44" height="92" rx="22" fill="#131417"/>
+  <rect x="552" y="444" width="44" height="92" rx="22" fill="#131417"/>
+</svg>

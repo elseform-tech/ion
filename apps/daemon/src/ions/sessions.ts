@@ -11,15 +11,21 @@ export type Kept = { harness: string; nativeId: string; projects: string[] };
 type Deps = { db: Db; store: EventStore };
 
 /**
- * The ion's session to resume: only on the agent it was made on, and while it may see the same projects (a project
- * kept from ion chief or removed is forgotten with the session that knew it).
+ * The native session to resume, or null when the same scope switched agents and needs a summary. No matching
+ * scope returns undefined: a project kept from ion chief or removed is forgotten with the session that knew it.
  */
-export function resumeOf(db: Db, ionId: string, harness: string, projects: string[]): string | undefined {
+export function resumeOf(
+  db: Db,
+  ionId: string,
+  harness: string,
+  projects: string[],
+): string | null | undefined {
   // Each dream starts afresh, and keeps no session.
   if (ionId === DREAM_ION) return undefined;
   const s = ionsView.session(db, ionId);
   const same = s?.projects?.join("\n") === projects.join("\n");
-  return s?.harness === harness && same ? s.nativeId : undefined;
+  if (!s || !same) return undefined;
+  return s.harness === harness ? s.nativeId : null;
 }
 
 /**

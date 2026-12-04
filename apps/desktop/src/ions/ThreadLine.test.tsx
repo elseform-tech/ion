@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import type { IonClient } from "@ion/client/browser";
 import { type ChatInfo, EV, type IonEvent } from "@ion/schema";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ThreadLine } from "./ThreadLine.js";
+import { ThreadLine, ThreadPeek } from "./ThreadLine.js";
 
 afterEach(cleanup);
+afterEach(() => vi.unstubAllGlobals());
 
 let seq = 0;
 const ev = (type: string, data: Record<string, unknown>, ts: string): IonEvent =>
@@ -51,15 +52,13 @@ const tool = ev(
   "2026-11-19T10:00:01Z",
 );
 
-// The user, 2026-11-19: once done, a thread's line reads its title and how long it took; while it waits on you, it
-// says so (no shimmer: nothing moves until you answer).
-describe("a thread's line", () => {
-  it("reads its title and how long it took once done", async () => {
+// Conversation design, 2026-12-03: keep the current state visible without tool or timing detail.
+describe("a delegated chat's status", () => {
+  it("shows Done once the worker finishes", async () => {
     const done = ev(EV.runFinished, { status: "done" }, "2026-11-19T10:01:04Z");
     const { container } = line([started, tool, done], chat("done"));
-    await waitFor(() => expect(container.querySelector(".tt")?.textContent).toBe("Fix the cart"));
-    expect(container.querySelector(".now")).toBeNull();
-    expect(container.querySelector(".wn")?.textContent).toBe("· 1m 04s");
+    await waitFor(() => expect(container.querySelector(".tt.done")?.textContent).toBe("Done"));
+    expect(container.querySelector(".working")).toBeNull();
   });
 
   it("says it's waiting for you while a question is open", async () => {
@@ -69,9 +68,8 @@ describe("a thread's line", () => {
       "2026-11-19T10:00:02Z",
     );
     const { container } = line([started, tool, ask], chat("running"));
-    await waitFor(() => expect(container.querySelector(".tt")?.textContent).toBe("Waiting for you"));
-    expect(container.querySelector(".now")).toBeNull();
-    expect(container.querySelector(".wd")).not.toBeNull();
+    await waitFor(() => expect(container.querySelector(".tt.waiting")?.textContent).toBe("Needs you"));
+    expect(container.querySelector(".working")).toBeNull();
   });
 });
 
@@ -87,7 +85,7 @@ describe("a thread's estimate", () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(call).not.toHaveBeenCalledWith("usage.estimate", expect.anything());
     fireEvent.mouseEnter(container.querySelector(".tl")!);
-    await vi.advanceTimersByTimeAsync(1000);
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
     expect(call).toHaveBeenCalledWith("usage.estimate", { chatId: "t1" });
     expect(container.querySelector(".tl")?.getAttribute("title")).toBe("usually 40–120k tokens");
   });
@@ -106,8 +104,63 @@ describe("a thread's estimate", () => {
 
 // The user, 2026-11-21: answered questions stay in the conversation, "the same in ion threads".
 describe("a thread open beside its ion's chat", () => {
+  // PR #91: a nested viewport scrolled while ChatView tried to follow replies on its own log.
+  it("places the scrolling conversation in the panel's own layout below the brief", async () => {
+    const brief = ev(
+      EV.messageSent,
+      { text: "Trace checkout rounding through refunds." },
+      "2026-12-03T10:00:00Z",
+    );
+    const subscribe = vi.fn(async (_q: unknown, fn: (e: IonEvent) => void) => {
+      fn(brief);
+      return () => {};
+    });
+    const view = render(
+      <ThreadPeek
+        client={{ subscribe, call: vi.fn(async () => []) } as unknown as IonClient}
+        chat={chat("running")}
+        onClose={() => {}}
+        onOpenChat={() => {}}
+      />,
+    );
+    const summary = await view.findByText("Worker brief");
+    const panel = view.getByRole("complementary", { name: "Fix the cart" });
+    expect(view.getByRole("log").parentElement).toBe(panel);
+    expect(summary.closest("details")?.parentElement).toBe(panel);
+  });
+
+  // PR #91 review: opening a long brief or growing a work block changes height without adding a message.
+  it("keeps the newest reply in view after a layout change unless the reader scrolled back", () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { getByRole } = render(
+      <ThreadPeek
+        client={{ subscribe: vi.fn(async () => () => {}) } as unknown as IonClient}
+        chat={chat("running")}
+        onClose={() => {}}
+        onOpenChat={() => {}}
+      />,
+    );
+    const log = getByRole("log");
+    Object.defineProperties(log, { clientHeight: { value: 320 }, scrollHeight: { value: 960 } });
+    resized();
+    expect(log.scrollTop).toBe(960);
+    log.scrollTop = 90;
+    fireEvent.scroll(log);
+    resized();
+    expect(log.scrollTop).toBe(90);
+  });
+
   it("the same in an ion thread: the question and your answer stay where it was asked", async () => {
-    const { ThreadPeek } = await import("./ThreadLine.js");
     const ask = ev(
       EV.needRaised,
       {

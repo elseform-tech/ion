@@ -1,36 +1,83 @@
-import { DEFAULT_PROJECT, loadUserConfig, type ProjectEntry } from "@ion/config";
-import type { ActivityInfo, RecentRun, UpcomingRun } from "@ion/schema";
-import type { Db } from "../store/index.js";
+import { DEFAULT_PROJECT, loadUserConfig, type ProjectEntry, type IonRoutineEntry } from "@ion/config";
+import { type ActivityInfo, EV, oneTimeOf, type RecentRun, type UpcomingRun } from "@ion/schema";
+import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { routinesView } from "../views/routines.js";
 import { runsView } from "../views/runs.js";
 import type { Routines } from "./routines.js";
 
-type Deps = { db: Db; configFile: string; routines: Pick<Routines, "next" | "paused"> };
+type Deps = { db: Db; store: EventStore; configFile: string; routines: Pick<Routines, "next" | "paused"> };
 
 const ionName = (p: ProjectEntry) => p.name ?? p.id;
 
 /** Every routine's next run, soonest first; the paused ones after, in your config's order. */
 function upcoming(d: Deps, projects: ProjectEntry[], now: Date): UpcomingRun[] {
   const rows = projects.flatMap((p) =>
-    (p.routines ?? []).map((r): UpcomingRun => {
+    (p.routines ?? []).flatMap((r): UpcomingRun[] => {
+      const once = oneTimeOf(r.when);
+      if (once && routinesView.lastDue(d.db, p.id, r.id) === once.toISOString()) return [];
       const next = d.routines.next(r);
-      return {
-        projectId: p.id,
-        routineId: r.id,
-        name: r.name,
-        when: r.when,
-        ion: ionName(p),
-        next: next?.toISOString() ?? null,
-        effort: r.effort ?? p.effort ?? null,
-        on: r.on,
-        // A skip still ahead (one in the past was spent).
-        skipped: next !== null && r.skip !== undefined && Date.parse(r.skip) > now.getTime(),
-      };
+      return [
+        {
+          projectId: p.id,
+          routineId: r.id,
+          name: r.name,
+          when: r.when,
+          ion: ionName(p),
+          next: next?.toISOString() ?? null,
+          effort: r.effort ?? p.effort ?? null,
+          on: r.on,
+          // A skip still ahead (one in the past was spent).
+          skipped: r.skip !== undefined && Date.parse(r.skip) > now.getTime(),
+        },
+      ];
     }),
   );
-  const t = (u: UpcomingRun) => (u.next ? Date.parse(u.next) : Number.POSITIVE_INFINITY);
-  return rows.sort((a, b) => t(a) - t(b));
+  return rows;
+}
+
+const nextAt = (u: UpcomingRun) => (u.next ? Date.parse(u.next) : Number.POSITIVE_INFINITY);
+const nameOf = (names: Map<string, string>, owner: string) => names.get(owner) ?? owner;
+
+function upcomingReminders(
+  entries: IonRoutineEntry[],
+  names: Map<string, string>,
+  paused: boolean,
+): UpcomingRun[] {
+  return entries
+    .filter((r) => names.has(r.owner))
+    .map((r) => ({
+      does: "remind",
+      projectId: r.owner,
+      routineId: r.id,
+      name: r.text,
+      when: r.repeat ?? "Once",
+      ion: nameOf(names, r.owner),
+      next: paused ? null : r.nextAt,
+      effort: null,
+      on: true,
+      skipped: false,
+    }));
+}
+
+function delivered(store: EventStore, names: Map<string, string>, since: Date): RecentRun[] {
+  return store.read({ types: [EV.routineRan], since: since.toISOString() }).flatMap((e) => {
+    const { does, projectId, name } = e.data as { does?: string; projectId: string; name: string };
+    if (does !== "remind" || !names.has(projectId)) return [];
+    return [
+      {
+        runId: e.id,
+        chatId: `ion:${projectId}`,
+        title: name,
+        projectId,
+        ion: nameOf(names, projectId),
+        routine: null,
+        status: "reminded",
+        costUsd: null,
+        at: e.ts,
+      },
+    ];
+  });
 }
 
 /** Ion threads' runs since `since`, newest first, each with its title, ion and the routine that started it. */
@@ -58,13 +105,23 @@ function recent(d: Deps, projects: ProjectEntry[], since: Date): RecentRun[] {
 
 /** Activity, in the machine's local days: pause all, what's next, and ion threads' runs today and yesterday. */
 export function activityOf(d: Deps, now: Date): ActivityInfo {
-  const projects = loadUserConfig(d.configFile).config.projects.filter((p) => p.id !== DEFAULT_PROJECT);
+  const { config } = loadUserConfig(d.configFile);
+  const projects = config.projects.filter((p) => p.id !== DEFAULT_PROJECT);
+  const paused = config.routines?.paused === true;
+  const names = new Map(projects.map((p) => [p.id, ionName(p)]));
+  names.set("chief", "ion chief");
+  const upcomingRuns = [
+    ...upcoming(d, projects, now),
+    ...upcomingReminders(config.routines?.entries ?? [], names, paused),
+  ];
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  const runs = recent(d, projects, yesterday);
+  const runs = [...recent(d, projects, yesterday), ...delivered(d.store, names, yesterday)].sort((a, b) =>
+    b.at.localeCompare(a.at),
+  );
   return {
-    paused: d.routines.paused(),
-    upcoming: upcoming(d, projects, now),
+    paused,
+    upcoming: upcomingRuns.sort((a, b) => nextAt(a) - nextAt(b)),
     today: runs.filter((r) => Date.parse(r.at) >= today.getTime()),
     yesterday: runs.filter((r) => Date.parse(r.at) < today.getTime()),
   };

@@ -3,6 +3,9 @@ import { Avatar, MessageSquare, Search, Settings as Cog } from "@ion/design-syst
 import { EV } from "@ion/schema";
 import { useEffect, useState } from "react";
 
+import { AppUpdateButton } from "./AppUpdateButton.js";
+import type { AppUpdate } from "./appUpdate.js";
+
 export type Mode = "chats" | "ions" | "settings";
 
 /** How many questions wait for you, kept live (for the dot on Ions). */
@@ -47,6 +50,8 @@ export function Rail(p: {
   initial: string;
   needs: number;
   onSearch?: () => void;
+  update?: AppUpdate;
+  onUpdate?: () => void;
 }) {
   const on = (m: Mode) => `rb${p.mode === m ? " on" : ""}`;
   return (
@@ -69,6 +74,7 @@ export function Rail(p: {
         <Search />
       </button>
       <span className="grow" />
+      {p.update && <AppUpdateButton update={p.update} onUpdate={p.onUpdate} />}
       <button
         className={on("settings")}
         type="button"

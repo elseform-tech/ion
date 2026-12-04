@@ -22,8 +22,13 @@ export const MAX_RUNS = 32;
  * When a routine runs, local time: "daily 09:00", "weekdays 09:00", "mon 09:00" (any weekday), "every 4h" (1-23).
  * The same format @ion/schema's `parseWhen` reads.
  */
-export const WHEN =
+const WHEN =
   /^((daily|weekdays|sun|mon|tue|wed|thu|fri|sat) ([01]\d|2[0-3]):[0-5]\d|every ([1-9]|1\d|2[0-3])h)$/;
+
+export const RoutineSchedule = z.union([
+  z.string().regex(WHEN, "must be like daily 09:00, weekdays 09:00, mon 09:00 or every 4h"),
+  z.templateLiteral(["once ", z.iso.datetime()]),
+]);
 
 /** Something a project's ion does on a schedule: a thread titled `name`, briefed with `text`. */
 /** A project's profile is a line or two (what ion chief reads to know what a project is): at most this long. */
@@ -33,14 +38,25 @@ export const PROFILE_CHARS = 300;
 const Routine = z.looseObject({
   id: z.string().min(1).max(64),
   name: z.string().min(1).max(80),
-  when: z.string().regex(WHEN, "must be like daily 09:00, weekdays 09:00, mon 09:00 or every 4h"),
+  when: RoutineSchedule,
   text: z.string().min(1).max(4000),
+  /** Original user request for worker briefs written by an ion. */
+  request: z.string().min(1).max(4000).optional(),
   /** Off: it doesn't run until you turn it on. */
   on: z.boolean().default(true),
   /** The effort its threads run at; absent: the project's. */
   effort: Effort.optional(),
   /** The due time (ISO) of the one run you skipped. */
   skip: z.string().optional(),
+});
+
+const IonRoutine = z.object({
+  id: z.string().min(1).max(64),
+  owner: z.string().min(1),
+  does: z.literal("remind"),
+  text: z.string().trim().min(1).max(300),
+  nextAt: z.iso.datetime(),
+  repeat: z.string().regex(WHEN).optional(),
 });
 
 const Project = z.looseObject({
@@ -164,7 +180,9 @@ const UserConfigSchema = z.looseObject({
     })
     .prefault({}),
   /** Pause all: no routine runs until you resume. Absent: none paused. */
-  routines: z.looseObject({ paused: z.boolean().default(false) }).optional(),
+  routines: z
+    .looseObject({ paused: z.boolean().default(false), entries: z.array(IonRoutine).optional() })
+    .optional(),
   resources: z
     .looseObject({
       max_runs: z.union([z.literal("auto"), z.number().int().min(MIN_RUNS).max(MAX_RUNS)]).default("auto"),
@@ -226,6 +244,7 @@ const UserConfigSchema = z.looseObject({
 export type UserConfig = z.infer<typeof UserConfigSchema>;
 export type ProjectEntry = UserConfig["projects"][number];
 export type RoutineEntry = NonNullable<ProjectEntry["routines"]>[number];
+export type IonRoutineEntry = z.infer<typeof IonRoutine>;
 export type HookEntry = UserConfig["tools"]["hooks"][number];
 
 export const DEFAULT_CONFIG: UserConfig = Object.freeze(UserConfigSchema.parse({})) as UserConfig;

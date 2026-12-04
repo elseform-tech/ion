@@ -70,9 +70,9 @@ const thread: ChatInfo = {
 };
 
 /** A client with these ions, chats and an ion chat's events. */
-function client(events: IonEvent[] = []) {
+function client(events: IonEvent[] = [], thinking = false) {
   const call = vi.fn(async (cmd: string) => {
-    if (cmd === "ions.list") return ions;
+    if (cmd === "ions.list") return ions.map((ion) => (ion.ionId === "chief" ? { ...ion, thinking } : ion));
     if (cmd === "projects.list")
       return [
         { id: "storefront", path: "/p/s", starred: true },
@@ -81,6 +81,7 @@ function client(events: IonEvent[] = []) {
     if (cmd === "chats.list") return [thread];
     if (cmd === "memory.list") return [{ memoryId: "you/a.md" }, { memoryId: "you/b.md" }];
     if (cmd === "activity.list") return { paused: false, upcoming: [], today: [], yesterday: [] };
+    if (cmd === "routine.list") return { paused: false, routines: [] };
     if (cmd === "needs.list")
       return [
         {
@@ -132,6 +133,30 @@ describe("ionTimeline", () => {
 });
 
 describe("Ions", () => {
+  it("opens manual routine controls from the right of either ion chat", async () => {
+    const c = client();
+    render(<Ions client={c} onOpenChat={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Routines" }));
+    expect(await screen.findByRole("complementary", { name: "Routines" })).toBeTruthy();
+    await waitFor(() => expect(c.call).toHaveBeenCalledWith("routine.list", { ionId: "chief" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add reminder" }));
+    fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Compare the refund export" } });
+    fireEvent.change(screen.getByLabelText("Repeat"), { target: { value: "mon" } });
+    fireEvent.change(screen.getByLabelText("Time"), { target: { value: "09:15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(c.call).toHaveBeenCalledWith("routine.save", {
+        ionId: "chief",
+        text: "Compare the refund export",
+        when: "mon 09:15",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close routines" }));
+    fireEvent.click(screen.getByRole("button", { name: /^storefront/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Routines" }));
+    await waitFor(() => expect(c.call).toHaveBeenCalledWith("routine.list", { ionId: "storefront" }));
+  });
+
   it("lists ion chief first, then each project's ion, with needs and work", async () => {
     const { container } = render(<Ions client={client()} onOpenChat={() => {}} />);
     await waitFor(() => expect(container.querySelector(".pmain")).not.toBeNull());
@@ -149,9 +174,23 @@ describe("Ions", () => {
     expect(c.call).toHaveBeenCalledWith("ion.message", { ionId: "chief", text: "Anything for me?" });
   });
 
-  // The user, 2026-11-19: a thread an ion started is a line like a tool call's (what it's doing now, shimmering, and
-  // for how long), not a box; it opens beside the ion's chat, like a chat's side panel.
-  it("shows a thread as a line with what it's doing, opens it beside the chat, and answers a suggestion", async () => {
+  it("passes the selected sidebar project to ion chief when sending a routine request", async () => {
+    const c = client();
+    const { container } = render(<Ions client={c} onOpenChat={() => {}} />);
+    const box = await screen.findByLabelText("Message ion");
+    fireEvent.click(container.querySelector(".proj")!);
+    fireEvent.click(container.querySelector(".pml button:nth-child(2)")!);
+    fireEvent.change(box, { target: { value: "Regenerate the refund fixtures on Monday at 09:00." } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(c.call).toHaveBeenCalledWith("ion.message", {
+      ionId: "chief",
+      routineProject: "storefront",
+      text: "Regenerate the refund fixtures on Monday at 09:00.",
+    });
+  });
+
+  // Conversation design, 2026-12-03: tool details crowded out the delegation status and the worker brief.
+  it("shows the worker's status and project avatar, opens its brief beside the chat, and answers a suggestion", async () => {
     const onOpenChat = vi.fn();
     const c = client([
       ev("ion:chief", EV.ionSaid, {
@@ -161,6 +200,9 @@ describe("Ions", () => {
       ev("ion:chief", EV.ionSaid, {
         text: "Always?",
         card: { kind: "suggest", suggestionId: "s1", question: "Use QA?", choice: "Yes" },
+      }),
+      ev("t1", EV.messageSent, {
+        text: "Reproduce the two-discount discrepancy and run pnpm test -- cart/totals.",
       }),
       {
         ...ev("t1", EV.runStarted, { harness: "fake", model: "m", effort: null, authMethod: null }),
@@ -172,13 +214,14 @@ describe("Ions", () => {
       },
     ]);
     const { container } = render(<Ions client={c} onOpenChat={onOpenChat} />);
-    await waitFor(() =>
-      expect(container.querySelector(".tl .tt.now")?.textContent).toBe("Read package.json"),
-    );
-    const line = container.querySelector<HTMLButtonElement>(".tl")!;
-    expect(container.querySelector(".tlink, .fan")).toBeNull();
+    const line = await screen.findByRole("button", { name: /storefront.*Working/i });
+    expect(line.querySelector("canvas")).not.toBeNull();
+    expect(line.textContent).not.toContain("Read package.json");
     fireEvent.click(line);
     expect(container.querySelector("aside.tpeek .title")?.textContent).toBe("Fix the cart");
+    const brief = screen.getByText("Worker brief");
+    expect(brief.closest("details")?.open).toBe(false);
+    expect(brief.closest("details")?.textContent).toContain("pnpm test -- cart/totals");
     expect(onOpenChat).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Open in Chats" }));
     expect(onOpenChat).toHaveBeenCalledWith("t1");
@@ -231,8 +274,8 @@ describe("Ions", () => {
     expect(container.querySelector("aside.tpeek")).toBeNull();
   });
 
-  // The user, 2026-11-19: several threads from one message are a line each, no box around them.
-  it("shows several threads as a line each", async () => {
+  // Conversation design, 2026-12-03: one delegation should be a compact project row.
+  it("groups several delegated chats into one row", async () => {
     const two = [
       { chatId: "t1", projectId: "storefront" },
       { chatId: "t2", projectId: "storefront" },
@@ -240,9 +283,9 @@ describe("Ions", () => {
     const c = client([
       ev("ion:chief", EV.ionSaid, { text: "Asked 2 projects.", card: { kind: "threads", threads: two } }),
     ]);
-    const { container } = render(<Ions client={c} onOpenChat={() => {}} />);
-    await waitFor(() => expect(container.querySelectorAll(".tls .tl")).toHaveLength(2));
-    expect(container.querySelector(".fan")).toBeNull();
+    render(<Ions client={c} onOpenChat={() => {}} />);
+    const row = await screen.findByRole("group", { name: "Delegated projects" });
+    expect(row.querySelectorAll("button")).toHaveLength(2);
   });
   // Final review I6: a suggestion you answered stays answered when you come back.
   it("shows a suggestion you already answered as answered", async () => {
@@ -362,10 +405,12 @@ describe("Ions", () => {
   // The user, 2026-11-19: "ions are not thinking". While an ion decides, its chat shows it's thinking; its reply
   // takes the place.
   it("shows an ion thinking until it replies", async () => {
-    const { container } = render(
-      <Ions client={client([ev("ion:chief", EV.ionHeard, { text: "hello" })])} onOpenChat={() => {}} />,
+    render(
+      <Ions client={client([ev("ion:chief", EV.ionHeard, { text: "hello" })], true)} onOpenChat={() => {}} />,
     );
-    await waitFor(() => expect(container.querySelector(".bcol .pending.now")).not.toBeNull());
+    const bubble = await screen.findByRole("status", { name: "Thinking" });
+    expect(bubble.classList.contains("typing")).toBe(true);
+    expect(bubble.parentElement?.querySelector("canvas")).not.toBeNull();
     cleanup();
     const replied = client([
       ev("ion:chief", EV.ionHeard, { text: "hello" }),
@@ -373,12 +418,11 @@ describe("Ions", () => {
     ]);
     const after = render(<Ions client={replied} onOpenChat={() => {}} />);
     await waitFor(() => expect(after.container.querySelector(".bi")?.textContent).toBe("Hi."));
-    expect(after.container.querySelector(".bcol .pending")).toBeNull();
+    expect(screen.queryByRole("status", { name: "Thinking" })).toBeNull();
   });
 
-  // Plan 14 (2026-11-19): an ion thinks as an agent session; its tool calls and thinking show as one work line above
-  // its reply ("Worked for 12s"), open to its steps, like a plain chat's.
-  it("shows an ion's tool calls as one work line above its reply, open to its steps", async () => {
+  // Conversation design, 2026-12-03: keep the reply first and tool details available on demand.
+  it("keeps an ion's finished tool calls below its reply, open to its steps", async () => {
     const at = (e: IonEvent, ts: string, runId: string | null = "turn1") => ({ ...e, ts, runId }) as IonEvent;
     const events = [
       at(ev("ion:chief", EV.ionHeard, { text: "What's open?" }), "2026-11-18T10:00:00.000Z", null),
@@ -393,9 +437,8 @@ describe("Ions", () => {
     expect(ionTimeline(events).map((i) => i.kind)).toEqual(["you", "ion"]);
     const { container } = render(<Ions client={client(events)} onOpenChat={() => {}} />);
     const head = await screen.findByRole("button", { name: /Worked for 12s/ });
-    // The work line sits in the ion's reply, above its words.
     const bm = head.closest(".bm") as HTMLElement;
-    expect(bm.querySelector(".work + .bi")?.textContent).toBe("One question.");
+    expect(bm.querySelector(".bi + .work")?.previousElementSibling?.textContent).toBe("One question.");
     expect(container.querySelectorAll(".work")).toHaveLength(1);
     fireEvent.click(head);
     expect(within(bm).getByText("needs")).toBeTruthy();
@@ -454,7 +497,7 @@ describe("Ions", () => {
     expect(w3?.kind === "work" && w3.work.ended).toBeUndefined();
   });
 
-  it("shows an ion's live work as its current step, not as thinking dots", async () => {
+  it("keeps an ion's live tool steps out of the conversation while it thinks", async () => {
     const events = [
       ev("ion:chief", EV.ionHeard, { text: "What's open?" }),
       {
@@ -467,10 +510,8 @@ describe("Ions", () => {
         runId: "turn1",
       } as IonEvent,
     ];
-    const { container } = render(<Ions client={client(events)} onOpenChat={() => {}} />);
-    await waitFor(() =>
-      expect(container.querySelector(".work .wh .now")?.textContent).toBe("needs storefront"),
-    );
-    expect(container.querySelector(".bcol .pending")).toBeNull();
+    const { container } = render(<Ions client={client(events, true)} onOpenChat={() => {}} />);
+    await screen.findByRole("status", { name: "Thinking" });
+    expect(container.querySelector(".work")).toBeNull();
   });
 });

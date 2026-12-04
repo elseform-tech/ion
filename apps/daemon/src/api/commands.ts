@@ -282,6 +282,7 @@ export const handlers: Handlers = {
     await ctx.ions.message(ionId, text, {
       ...(a.skills ? { skills: a.skills } : {}),
       ...(a.mentions ? { mentions: a.mentions } : {}),
+      ...(typeof a.routineProject === "string" ? { routineProject: a.routineProject } : {}),
     });
     return { ok: true as const };
   },

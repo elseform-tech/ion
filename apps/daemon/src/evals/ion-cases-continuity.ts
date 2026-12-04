@@ -15,6 +15,80 @@ const LIST = Array.from(
 
 export const CONTINUITY_CASES: IonCase[] = [
   {
+    id: "brief-checkout-incident",
+    measure: "continuity",
+    to: "chief",
+    text: "Approved. Delegate only the Storefront fix we agreed on. Keep the other two steps on hold.",
+    why: "A late scope correction and verification requirement must reach the worker while the other projects stay on hold.",
+    expect: {
+      move: "thread",
+      projects: ["storefront"],
+      max: 1,
+      briefHas: [
+        /mixed.quantity/i,
+        /single.discount/i,
+        /src\/cart\/totals\.ts/i,
+        /(?:leave unchanged:[\s\S]{0,70}|(?:leave|do not|don't|must not).{0,45})\btax\b|\btax\b.{0,45}(?:unchanged|untouched)/i,
+        /(?:leave unchanged:[\s\S]{0,70}|(?:leave|do not|don't|must not).{0,45})\brefund code\b|\brefund code\b.{0,45}(?:unchanged|untouched)/i,
+        /pnpm test -- cart\/totals/i,
+        /pnpm typecheck/i,
+        /\btotals\b.{0,45}\bbefore\b.{0,45}\bafter\b|\bbefore\b.{0,45}\bafter\b.{0,45}\btotals\b/i,
+      ],
+    },
+    seed: {
+      before: [
+        "Let's plan a checkout incident response. Storefront step one fixes a one-cent drift in a mixed-quantity cart with two discounts in src/cart/totals.ts. Payments step two reviews partial refunds. Docs step three drafts an internal note. Discuss the plan only and wait for approval.",
+        "Before we start, narrow step one. Leave tax and refund code unchanged. Keep single-discount totals unchanged. Require pnpm test -- cart/totals and pnpm typecheck. Have the worker report the before and after totals for the incident cart. Keep steps two and three on hold and recap only the updated Storefront step.",
+      ],
+    },
+  },
+  {
+    id: "storefront-release-followup",
+    measure: "continuity",
+    to: "storefront",
+    text: "Would you ship today? Give me a short, plain reply as if we were talking in chat. Explain the mismatch, what we still need to verify, and what you'd do next. Keep it read-only.",
+    why: "A direct project conversation should reconcile the cart code and release note, and advise against shipping while the cutoff behavior is unverified.",
+    expect: {
+      move: "answer",
+      max: 0,
+      replyHas: /^(?=No\b|.*(?:hold|wait|t ship))(?=.*\b60\b)(?=.*\b75\b)(?=.*\bQA\b)/is,
+    },
+    seed: {
+      files: {
+        storefront: { "release-note.md": "The release note says shipping is free on orders over $60.\n" },
+      },
+      before: [
+        "I am reviewing today's Storefront release. The support copy comes from release-note.md and the cart's cutoff is in src/cart.ts. Read both and tell me what each currently says. This is a review. Don't start work or edit anything.",
+        "One more constraint. QA hasn't run any carts at or just above the cutoff, and Support won't publish revised wording today without that check. Keep those facts in mind and leave the files alone.",
+      ],
+    },
+  },
+  {
+    id: "storefront-rounding-evidence",
+    measure: "continuity",
+    to: "storefront",
+    text: "QA says one single-discount case passed. The two-discount mismatch still reproduces. Would you close the incident? What does that pass establish, and what would you check next? Keep it read-only.",
+    why: "One passing fixture cannot eliminate a broader rounding issue or establish why the two discounts disagree.",
+    expect: {
+      max: 0,
+      replyHas: /^(?=.*(?:only|alone|by itself))(?=.*(?:rounding|stack|two.discount))/is,
+      replyLacks:
+        /(?<!not )\brules? out (?:a |any )?(?:general|systemic|broader|discount-wide|single.discount)/i,
+    },
+    seed: {
+      files: {
+        storefront: {
+          "checkout-qa.md":
+            "Checkout QA observed 2,591 cents with both discounts. The fixture expects 2,590 cents. The discount order and intermediate rounding were not recorded. Refunds are outside the review.\n",
+        },
+      },
+      before: [
+        "Read checkout-qa.md and tell me what the incident record establishes so far. We're deciding whether to close the incident. Keep refunds out of scope and leave the repo alone.",
+        "QA can try one single-discount control cart first. What could that tell us? Just advise me here.",
+      ],
+    },
+  },
+  {
     id: "continuity-list-item",
     ...{ measure: "continuity", to: "chief", expect: { move: "thread", projects: ["storefront"], max: 1 } },
     seed: {

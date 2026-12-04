@@ -533,6 +533,11 @@ describe("ion cli", { timeout: 20_000 }, () => {
     expect((await ion("routines", "run", "nope")).err).toBe("Unknown routine: nope");
     expect((await ion("routines", "remove", "morning-check")).out).toBe("Removed morning-check");
     expect((await ion("routines")).out).toBe("No routines");
+    // PR #94 review: a one-time routine missing from Upcoming could no longer be removed.
+    const past = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+    await ion("routines", "add", "Old one-shot", "-p", "app", "-w", `once ${past}`, "-d", "edit");
+    expect((await ion("routines")).out).toBe("No routines");
+    expect((await ion("routines", "remove", "old-one-shot", "-p", "app")).out).toBe("Removed old-one-shot");
   });
 
   // Task review, 2026-11-22: every connected command waited out reach()'s 1 s timeout timer before exiting.

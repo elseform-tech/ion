@@ -41,6 +41,56 @@ describe("daemon api", () => {
     await srv.close();
   });
 
+  // Justin's signed AppImage restart left the previous engine running (2026-12-04).
+  it("only lets the owner request an update restart", async () => {
+    const path = `http://127.0.0.1:${srv.port}/desktop/update-restart`;
+    expect((await fetch(path, { method: "POST" })).status).toBe(401);
+    const headers = { "Sec-WebSocket-Protocol": `ion.token.${srv.token}`, "X-Ion-Pid": String(process.pid) };
+    expect((await fetch(path, { headers })).status).toBe(405);
+    expect((await fetch(path, { method: "POST", headers: { ...headers, "X-Ion-Pid": "1" } })).status).toBe(
+      412,
+    );
+  });
+
+  it("waits for a fake run and holds admission once the daemon is idle", async () => {
+    const stop = vi.fn();
+    vi.stubEnv("ION_ALLOW_FAKE", "1");
+    vi.stubEnv("ION_FAKE_START_MS", "500");
+    const next = await startServer({
+      dataDir: join(home, "update-data"),
+      configFile: join(home, "update.toml"),
+      requestUpdateRestart: stop,
+    });
+    const owner = await connect({ port: next.port, token: next.token });
+    const restart = () =>
+      fetch(`http://127.0.0.1:${next.port}/desktop/update-restart`, {
+        method: "POST",
+        headers: { "Sec-WebSocket-Protocol": `ion.token.${next.token}`, "X-Ion-Pid": String(process.pid) },
+      });
+    const ask = { text: "hello", harness: "fake", projectId: "update" };
+    try {
+      await owner.call("projects.add", { path: repo("update") });
+      const seen: IonEvent[] = [];
+      await owner.subscribe({}, (event) => seen.push(event));
+      const { runId } = await owner.call("ask", ask);
+      expect((await restart()).status).toBe(409);
+      expect(stop).not.toHaveBeenCalled();
+      await until(() => seen.some((event) => event.runId === runId && event.type === "run.finished"), 5000);
+      expect(
+        seen.find((event) => event.runId === runId && event.type === "run.finished")?.data,
+      ).toMatchObject({
+        status: "done",
+      });
+      await vi.waitFor(async () => expect((await restart()).status).toBe(202));
+      expect(stop).toHaveBeenCalledOnce();
+      await expect(owner.call("ask", ask)).rejects.toThrow("ion is restarting or stopping");
+    } finally {
+      owner.close();
+      await next.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
   const refused = (ws: WebSocket) =>
     new Promise<number>((r) => ws.on("unexpected-response", (_req, res) => r(res.statusCode ?? 0)));
 

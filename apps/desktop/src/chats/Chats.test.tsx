@@ -49,12 +49,20 @@ describe("Chats", () => {
     const c = client([chat("a", "storefront"), chat("b", "storefront")], ["a", "b"]);
     const { container, rerender } = render(<Chats client={c} openId="a" setOpenId={() => {}} />);
     await screen.findAllByText("a");
+    // Native tour, 2026-12-03: a long routing reason squeezed the title with Changes open.
+    expect(container.querySelector(".chat .head .title")?.getAttribute("title")).toBe("a");
     await waitFor(() => expect(c.call).toHaveBeenCalledWith("chat.diff", { chatId: "a" }));
     expect(container.querySelector(".tools")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show changes" }));
-    await waitFor(() => expect(container.querySelector(".tools")).not.toBeNull());
+    // Native tour, 2026-12-03: Changes covered the conversation below a shared header at 900 px.
+    const workspace = await screen.findByRole("complementary", { name: "Changes" });
+    const conversation = screen.getByRole("main");
+    expect(workspace.parentElement).toBe(conversation.parentElement);
+    expect(conversation.contains(screen.getByRole("button", { name: "Hide changes" }))).toBe(true);
     rerender(<Chats client={c} openId="b" setOpenId={() => {}} />);
     await waitFor(() => expect(container.querySelector(".tools")).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Hide changes" }));
+    expect(screen.queryByRole("complementary", { name: "Changes" })).toBeNull();
   });
 
   // Commit review, 2026-11-29: a project's Always can be taken back from any chat in it, a new one with no worktree

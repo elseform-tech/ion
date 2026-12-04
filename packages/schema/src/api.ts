@@ -1,5 +1,5 @@
 import type { EffortLevel } from "./capabilities.js";
-import type { ActivityInfo } from "./activity.js";
+import type { ActivityInfo, IonRoutineInfo, RoutineInfo } from "./activity.js";
 import type { IonEvent } from "./events.js";
 import { TOOLS_COMMANDS, type ToolsCommands } from "./tools-api.js";
 import { PLUGIN_COMMANDS, type PluginCommands } from "./plugins.js";
@@ -37,18 +37,6 @@ export type ProjectInfo = {
   profile?: string;
   /** A profile its ion suggested: only used once you accept it. */
   profileSuggestion?: string;
-};
-
-/** Something a project's ion does on a schedule (`when`: see parseWhen): a thread titled `name`, briefed `text`. */
-export type RoutineInfo = {
-  id: string;
-  name: string;
-  when: string;
-  text: string;
-  on: boolean;
-  effort?: EffortLevel;
-  /** The due time (ISO) of the one run you skipped. */
-  skip?: string;
 };
 
 /**
@@ -297,7 +285,7 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   "ions.list": { args: Record<string, never>; result: IonInfo[] };
   /** `skills`, `mentions`: what you picked with "/" and "@" (the ion reads them, or passes them to a thread). */
   "ion.message": {
-    args: { ionId: string; text: string; skills?: string[]; mentions?: string[] };
+    args: { ionId: string; text: string; skills?: string[]; mentions?: string[]; routineProject?: string };
     result: { ok: true };
   };
   /**
@@ -360,6 +348,12 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   };
   "routine.update": { args: RoutinePatch; result: { ok: true } };
   "routine.remove": { args: { projectId: string; routineId: string }; result: { ok: true } };
+  "routine.list": { args: { ionId: string }; result: { paused: boolean; routines: IonRoutineInfo[] } };
+  "routine.save": {
+    args: { ionId: string; routineId?: string; text?: string; when: string };
+    result: Extract<IonRoutineInfo, { does: "remind" }>;
+  };
+  "routine.stop": { args: { ionId: string; routineId: string }; result: { ok: true } };
   /** Runs it now, whatever its schedule: the thread it started. */
   "routine.run": { args: { projectId: string; routineId: string }; result: { chatId: string } };
   /** Pause all: no routine runs until you resume. */
@@ -465,7 +459,7 @@ export type QueueTarget = { chatId: string } | { ionId: string };
 export type AskBrain = Pick<
   Commands["ask"]["args"],
   "harness" | "model" | "effort" | "access" | "skills" | "mentions"
->;
+> & { routineProject?: string };
 
 /** A message waiting to go out. */
 export type QueuedInfo = {
@@ -540,6 +534,9 @@ export const COMMANDS = [
   "routine.add",
   "routine.update",
   "routine.remove",
+  "routine.list",
+  "routine.save",
+  "routine.stop",
   "routine.run",
   "routines.pause",
   "activity.list",

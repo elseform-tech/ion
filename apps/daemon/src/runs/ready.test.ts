@@ -4,6 +4,7 @@ import type { HarnessEntry } from "../adapters/registry.js";
 import { HarnessInfos } from "../api/harness-infos.js";
 import { Readiness } from "./ready.js";
 import { runWords, startFailed } from "./run-words.js";
+import { resumable } from "./session-memory.js";
 
 const grok = {
   label: "Grok Build",
@@ -88,6 +89,17 @@ it("says an agent isn't installed only when its own binary won't spawn", () => {
   const open = "ENOENT: no such file or directory, open '/tmp/wt/.grok/config.toml'";
   const file = Object.assign(new Error(open), { code: "ENOENT", syscall: "open" });
   expect(startFailed(file, launch)).toMatchObject({ code: "start", message: open });
+});
+
+it("keeps the adapter's model rejection when a session never starts", () => {
+  const error = Object.assign(new Error("Model unavailable"), { code: "model_not_found" });
+  expect(startFailed(error, launch)).toMatchObject({ code: "model_not_found", retryable: false });
+});
+
+it("opens a new session when a handoff names a replacement model on the same agent", () => {
+  const last = { harness: "grok-build", sessionId: "old", memory: "all" };
+  const worker = { h: grok, handoff: true as const, args: { model: "replacement" } };
+  expect(resumable(last, worker)).toBeNull();
 });
 
 // Plan 22 Task 2 review (coordinator, 2026-11-28): a message sent while opencode's first read was still going (it can

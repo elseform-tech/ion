@@ -19,7 +19,6 @@ import { createRunQueue, type Queued } from "../scheduler/index.js";
 import { type AskOpts, type How, howOf, launchOpts, queuedLines, sentData, waitLine } from "./queued.js";
 import { resumeOpts, withKept } from "./kept.js";
 import { chatsView } from "../views/chats.js";
-import type { HistoryMessage } from "../views/messages.js";
 import { freshText, historyOf } from "./history.js";
 import { resumable, withMemory } from "./session-memory.js";
 import { createWorktree, removeWorktree, stillOurs } from "../workspace/index.js";
@@ -27,61 +26,21 @@ import { summarize } from "./brief.js";
 import type { GateAnswer } from "../gate/index.js";
 import { Approvals } from "./approvals.js";
 import { afterOf, type FollowUp, FollowUps, followUpAsk, promptHooks, tryContext } from "./plugin-runs.js";
-import { ionToolsOff, limitIn, type RunTools } from "./config-reads.js";
-import type { RunCtx } from "./run-ctx.js";
+import { ionToolsOff, limitIn } from "./config-reads.js";
+import type { Launch, RunCtx } from "./run-ctx.js";
 import type { Between } from "./retry.js";
 import { keep, pause, planRetry, type RetryState, type RunError, type TryEnd } from "./retry.js";
 import { defaultProject, projectPath } from "./projects.js";
-import { type Given, givenToRun, redactor, runMcp, type Served, serversCtx, yourServers } from "./servers.js";
-import { type RunKeys, runEnv, runKeys } from "./run-env.js";
-import { type LaunchSandbox, launchSandbox } from "./sandbox.js";
+import { givenToRun, redactor, runMcp, type Served, serversCtx, yourServers } from "./servers.js";
+import { runEnv, runKeys } from "./run-env.js";
+import { launchSandbox } from "./sandbox.js";
 import { agentReport, callerOfLaunch, type RunAt, runAtOf } from "./sandbox-report.js";
 import { agentText, picksOfRun, type RunPicks, shownPicks } from "../skills/picks.js";
-import { dropRunFolders, type OwnForRun, ownOpts, skillsAndOwn, withOwnServers } from "../tools/own-run.js";
+import { dropRunFolders, ownOpts, skillsAndOwn, withOwnServers } from "../tools/own-run.js";
 
 type AskArgs = Commands["ask"]["args"];
 
 type Active = { chatId: string; session: Session };
-type Launch = {
-  h: HarnessEntry;
-  /** Its agent's id (its own allow and deny rules apply). */
-  harness?: string;
-  args: AskArgs;
-  chatId: string;
-  runId: string;
-  cwd: string;
-  /** The chat's earlier messages, for a new session that can't resume the old one (the newest, up to its budget). */
-  history: HistoryMessage[];
-  /** The history is longer than the agent's budget: a new session gets ion's summary and the last messages. */
-  long?: { budget: number; brief?: string };
-  /** ion's brief handing the chat to this agent (a limit): its text is the summary already. */
-  handoff?: true;
-  /** The harness session to continue on this try, if any. */
-  resume?: string | null;
-  /** A Stop hook's follow-up (Plan 24): not a message of yours. */
-  followUp?: true;
-  /** Its plugins' context for this try's instructions (a new session's, the message's). */
-  pluginContext?: string;
-  /** This try's first message starts with ion's memory index (its instructions say so only then). */
-  index?: boolean;
-  /** Its memory, read at its start: "none" (off in its project, or a chat you said not to remember), "project". */
-  memory?: "none" | "project";
-  projectId: string;
-  /** Full access, or Auto (ion decides each action outside the worktree). */
-  access: "auto" | "full";
-  /** What you asked in this run, as you wrote it (the judge sees this, never the replayed history). */
-  request: string;
-  /** This run's skills plugin (ion's data folder), when its agent takes skills from ion and some are on. */
-  pluginDir?: string;
-  /** The skills you picked with "/" (the judge is told, in ion's words). */
-  picked?: string[];
-  // & your MCP servers for this run, read at its start (its retries keep them, whatever changes meanwhile): what
-  // its agent is given, what ion's gateway serves (local ones ion runs, stopped when it ends), and what the agent's
-  // process may not inherit from ion's environment (your keys' names and values); its agent's own tools ("Use its own
-  // tools"), read at its start. & its keys (from launch to its end).
-} & Partial<Given & { own: OwnForRun } & RunTools> &
-  RunKeys &
-  LaunchSandbox;
 
 /** Starts runs on harnesses in each chat's own worktree, and stores everything they emit. One run per chat. */
 export class RunManager {
@@ -96,6 +55,7 @@ export class RunManager {
   /** Runs that left the queue and haven't ended: interrupt flags, and how to cut a retry's wait short. */
   private readonly between = new Map<string, Between>();
   private stopping = false;
+  private preparing = 0;
   /** Runs from launch to end, for the gate to find by its key's run. */
   private readonly launches = new Map<string, Launch>();
   /** Told when a chat's run has ended and the chat is free (its queue sends the next). */
@@ -116,11 +76,26 @@ export class RunManager {
     });
   }
 
-  /**
-   * `opts.request`: what the judge treats as your request, when the message isn't yours as typed (the run your
-   * answer to an agent's question starts is judged by your request from the run that asked).
-   */
+  canRestart(): boolean {
+    return !this.preparing && !this.queued.size && !this.between.size;
+  }
+
+  holdForRestart(): void {
+    this.stopping = true;
+  }
+
+  /** A follow-up's `opts.request` is the original request the judge should use. */
   async ask(args: AskArgs, opts: AskOpts = {}): Promise<{ chatId: string; runId: string }> {
+    if (this.stopping) throw new UserError("ion is restarting or stopping");
+    this.preparing++;
+    try {
+      return await this.admittedAsk(args, opts);
+    } finally {
+      this.preparing--;
+    }
+  }
+
+  private async admittedAsk(args: AskArgs, opts: AskOpts): Promise<{ chatId: string; runId: string }> {
     const h = getHarness(args.harness ?? "claude-code");
     if (!h) throw new UserError(`Unknown harness: ${args.harness}`);
     // A new chat with no project goes to `default` (made the first time): every thread has a project.
@@ -141,7 +116,7 @@ export class RunManager {
     try {
       // Ready, and a model the chat ran on that its agent no longer offers dropped (said once; the user, 2026-11-29).
       const at = { store: this.store, db: this.db, agents: this.ctx.agents };
-      args = await this.ready.checkAsk(h, args, { ...at, chatId: key, by: opts.by });
+      args = await this.ready.checkAsk(h, args, { ...at, chatId: key, by: opts.by, routed: !!opts.routed });
       const picks = await picksOfRun(this.ctx.picks, h.adapter.id, args, projectId);
       const how = howOf(opts, byIon(this.db, key));
       const more = { shown: opts.shown, answers: opts.answers, picks, plugin: opts.plugin, ...how };

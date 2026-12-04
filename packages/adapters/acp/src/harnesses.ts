@@ -10,7 +10,9 @@ import {
   type GateCall,
   type SandboxPaths,
 } from "@ion/adapter-kit";
-import type { Billing, EffortLevel } from "@ion/schema";
+import type { Billing, EffortLevel, WorkerRating } from "@ion/schema";
+import { opencodeListing, opencodeModelsBilling, opencodePrices } from "./opencode-pricing.js";
+export { opencodeBilling, opencodeModelsBilling } from "./opencode-pricing.js";
 import { grokBareEnv, grokBarePaths, grokHome, grokLean, writeFresh } from "./grok-bare.js";
 import { grokChatHome } from "./grok-home.js";
 import {
@@ -152,6 +154,7 @@ export type AcpHarness = {
   judge?: { model: string; checked?: string };
   /** Its strongest model for ion's brain and its rank (HarnessAdapter.brain). */
   brain?: { model?: string; rank: number };
+  workerModels?: Record<string, WorkerRating>;
   /**
    * A start with no web (ion's dream), given a daemon-only folder for its own files: its command line, environment
    * (after the harness's own) and the paths its sandbox may read. Absent: it can't turn its web off.
@@ -177,6 +180,7 @@ export type AcpHarness = {
   billing?: Billing;
   /** Asks the agent how these models bill (opencode: its own price for each); undefined: unknown. */
   billingOf?: (bin: string, models: string[]) => Promise<Billing | undefined>;
+  prices?: typeof opencodePrices;
 };
 
 export const GROK_BUILD: AcpHarness = {
@@ -238,6 +242,12 @@ export const GROK_BUILD: AcpHarness = {
   judge: { model: "grok-4.7-build-fast", checked: "2026-11-28" },
   // ion's brain: its full model (ranks: Claude 100, Codex 90, Grok 80, opencode 40).
   brain: { model: "grok-4.7", rank: 80 },
+  // https://docs.grok.com/developers/release-notes?section=grok-47
+  // Fast serves the same model at a premium. The multiplier depends on context.
+  workerModels: {
+    "grok-4.7": { tier: 80, quotaRate: "standard" },
+    "grok-4.7-build-fast": { tier: 80, quotaRate: "premium" },
+  },
   // ion's dream: a profile with no tool of its own (no web), ion's MCP server found with search_tool.
   noWeb: ({ dir }) => ({ args: grokDreamArgs(dir), read: [dir] }),
   forgetArgs: (id) => ["sessions", "delete", id],
@@ -350,63 +360,6 @@ export function opencodeGiveUp(line: string): { why: string; sessionId?: string 
   return sessionId ? { why, sessionId } : { why };
 }
 
-/**
- * How a model bills, from `opencode models <provider> --verbose` (opencode 1.18.8: each model's id line, then its JSON
- * with `cost.input` and `cost.output` per million tokens): free when opencode prices it at 0, else undefined (a Go
- * plan's model and a provider key's both list a price; ion can't tell which bills).
- */
-export function opencodeBilling(listing: string, model: string): Billing | undefined {
-  const at = listing.split("\n").indexOf(model);
-  if (at < 0) return undefined;
-  const rest = listing.split("\n").slice(at + 1);
-  const end = rest.findIndex((l) => l === "}");
-  try {
-    const cost = (
-      JSON.parse(rest.slice(0, end + 1).join("\n")) as { cost?: { input?: unknown; output?: unknown } }
-    ).cost;
-    return cost?.input === 0 && cost.output === 0 ? "free" : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * How these models bill together: free only when opencode prices every one at 0 (re-review, 2026-11-22: a paid model
- * ion ran beside a free default isn't free); undefined otherwise, or with none.
- */
-export async function opencodeModelsBilling(
-  models: string[],
-  listing: (provider: string) => Promise<string>,
-): Promise<Billing | undefined> {
-  const distinct = [...new Set(models)];
-  if (!distinct.length) return undefined;
-  const lists = new Map<string, Promise<string>>();
-  for (const m of distinct) {
-    const provider = m.split("/")[0]!;
-    if (!lists.has(provider))
-      lists.set(
-        provider,
-        listing(provider).catch(() => ""),
-      );
-  }
-  const each = await Promise.all(
-    distinct.map(async (m) => opencodeBilling(await lists.get(m.split("/")[0]!)!, m)),
-  );
-  return each.every((b) => b === "free") ? "free" : undefined;
-}
-
-/** A provider's models as opencode lists them (`opencode models <provider> --verbose`); "" when it doesn't say in 10 s. */
-function opencodeListing(bin: string, provider: string): Promise<string> {
-  return new Promise((resolve) =>
-    execFile(
-      bin,
-      ["models", provider, "--verbose"],
-      { timeout: 10_000, env: agentEnv(), maxBuffer: 8 << 20 },
-      (e, out) => resolve(e ? "" : String(out)),
-    ),
-  );
-}
-
 /** `opencode models --refresh`: its model list fetched again from models.dev into its own cache (opencode 1.18.8). */
 function opencodeRefresh(bin: string): Promise<void> {
   return new Promise((resolve) =>
@@ -469,10 +422,13 @@ export const OPENCODE: AcpHarness = {
   judge: { model: "opencode/big-pickle" },
   // ion's brain: its own default free model, last of the agents ion knows (ranks: Claude 100, Codex 90, Grok 80).
   brain: { rank: 40 },
+  // This model has run ion's routing and fan-out evals. Keep it in the routine-work tier.
+  workerModels: { "opencode-go/deepseek-v4.1-flash": { tier: 40 } },
   noWeb: ({ own }) => opencodeNoWeb(own),
   forgetArgs: (id) => ["session", "delete", id],
   // Free only when opencode prices the model ion runs at 0 (its Zen free models; review, 2026-11-22: not assumed).
   billingOf: (bin, models) => opencodeModelsBilling(models, (provider) => opencodeListing(bin, provider)),
+  prices: opencodePrices,
 };
 
 /**

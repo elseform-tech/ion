@@ -38,7 +38,11 @@ export type QueueDeps = {
   /** The ions: whether one exists; your message to one; whether it's thinking; Esc twice; when its turn ends. */
   ions: {
     knows(ionId: string): boolean;
-    message(ionId: string, text: string, picks?: { skills?: string[]; mentions?: string[] }): Promise<void>;
+    message(
+      ionId: string,
+      text: string,
+      picks?: { skills?: string[]; mentions?: string[]; routineProject?: string },
+    ): Promise<void>;
     busy(ionId: string): boolean;
     stopTurn(ionId: string): boolean;
     onTurnEnd(fn: (ionId: string) => void): void;
@@ -257,6 +261,7 @@ export class PromptQueue {
     const picks = {
       ...(q.brain.skills ? { skills: q.brain.skills } : {}),
       ...(q.brain.mentions ? { mentions: q.brain.mentions } : {}),
+      ...(q.brain.routineProject ? { routineProject: q.brain.routineProject } : {}),
     };
     void this.d.ions.message(q.to.ionId, q.text, picks).catch(() => {});
   }
@@ -329,7 +334,13 @@ function brainOf(x: unknown): AskBrain {
     return xs.length ? xs.map((x) => x.slice(0, 100)) : undefined;
   };
   const all = {
-    ...{ harness: text(b.harness), model: text(b.model), effort, access },
+    ...{
+      harness: text(b.harness),
+      model: text(b.model),
+      effort,
+      access,
+      routineProject: text(b.routineProject),
+    },
     ...{ skills: names(b.skills), mentions: names(b.mentions) },
   };
   return Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as AskBrain;

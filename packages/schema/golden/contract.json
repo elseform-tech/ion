@@ -16,6 +16,7 @@
     "error"
   ],
   "daemon": [
+    "usage.read",
     "chat.created",
     "chat.archived",
     "chat.renamed",
@@ -128,6 +129,9 @@
     "routine.add",
     "routine.update",
     "routine.remove",
+    "routine.list",
+    "routine.save",
+    "routine.stop",
     "routine.run",
     "routines.pause",
     "activity.list",

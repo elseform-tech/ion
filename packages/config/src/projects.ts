@@ -73,7 +73,14 @@ export function renameProject(c: UserConfig, id: string, name: string): UserConf
 export function removeProject(c: UserConfig, id: string): UserConfig {
   if (id === DEFAULT_PROJECT) throw new Error("default can't be removed");
   if (!c.projects.some((p) => p.id === id)) throw new Error(`Unknown project: ${id}`);
-  return { ...c, projects: c.projects.filter((p) => p.id !== id) };
+  const entries = c.routines?.entries;
+  return {
+    ...c,
+    projects: c.projects.filter((p) => p.id !== id),
+    ...(entries
+      ? { routines: { paused: false, ...c.routines, entries: entries.filter((r) => r.owner !== id) } }
+      : {}),
+  };
 }
 
 /** Stars or unstars a project. */

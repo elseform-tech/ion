@@ -31,6 +31,7 @@ export {
   Shield,
   ShieldX,
   RotateCw,
+  Download,
   Info,
   Brain,
   Check,

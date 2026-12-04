@@ -18,6 +18,7 @@ import {
   type ProbePlace,
   probeModels,
   probeSignedIn,
+  readGrokUsage,
   setOption,
   setUpOutside,
 } from "./connection.js";
@@ -76,6 +77,17 @@ const ownOf = (h: AcpHarness) => ({
   ...(h.brain ? { brain: h.brain } : {}),
 });
 
+function grokUsageOf(h: AcpHarness, binary: () => string | null, deps: AcpDeps) {
+  if (h.id !== "grok-build") return {};
+  return {
+    async readUsage(signal: AbortSignal) {
+      const path = binary();
+      const opts = { timeoutMs: deps.startTimeoutMs, place: deps.probes?.() };
+      return path ? readGrokUsage(h, path, opts, signal) : null;
+    },
+  };
+}
+
 /** One adapter for any agent that speaks ACP over stdio (Grok Build, opencode, …). */
 export function createAcpAdapter(h: AcpHarness, deps: AcpDeps = {}): HarnessAdapter {
   const which = deps.which ?? ((b: string) => whichAgent(b));
@@ -83,6 +95,7 @@ export function createAcpAdapter(h: AcpHarness, deps: AcpDeps = {}): HarnessAdap
   const catalog = acpCatalog(h, binary, deps);
   return {
     id: h.id,
+    workerModels: h.workerModels,
     // ion's sandbox around the agent's process: neither opencode nor Grok has one of its own that keeps a folder away.
     sandbox: "ion",
     async detect() {
@@ -119,6 +132,7 @@ export function createAcpAdapter(h: AcpHarness, deps: AcpDeps = {}): HarnessAdap
     ...(h.toClaude ? { claudeCall: h.toClaude } : {}),
     ...(h.toAfter ? { afterCall: h.toAfter } : {}),
     ...(h.billingOf ? { billingOf: billingWith(h, binary) } : {}),
+    ...grokUsageOf(h, binary, deps),
     capabilities: capabilitiesWith(CAPABILITIES, catalog),
     refreshModels: refreshing(h, binary, catalog),
     mcpTransports: { http: h.mcpHttp ?? true },
@@ -278,7 +292,8 @@ function acpCatalog(h: AcpHarness, binary: () => string | null, deps: AcpDeps) {
     async () => {
       const path = binary();
       if (!path) throw new Error(`${h.label} isn't installed`);
-      return probeModels(h, path, { timeoutMs: deps.startTimeoutMs, place: deps.probes?.() });
+      const read = await probeModels(h, path, { timeoutMs: deps.startTimeoutMs, place: deps.probes?.() });
+      return h.prices ? { ...read, models: await h.prices(path, read.models) } : read;
     },
     { fallback: { models: [], defaultModel: h.defaultModel }, ...(deps.saved ? { saved: deps.saved } : {}) },
   );

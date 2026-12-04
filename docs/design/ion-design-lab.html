@@ -63,12 +63,15 @@ button{font:inherit;color:inherit}
 .rb.on{background:var(--win);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 .rb .lucide{width:18px;height:18px}
 .rb canvas{width:26px;height:26px}
+.rb.app-update{color:var(--ink)}
+.rb.app-update-progress{cursor:default;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.rb.app-update-progress:hover{background:transparent}
 .rail .grow{flex:1}
 .me{width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--win);display:grid;place-items:center;font-size:11px;font-weight:600;margin-top:4px}
 
 .body{display:grid;grid-template-rows:40px minmax(0,1fr);min-height:0;min-width:0;background:var(--rail)}
 .mode{display:grid;min-height:0;min-width:0;margin:0 8px 8px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--win)}
-.mode[hidden],.chat[hidden],.tools[hidden],.panel[hidden]{display:none!important}
+.mode[hidden],.chat[hidden],.chat-layout[hidden],.tools[hidden],.panel[hidden]{display:none!important}
 
 /* chats sidebar */
 .chats{grid-template-columns:var(--side-w,256px) minmax(0,1fr)}
@@ -92,10 +95,17 @@ button{font:inherit;color:inherit}
 .r .tm{font-size:11.5px;color:var(--faint)}
 
 /* chat */
-.chat{display:grid;grid-template-rows:48px minmax(0,1fr);min-height:0;min-width:0}
+.chat-layout{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;min-height:0}
+.chat-layout:not(.solo){grid-template-columns:minmax(0,1fr) min(var(--tools-w,400px),calc(100% - 360px));gap:10px;padding:10px}
+.chat-layout:not(.solo)>:is(.chat,.tools){min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--win)}
+.chat-layout>.tools{position:relative}
+.chat-layout>.tools>.rz::after{content:"";position:absolute;left:2px;top:calc(50% - 14px);width:3px;height:28px;border-radius:4px;background:var(--line)}
+@media (max-width:1180px){.chats:has(.chat-layout:not(.solo):not([hidden])){grid-template-columns:minmax(0,1fr)}.chats:has(.chat-layout:not(.solo):not([hidden]))>.side{display:none}}
+.chat{display:grid;grid-template:48px minmax(0,1fr)/minmax(0,1fr);min-height:0;min-width:0}
 .head{display:flex;align-items:center;gap:8px;padding:0 10px 0 20px;border-bottom:1px solid var(--line)}
 .head .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .head .muted{color:var(--faint);font-size:12.5px;white-space:nowrap}.head .why{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.chat>.head .why{max-width:45%}
 .head .sp{flex:1}
 .head canvas{width:22px;height:22px}
 .split{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}
@@ -192,12 +202,20 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .bm canvas{width:28px;height:28px}
 .bi{background:var(--hover);border-radius:18px 18px 18px 6px;padding:9px 14px;justify-self:start;max-width:86%}
 .bu{justify-self:end;background:var(--ink);color:var(--win);border-radius:18px 18px 6px 18px;padding:9px 14px;max-width:78%}
-.tls{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;margin-top:6px}
+.tls{display:flex;gap:8px;overflow-x:auto;margin-top:8px;padding:2px 2px 6px;scroll-snap-type:x proximity}
 .tl{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:3px 6px 3px 0;border:0;background:transparent;color:var(--muted);font-size:13px;text-align:left;cursor:pointer}
 .tl:hover,.tl.on{color:var(--ink)} .tl b{font-weight:500;color:var(--ink);white-space:nowrap}
 .tl canvas{width:16px;height:16px;flex-shrink:0} .tl .lucide{width:14px;height:14px;flex-shrink:0;color:var(--faint)} .tl .lucide-circle-alert{color:var(--wait)}
 .tl .tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tl .wn{color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
 .tl .wd{width:7px;height:7px;border-radius:50%;background:var(--wait);flex-shrink:0} .tl>.lucide:last-child{opacity:0} .tl:hover>.lucide:last-child,.tl.on>.lucide:last-child{opacity:1}
+.tls .tl{flex:1 0 138px;min-width:0;max-width:230px;min-height:54px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--win);scroll-snap-align:start}
+.tls .tl:hover,.tls .tl.on{background:var(--hover)}
+.tls .tl canvas{width:26px;height:26px}
+.tl-label{display:grid;min-width:0;flex:1;gap:3px}
+.tl-label b{overflow:hidden;text-overflow:ellipsis}
+.tl-label .tt{display:flex;align-items:center;gap:4px;font-size:12px}
+.tl-label .done{color:var(--good)}.tl-label .waiting{color:var(--wait)}.tl-label .failed,.tl-label .failed .lucide{color:var(--bad)}
+.tl-label .working::before{content:"";width:7px;height:7px;border:1px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-left:38px}
 .quick button{border:1px solid var(--line);background:var(--win);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
 .quick button:hover{background:var(--hover)}
@@ -205,7 +223,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .typing i{width:6px;height:6px;border-radius:50%;background:var(--faint);animation:blink 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,80%,100%{opacity:.3}40%{opacity:1}}
-@media (prefers-reduced-motion: reduce){.typing i{animation:none}}
+@media (prefers-reduced-motion: reduce){.typing i,.tl-label .working::before{animation:none}}
 
 /* settings */
 .settings{grid-template-columns:220px minmax(0,1fr)}
@@ -1133,12 +1151,24 @@ button.arow:hover{background:var(--hover)}
 /* a thread an ion started, open beside its chat (like a chat's side panel) */
 .ichat.peek{grid-template-columns:minmax(0,1fr) min(var(--peek-w,420px),calc(100% - 420px))}
 .ichat.peek>:not(.tpeek){grid-column:1}
-.tpeek{grid-column:2;grid-row:1/4;position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) auto;min-height:0;min-width:0;border-left:1px solid var(--line);background:var(--win)}
+.tpeek{grid-column:2;grid-row:1/4;position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:56px fit-content(45%) minmax(0,1fr) auto;min-height:0;min-width:0;border-left:1px solid var(--line);background:var(--win)}
 .tpeek .head{gap:8px;padding:0 10px 0 16px}
 .tpeek .head .title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tpeek .head .muted{color:var(--muted);font-size:12.5px;white-space:nowrap}
-.tpeek .msgs{min-height:0;overflow:auto;padding:16px 0 12px}
+.worker-brief{grid-row:2;min-height:0;overflow:auto;margin:12px 18px 0;padding:8px 11px;background:var(--side);border:1px solid var(--line);border-radius:9px;color:var(--muted);overflow-wrap:anywhere}
+.worker-brief summary{cursor:pointer;color:var(--ink)}.worker-brief[open] summary{margin-bottom:8px}
+.tpeek .msgs{grid-row:3;min-height:0;overflow:auto;padding:16px 0 12px}
+.tpeek .foot{grid-row:4}
 .tpeek .msgs .col,.tpeek .foot .fcol{max-width:none;padding:0 18px;grid-template-columns:minmax(0,1fr)} .tpeek .qd .why{overflow-wrap:anywhere}
+.routine-pane .routine-content{grid-row:3;overflow:auto;min-width:0;padding:12px 16px}
+.routine-row,.routine-form{padding:10px 0;border-bottom:1px solid var(--line)}
+.routine-row{display:flex;align-items:start;gap:8px;overflow-wrap:anywhere}
+.routine-row>div{flex:1;min-width:0}
+.routine-row>.lucide{width:16px;height:16px;flex:none;color:var(--muted);margin-top:3px}
+.routine-row .muted,.routine-form label{font-size:12px;color:var(--muted)}
+.routine-form,.routine-form label{display:grid;gap:6px;min-width:0}
+.routine-form .fin{width:100%;min-width:0}
+.routine-form .acts{display:flex;gap:6px;justify-content:end}
 .ichat.peek .bcol{max-width:560px}
 .rin{margin-top:3px;font-size:12px;color:var(--faint);font-style:italic}
 .rh2 canvas{width:18px;height:18px;display:block}
@@ -1321,6 +1351,48 @@ details a{color:var(--accent)}
 .send:disabled{opacity:.35;cursor:default}
 .cbox:has(textarea:disabled){opacity:.5}
 .cbox textarea:disabled{cursor:not-allowed}
+
+/* Ions conversation concept, for the lab only. */
+.concept-jump{display:inline-flex;align-items:center;padding:6px 9px;border-radius:8px;color:var(--accent);text-decoration:none}
+.concept-jump:hover{background:var(--hover)}
+.ion-concept{scroll-margin-top:24px}
+.ion-concept [hidden]{display:none!important}
+.concept-stages{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 12px}
+.concept-stages button{padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--win);color:var(--muted);cursor:pointer}
+.concept-stages button[aria-pressed=true]{color:var(--ink);background:var(--sel);border-color:var(--brand)}
+.concept-room{max-width:820px;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--win)}
+.concept-room>.head{min-height:54px}
+.concept-room .brand{font-size:20px}
+.concept-thread{max-width:720px;min-width:0;margin:auto;padding:20px;display:grid;align-content:start;gap:14px}
+.concept-thread p{margin:0}
+.concept-thread .bi,.concept-thread .bu{line-height:1.55}
+.concept-message{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:end;gap:8px}
+.concept-mark{width:26px;height:26px}
+.concept-work{margin-left:34px;min-width:0}
+.concept-projects{display:flex;gap:8px;overflow-x:auto;padding:3px 3px 8px;scroll-snap-type:x proximity}
+.concept-projects button{flex:1 0 132px;display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:8px;padding:9px;min-height:55px;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--win);cursor:pointer;scroll-snap-align:start}
+.concept-projects button:hover,.concept-projects button[aria-expanded=true]{background:var(--hover)}
+.concept-projects button>canvas{width:24px;height:24px}
+.concept-projects b,.concept-projects small{display:block}
+.concept-projects small{margin-top:3px;color:var(--muted)}
+.concept-projects .done{color:var(--good)}
+.concept-projects .needs{color:var(--wait)}
+.concept-working::before{content:"";display:inline-block;width:7px;height:7px;margin-right:5px;border:1px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:concept-spin 1s linear infinite}
+@keyframes concept-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.concept-working::before{animation:none}}
+.concept-brief{margin-top:3px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--side);line-height:1.55}
+.concept-brief h3{margin:0 0 8px;font-size:14px}
+.concept-brief p+p{margin-top:8px}
+.concept-room code{overflow-wrap:anywhere}
+.concept-reply{margin:0 20px 16px;padding:11px 15px;border:1px solid var(--line);border-radius:16px;color:var(--muted)}
+@media (max-width:520px){.concept-thread{padding:14px}.concept-thread .bu,.concept-thread .bi{max-width:95%}.concept-work{margin-left:0}.concept-reply{margin-inline:14px}}
+/* The startup states use the same chief avatar, copy and type as the desktop window. */
+.startup-states{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.startup-frame{display:grid;place-content:center;justify-items:center;min-height:232px;text-align:center;gap:6px;padding:20px;background:var(--win);border:1px solid var(--line);border-radius:var(--r-md)}
+.startup-frame .av{width:108px;height:108px;margin-bottom:12px}
+.startup-frame h3{margin:0;font:600 20px/1.3 var(--display)}
+.startup-frame p{margin:0;font-size:13px;color:var(--muted)}
+.startup-frame .btn{margin-top:2px}
 /* Workspace study: worker faces are fixed-resolution editions of the ion shapes. */
 .worker-face{width:32px;height:32px;display:block;flex:none;image-rendering:pixelated}
 .worker-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
@@ -1353,9 +1425,6 @@ details a{color:var(--accent)}
 .worker-study-grid figure .av{width:64px;height:64px}
 .worker-study-grid figcaption{font-size:12.5px}
 .worker-study-grid figcaption small{display:block;color:var(--muted);font-size:11.5px}
-
-.concept-jump{display:inline-flex;align-items:center;padding:6px 9px;border-radius:8px;color:var(--accent);text-decoration:none}
-.concept-jump:hover{background:var(--hover)}
 
 /* Workspace scenario: the same sample run at desktop and compact window sizes. */
 #workspace-scenario{width:min(100%,calc(100vw - 32px));min-width:0;scroll-margin-top:16px}
@@ -1407,6 +1476,7 @@ details a{color:var(--accent)}
       <button type="button" data-go="byusage"><i data-lucide="gauge"></i>Automatic</button>
       <button type="button" data-go="queued"><i data-lucide="hourglass"></i>Queued</button>
       <button type="button" data-go="ions"><i data-lucide="orbit"></i>Ions</button>
+      <a class="concept-jump" href="#ions-conversation-concept">Ions concept</a>
       <a class="concept-jump" href="#worker-avatar-study">8-bit workers</a>
       <a class="concept-jump" href="#workspace-scenario">Workspace scenario</a>
       <button type="button" data-go="settings"><i data-lucide="settings"></i>Settings</button>
@@ -1424,6 +1494,7 @@ details a{color:var(--accent)}
       <button class="rb" type="button" data-go="ions" data-rail="ions" title="Ions"><canvas id="ionGlyph" aria-hidden="true"></canvas><i class="dotb"></i></button>
       <button class="rb" type="button" title="Search  ⌘K" data-pal><i data-lucide="search"></i></button>
       <span class="grow"></span>
+      <button class="rb app-update" type="button" data-update-demo title="Update ion to 1.2.3" aria-label="Update ion to 1.2.3"><i data-lucide="download"></i></button>
       <button class="rb" type="button" data-go="settings" data-rail="settings" title="Settings"><i data-lucide="settings"></i></button>
       <span class="me" title="You">Y</span>
     </nav>
@@ -1504,7 +1575,8 @@ details a{color:var(--accent)}
         </section>
 
         <!-- coding chat -->
-        <section class="chat" data-screen="code" hidden>
+        <section class="chat-layout" data-screen="code" id="split" hidden>
+          <div class="chat">
           <div class="head">
             <span class="title">Fix checkout rounding</span>
             <span class="muted">storefront</span>
@@ -1512,7 +1584,6 @@ details a{color:var(--accent)}
             <button class="ib" type="button" title="Open in editor"><i data-lucide="square-arrow-out-up-right"></i></button>
             <button class="ib on" type="button" title="Toggle panel" id="panelToggle"><i data-lucide="panel-right"></i></button>
           </div>
-          <div class="split" id="split">
             <div class="convo">
               <div class="msgs"><div class="col">
                 <div class="u">Totals are off by a cent with 3+ discounted items. Fix it and add a test.</div>
@@ -1585,6 +1656,7 @@ export function sumLines(lines: Line[]) {
                 </div>
               </div></div>
             </div>
+          </div>
             <aside class="tools" id="tools">
               <div class="ttabs" role="tablist" aria-label="Panel">
                 <button class="ib" type="button" role="tab" data-tab="preview" title="Preview"><i data-lucide="globe"></i></button>
@@ -1658,13 +1730,12 @@ export function sumLines(lines: Line[]) {
                 <div><i data-lucide="folder"></i>e2e</div>
               </div></div>
             </aside>
-          </div>
         </section>
 
         <!-- plain chat -->
-        <section class="chat" data-screen="chat" hidden>
+        <section class="chat-layout solo" data-screen="chat" id="psplit" hidden>
+          <div class="chat">
           <div class="head"><span class="title">Pricing page headline</span><span class="sp"></span><button class="ib" type="button" title="Share"><i data-lucide="share"></i></button><button class="ib" type="button" title="More"><i data-lucide="ellipsis"></i></button></div>
-          <div class="split solo" id="psplit">
           <div class="convo">
               <div class="msgs"><div class="col">
                 <div class="u">Three headline directions for the pricing page. Short.</div>
@@ -1715,8 +1786,8 @@ export function sumLines(lines: Line[]) {
                 </div>
               </div></div>
             </div>
-            <aside class="tools pview" id="pview" hidden></aside>
           </div>
+          <aside class="tools pview" id="pview" hidden></aside>
         </section>
         <!-- an agent's question waits: its box above the message box, open; the message box is locked -->
         <section class="chat" data-screen="ask" hidden>
@@ -2003,6 +2074,66 @@ export function sumLines(lines: Line[]) {
   </div>
   </div>
 
+  <section class="sec ion-concept" id="ions-conversation-concept" aria-labelledby="h-ion-concept">
+    <h2 id="h-ion-concept">Ions conversation concept</h2>
+    <p class="fine lede">Walk through a checkout incident from approval to follow-up. The conversation, work and results are simulated.</p>
+    <div class="concept-stages" role="group" aria-label="Conversation stage">
+      <button type="button" aria-pressed="false" data-concept-stage="thinking">Thinking</button>
+      <button type="button" aria-pressed="true" data-concept-stage="delegated">Delegated</button>
+      <button type="button" aria-pressed="false" data-concept-stage="report">Follow-up</button>
+    </div>
+    <div class="concept-room">
+      <header class="head"><span class="brand">i<i>o</i>n</span><span class="title">Checkout incident</span></header>
+      <div class="concept-thread">
+        <p class="bu">Go ahead with the checkout fix only. Have Payments check refunds without changing anything, and Docs draft an internal note. Leave taxes alone and don’t post the note.</p>
+        <div class="concept-message" data-concept-show="thinking" hidden>
+          <canvas class="av concept-mark" data-ion="lead" data-state="working" aria-hidden="true"></canvas>
+          <span class="typing" role="status" aria-label="Ion is thinking"><i></i><i></i><i></i></span>
+        </div>
+        <div class="concept-message" data-concept-show="delegated">
+          <canvas class="av concept-mark" data-ion="lead" aria-hidden="true"></canvas>
+          <p class="bi">I’ve sent the checkout fix to Storefront and the read-only review to Payments. Docs is drafting the internal note. I’ll compare what Storefront tests with what Payments finds before I recommend merging.</p>
+        </div>
+        <div class="concept-work" data-concept-show="delegated report">
+          <div class="concept-projects" role="group" aria-label="Delegated projects">
+            <button type="button" data-concept-brief="storefront" aria-controls="concept-brief-storefront" aria-expanded="false">
+              <canvas class="av" data-ion="storefront" data-state="working" data-concept-show="delegated" aria-hidden="true"></canvas>
+              <canvas class="av" data-ion="storefront" data-state="done" data-concept-show="report" aria-hidden="true" hidden></canvas>
+              <span><b>Storefront</b><small class="concept-working" data-concept-show="delegated">Working</small><small class="done" data-concept-show="report" hidden>Done</small></span>
+            </button>
+            <button type="button" data-concept-brief="payments" aria-controls="concept-brief-payments" aria-expanded="false">
+              <canvas class="av" data-ion="payments-api" data-state="done" aria-hidden="true"></canvas><span><b>Payments</b><small class="done">Done · read-only</small></span>
+            </button>
+            <button type="button" data-concept-brief="support" aria-controls="concept-brief-support" aria-expanded="false">
+              <canvas class="av" data-ion="docs" data-state="working" data-concept-show="delegated" aria-hidden="true"></canvas>
+              <canvas class="av" data-ion="docs" data-state="waiting" data-concept-show="report" aria-hidden="true" hidden></canvas>
+              <span><b>Docs</b><small class="concept-working" data-concept-show="delegated">Working</small><small class="needs" data-concept-show="report" hidden>Needs you · review draft</small></span>
+            </button>
+          </div>
+          <div class="concept-brief" id="concept-brief-storefront" hidden>
+            <h3>Storefront · Worker brief</h3>
+            <p><strong>Goal.</strong> Fix the one-cent drift when two discounts apply to a mixed-quantity cart. Start with <code>src/cart/totals.ts</code> and the checkout regression tests. Reproduce the reported cart before editing and confirm where rounding first differs from the expected receipt.</p>
+            <p><strong>Scope.</strong> Change checkout totals and their tests only. Preserve single-discount behavior and the existing rounding rule. Leave tax, refund and payment capture code untouched. Ask chief if the fix needs to cross one of those boundaries.</p>
+            <p><strong>Done when.</strong> The incident cart and single-discount controls match the expected totals. Run <code>pnpm test -- cart/totals</code> and <code>pnpm typecheck</code>. Report the before-and-after values, changed files, results and any case still unverified.</p>
+          </div>
+          <div class="concept-brief" id="concept-brief-payments" hidden>
+            <h3>Payments · Worker brief</h3>
+            <p>Read the partial-refund and delayed-capture paths. Check whether each reuses checkout rounding, and show the file and test evidence for each finding. Keep the worktree unchanged. Call out any path you couldn’t verify so chief can judge whether checkout’s tests cover the release risk.</p>
+          </div>
+          <div class="concept-brief" id="concept-brief-support" hidden>
+            <h3>Docs · Worker brief</h3>
+            <p>Draft an internal note with the confirmed symptom, known scope, and what remains under review. Leave out customer identifiers and unverified impact claims. Return the draft in the worker chat for review. Don’t post it or contact anyone.</p>
+          </div>
+        </div>
+        <div class="concept-message" data-concept-show="report" hidden>
+          <canvas class="av concept-mark" data-ion="lead" aria-hidden="true"></canvas>
+          <p class="bi">The checkout regression now passes, and Payments found that ordinary refunds use the saved amount. I’d hold off on merging until we check delayed capture: it recalculates totals, and neither worker verified that path. The Docs draft is ready for your review.</p>
+        </div>
+      </div>
+      <div class="concept-reply" aria-hidden="true">Message ion…</div>
+    </div>
+  </section>
+
   <section class="sec" aria-labelledby="h-flow">
     <h2 id="h-flow">Projects and routines</h2>
     <p class="fine lede">Every project gets exactly one ion. You never “create an ion”: you add a project, then give its ion routines.</p>
@@ -2022,6 +2153,22 @@ export function sumLines(lines: Line[]) {
           <li><span class="n">2</span><span><b>A routine card appears</b><span class="d">Trigger, harness, effort and instructions, picked for you. Keep, Change or Undo.</span></span></li>
           <li><span class="n">3</span><span><b>It runs on schedule</b><span class="d">Upcoming runs show in Activity; anything that needs you is pinned.</span></span></li>
           <li><span class="n">4</span><span><b>Same job elsewhere?</b><span class="d">“Do the same on payments-api” copies the routine. Each project keeps its own memory.</span></span></li>
+        </ol>
+      </div>
+      <div class="flow">
+        <div class="fh"><span class="aico sm"><i data-lucide="calendar-clock"></i></span><b>Schedule project work</b></div>
+        <ol class="steps">
+          <li><span class="n">1</span><span><b>Choose a project in Ions</b><span class="d">Use its project ion, or select the project before asking ion chief. Ion chief asks when the project is unclear.</span></span></li>
+          <li><span class="n">2</span><span><b>Ask for work at a time</b><span class="d">“Tomorrow at 9, regenerate the refund report from the fixture. Write only the report.” Check Activity for the schedule.</span></span></li>
+          <li><span class="n">3</span><span><b>Open the worker from Activity</b><span class="d">When due, a worker chat handles the edit in its own worktree. Open the completed run and inspect the changed report.</span></span></li>
+        </ol>
+      </div>
+      <div class="flow">
+        <div class="fh"><span class="aico sm"><i data-lucide="bell"></i></span><b>Set a reminder in an ion chat</b></div>
+        <ol class="steps">
+          <li><span class="n">1</span><span><b>Ask ion chief or a project's ion</b><span class="d">“Remind me every Monday at 9 to reconcile the refund ledger.”</span></span></li>
+          <li><span class="n">2</span><span><b>The ion confirms in the chat</b><span class="d">“I’ll remind you Mondays at 9 to reconcile the refund ledger.”</span></span></li>
+          <li><span class="n">3</span><span><b>Move or stop it in the same chat</b><span class="d">“Move it to Tuesdays at 9.” “Stop the refund ledger reminder.”</span></span></li>
         </ol>
       </div>
     </div>
@@ -2046,10 +2193,30 @@ export function sumLines(lines: Line[]) {
         <div class="quiet"><i data-lucide="info"></i>Git set up: 12 files in its first commit, 3 left out (secrets, dependencies, build output, big files)</div>
         <!-- after a first run's first answer, once: what ion remembers, linking to Settings → Memory -->
         <div class="quiet"><i data-lucide="brain"></i>ion keeps notes as you work <button type="button" class="link" style="padding:0;color:var(--muted)">Memory</button></div>
-        <!-- the app starting ion itself (the browser build keeps "ion isn't running" with its command) -->
-        <h3 style="font-size:20px;display:inline-flex;align-items:center;gap:10px;justify-content:center"><i class="spin"></i> Starting ion…</h3>
+
       </div></div>
     </div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-startup">
+    <h2 id="h-startup">Startup</h2>
+    <div class="startup-states">
+      <div class="startup-frame">
+        <canvas class="av" data-ion="lead" data-state="working" aria-hidden="true"></canvas>
+        <h3>Starting ion</h3>
+        <p role="status">Starting the local engine…</p>
+      </div>
+      <div class="startup-frame">
+        <canvas class="av" data-ion="lead" data-state="working" aria-hidden="true"></canvas>
+        <h3>Starting ion</h3>
+        <p role="status">Connecting to ion…</p>
+      </div>
+      <div class="startup-frame">
+        <h3>ion couldn't start</h3>
+        <button class="btn" type="button">Try again</button>
+      </div>
+    </div>
+    <p class="fine">The avatar holds still with reduced motion. Startup has no percentage. Once connected, open the app without an extra success screen or delay.</p>
   </section>
 
   <section class="sec" aria-labelledby="h-av">
@@ -3297,7 +3464,7 @@ document.addEventListener('click',e=>{
 });
 const IONS={
   lead:{name:'ion',role:'All projects',bot:'ion',state:'idle',last:'4 need you across 3 projects',harness:null,proj:'*',when:'Always on',
-    routines:[RT('Daily briefing','Every day 8:30 · all projects','Tomorrow 8:30',{effort:'low',instr:'Summarize what needs me, what merged and what failed, per project.'})],stats:{runs:41,ok:37,prs:9,cost:'$14.80'},
+    routines:[RT('Daily briefing','Every day 8:30 · all projects','Tomorrow 8:30',{effort:'low',instr:'Summarize what needs me, what merged and what failed, per project.'}),RT('Reconcile the refund ledger','Every Monday 9:15','Mon 9:15',{remind:true,repeat:'Every Monday',at:'09:15'})],stats:{runs:41,ok:37,prs:9,cost:'$14.80'},
     msgs:[
       {f:'i',t:'Morning. 4 things need you across 3 projects. They’re pinned above, most urgent first.',meta:'deep',work:'brief'},
       {sugg:'friday'},{sugg:'tw4'},
@@ -3363,7 +3530,7 @@ const effLabel=e=>EFF.find(x=>x[0]===e)[1];
 /* one place for connections: each harness signs in with its own CLI login; ion thinks with a connected harness */
 /* line: each ready agent's usage in one quiet line (Plan 20, the user 2026-11-21), the same in `ion status`; use: the
    window's percent when the agent reports one (a bar), lim: limited until its reset. Never a gauge ion made up. */
-const HCONN={claude:{st:'on',how:'Signed in',line:'limited until 16:00',lim:1,rules:3},grok:{st:'on',how:'Signed in',line:'No usage info'},codex:{st:'on',how:'Signed in',line:'62% of 5 h · resets 14:20',use:62},
+const HCONN={claude:{st:'on',how:'Signed in',line:'limited until 16:00',lim:1,rules:3},grok:{st:'on',how:'Signed in',line:'SuperGrok · 4% of week · resets Mon 13:51',use:4},codex:{st:'on',how:'Signed in',line:'Pro Lite · 62% of week · resets 14:20 · 18 min ago',use:62},
   gemini:{st:'on',how:'Signed in',line:'this week $4.20'},cursor:{st:'off',how:'Not signed in'},pi:{st:'missing',how:'Not installed'}};
 const IONBRAIN={fast:['claude','Haiku 5.5'],deep:['claude','Opus 5.5'],judge:null,eff:'high',when:'auto',use:4,week:1.8};
 const S2WHEN=[['auto','When needed'],['always','Always'],['never','Never']];
@@ -3827,19 +3994,80 @@ function newIonCard(k){
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-sidebar]'); if(!b) return; const off=document.getElementById('win').classList.toggle('side-off'); b.title=(off?'Show':'Hide')+' sidebar  ⌘B'; });
 document.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='b'){ e.preventDefault(); document.querySelector('[data-sidebar]')?.click(); } });
 function tlHTML(pk,st,txt,time,est){
-  const say=st==='wait'?'Waiting for you':txt;
-  /* Plan 20 Task 4: what such a task usually takes, from past chats, on hover only (none with under 5 similar chats) */
-  return `<button class="tl" type="button"${est?` title="${esc(est)}"`:''} data-peek="${esc(pk)}" data-pt="${esc(txt)}" data-ps="${st}"><canvas class="av" data-ion="${esc(pk)}" aria-hidden="true"></canvas><b>${esc(pk)}</b>${st==='err'?'<i data-lucide="circle-alert"></i>':''}<span class="tt${st==='run'?' now':''}">${esc(say)}</span>${st==='wait'?'<i class="wd"></i>':time?`<span class="wn">· ${esc(time)}</span>`:''}<i data-lucide="chevron-right"></i></button>`;
+  const say=st==='wait'?'Needs you':st==='run'?'Working':st==='fail'?'Failed':'Done';
+  const state=st==='wait'?'waiting':st==='run'?'working':st==='ok'?'done':'idle';
+  return `<button class="tl" type="button" title="${esc([txt,time,est].filter(Boolean).join(' · '))}" data-peek="${esc(pk)}" data-pt="${esc(txt)}" data-ps="${st}"><canvas class="av" data-ion="${esc(pk)}" data-state="${state}" aria-hidden="true"></canvas><span class="tl-label"><b>${esc(pk)}</b><span class="tt ${state}">${say}</span></span><i data-lucide="chevron-right"></i></button>`;
 }
 function peekHTML(pk,txt,st){
   const steps=st==='run'?[['file-text','Read','package.json','ok'],['search','Grep','round(','ok'],['file-text','Read',txt.replace(/^\S+ /,''),'run']]:[['file-text','Read','package.json','ok'],['square-terminal','Bash','pnpm test','ok']];
   return `<aside class="tpeek" aria-label="${esc(txt)}"><header class="head"><span class="title">${esc(st==='run'?'Totals rounding check':txt)}</span><span class="muted">${esc(pk)}</span><span class="sp"></span><button class="ib" type="button" title="Open in Chats" data-go="code"><i data-lucide="maximize-2"></i></button><button class="ib" type="button" title="Close" data-peekx="1"><i data-lucide="x"></i></button></header>
-    <div class="msgs"><div class="col"><div class="u">${esc(st==='run'?'Check whether payments has storefront’s rounding bug.':txt)}</div><div class="work open"><button class="wh" type="button">${st==='run'?`<span class="now">${esc(txt)}</span><span class="wn">· 42s</span>`:'<i data-lucide="wrench"></i><span>Worked for 1m 12s</span>'}</button><div class="wb">${steps.map(([ic,n,a,s2])=>`<div class="ws w-${s2}">${s2==='run'?'<i class="spin"></i>':`<i data-lucide="${ic}"></i>`}<div class="wl"><b>${n}</b> <code>${esc(a)}</code></div><span></span></div>`).join('')}</div></div>${st==='run'?'':`<div class="a">${esc(txt)}.</div>`}</div></div></aside>`;
+    <details class="worker-brief"><summary>Worker brief</summary><p>${esc(st==='run'?'Check whether payments has storefront’s rounding bug.':txt)}</p></details><div class="msgs"><div class="col"><div class="work open"><button class="wh" type="button">${st==='run'?`<span class="now">${esc(txt)}</span><span class="wn">· 42s</span>`:'<i data-lucide="wrench"></i><span>Worked for 1m 12s</span>'}</button><div class="wb">${steps.map(([ic,n,a,s2])=>`<div class="ws w-${s2}">${s2==='run'?'<i class="spin"></i>':`<i data-lucide="${ic}"></i>`}<div class="wl"><b>${n}</b> <code>${esc(a)}</code></div><span></span></div>`).join('')}</div></div>${st==='run'?'':`<div class="a">${esc(txt)}.</div>`}</div></div></aside>`;
 }
+function labRoutineButton(icon,label,attr){
+  return `<button class="ib" type="button" title="${label}" aria-label="${label}" ${attr}><i data-lucide="${icon}"></i></button>`;
+}
+function labRoutines(){
+  const rows=IONS[curIon].routines.map((r,i)=>`<div class="routine-row"><i data-lucide="${r.remind?'bell':'calendar-clock'}"></i><div><b>${esc(r.n)}</b><div class="muted">${esc(r.w)}${r.remind?' · Next '+esc(r.nx):''}</div></div>${r.remind?labRoutineButton('pencil','Edit reminder',`data-lab-reminder="${i}"`)+labRoutineButton('square','Stop reminder',`data-lab-stop="${i}"`):''}</div>`).join('');
+  return `<aside class="tpeek routine-pane" aria-label="Routines"><header class="head"><span class="title">Routines</span><span class="sp"></span>${labRoutineButton('plus','Add reminder','data-lab-reminder="new"')}${labRoutineButton('x','Close routines','data-lab-routines')}</header><div class="routine-content">${rows||'<p class="quiet">No routines</p>'}</div></aside>`;
+}
+document.addEventListener('click',e=>{
+  if(e.target.closest('[data-lab-routines]')){
+    const open=!!chatEl.querySelector('.routine-pane');
+    chatEl.querySelector('.tpeek')?.remove();
+    chatEl.querySelectorAll('.tl.on').forEach(b=>b.classList.remove('on'));
+    chatEl.classList.toggle('peek',!open);
+    chatEl.querySelector('[aria-pressed][data-lab-routines]')?.setAttribute('aria-pressed',String(!open));
+    delete chatEl.dataset.peeked;
+    if(!open){ chatEl.insertAdjacentHTML('beforeend',labRoutines()); icons(chatEl); }
+  }
+  const stop=e.target.closest('[data-lab-stop]');
+  if(stop){
+    IONS[curIon].routines.splice(Number(stop.dataset.labStop),1);
+    refreshLabRoutines();
+    return;
+  }
+  const action=e.target.closest('[data-lab-reminder]');
+  if(!action) return;
+  const r=IONS[curIon].routines[Number(action.dataset.labReminder)];
+  const area=chatEl.querySelector('.routine-content');
+  area.querySelector('.routine-form')?.remove();
+  const labels=['Once','Daily','Weekdays','Every Sunday','Every Monday','Every Tuesday','Every Wednesday','Every Thursday','Every Friday','Every Saturday','Hourly'];
+  const repeat=r?.repeat||'Once';
+  area.insertAdjacentHTML('afterbegin',`<form class="routine-form" data-lab-routine-form="${action.dataset.labReminder}"><label>Prompt<textarea class="fin" rows="3" name="prompt" required>${esc(r?.n||'')}</textarea></label><label>Repeat<select class="fin" name="repeat">${labels.map(label=>`<option${repeat===label?' selected':''}>${label}</option>`).join('')}</select></label><label><span data-lab-when></span><input class="fin" name="when" required></label><div class="acts"><button class="btn" type="reset">Cancel</button><button class="btn pri" type="submit">Save</button></div></form>`);
+  const form=area.querySelector('form');
+  labRoutineFields(form);
+  if(r) form.elements.when.value=r.at||'09:15';
+});
+function refreshLabRoutines(){
+  chatEl.querySelector('.routine-pane').outerHTML=labRoutines();
+  actSub.textContent=nextLine();
+  icons(chatEl);
+}
+function labRoutineFields(form){
+  const repeat=form.elements.repeat.value;
+  form.elements.when.type=repeat==='Once'?'datetime-local':repeat==='Hourly'?'number':'time';
+  form.querySelector('[data-lab-when]').textContent=repeat==='Once'?'Date and time':repeat==='Hourly'?'Every (hours)':'Time';
+  form.elements.when.min=repeat==='Hourly'?'1':'';
+  form.elements.when.max=repeat==='Hourly'?'23':'';
+}
+chatEl.addEventListener('reset',e=>{ if(e.target.matches('[data-lab-routine-form]')) e.target.remove(); });
+chatEl.addEventListener('change',e=>{ if(e.target.name==='repeat'&&e.target.form?.matches('[data-lab-routine-form]')) labRoutineFields(e.target.form); });
+chatEl.addEventListener('submit',e=>{
+  if(!e.target.matches('[data-lab-routine-form]')) return;
+  e.preventDefault();
+  const data=new FormData(e.target), prompt=data.get('prompt').trim(), repeat=data.get('repeat'), at=data.get('when');
+  if(!prompt) return;
+  const when=repeat==='Hourly'?`Every ${at} hours`:repeat==='Once'?at.replace('T',' '):`${repeat} ${at}`;
+  const r=RT(prompt,when,when,{remind:true,repeat,at});
+  const list=IONS[curIon].routines, slot=e.target.dataset.labRoutineForm;
+  if(slot==='new') list.push(r); else list[Number(slot)]=r;
+  refreshLabRoutines();
+});
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-peek]'), x=e.target.closest('[data-peekx]');
   if(!t&&!x) return;
   chatEl.querySelector('.tpeek')?.remove(); chatEl.querySelectorAll('.tl.on').forEach(b=>b.classList.remove('on'));
+  chatEl.querySelector('[aria-pressed][data-lab-routines]')?.setAttribute('aria-pressed','false');
   const again=t&&chatEl.dataset.peeked===t.dataset.peek+t.dataset.pt;
   if(x||again){ chatEl.classList.remove('peek'); delete chatEl.dataset.peeked; return; }
   chatEl.insertAdjacentHTML('beforeend',peekHTML(t.dataset.peek,t.dataset.pt,t.dataset.ps)); t.classList.add('on');
@@ -3849,7 +4077,7 @@ function renderIon(k,ph){
   curIon=k; const v=IONS[k]; actBtn.classList.remove('on'); chatEl.classList.remove('peek'); delete chatEl.dataset.peeked;
   document.querySelectorAll('[data-ionsel]').forEach(b=>b.classList.toggle('on',b.dataset.ionsel===k));
   let h=`<div class="head"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>${k==='lead'?'<span class="title brand hname" aria-label="ion">i<i>o</i>n</span>':`<span class="title">${esc(v.name)}</span>`}<span class="sp"></span>
-    ${k==='lead'&&openTodos().length?`<button class="ib todos" type="button" title="${openTodos().length} open to-dos" aria-label="${openTodos().length} open to-dos" data-gotodos><i data-lucide="list-todo"></i><span class="ct">${openTodos().length}</span></button>`:''}<button class="ib" type="button" title="Chats started by ${esc(v.name)}"><i data-lucide="list"></i></button><button class="ib" type="button" title="Ion settings" data-ionedit="${esc(k)}"><i data-lucide="sliders-horizontal"></i></button></div>
+    ${k==='lead'&&openTodos().length?`<button class="ib todos" type="button" title="${openTodos().length} open to-dos" aria-label="${openTodos().length} open to-dos" data-gotodos><i data-lucide="list-todo"></i><span class="ct">${openTodos().length}</span></button>`:''}<button class="ib" type="button" title="Chats started by ${esc(v.name)}"><i data-lucide="list"></i></button><button class="ib" type="button" title="Routines" aria-label="Routines" aria-pressed="false" data-lab-routines><i data-lucide="calendar-clock"></i></button><button class="ib" type="button" title="Ion settings" data-ionedit="${esc(k)}"><i data-lucide="sliders-horizontal"></i></button></div>
     <div class="bubbles">${k==='lead'?pinStrip():''}<div class="bcol">`;
   v.msgs.forEach((m,i)=>{
     const isI=x=>x&&(x.f==='i'||x.newIon||x.route||x.fanout||x.routineAdded||x.sugg||x.confirm);
@@ -3882,7 +4110,7 @@ function renderIon(k,ph){
   h+=`</div></div><div class="foot"><div class="fcol">${qHTML}<div class="cbox"><span class="ph">${esc(ph||'Message '+v.name)}</span><div class="bar"><button class="ib" type="button" title="Attach"><i data-lucide="plus"></i></button><span class="sp"></span><button class="ib" type="button" title="Voice"><i data-lucide="mic"></i></button>${thinking?'<button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>':'<button class="send" type="button" title="Send"><i data-lucide="arrow-up"></i></button>'}</div></div></div></div>`;
   chatEl.innerHTML=h; hydrate(chatEl); icons(chatEl);
 }
-paintWork(); buildIonNav(); renderIon(curIon);
+paintWork(); buildIonNav(); renderIon(curIon); hydrate(document.getElementById("ions-conversation-concept"));
 
 /* Settings' More (Plan 21 Task 4): opens the pages you haven't used */
 document.addEventListener('click',e=>{ const m=e.target.closest('[data-smore]'); if(!m) return;
@@ -4041,13 +4269,14 @@ document.addEventListener('click',e=>{
 
 /* ===== activity: routines stay attached to ions; this is one list of what's next and what happened ===== */
 const RECENT=[
+  {day:'Today',k:'lead',t:'Check the staging refund dashboard',why:'Reminder',out:'remind',cost:'',tm:'10:45'},
   {day:'Today',k:'payments-api',t:'Webhook retry backoff',why:'Asked by you',me:'Opus 5.5 · High',out:'run',cost:'$1.10',tm:'10:42'},
   {day:'Today',k:'storefront',t:'Cart drawer e2e',why:'CI triage',me:'grok-code · Medium',out:'wait',label:'Needs staging login',cost:'$0.38',tm:'09:12'},
   {day:'Today',k:'docs',t:'v2.3 changelog',why:'Changelog draft',me:'pi · Auto',out:'ok',label:'PR #490 opened',cost:'$0.21',tm:'08:30'},
   {day:'Yesterday',k:'storefront',t:'Checkout flake',why:'CI triage',out:'ok',label:'PR #487 merged',cost:'$0.64',tm:'17:05'},
   {day:'Yesterday',k:'lead',t:'Daily briefing',why:'All projects',out:'fail',label:'Rate limited',cost:'$0.05',tm:'16:00'},
   {day:'Yesterday',k:'lead',t:'Idempotency keys',why:'Handed off from a chat',out:'ok',label:'Plan approved',cost:'$0.47',tm:'11:20'}];
-const OUT={run:['<i class="spin"></i>','Running'],wait:['<i class="wd"></i>',''],ok:['<i data-lucide="circle-check" class="ok"></i>',''],fail:['<i data-lucide="circle-x" class="no"></i>','']};
+const OUT={remind:['<i data-lucide="bell" aria-label="Reminder delivered"></i>',''],run:['<i class="spin"></i>','Running'],wait:['<i class="wd"></i>',''],ok:['<i data-lucide="circle-check" class="ok"></i>',''],fail:['<i data-lucide="circle-x" class="no"></i>','']};
 const ORD=['Tomorrow 6:00','Tomorrow 7:00','Tomorrow 8:30','Mon 9:00','Fri 14:00','Next PR','After v2.4','Next CI failure','Next rejection'];
 /* resource features: runs that wait (power, memory) and projects near their disk budget. Quiet, never pinned. */
 let WAITS=[
@@ -4082,13 +4311,14 @@ function renderActivity(){
   h+=waitsHTML();
   h+=`<div class="ag">Upcoming</div><div class="group">`;
   h+=up.map(({k,v,r,i})=>{ const off=!r.on||pausedAll;
+    if(r.remind) return `<button class="arow${off?' off':''}" type="button" data-ionsel="${k}">${av(k)}<span class="g"><b>${esc(r.n)}</b><small>ion chief · Reminder</small></span><span class="when">${off?'Paused':esc(r.nx)}</span><span class="ra"><i data-lucide="bell"></i></span></button>`;
     return `<div class="arow${off?' off':''}">${av(k)}<span class="g"><b>${esc(r.n)}</b><small>${esc(v.name)} · ${esc(pj(v))} · ${esc(effLabel(r.effort||roleEffort(k)))}</small></span>
       <span class="when">${off?'<i data-lucide="pause"></i>Paused':r.skip?'Skipped once':esc(r.nx)}</span>
       <span class="ra"><button class="ib" type="button" title="Run now" data-run="${k}" data-i="${i}"${pausedAll?' disabled':''}><i data-lucide="play"></i></button><button class="ib" type="button" title="${r.skip?'Undo skip':'Skip next run'}" data-skip="${k}" data-i="${i}"><i data-lucide="${r.skip?'undo-2':'skip-forward'}"></i></button><button class="ib" type="button" title="${r.on?'Pause':'Resume'}" data-rtoggle="${k}" data-i="${i}"><i data-lucide="${r.on?'pause':'play-circle'}"></i></button></span></div>`; }).join('')||`<div class="srow"><div class="g s">No routines yet. Ask an ion to do something on a schedule.</div></div>`;
   h+=`</div>`;
   ['Today','Yesterday'].forEach(d=>{
     const rows=RECENT.filter(x=>x.day===d&&IONS[x.k]&&IONS[x.k].status!=='gone'&&inProj(x.k)); if(!rows.length) return;
-    h+=`<div class="ag">${d}</div><div class="group">`+rows.map(x=>`<button class="arow" type="button" data-go="code">${av(x.k)}<span class="g"><b>${esc(x.t)}</b><small>${esc(who(x.k))} · ${esc(x.why)}${x.me?` · ${esc(x.me)}`:''}</small></span>
+    h+=`<div class="ag">${d}</div><div class="group">`+rows.map(x=>`<button class="arow" type="button" ${x.out==='remind'?'data-ionsel="'+x.k+'"':'data-go="code"'}>${av(x.k)}<span class="g"><b>${esc(x.t)}</b><small>${esc(who(x.k))} · ${esc(x.why)}${x.me?` · ${esc(x.me)}`:''}</small></span>
       <span class="out">${OUT[x.out][0]}${esc(x.label||OUT[x.out][1])}</span><span class="cost">${esc(x.cost)}</span><span class="when">${esc(x.tm)}</span></button>`).join('')+`</div>`;
   });
   h+=`</div></div>`;
@@ -4277,10 +4507,10 @@ function openViewer(id,keep){
   if(m.ion){ go('ions'); renderIon(m.ion); return; }
   if(visibleScreen()!==m.chat||railMode!=='chats') go(m.chat);
   if(m.chat==='code'){ if(tools.hidden) pt.click(); const t=document.querySelector('.ttabs [data-tab="view"]'); t.click(); const el=document.getElementById('vPanel'); el.innerHTML=viewerHTML(id); icons(el); }
-  else { const pv=document.getElementById('pview'); pv.hidden=false; document.getElementById('psplit').classList.add('open'); pv.innerHTML=viewerHTML(id); icons(pv); }
+  else { const pv=document.getElementById('pview'); pv.hidden=false; document.getElementById('psplit').classList.remove('solo'); pv.innerHTML=viewerHTML(id); icons(pv); }
 }
 function closeViewer(){ curView=null;
-  if(visibleScreen()==='chat'){ document.getElementById('pview').hidden=true; document.getElementById('psplit').classList.remove('open'); }
+  if(visibleScreen()==='chat'){ document.getElementById('pview').hidden=true; document.getElementById('psplit').classList.add('solo'); }
   else document.querySelector('.ttabs [data-tab="diff"]').click(); }
 /* Files tab: everything attached to or produced in this chat */
 function renderAllowed(){ const el=document.getElementById('allowed'); el.hidden=!ALW.length;
@@ -4504,7 +4734,7 @@ workspaceTabs.forEach(b=>{
   });
 });
 const pt=document.getElementById('panelToggle'), tools=document.getElementById('tools'), split=document.getElementById('split');
-pt.addEventListener('click',()=>{ const open=tools.hidden; tools.hidden=!open; split.style.gridTemplateColumns=open?'':'minmax(0,1fr)'; pt.classList.toggle('on',open); });
+pt.addEventListener('click',()=>{ const open=tools.hidden; tools.hidden=!open; split.classList.toggle('solo',!open); pt.classList.toggle('on',open); });
 
 /* search: ⌘K palette over chats, ions and actions; free text falls through to "Ask ion" */
 const CHATS=[
@@ -4783,6 +5013,36 @@ setInterval(()=>{ if(curScreen!=='start') return; const w=Date.now()-startFrom, 
   el.textContent=START_WORDS[Math.floor(w/3000)%START_WORDS.length]; el.style.setProperty('--strength',Math.min(1,.2+.8*w/20000).toFixed(2)); },500);
 
 hydrate(document);
+// A sample update is available in the lab. Void of release or network behavior.
+document.querySelector('[data-update-demo]').addEventListener('click', e=>{
+  const button=e.currentTarget;
+  const progress=document.createElement('div');
+  progress.className='rb app-update app-update-progress';
+  progress.setAttribute('role','progressbar');
+  progress.setAttribute('aria-label','Downloading ion update');
+  progress.setAttribute('aria-valuenow','42');
+  progress.title='Downloading ion update: 42%';
+  progress.textContent='42%';
+  button.replaceWith(progress);
+  setTimeout(()=>{
+    const restart=document.createElement('button');
+    restart.type='button';
+    restart.className='rb app-update';
+    restart.title='Restart ion to finish update';
+    restart.setAttribute('aria-label',restart.title);
+    restart.innerHTML='<i data-lucide="rotate-cw"></i>';
+    progress.replaceWith(restart);
+    icons(restart);
+    restart.addEventListener('click',()=>{
+      progress.removeAttribute('aria-valuenow');
+      progress.title='Waiting for ion to restart';
+      progress.setAttribute('aria-label',progress.title);
+      progress.innerHTML='<i class="spin" aria-hidden="true"></i>';
+      restart.replaceWith(progress);
+      icons(progress);
+    },{once:true});
+  },1200);
+});
 function icons(root){ try{ window.lucide&&lucide.createIcons({root:root||document}); }catch(e){ try{ lucide.createIcons(); }catch(_){} } }
 icons();
 refreshAttention();
@@ -4808,4 +5068,26 @@ function frame(now){
 requestAnimationFrame(frame);
 if(reduce){ document.addEventListener('click',()=>requestAnimationFrame(frame)); addEventListener('resize',()=>requestAnimationFrame(frame)); }
 })();
+</script>
+<script>
+  const concept = document.getElementById("ions-conversation-concept");
+  concept.addEventListener("click", (event) => {
+    const stage = event.target.closest("[data-concept-stage]");
+    if (stage) {
+      for (const button of concept.querySelectorAll("[data-concept-stage]")) {
+        button.setAttribute("aria-pressed", String(button === stage));
+      }
+      for (const item of concept.querySelectorAll("[data-concept-show]")) {
+        item.hidden = !item.dataset.conceptShow.split(" ").includes(stage.dataset.conceptStage);
+      }
+    }
+    const brief = event.target.closest("[data-concept-brief]");
+    if (!brief) return;
+    const opening = brief.getAttribute("aria-expanded") === "false";
+    for (const button of concept.querySelectorAll("[data-concept-brief]")) {
+      const active = opening && button === brief;
+      button.setAttribute("aria-expanded", String(active));
+      document.getElementById(button.getAttribute("aria-controls")).hidden = !active;
+    }
+  });
 </script>

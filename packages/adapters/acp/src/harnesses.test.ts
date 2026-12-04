@@ -23,6 +23,8 @@ import {
   opencodeModelsBilling,
 } from "./harnesses.js";
 
+import { opencodeModelPrice } from "./opencode-pricing.js";
+
 // Regression (final review I8): a repo's opencode.json could set permissions back to "allow".
 describe("opencode environment", () => {
   it("asks for edits, shell and web at every level, and ignores the repo's opencode config", () => {
@@ -646,6 +648,16 @@ describe("billing comes from the sign-in", () => {
     JSON.stringify({ id: "glm-5.3", providerID: "opencode-go", cost: { input: 1.4, output: 4.4 } }, null, 2),
     "",
   ].join("\n");
+
+  it("uses the listed Go allowance and preserves zero prices", () => {
+    expect(opencodeModelPrice(listing, "opencode/big-pickle")).toEqual({ input: 0, output: 0 });
+    expect(opencodeModelPrice(listing, "opencode-go/glm-5.3")).toEqual({
+      input: 1.4,
+      output: 4.4,
+      allowance: true,
+    });
+    expect(opencodeModelPrice(listing, "opencode/not-listed")).toBeUndefined();
+  });
 
   it("Grok is a subscription", () => {
     expect(GROK_BUILD.billing).toBe("subscription");

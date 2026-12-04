@@ -1,4 +1,4 @@
-import type { EffortLevel } from "./capabilities.js";
+import type { EffortLevel, ModelOption, TokenPrice } from "./capabilities.js";
 
 /**
  * How an agent bills, from its sign-in: `subscription` (no extra cost until its limit), `api` (paid per token),
@@ -15,7 +15,7 @@ export type HarnessInfo = {
   /** Its sign-in check didn't answer: not known to be signed in or out. */
   signInUnknown?: true;
   /** From the harness itself when it's signed in; empty otherwise. */
-  models: { id: string; label: string }[];
+  models: ModelOption[];
   defaultModel: string | null;
   /** `models` came from the agent itself (else ion's built-in list), and when it was read (ms since the epoch). */
   modelsLive?: boolean;
@@ -202,7 +202,44 @@ export function checkLines(last: AgentCheckRecord[], now: Date): string[] {
 }
 
 /** One of an agent's rate-limit windows, as it reported it. */
-export type UsageWindow = { name: string; usedPercent: number; resetsAt: string | null };
+export type UsageWindow = {
+  name: string;
+  usedPercent: number;
+  resetsAt: string | null;
+  model?: string | undefined;
+  provider?: string | undefined;
+  status?: "limited" | undefined;
+};
+
+export type UsageReading = {
+  windows: UsageWindow[];
+  billing?: Billing | undefined;
+  plan?: string | undefined;
+  limitedUntil?: string | null | undefined;
+};
+
+/** Facts about one model. Missing tier and price are unknown. */
+export type WorkerRating = { tier: number; lookup?: true; quotaRate?: "standard" | "premium" };
+
+export type ModelCard = ModelOption &
+  Partial<WorkerRating> & {
+    medianUsd?: number;
+    quota?: UsageWindow;
+  };
+
+export function modelCardText(m: ModelCard): string {
+  const strength = m.tier === undefined ? "strength unknown" : `adapter tier ${m.tier}`;
+  const cost = m.medianUsd === undefined || m.price ? statedPrice(m.price) : `$${m.medianUsd} median per run`;
+  const quota = m.quota ? `${Math.round(m.quota.usedPercent)}% of ${m.quota.name}` : "";
+  return [m.label, strength, cost, quota].filter(Boolean).join(" · ");
+}
+
+function statedPrice(price?: TokenPrice): string {
+  if (!price) return "cost unknown";
+  if (price.input === 0 && price.output === 0) return "free (stated)";
+  const unit = price.allowance ? "of allowance" : "stated";
+  return `$${price.input} in / $${price.output} out per 1M tokens (${unit})`;
+}
 
 /** What ion knows of one agent's usage: tokens and cost (today, the last 7 days), its windows, its limit. */
 export type AgentUsage = {
@@ -211,8 +248,12 @@ export type AgentUsage = {
   billing: Billing | null;
   today: { tokens: number; costUsd: number };
   week: { tokens: number; costUsd: number };
-  /** The windows its last run reported (none: it doesn't report them, or stopped). */
+  /** The most recent usable account or run reading. */
   windows: UsageWindow[];
+  checkedAt?: string;
+  source?: "live" | "run";
+  plan?: string;
+  models?: ModelCard[];
   /** Until when it's limited (ISO), when it hit its limit; null when it isn't. */
   limitedUntil: string | null;
 };
@@ -273,8 +314,10 @@ export function clockOf(iso: string, now: Date): string {
  * The window nearest its limit among those still current (an old one, past its reset, says nothing now); on a tie, the
  * one that resets sooner.
  */
-function fullest(u: AgentUsage, now: Date): UsageWindow | null {
-  const current = u.windows.filter((w) => w.resetsAt === null || Date.parse(w.resetsAt) > now.getTime());
+export function fullest(u: AgentUsage, now: Date): UsageWindow | null {
+  const current = u.windows.filter(
+    (w) => !w.model && (w.resetsAt === null || Date.parse(w.resetsAt) > now.getTime()),
+  );
   const resets = (w: UsageWindow) => (w.resetsAt ? Date.parse(w.resetsAt) : Number.POSITIVE_INFINITY);
   // Equally used: the one that resets sooner says more.
   const fuller = (w: UsageWindow, a: UsageWindow) =>
@@ -302,17 +345,25 @@ export function usageLine(
   const paid = u.billing === "api" || u.billing === null;
   const cost = paid && u.week.costUsd > 0 ? `this week $${u.week.costUsd.toFixed(2)}` : "";
   const join = (...parts: string[]) => parts.filter(Boolean).join(" · ");
-  if (u.limitedUntil && Date.parse(u.limitedUntil) > now.getTime())
+  // An individual model's failure can coexist with a current provider allowance (OpenCode Go).
+  const w = fullest(u, now);
+  if (!w?.provider && u.limitedUntil && Date.parse(u.limitedUntil) > now.getTime())
     return {
       text: join(`limited until ${clockOf(u.limitedUntil, now)}`, cost),
       percent: null,
       limited: true,
     };
-  const w = fullest(u, now);
-  if (!w) return { text: join(noGauge(u), cost), percent: null, limited: false };
+  if (!w) return { text: join(u.plan ?? noGauge(u), cost), percent: null, limited: false };
+  const minutes = u.checkedAt ? Math.floor((now.getTime() - Date.parse(u.checkedAt)) / 60_000) : 0;
+  const age = minutes >= 15 ? `${minutes} min ago` : "";
   const pct = Math.round(w.usedPercent);
   const resets = w.resetsAt ? `resets ${clockOf(w.resetsAt, now)}` : "";
-  return { text: join(`${pct}% of ${w.name}`, resets, cost), percent: pct, limited: false };
+  const headline = w.status === "limited" ? "Limited" : `${pct}% of ${w.name}`;
+  return {
+    text: join(u.plan ?? "", headline, resets, age, cost),
+    percent: pct,
+    limited: w.status === "limited",
+  };
 }
 
 /** One check of an agent's pinned judge model on this computer: ion's judge eval cases, through the judge's prompt. */

@@ -130,11 +130,13 @@ function IonsPanel(p: {
   activity: ActivityInfo | null;
   live: ReturnType<typeof useLive>;
   openId: string | undefined;
+  project: string | null;
+  setProject: (id: string | null) => void;
   onOpen: (id: string) => void;
   onStar: (projectId: string, starred: boolean) => void;
   onNew: (name: string) => Promise<unknown>;
 }) {
-  const [project, setProject] = useState<string | null>(null);
+  const { project, setProject } = p;
   const [chief, ...all] = p.ions;
   const projects = all.filter((x) => project === null || x.ionId === project);
   const { live, onNew: addProject, onStar, openId } = p;
@@ -181,14 +183,16 @@ export function Ions({
   const onStar = (projectId: string, starred: boolean) =>
     void client.call("project.star", { projectId, starred }).then(changed, () => {});
   const [openId, setOpenId] = useState(start);
+  const [project, setProject] = useState<string | null>(null);
   const [activity, readActivity] = useActivity(client);
   const open = openId === ACTIVITY ? undefined : (ions.find((x) => x.ionId === openId) ?? ions[0]);
   const addProject = (name: string) => client.call("project.create", { name }).then(changed);
-  const page = { client, activity, ions, reload: readActivity, onOpenChat };
+  const openActivityChat = (id: string) => (id.startsWith("ion:") ? setOpenId(id.slice(4)) : onOpenChat(id));
+  const page = { client, activity, ions, reload: readActivity, onOpenChat: openActivityChat };
   return (
     <>
       <IonsPanel
-        {...{ ions, activity, live, onStar }}
+        {...{ ions, activity, live, onStar, project, setProject }}
         openId={open?.ionId ?? openId}
         onOpen={setOpenId}
         onNew={addProject}
@@ -204,6 +208,8 @@ export function Ions({
           waiting={live.needs}
           ions={ions}
           onOpenChat={onOpenChat}
+          onRoutinesChanged={readActivity}
+          routineProject={open.ionId === "chief" ? project : null}
         />
       )}
     </>

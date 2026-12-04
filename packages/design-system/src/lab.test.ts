@@ -9,6 +9,13 @@ const page = readFileSync(join(here, "../../../docs/design/ion-design-lab.html")
 
 // Plan 08: the app's look is the design lab's, copied, not redrawn.
 describe("lab.css", () => {
+  // The user, 2026-12-03: the native thinking bubble rendered without dots.
+  it("includes the thinking dots, animation and reduced-motion styles", () => {
+    expect(lab).toContain(".typing i{");
+    expect(lab).toContain(".typing i:nth-child(3){animation-delay:.4s}");
+    expect(lab).toContain("@keyframes blink");
+    expect(lab).toContain("@media (prefers-reduced-motion: reduce){.typing i,");
+  });
   it("holds the lab's rules for every part of the app window", () => {
     const selectors = [
       // Tour, 2026-11-29: a key's name (Needs a key: X) read in the app's own font; the lab's .mono was missing.

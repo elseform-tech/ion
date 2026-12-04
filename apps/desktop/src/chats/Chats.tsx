@@ -72,13 +72,19 @@ function ChatHead(p: { chat: ChatInfo; panel: boolean | null; onPanel: () => voi
   const { chat, panel, onPanel } = p;
   return (
     <header className="head" data-tauri-drag-region>
-      <span className="title">{chat.title}</span>
+      <span className="title" title={chat.title}>
+        {chat.title}
+      </span>
       <span className="muted">
         {chat.projectId &&
           (chat.by === "ion" ? `${projectName(chat.projectId)}'s ion` : projectName(chat.projectId))}
       </span>
       {/* Why Pick by usage put the chat on its agent, in one line (the user, 2026-11-22). */}
-      {p.why && <span className="muted why">{p.why}</span>}
+      {p.why && (
+        <span className="muted why" title={p.why}>
+          {p.why}
+        </span>
+      )}
       <span className="sp" />
       {panel !== null && (
         <button
@@ -160,9 +166,9 @@ function OpenChat({
   // The chat's latest model, effort and access: the timeline's own.
   const ask = { harness: t.harness, current: t, why: t.routed };
   return (
-    <>
-      <ChatHead chat={chat} panel={head} onPanel={panel.toggle} why={t.routed} />
-      <div className={`split${showPanel ? "" : " solo"}`}>
+    <div className={`chat-layout${showPanel ? "" : " solo"}`}>
+      <main className="chat">
+        <ChatHead chat={chat} panel={head} onPanel={panel.toggle} why={t.routed} />
         <div className="convo">
           <ChatView timeline={t} onFile={side.hasWorktree ? panel.show : undefined} />
           <div className="foot">
@@ -182,9 +188,9 @@ function OpenChat({
             </div>
           </div>
         </div>
-        {showPanel && <SidePanel {...side} client={client} chatId={chat.chatId} panel={panel} />}
-      </div>
-    </>
+      </main>
+      {showPanel && <SidePanel {...side} client={client} chatId={chat.chatId} panel={panel} />}
+    </div>
   );
 }
 
@@ -363,21 +369,21 @@ export function Chats({
           {...sidebarActions(client, { id: openId, set: setOpenId }, live.refreshProjects)}
         />
       </aside>
-      <main className="chat">
-        {chat ? (
-          <OpenChat
-            key={chat.chatId}
-            client={client}
-            chat={chat}
-            harnesses={live.harnesses}
-            onBrainOpen={live.refreshHarnesses}
-            panel={panel}
-            only={started}
-          />
-        ) : (
+      {chat ? (
+        <OpenChat
+          key={chat.chatId}
+          client={client}
+          chat={chat}
+          harnesses={live.harnesses}
+          onBrainOpen={live.refreshHarnesses}
+          panel={panel}
+          only={started}
+        />
+      ) : (
+        <main className="chat">
           <Fresh client={client} live={live} first={first} here={here} onSent={sent} />
-        )}
-      </main>
+        </main>
+      )}
     </>
   );
 }

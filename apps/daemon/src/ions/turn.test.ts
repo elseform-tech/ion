@@ -18,7 +18,7 @@ import { usageView } from "../views/usage.js";
 import { ionInstructions } from "./instructions.js";
 import { dayOf } from "../notify/clock.js";
 import { ION_HISTORY_TOKENS } from "./fresh.js";
-import { clearOwnFolders, ownFolder } from "./sessions.js";
+import { clearOwnFolders, keepSession, ownFolder } from "./sessions.js";
 import { IonTurns, ionRules, NO_AGENT, STOPPED, TOO_LONG } from "./turn.js";
 
 process.env.ION_ALLOW_FAKE = "1";
@@ -587,7 +587,7 @@ describe("an ion's turn", () => {
     const chief = ionInstructions("chief");
     expect(chief).toContain("can't read projects' files");
     expect(chief).toMatch(/needs a project's code[^.]*start a chat in that project/);
-    expect(ionInstructions("storefront")).toContain("read its project");
+    expect(ionInstructions("storefront")).toContain("Read its code to answer; start a chat for larger work.");
   });
 
   // Plan 24 live check, 2026-11-29: opencode reports a session's running cost, so each resumed turn counted the turns
@@ -618,6 +618,25 @@ describe("an ion's turn", () => {
     expect(ionsView.session(db, "storefront")).toEqual(first);
     // Recorded once: a resumed session is the same one.
     expect(onIon("storefront").filter((e: IonEvent) => e.type === EV.ionSession)).toHaveLength(1);
+  });
+
+  // Live plan delegation, 2026-12-03: switching from Grok to opencode dropped the plan the user had just discussed.
+  it("carries the agreed plan to a new agent when the project scope still matches", async () => {
+    const t = turns();
+    await t.turn("chief", "hello");
+    const { nativeId, projects } = ionsView.session(db, "chief")!;
+    keepSession({ db, store }, "chief", { nativeId, projects: projects ?? [], harness: "grok-build" });
+    store.append({
+      chatId: "ion:chief",
+      runId: null,
+      type: EV.ionHeard,
+      origin: "daemon",
+      data: { text: "Plan 25 step one: report the README heading." },
+    });
+    await t.turn("chief", "Execute step one.");
+    expect(starts.at(-1)?.resume).toBeUndefined();
+    expect(sent.at(-1)).toContain('user: "Plan 25 step one: report the README heading."');
+    expect(sent.at(-1)).toMatch(/Execute step one\.$/);
   });
 
   // Plan 22 Task 4 (2026-11-28, Review Focus 3): an ion's session was resumed forever, so every turn carried all of

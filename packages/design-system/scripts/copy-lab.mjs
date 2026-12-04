@@ -20,7 +20,11 @@ const BLOCKS = [
   [":focus-visible{", "@media (prefers-reduced-motion: reduce){", "general (buttons, focus, icons, spinner)"],
   [".brand{", ".brand i{", "brand wordmark"],
   ["/* window */", ".tree .x{", "window, rail, chats sidebar, chat, empty state, tools"],
-  ["/* ions (agent layer) */", ".typing{", "ions: panel, ion chat, bubbles, thread links, quick replies"],
+  [
+    "/* ions (agent layer) */",
+    "@media (prefers-reduced-motion: reduce){.typing i,",
+    "ions: panel, ion chat, bubbles, thread links, quick replies",
+  ],
   [
     ".settings{",
     ".btn.bad{",

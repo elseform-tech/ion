@@ -1,7 +1,4 @@
-/* The app's own pieces, not in the design lab: the empty first frame and "ion isn't running". */
-.app--empty {
-  display: block;
-}
+/* Startup and connection failure fill the local app window. */
 .down {
   display: grid;
   place-content: center;
@@ -24,6 +21,21 @@
 .down code {
   font-family: var(--mono);
   color: var(--ink);
+}
+
+.down--startup {
+  box-sizing: border-box;
+  gap: 6px;
+  padding: 20px;
+}
+.down--startup .av {
+  width: 108px;
+  height: 108px;
+  margin-bottom: 12px;
+}
+.down--startup p {
+  margin-bottom: 0;
+  font-size: 13px;
 }
 
 /* A quiet line in the conversation (the user, 2026-11-18): the lab's muted .work text size, never a banner. */
@@ -51,10 +63,6 @@
 }
 .ws {
   cursor: pointer;
-}
-/* No side panel (no worktree, or hidden): the conversation takes the width. */
-.split.solo {
-  grid-template-columns: minmax(0, 1fr);
 }
 /* The lab's composer: a bare textarea in .cbox, pills that hold a select, the brain popover above its pill. */
 .cbox textarea {
@@ -146,26 +154,6 @@
   color: var(--brand);
 }
 
-/* Below 1100 px the side panel, when you open it, lies over the conversation instead of squeezing it. */
-.chat {
-  position: relative;
-}
-@media (max-width: 1099px) {
-  .chat .split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .split > .tools {
-    position: absolute;
-    top: 48px;
-    right: 0;
-    bottom: 0;
-    width: min(var(--tools-w, 400px), 92%);
-    z-index: 5;
-    background: var(--win);
-    box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.75);
-  }
-}
-
 /* The brain popover's Model column: a long list (opencode's) scrolls inside the popover; names stay one line. */
 .bp-models .pmi {
   margin: 0 2px 4px;
@@ -198,16 +186,11 @@
   color: var(--wait);
 }
 
-/* Widths you set by dragging (Resizer): the sidebar and the side panel. The conversation always keeps at least
-   520 px, so the panel gives way first. */
+/* The sidebar width you set by dragging (Resizer). */
 .chats {
   grid-template-columns: var(--side-w, 256px) minmax(0, 1fr);
 }
-.split {
-  grid-template-columns: minmax(0, 1fr) min(var(--tools-w, 400px), calc(100% - 520px));
-}
-.side,
-.tools {
+.side {
   position: relative;
 }
 .rz {
@@ -559,15 +542,6 @@ body.resizing {
 }
 .tree .trow2:disabled {
   cursor: default;
-}
-/* The side panel floats at the right of the chat: inset, rounded, lifted. */
-.split .tools {
-  margin: 10px 10px 10px 0;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--win);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.22);
-  overflow: hidden;
 }
 /* Preview: a file as it is. */
 .preview {

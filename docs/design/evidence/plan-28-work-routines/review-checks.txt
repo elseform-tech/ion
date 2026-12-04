@@ -1,0 +1,29 @@
+PR #94 review patch on 99af8889
+3 December 2026 · arm64 macOS · isolated synthetic projects
+
+Regression tests (simulated ACP and scheduled time)
+  vitest run for the scheduler, ACP session and bare ACP suites
+  Test Files  3 passed (3)
+  Tests  73 passed (73)
+  Before the patch: paused-work restart, stale scheduled dispatch and ACP child-exit tests failed.
+
+CLI integration (real daemon, simulated worker)
+  vitest run apps/cli/test/cli.test.ts -t 'adds, lists, runs and removes a routine'
+  Test Files  1 passed (1)
+  Tests  1 passed | 49 skipped (50)
+
+Project work-routine conversation (live opencode)
+  ION_WORK_EVAL=1 ION_LIVE=1 ION_REMINDER_EVAL_RUNS=3
+  vitest run apps/daemon/src/evals/reminders.test.ts
+  Test Files  1 passed (1)
+  Tests  3 passed | 3 skipped (6)
+  Duration  142.89s
+  Each run reached readiness, asked for a missing project, scheduled, moved and stopped the routine.
+
+Project work-routine conversation (live Grok)
+  ION_WORK_EVAL=1 ION_LIVE_GROK=1 ION_REMINDER_EVAL_RUNS=1
+  vitest run apps/daemon/src/evals/reminders.test.ts
+  Test Files  1 passed (1)
+  Tests  1 passed | 1 skipped (2)
+  Duration  96.96s
+  Same conversation checks passed. The test watchdog reported no leftover ACP or session-deletion processes.

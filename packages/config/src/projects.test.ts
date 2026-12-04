@@ -125,4 +125,30 @@ describe("rename and remove", () => {
     expect(() => removeProject(two(), DEFAULT_PROJECT)).toThrow("default can't be removed");
     expect(() => removeProject(two(), "nope")).toThrow("Unknown project: nope");
   });
+
+  it("removes the deleted project's reminder routines while keeping ion chief's", () => {
+    const config = {
+      ...two(),
+      routines: {
+        paused: false,
+        entries: [
+          {
+            id: "removed",
+            owner: "shop",
+            does: "remind" as const,
+            text: "Private fixture",
+            nextAt: "2099-12-03T08:00:00Z",
+          },
+          {
+            id: "kept",
+            owner: "chief",
+            does: "remind" as const,
+            text: "Kept fixture",
+            nextAt: "2099-12-03T08:00:00Z",
+          },
+        ],
+      },
+    };
+    expect(removeProject(config, "shop").routines?.entries.map((r) => r.id)).toEqual(["kept"]);
+  });
 });

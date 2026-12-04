@@ -23,6 +23,7 @@ export {
   ownToolsOn,
   PROFILE_CHARS,
   type ProjectEntry,
+  type IonRoutineEntry,
   type RoutineEntry,
   saveUserConfig,
   type UserConfig,

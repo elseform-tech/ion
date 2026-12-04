@@ -1,4 +1,4 @@
-import { type AgentUsage, type OwnUse, ownUseLine, usageLine } from "@ion/schema";
+import { type AgentUsage, modelCardText, type OwnUse, ownUseLine, usageLine } from "@ion/schema";
 import type { Command } from "commander";
 import { connect } from "../connect.js";
 import { type Out, print } from "../output.js";
@@ -14,11 +14,15 @@ export function usageLines(list: AgentUsage[], own: OwnUse | null, now: Date): s
   return [...agentLines(list, now), ...(line ? [line] : [])];
 }
 
+export const modelLines = (list: AgentUsage[]): string[] =>
+  list.flatMap((u) => (u.models ?? []).map((m) => clean(`${u.label} · ${modelCardText(m)}`)));
+
 export function statusCommand(program: Command, out: () => Out) {
   program
     .command("status")
     .description("Is ion running, and how many projects")
-    .action(async () => {
+    .option("--models", "Show each agent’s model details")
+    .action(async (o: { models?: boolean }) => {
       // Inside a hook or a chat's run, with its key and ION_PORT (daemon.json is out of reach there).
       const c = await connect();
       const s = await c.call("status", {});
@@ -31,6 +35,7 @@ export function statusCommand(program: Command, out: () => Out) {
       if (s.configError) lines.push(s.configError);
       for (const n of s.notes ?? []) lines.push(n);
       lines.push(...usageLines(usage, own, new Date()));
+      if (o.models) lines.push(...modelLines(usage));
       print(out(), lines.join("\n"), { ...s, usage, own });
     });
 }

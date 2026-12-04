@@ -72,7 +72,7 @@ function thread(chatId: string, t: Date, o: { by?: "ion"; status?: string; cost?
 
 const activity = () => {
   const routines = new Routines({ store, db, configFile, start: vi.fn() });
-  return activityOf({ db, configFile, routines }, new Date());
+  return activityOf({ db, store, configFile, routines }, new Date());
 };
 
 describe("activity", () => {

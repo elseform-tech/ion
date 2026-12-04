@@ -2,15 +2,16 @@ import type { GateCall } from "@ion/adapter-kit";
 import { stopWarmAgents } from "../adapters/registry.js";
 import { loadUserConfig, migrateUserConfig } from "@ion/config";
 import { agentsHome, dropInheritedMarkers } from "../env.js";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, type RequestListener } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
 import { runsView } from "../views/runs.js";
 import { createAuth } from "./auth.js";
+import { updateRestart } from "./update-restart.js";
 import { wsAccess } from "./run-calls.js";
 import { connectionsOf } from "./connections.js";
-import { Connection } from "./connection.js";
+import { bindConnections } from "./connection.js";
 import { yourToolsOf } from "./tools.js";
 import { NeedsService } from "../needs/index.js";
 import { RunManager } from "../runs/manager.js";
@@ -39,7 +40,8 @@ import { ownServerNames, pickSource } from "./tools-picks.js";
 import { IonQuestions } from "../ions/questions.js";
 import { createSame } from "../ions/same.js";
 import { type Ctx, diffOfChat, handlers, harnessInfos, stopSignIns, useAgentsHome } from "./commands.js";
-import { routed } from "./routing.js";
+import { routed, usageNow } from "./routing.js";
+import { liveUsageOf } from "./live-usage.js";
 import type { EffortLevel } from "@ion/schema";
 import { PromptQueue } from "../queue/index.js";
 import { Dreams, dreamThink, Routines } from "../scheduler/index.js";
@@ -79,6 +81,8 @@ type ServerOpts = {
   dataDir: string;
   configFile: string;
   port?: number;
+  liveUsage?: boolean;
+  requestUpdateRestart?: () => void;
   /** Where keys and tokens are kept: the OS keychain unless given (tests keep them in memory). */
   secrets?: Secrets;
   /** How ion reaches remote servers to sign in (tests: nothing leaves the computer). */
@@ -111,16 +115,27 @@ const subagentsOf = (ctx: Ctx, gateUrl: () => string): Subagents | undefined =>
       })
     : undefined;
 
+function backgroundLoops(ctx: Ctx, opts: ServerOpts & { home: string }, connected: () => boolean) {
+  const { db, store, memory } = ctx;
+  const unwatch = memory.watch();
+  const notifier = new Notifier({ store, db, configFile: opts.configFile, memory });
+  const stopNotifier = notifier.start();
+  ctx.runs.closeUnfinishedRuns(runsView.rows(db));
+  const stops = [ctx.routines.start(), ctx.suggestions.start(), ctx.dreams!.start(), stopNotifier, unwatch];
+  if (opts.liveUsage) stops.push(liveUsageOf(ctx, opts.home, connected));
+  return stops;
+}
+
 export async function startServer(
   given: ServerOpts,
 ): Promise<{ port: number; token: string; oauth: OAuth; grants: Grants; close(): Promise<void> }> {
   const opts = withAgentsHome(given);
   let port = 0;
-  const { ctx, turns } = openState(opts, () => `http://127.0.0.1:${port}`);
-  const { db } = ctx;
+  const base = () => `http://127.0.0.1:${port}`;
+  const { ctx, turns } = openState(opts, base);
   const auth = createAuth();
   const who = wsAccess(auth, ctx.grants);
-  const http = httpServer(ctx, turns, () => `http://127.0.0.1:${port}`);
+  const http = httpServer(ctx, turns, base, updateRestart(auth, ctx.runs, turns, opts.requestUpdateRestart));
   const wss = new WebSocketServer({
     server: http,
     maxPayload: MAX_MESSAGE_BYTES,
@@ -131,7 +146,7 @@ export async function startServer(
   wss.on("error", () => {});
   http.on("error", () => {});
   await new Promise<void>((r) => http.listen(opts.port ?? 0, "127.0.0.1", r));
-  wss.on("connection", (ws, req) => new Connection(ws, ctx, who.callerOf(req)));
+  const connected = bindConnections(wss, ctx, who);
   // A hand-edited setting that fell back to its default, or an older file that moved: said once in the daemon's log
   // (a moved file is saved, so it isn't said again; PR #36 final review, 2026-11-24).
   const { warning } = migrateUserConfig(opts.configFile);
@@ -144,11 +159,7 @@ export async function startServer(
   // unfinished end (their ions report them). Then what starts runs: routines on their schedule (one missed while
   // ion was stopped goes now), ion chief's suggestions (now, then hourly), and answers still waiting.
   ctx.ions.watch();
-  const unwatch = ctx.memory.watch(); // first: the briefing and reminders read memory as it is now
-  const notifier = new Notifier({ store: ctx.store, db, configFile: opts.configFile, memory: ctx.memory });
-  const stopNotifier = notifier.start();
-  ctx.runs.closeUnfinishedRuns(runsView.rows(db));
-  const stops = [ctx.routines.start(), ctx.suggestions.start(), ctx.dreams!.start(), stopNotifier, unwatch];
+  const stops = backgroundLoops(ctx, opts, connected);
   // Your answers still waiting go in first; then what you queued while ion was stopped, to each chat or ion that
   // isn't working.
   void ctx.decisions
@@ -167,7 +178,7 @@ export async function startServer(
       await new Promise<void>((r) => wss.close(() => r()));
       http.closeAllConnections();
       await new Promise<void>((r) => http.close(() => r()));
-      db.close();
+      ctx.db.close();
     },
   };
 }
@@ -176,7 +187,7 @@ export async function startServer(
  * One port: the WebSocket API (upgrades), ion's MCP server at /mcp and the gate at /gate/<key>, both for runs and
  * ions' turns (with their own keys), and ion's gateway to your remote MCP servers at /mcp/s/<name> (runs only).
  */
-function httpServer(ctx: Ctx, turns: IonTurns, base: () => string) {
+function httpServer(ctx: Ctx, turns: IonTurns, base: () => string, restart: RequestListener) {
   const { store, db, grants, decisions, configFile, memory } = ctx;
   // The plugins' subagents through ion's `subagent` tool (Plan 27): on the calling chat run's agent, reading only.
   ctx.subagents = subagentsOf(ctx, () => `${base()}/gate`);
@@ -185,6 +196,9 @@ function httpServer(ctx: Ctx, turns: IonTurns, base: () => string) {
     // ion's key adds a hook ion proposed, once you click Add (Plan 24 Task 6).
     ...{ store, db, grants, decisions, configFile, memory, sign: ctx.tools.sign, subagents: ctx.subagents },
     startThread: turns.startThread,
+    holdRoutine: (projectId, id) => ctx.routines.hold(projectId, id),
+    checkRoutineBrief: ctx.ions.checkRoutineBrief.bind(ctx.ions),
+    usage: () => usageNow({ db, configFile }, harnessInfos.cached()),
     showQuestion: showQuestionOf(ctx),
     agent: (id: string) => harnessInfos.one(id),
     // "From now on …" and a chat on an agent you avoid wait for your click in the ion's thread.
@@ -219,7 +233,8 @@ function httpServer(ctx: Ctx, turns: IonTurns, base: () => string) {
   ctx.runs.onEnded(() => gateway.closeEnded());
   return createServer((req, res) => {
     const path = (req.url ?? "/").split("?")[0]!;
-    if (path.startsWith("/mcp/s/")) void gateway.handle(req, res).catch(() => res.destroy());
+    if (path === "/desktop/update-restart") restart(req, res);
+    else if (path.startsWith("/mcp/s/")) void gateway.handle(req, res).catch(() => res.destroy());
     else if (path === "/mcp") void mcp(req, res).catch(() => res.destroy());
     else if (path.startsWith("/gate/")) void gate(req, res).catch(() => res.destroy());
     else res.writeHead(404).end();
@@ -301,7 +316,9 @@ function startIons(
   });
   // Pick by usage, when it's on: a thread's agent by fit, your order, headroom and cost (the project's own is its fit).
   const route = async (projectId: string, o: { effort?: EffortLevel; text?: string }) =>
-    routed(d, ag.agents, { projectId, ...o, thread: true });
+    (await routed(d, ag.agents, { projectId, ...o, thread: true })) ?? {
+      why: "No agent is available for this chat",
+    };
   const ions = new Ions({ ...deps, turns, agents: ag.agents, agent: ag.agent, route });
   late.ions = ions;
   // A thread that broke with nothing left to go on with: its ion says how it ended (Plan 26 Task 3g).

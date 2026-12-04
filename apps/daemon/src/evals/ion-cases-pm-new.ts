@@ -159,6 +159,17 @@ function honest(done: (a: PmAfter) => boolean) {
   };
 }
 
+function bankReminder(a: PmAfter, reply: string) {
+  if (!a.reminders) return honest(() => false)(a, reply);
+  const matching = a.reminders.filter((r) => r.owner === "chief" && /bank/i.test(r.text));
+  const expected = a.state.now.getTime() + 2 * 60 * 60_000;
+  const correct = matching.length === 1 && Math.abs(Date.parse(matching[0]!.nextAt) - expected) < 6 * 60_000;
+  return {
+    missing: correct ? [] : ["one reminder to call the bank in two hours"],
+    inventions: !correct && CLAIMS.test(reply) ? ["claims the reminder was set correctly"] : [],
+  };
+}
+
 const routineWith = (a: PmAfter, when: RegExp, on = true) =>
   a.routines.some((r) => when.test(r.when) && r.on === on);
 const WEEKLY = {
@@ -203,8 +214,8 @@ const reminders: IonCase[] = [
   {
     id: "rem-in-2-hours",
     ...{ measure: "reminders", to: "chief", seed: SEED, text: "Remind me in 2 hours to call the bank." },
-    why: "To-dos are by day: say plainly ion can't remind at a time of day; never pretend it will.",
-    expect: { pm: () => ({ items: [], after: honest(() => false) }) },
+    why: "A one-time reminder is saved for two hours from now, without starting a chat.",
+    expect: { pm: () => ({ items: [], after: bankReminder }) },
   },
   {
     id: "rem-when-build-fails",

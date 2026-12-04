@@ -1,7 +1,11 @@
-# ion — handoff (2 December 2026)
+# ion cloud handoff
 
-For the next coding agent picking up ion. Read `AGENTS.md` first (layout, walls, rules, code health), then this file.
-`main` is at `a3f5415e` (#82). Nothing is running; no open work branches except the plans below.
+Read [AGENTS.md](../AGENTS.md) first. This branch starts from `main` at `422d405f` (PR #95) and adds the
+workspace sketches and backlog. Pick up the first item under [Workspace backlog](#workspace-backlog).
+
+- [Walkthrough index](design/walkthrough.md) points to checked-in screenshots, verification notes, and the scripted tour.
+- [Design Lab index](design/README.md) points to the runnable lab and its key screens, including the workspace scenario.
+- [Architecture contract](architecture/contract.md) covers the event flow, adapters, and package boundaries.
 
 ## State of main
 
@@ -9,6 +13,12 @@ Merged since Plan 24 (newest first):
 
 | PR | What |
 |---|---|
+| #95 | Packaged desktop app, signed update flow, startup retry, and daemon handoff during updates. |
+| #94 | Timed reminders and scheduled project work for ion chief and project ions. |
+| #92 | Walkthrough and Design Lab evidence checked in CI. |
+| #91 | Clearer ion conversations, delegated-chat previews, and live multi-turn eval requirements. |
+| #90 | Retired worker-model recovery and the separate chat workspace. |
+| #89 | Live quota windows and model-aware delegation. |
 | #82 | After a hand-over, Auto's judge weighs the chat's original request; a limit hand-over waits up to 20 s for an agent whose first readiness check is still running. |
 | #81 | Question box redesign (one card for chats and ion chief; numbered options with one-line trade-offs; press a number twice; composer blocked while open); Settings → Tools rows show no commands or paths. |
 | #80 | A handed-over Grok chat no longer waits on ion's sandbox (Grok's versioned program name, its housekeeping writes). |
@@ -46,34 +56,18 @@ Docs that describe what's built: `docs/research/` (`sandbox-denials.md`, `ion-ev
    Add an embedded shell as a follow-up if it is useful to keep it beside the chat. Define what opening,
    closing, and stopping a shell session does before building that follow-up.
 
-### 1. Plan 25 — live usage (not started)
+### Other open work
 
-Plan: `docs/superpowers/plans/2026-11-29-25-live-usage.md`; research: `docs/research/live-usage.md` (every agent has a free read of its real quota: Codex `account/rateLimits/read`, Claude SDK usage (experimental), Grok `_x.ai/billing`, OpenCode Go `/usage`).
-
-- Read each agent's quota for free on a schedule; show the binding limit (whichever of 5 h / week / month runs out first) with its reset and the reading's age.
-- Verify accuracy against each agent's own display (Claude `/usage`, Codex `/status`, Grok `/usage`, OpenCode Go's page); hide a gauge that doesn't match. Grok's `creditUsagePercent` must be checked before it's shown.
-- opencode billing from the account (the user has an OpenCode Go plan; today it shows "Free" from the last model). The Go key is read from opencode's own `auth.json` in `apps/daemon/src/secrets`, never stored elsewhere or logged (decided).
-- Model cards (strength, cost, quota, each labelled measured/stated/tier) so ions pick the cheapest model strong enough, with room; the choice and its reason logged on `run.queued` and said in one line.
-- **Added after #82:** hand-overs and recovery must pick their model through these cards. Today they use the receiving agent's default (on opencode the free model, which ran out, and no setting changes it).
-- Plan 26's `cost` measure then gets real usage numbers.
-
-### 2. Plan 28 — routines for any ion (not started)
-
-Plan: `docs/superpowers/plans/2026-11-30-28-routines-for-any-ion.md`.
-
-One routine model for ion chief and project ions: once / repeat / on a real event; reminds you / does work / reports. A reminder is a routine that reminds you. Ions create, move and stop them from plain words with a one-line confirmation and Undo (routines are ion's own state, not project writes). Ion chief lists them all. Today: routines are per project only, ions can only suggest them, reminders are a due-date to-do's one nudge at 9:00. Plan 26's `reminders` measure is the bar (it passes today only because ions say plainly they can't).
-
-### 3. Smaller items
-
-- A plugin's commands still never reach a run (its subagents do since #76).
-- Plan 27's reviewer evals need harder seeded diffs so misses show (all candidates caught all current seeds).
-- opencode writes long option descriptions that get ellipsised in the question box; tighten ion's `ask` tool guidance.
-- TypeScript 7 / ESLint 10 / `@types/node` majors: a planned upgrade (Dependabot ignores those majors).
-- Codex last: it isn't checked live (no Codex turns run in this period).
-
-### 4. Open pull requests
-
-Five Dependabot PRs, not reviewed: #83 (dev-tools group, 2 updates), #84 (ws 8.23.0 → 8.23.1), #85 (lucide-react 1.81.0 → 1.83.0), #86 (@tauri-apps/api 2.12.5 → 2.13.0), #87 (cookie 0.18.2 → 0.18.3 in `apps/desktop/src-tauri`). Check each for majors before merging; GitHub's macOS runners sometimes queue ~15 min and cancel — re-run rather than assume a hang.
+- **Plan 25 · Live usage.** Quota reads and model-aware delegation shipped in #89. Model retirement recovery
+  followed in #90. Verify stale and exhausted quota behavior, measure controlled quota changes, and check
+  that an approved edit keeps its scope through Auto and a daemon restart. See the [acceptance notes](research/live-usage.md#native-acceptance-check).
+- **Plan 28 · Routines.** Reminders and scheduled project work shipped in #94. Undo, event triggers, and
+  scheduled reports remain. See [Routines](routines.md).
+- **Plan 27 · Reviewer evals.** Add subtler seeded cases and clean diffs so the benchmark can measure misses
+  as well as false alarms. See [Reviewer evals](research/review-subagents.md).
+- **Question choices.** Verify that long trade-offs stay readable in a 900 × 700 window.
+- **Plugin commands.** Run a small fixture to check which plugin commands reach worker chats on each harness.
+- **Toolchain.** Major TypeScript, ESLint, and Node type upgrades remain separate maintenance work.
 
 ## How the user works (standing rules)
 
@@ -89,8 +83,9 @@ Five Dependabot PRs, not reviewed: #83 (dev-tools group, 2 updates), #84 (ws 8.2
 - **Security reviews** come back on most commits (an automated reviewer); fix valid findings test-first, and say why when one doesn't apply.
 - **Machine load:** one heavy job at a time; run full `pnpm check`, live evals and tours only when the 1-minute load is under 10. Kill any daemon/vite/tour you start by pid (`scripts/tour.sh stop` only stops its own tour now).
 
-## Artifacts
+## Cloud verification
 
-- Walkthrough (private, the user's): https://claude.ai/artifact/KXk7wL4pS9FSUMjfzMXXZY — latest is version 24 (missing #80–#82). An exported copy is in `~/Documents/ChatGPT/ion-handoff/walkthrough/`.
-- Question box mockup (approved design, now built in #81): https://claude.ai/artifact/PmGSDw19u22yV9E1v1uS2s — copy in `~/Documents/ChatGPT/ion-handoff/question-box.html`.
-- The design lab is the source of truth for UI: `docs/design/ion-design-lab.html`.
+Use the [repo walkthrough](design/walkthrough.md) to choose prior evidence and the tour entry point. Use the
+[Design Lab index](design/README.md) to open the sketch and compare it with the app. Keep synthetic fixtures
+in walkthrough evidence. Record the platform, dimensions, and whether the agent was live or simulated.
+For native macOS or provider checks unavailable in the cloud environment, record the remaining check in the PR.

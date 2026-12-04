@@ -2,6 +2,7 @@ import type { IonClient } from "@ion/client/browser";
 import { Plus, Trash2 } from "@ion/design-system";
 import {
   type EffortLevel,
+  oneTimeOf,
   type ProjectInfo,
   type RoutineInfo,
   timeLabel,
@@ -25,6 +26,7 @@ function RoutineRow({ r, next, call }: { r: RoutineInfo; next: UpcomingRun | und
   const bump = EFFORT_CYCLE[(EFFORT_CYCLE.indexOf(effort) + 1) % EFFORT_CYCLE.length]!;
   let at = next?.next ? `Next: ${timeLabel(new Date(next.next), new Date())}` : "Paused";
   if (!r.on) at = "Off";
+  else if (!next && oneTimeOf(r.when)) at = "Time passed";
   return (
     <div className="srow">
       <div className="g">
@@ -181,7 +183,7 @@ function useUpcoming(client: IonClient, projectId: string): [UpcomingRun[], () =
   const read = useCallback(
     () =>
       void client.call("activity.list", {}).then(
-        (a) => setUp(a.upcoming.filter((u) => u.projectId === projectId)),
+        (a) => setUp(a.upcoming.filter((u) => u.projectId === projectId && u.does !== "remind")),
         () => {},
       ),
     [client, projectId],

@@ -339,18 +339,23 @@ const threadOf = (id, p) => {
 };
 
 // Codex's rate-limit windows (account/rateLimits/read, codex-cli 0.153.2): unix seconds, minutes.
-let full = false;
+let full = process.env.FAKE_CODEX_FULL_WINDOW === "1";
 /** The windows read never answers (the app-server exits first). */
 let slowLimits = false;
 const NO_ANSWER = Symbol("no answer");
 /** What skills/extraRoots/set was given, if anything. */
 let extraRoots = null;
 const at = (iso) => Date.parse(iso) / 1000;
+const idlePercent = process.env.FAKE_CODEX_IDLE_WINDOW === "1" ? 0 : 62;
 const rateLimits = () => ({
   rateLimits: {
     limitId: "codex",
     limitName: null,
-    primary: { usedPercent: full ? 100 : 62, windowDurationMins: 300, resetsAt: at("2026-11-21T14:20:00Z") },
+    primary: {
+      usedPercent: full ? 100 : idlePercent,
+      windowDurationMins: 300,
+      resetsAt: at("2026-11-21T14:20:00Z"),
+    },
     secondary: { usedPercent: 12, windowDurationMins: 10080, resetsAt: at("2026-11-25T09:00:00Z") },
     credits: null,
     planType: "plus",
@@ -361,7 +366,7 @@ const rateLimits = () => ({
 
 const METHODS = {
   "account/rateLimits/read": () => {
-    if (slowLimits) return NO_ANSWER;
+    if (slowLimits || process.env.FAKE_CODEX_HANG_USAGE === "1") return NO_ANSWER;
     if (process.env.FAKE_CODEX_NO_LIMITS === "1")
       throw { code: -32601, message: "unknown method account/rateLimits/read" };
     return rateLimits();
@@ -393,6 +398,8 @@ const METHODS = {
     return {};
   },
   "thread/start": (p) => {
+    if (p.model && process.env.FAKE_CODEX_REJECT_THREAD_MODEL === p.model)
+      throw { code: -32600, message: `The '${p.model}' model is not supported` };
     thread = p;
     return threadOf("thread-1", p);
   },
@@ -409,6 +416,7 @@ const METHODS = {
       .join(" ")
       .trim()
       .split(/\s+/)[0];
+    if (word === "reject-model") throw { code: -32600, message: "The 'fake-codex-1' model is not supported" };
     variant =
       p.input
         .map((x) => x.text)
@@ -427,6 +435,7 @@ const METHODS = {
 createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
   if (m.method === undefined) return waiting.get(m.id)?.(m.result ?? { error: m.error });
+  if (process.env.FAKE_CODEX_RPC_LOG) appendFileSync(process.env.FAKE_CODEX_RPC_LOG, `${m.method}\n`);
   if (m.id === undefined) return; // a notification (initialized)
   const handler = METHODS[m.method];
   if (!handler) return out({ id: m.id, error: { code: -32601, message: `unknown method ${m.method}` } });

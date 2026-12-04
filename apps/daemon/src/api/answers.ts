@@ -13,9 +13,9 @@ import type { DecisionScope } from "@ion/schema";
 
 import { Waits } from "../scheduler/index.js";
 import type { Db, EventStore } from "../store/index.js";
-import { diffOfChat, harnessInfos } from "./commands.js";
+import { diffOfChat, harnessInfos, modelLists } from "./commands.js";
 import type { HarnessInfos } from "./harness-infos.js";
-import { orderIn, usualAgent } from "./routing.js";
+import { orderIn, routed, usualAgent } from "./routing.js";
 
 type AnswerPick = number | string;
 
@@ -133,8 +133,25 @@ function recoveriesOf(d: Deps): Recoveries {
   return new Recoveries({
     ...{ store: d.store, db: d.db, label: agentLabel },
     ready: async () => handoffTargets(d.configFile, await readyForLimit(harnessInfos)),
+    rerouteModel: async ({ projectId, harness, model, effort, text }) => {
+      await modelLists.refresh(harness);
+      const infos = await harnessInfos.list();
+      const pick = await routed(d, async () => infos, {
+        projectId,
+        effort,
+        text,
+        thread: true,
+        rejected: { harness, model },
+      });
+      if (!pick?.model) return null;
+      const modelLabel = infos
+        .find((agent) => agent.id === pick.harness)
+        ?.models.find((m) => m.id === pick.model)?.label;
+      return { ...pick, modelLabel };
+    },
     start: async (a, o) =>
-      (await d.runs.ask({ ...a, access: "auto" }, { request: o.request, handoff: true })).runId,
+      (await d.runs.ask({ ...a, access: "auto" }, { request: o.request, handoff: true, routed: o.reason }))
+        .runId,
     changed: async (chatId) => (await diffOfChat(d, chatId)).files,
     interrupt: (runId) => d.runs.interrupt(runId),
     // The request a broken run was given (an ion thread's is the ion's, never its brief): the judge's after it.

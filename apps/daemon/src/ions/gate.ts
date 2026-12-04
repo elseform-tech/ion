@@ -13,6 +13,11 @@ const NOT_FOR_ION = "An ion doesn't read that; a chat can, with your OK.";
 /** A web call, whatever kind its harness gave it: kind "web", a web tool by name, or Grok's own search. */
 const isWeb = (req: ApprovalRequest) => req.kind === "web" || isWebNamed(req);
 
+/** These harness tools discover available tools. Each discovered call still goes through its own gate. */
+export function isToolLookup(req: ApprovalRequest): boolean {
+  return req.kind !== "mcp" && (req.toolName === "ToolSearch" || req.toolName === "search_tool");
+}
+
 /** ion's own MCP tools: `mcp__ion__<tool>` (Claude Code) or `ion__<tool>` (Grok). */
 const ION_TOOL = new RegExp(`^(mcp__)?ion__(${ION_ION_TOOLS.join("|")})$`);
 
@@ -35,6 +40,7 @@ export function decideForIon(
 
 /** A file read or command under Auto's rules with free reads; what would go to the judge is refused. */
 function fileVerdict(req: ApprovalRequest, c: RuleCtx): Verdict {
+  if (isToolLookup(req)) return { decision: "allow" };
   const rule = ruleFor(req, { ...c, freeReads: true });
   if (rule?.decision === "allow") return { decision: "allow" };
   if (!meansToRead(req)) return { decision: "deny", reason: READ_ONLY };

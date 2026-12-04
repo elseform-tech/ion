@@ -8,7 +8,7 @@ import {
   type ProjectEntry,
   saveUserConfig,
 } from "@ion/config";
-import type { ChatInfo, HarnessInfo } from "@ion/schema";
+import { type AgentUsage, type ChatInfo, type HarnessInfo, modelCardText, usageLine } from "@ion/schema";
 import { z } from "zod";
 import { UserError } from "../api/errors.js";
 import { wrapData } from "../context/index.js";
@@ -34,6 +34,7 @@ import { CHECK_ION, registerCheckTool } from "./check-tool.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { ionCaller, ionMemory, leastIonMemory } from "../memory/switch.js";
 import { type Deps, needsData, SEARCH_MAX, searchData } from "./tools.js";
+import { registerIonRoutines } from "./ion-routines.js";
 
 /** Skills and servers a thread starts with, by name (the user, 2026-11-21: "/" and "@" for ions too). */
 /**
@@ -43,6 +44,7 @@ import { type Deps, needsData, SEARCH_MAX, searchData } from "./tools.js";
 export type ThreadPicks = {
   skills?: string[];
   mentions?: string[];
+  routineProject?: string;
   harness?: string;
   model?: string;
   effort?: EffortLevel;
@@ -54,11 +56,14 @@ type StartThread = (
   brief: string,
   turnId: string,
   picks?: ThreadPicks,
-) => Promise<{ chatId: string } | { why: string } | { asked: string }>;
+) => Promise<{ chatId: string; reason?: string } | { why: string } | { asked: string }>;
 
 export type IonDeps = Deps & {
   configFile: string;
   startThread?: StartThread;
+  holdRoutine?: (projectId: string, id: string) => void;
+  checkRoutineBrief?: (ionId: string, projectId: string, request: string, brief: string) => string | null;
+  usage?: () => Promise<AgentUsage[]>;
   yourTools?: YourTools;
   /** One agent as ion knows it now (what you ask a chat to run on is checked against its sign-in). */
   agent?: (id: string) => Promise<HarnessInfo | undefined>;
@@ -118,7 +123,18 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
   memoryTools(server, ion);
   // A report writes nothing and starts nothing: only the tools that read go in its prompt (Plan 22 Task 4).
   if (scope.report) return;
+  registerIonRoutines(server, {
+    owner: scope.ionId,
+    configFile: d.configFile,
+    projects: () => idsOf(ion),
+    routineProject: scope.routineProject,
+    request: scope.request,
+    hold: d.holdRoutine,
+    authorize: (projectId, request, brief) =>
+      d.checkRoutineBrief?.(scope.ionId, projectId, request, brief) ?? null,
+  });
   threadTool(server, ion);
+  usageTool(server, d.usage);
   registerQuestionTool(server, {
     scope,
     db: d.db,
@@ -305,12 +321,33 @@ function notInReport(scope: IonScope): void {
   if (scope.report) throw new UserError("Not in a report");
 }
 
+function usageTool(server: McpServer, usage?: () => Promise<AgentUsage[]>): void {
+  if (!usage) return;
+  server.registerTool(
+    "agent_usage",
+    {
+      description:
+        "Read coding agents' saved quota, model strength and cost. Name an agent to see its model details.",
+      inputSchema: { harness: z.string().max(40).optional() },
+    },
+    guard(async (a: { harness?: string }) => {
+      const now = new Date();
+      const rows = (await usage()).filter((u) => !a.harness || u.harness === a.harness);
+      const lines = rows.flatMap((u) => [
+        `${u.label} · ${usageLine(u, now).text}`,
+        ...(a.harness ? (u.models ?? []).slice(0, 40).map(modelCardText) : []),
+      ]);
+      return ok(wrapData("agent usage", lines.join("\n")));
+    }),
+  );
+}
+
 function threadTool(server: McpServer, ion: Ion): void {
   const { scope, d } = ion;
   server.registerTool(
     "start_thread",
     {
-      description: `Start work in a project: a chat its agent works in, briefed with what to do there. To have it use a skill or a connection, name it in skills or mentions. Pass harness, model or effort only when the user asked for this chat to run on them (e.g. "use Codex for this, at low effort"); otherwise leave them out. At most ${PER_TURN} per turn.`,
+      description: `Start work in a project: a chat its agent works in, briefed with what to do there. To have it use a skill or a connection, name it in skills or mentions. Pass harness, model or effort only when the user asked for this chat to run on them (e.g. "use Codex for this, at low effort"); otherwise leave them out. Include the choice and its reason in your reply when returned. At most ${PER_TURN} per turn.`,
       inputSchema: {
         projectId: z.string().min(1),
         brief: z.string().min(1).max(4000),
@@ -338,7 +375,7 @@ function threadTool(server: McpServer, ion: Ion): void {
       if ("why" in r) throw new UserError(r.why);
       // An agent you avoid: it starts only when you click Run (security scan, 2026-11-24).
       if ("asked" in r) return ok(`Asked the user: ${r.asked}`);
-      return ok(`Started ${r.chatId}`);
+      return ok([`Started ${r.chatId}`, r.reason].filter(Boolean).join("\n"));
     }),
   );
 }

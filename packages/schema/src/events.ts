@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { runQueued } from "./activity.js";
 import { IonCardSchema, PICKED } from "./ion-cards.js";
 import { memoryEventSchemas } from "./memory.js";
 import { hookEventSchemas } from "./hook-events.js";
@@ -25,6 +26,7 @@ export const ADAPTER_EVENT_TYPES = [
 
 /** Emitted only by the daemon (the ion layer). */
 export const DAEMON_EVENT_TYPES = [
+  "usage.read",
   "chat.created",
   "chat.archived",
   "chat.renamed",
@@ -88,6 +90,7 @@ export const EV = {
   approvalRequested: "approval.requested",
   artifactAttached: "artifact.attached",
   usageReported: "usage.reported",
+  usageRead: "usage.read",
   error: "error",
   chatCreated: "chat.created",
   chatArchived: "chat.archived",
@@ -180,7 +183,6 @@ export const DECISION_SCOPES = ["chat", "project", "everywhere"] as const;
 const text = z.object({ text: z.string() });
 const count = z.number().int().min(0);
 /** One line ion says in a chat. */
-const line = z.string().min(1).max(200);
 
 export type { IonCard } from "./ion-cards.js";
 
@@ -325,6 +327,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
       effort: z.enum(["low", "medium", "high", "max"]).optional(),
       access: z.enum(["auto", "full"]).optional(),
       ...PICKED,
+      routineProject: z.string().optional(),
     }),
   }),
   /** You took it out of the queue (removed, or back in the box to edit), or its chat was archived. */
@@ -341,6 +344,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
    * started, why it couldn't start, or that you skipped this one. One per slot: missed slots run once, as the last.
    */
   "routine.ran": z.object({
+    does: z.literal("remind").optional(),
     projectId: z.string(),
     routineId: z.string(),
     name: z.string(),
@@ -390,6 +394,8 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     kind: z.enum(["continued", "waiting", "fresh", "routed", "failed", "stopped", "model", "recovered"]),
     text: z.string().min(1).max(200),
     to: z.string().min(1).optional(),
+    /** The recovery consumed this task's one retry on a different model. */
+    modelRetry: z.literal(true).optional(),
     until: z.iso.datetime().optional(),
     /** A wait whose reset is ion's guess: at `until` ion tries, and waits again while still limited. */
     guessed: z.literal(true).optional(),
@@ -402,15 +408,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
    * A run waiting for a slot, with its access (a handoff on another agent keeps the chat's). `waiting`: a chat ion
    * started waits for one of its slots, and says why ("Waiting — 4 ion chats running").
    */
-  "run.queued": z.object({
-    access: z.enum(["auto", "full"]).optional(),
-    waiting: line.optional(),
-    /** The agent the run will use (the chat shows it while the run waits). */
-    harness: z.string().min(1).optional(),
-    /** The model and effort the run was asked with, when named: a follow-up that names none keeps them. */
-    model: z.string().min(1).optional(),
-    effort: z.string().min(1).optional(),
-  }),
+  "run.queued": runQueued,
   "run.retrying": z.object({
     attempt: z.number().int().min(1),
     delayS: z.number().min(0),

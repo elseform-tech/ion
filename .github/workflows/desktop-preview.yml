@@ -1,0 +1,57 @@
+name: Desktop package preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Preview package version
+        default: "0.1.0"
+        required: true
+        type: string
+
+# This job produces Actions artifacts, never GitHub Releases.
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            name: macos-arm64
+          - runner: ubuntu-22.04
+            name: linux-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.1
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: runner.os == 'Linux'
+        name: Install Linux bundler dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf libfuse2 build-essential libssl-dev file libgtk-3-dev
+      - name: Build preview packages
+        env:
+          ION_VERSION: ${{ inputs.version }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: bash scripts/package-desktop.sh "$ION_VERSION" "$RUNNER_TEMP/ion-packages"
+      - name: Upload installers and checksums
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ion-${{ matrix.name }}-preview
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/ion-packages/*.dmg
+            ${{ runner.temp }}/ion-packages/*.AppImage
+            ${{ runner.temp }}/ion-packages/*.deb
+            ${{ runner.temp }}/ion-packages/SHA256SUMS.txt
