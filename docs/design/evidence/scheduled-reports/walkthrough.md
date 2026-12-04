@@ -13,6 +13,10 @@ report is in flight, restart, and explicit edits through the authenticated deskt
 tour database had a deliberately seeded simulated quota limit and gave both reports a Failed outcome. Fresh evidence
 uses the synthetic project setup without that limit. Native macOS and logged-in provider runs were not part of this check.
 
+The prompt budget check caught the added scheduling guidance pushing ion chief to 3,729 characters. The shorter
+guidance keeps the same scheduling choices, project rules and requirement for clear edits. The prompt tests passed at
+3,698 characters for ion chief and 3,563 for the project ion. The walkthrough above covers the same report flow.
+
 ## Evidence
 
 - [Ion chief, 1440 × 900](chief-report-1440.png)
