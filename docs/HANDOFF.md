@@ -29,6 +29,21 @@ Docs that describe what's built: `docs/research/` (`sandbox-denials.md`, `ion-ev
 
 ## Open work, in order
 
+### Workspace backlog
+
+1. **Subagent visibility.** Add a Subagents icon to the right-hand workspace. List each subagent's name,
+   assigned task, agent, model, status, and elapsed time. Open a row to see its findings or failure reason.
+   Link the compact chat entry to that row. Start with subagents launched through ion, then cover those launched
+   by the harness. Show a model when ion can verify it. Fold the raw `ion_subagent` tool label into this work.
+   Verify that two reviewers run in parallel, one finishes and one fails, and both outcomes survive reopening
+   the chat.
+2. **Background task status.** Extend the existing Tasks tab to show which worktree processes are running and
+   which have exited. Keep the port and Stop controls for running processes. Show exit codes and recent output
+   when ion captures them. Verify with a dev server and a one-off test command running side by side.
+3. **Workspace terminal.** Start with Open Terminal Here from the workspace. It opens the chat's worktree.
+   Add an embedded shell as a follow-up if it is useful to keep it beside the chat. Define what opening,
+   closing, and stopping a shell session does before building that follow-up.
+
 ### 1. Plan 25 — live usage (not started)
 
 Plan: `docs/superpowers/plans/2026-11-29-25-live-usage.md`; research: `docs/research/live-usage.md` (every agent has a free read of its real quota: Codex `account/rateLimits/read`, Claude SDK usage (experimental), Grok `_x.ai/billing`, OpenCode Go `/usage`).
@@ -49,7 +64,6 @@ One routine model for ion chief and project ions: once / repeat / on a real even
 ### 3. Smaller items
 
 - A plugin's commands still never reach a run (its subagents do since #76).
-- opencode's step list shows ion's `subagent` tool by its raw name; steps would need to carry their server to label it safely.
 - Plan 27's reviewer evals need harder seeded diffs so misses show (all candidates caught all current seeds).
 - opencode writes long option descriptions that get ellipsised in the question box; tighten ion's `ask` tool guidance.
 - TypeScript 7 / ESLint 10 / `@types/node` majors: a planned upgrade (Dependabot ignores those majors).
