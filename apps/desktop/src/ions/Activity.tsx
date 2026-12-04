@@ -112,6 +112,9 @@ function UpcomingReminder({ u, ion, onOpen }: { u: UpcomingRun; ion?: IonInfo; o
 function UpcomingRow({ u, ion, paused, act }: { u: UpcomingRun; ion?: IonInfo; paused: boolean; act: Act }) {
   const off = !u.on || paused;
   const trigger = routineTriggerOf(u.when);
+  const skip = u.skipped
+    ? { label: "Undo skip", Icon: Undo2 }
+    : { label: "Skip next run", Icon: SkipForward };
   let when = trigger ? whenLabel(u.when) : "";
   if (u.next) when = timeLabel(new Date(u.next), new Date());
   if (u.skipped) when = "Skipped once";
@@ -138,11 +141,11 @@ function UpcomingRow({ u, ion, paused, act }: { u: UpcomingRun; ion?: IonInfo; p
         </Icon>
         {!trigger && (
           <Icon
-            label={u.skipped ? "Undo skip" : "Skip next run"}
+            label={skip.label}
             disabled={off}
             onClick={() => act("routine.update", u, { skip: !u.skipped })}
           >
-            {u.skipped ? <Undo2 /> : <SkipForward />}
+            <skip.Icon />
           </Icon>
         )}
         <Icon label={u.on ? "Pause" : "Resume"} onClick={() => act("routine.update", u, { on: !u.on })}>
