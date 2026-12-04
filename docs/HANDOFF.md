@@ -31,6 +31,8 @@ Docs that describe what's built: `docs/research/` (`sandbox-denials.md`, `ion-ev
 
 ### Workspace backlog
 
+[Workspace scenario at 1440 × 900 and 900 × 700](design/ion-design-lab.html#workspace-scenario).
+
 1. **Subagent visibility.** Add a Subagents icon to the right-hand workspace. List each subagent's name,
    assigned task, agent, model, status, and elapsed time. Open a row to see its findings or failure reason.
    Link the compact chat entry to that row. Start with subagents launched through ion, then cover those launched

@@ -1356,6 +1356,43 @@ details a{color:var(--accent)}
 
 .concept-jump{display:inline-flex;align-items:center;padding:6px 9px;border-radius:8px;color:var(--accent);text-decoration:none}
 .concept-jump:hover{background:var(--hover)}
+
+/* Workspace scenario: the same sample run at desktop and compact window sizes. */
+#workspace-scenario{width:min(100%,calc(100vw - 32px));min-width:0;scroll-margin-top:16px}
+.scene-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.scene-heading p{margin:3px 0 0;color:var(--muted);font-size:13px}
+.scene-fit{min-width:0;overflow:hidden}
+.scene-frame{--scene-width:1440px;--scene-height:900px;display:grid;grid-template-columns:56px 244px minmax(0,1fr) 380px;box-sizing:border-box;width:var(--scene-width);height:var(--scene-height);border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--win);box-shadow:var(--shadow)}
+.scene-frame[data-size="compact"]{--scene-width:900px;--scene-height:700px;grid-template-columns:56px minmax(0,1fr) 320px}
+.scene-frame[data-size="compact"] .scene-sidebar{display:none}
+.scene-rail,.scene-sidebar{min-width:0;border-right:1px solid var(--line);background:var(--side);padding:16px}
+.scene-rail{display:flex;flex-direction:column;align-items:center;gap:22px;background:var(--rail);padding:16px 0;color:var(--muted)}
+.scene-rail .scene-active{color:var(--ink);background:var(--sel);border-radius:9px;padding:8px;display:grid;place-items:center}
+.scene-sidebar b{display:block;font-size:13px}
+.scene-sidebar p{margin:16px 0 0;color:var(--muted);font-size:12px}
+.scene-sidebar .scene-current{margin:6px -4px 0;padding:8px 10px;border-radius:8px;background:var(--sel);color:var(--ink);font-size:13px}
+.scene-chat,.scene-inspector{min-width:0;min-height:0;display:grid;grid-template-rows:48px minmax(0,1fr)}
+.scene-chat{grid-template-rows:48px minmax(0,1fr) auto}
+.scene-title,.scene-tabs{display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--line);font-size:13px}
+.scene-title span{color:var(--muted);font-size:12px}
+.scene-thread{overflow:auto;padding:20px;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.scene-thread p{margin:0;max-width:62ch}
+.scene-prompt{align-self:flex-end;background:var(--sel);border-radius:14px;padding:10px 12px}
+.scene-reply{background:var(--side);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.scene-reply .scene-proof{margin-top:8px;color:var(--muted);font-size:12px}
+.scene-shortcuts{display:flex;flex-wrap:wrap;gap:8px}
+.scene-shortcuts .worker-link{margin:0}
+.scene-composer{margin:0 16px 16px;padding:12px;color:var(--muted);border:1px solid var(--line);border-radius:10px;font-size:13px}
+.scene-inspector{border-left:1px solid var(--line)}
+.scene-tabs{gap:4px;padding-inline:8px}
+.scene-tabs .ib[aria-selected="true"]{color:var(--ink);background:var(--sel)}
+.scene-pane{overflow:auto;padding:12px}
+.scene-pane[hidden]{display:none}
+.scene-pane .worker-list{padding:0}
+.scene-task{margin-bottom:8px;padding:9px;border-radius:8px;background:var(--side)}
+.scene-task summary{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px}
+.scene-task p{font-size:12px;margin:6px 0 0}
+.scene-task pre{margin:8px 0 0;padding:8px;border-radius:6px;background:var(--code);white-space:pre-wrap;font:12px/1.5 var(--mono);color:var(--muted)}
 </style>
 
 <div class="wrap">
@@ -1371,6 +1408,7 @@ details a{color:var(--accent)}
       <button type="button" data-go="queued"><i data-lucide="hourglass"></i>Queued</button>
       <button type="button" data-go="ions"><i data-lucide="orbit"></i>Ions</button>
       <a class="concept-jump" href="#worker-avatar-study">8-bit workers</a>
+      <a class="concept-jump" href="#workspace-scenario">Workspace scenario</a>
       <button type="button" data-go="settings"><i data-lucide="settings"></i>Settings</button>
       <button type="button" data-pal><i data-lucide="search"></i>Search</button>
     </nav>
@@ -2898,6 +2936,74 @@ recordings_keep    = <span class="v">"30d"</span></pre>
       <figure><canvas class="worker-face" data-worker="review" aria-hidden="true"></canvas><figcaption>Code review<small>Checking a change</small></figcaption></figure>
       <figure><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas><figcaption>Edge-case review<small>Looking for missed cases</small></figcaption></figure>
       <figure><canvas class="worker-face" data-worker="trace" aria-hidden="true"></canvas><figcaption>Test trace<small>Following a failure</small></figcaption></figure>
+    </div>
+  </section>
+
+  <section class="sec" id="workspace-scenario" aria-labelledby="h-workspace-scenario">
+    <div class="scene-heading">
+      <div><h2 id="h-workspace-scenario">Workspace scenario</h2><p>Follow a checkout fix from the chat to a worker finding and a finished test.</p></div>
+      <div class="seg" role="group" aria-label="Scenario window size">
+        <button class="on" type="button" data-scene-size="wide" aria-pressed="true">1440 × 900</button>
+        <button type="button" data-scene-size="compact" aria-pressed="false">900 × 700</button>
+      </div>
+    </div>
+    <div class="scene-fit">
+      <div class="scene-frame" data-size="wide">
+        <div class="scene-rail" aria-hidden="true">
+          <span class="scene-active"><i data-lucide="message-square"></i></span>
+          <i data-lucide="orbit"></i><i data-lucide="search"></i>
+        </div>
+        <div class="scene-sidebar"><b>All projects</b><p>Storefront</p><div class="scene-current">Fix checkout rounding</div></div>
+        <div class="scene-chat">
+          <div class="scene-title"><b>Fix checkout rounding</b><span>storefront</span></div>
+          <div class="scene-thread">
+            <p class="scene-prompt">Fix the one-cent checkout difference. Check stacked discounts and refunds before calling it done.</p>
+            <div class="scene-reply">
+              <p>I fixed checkout rounding and all 14 checkout tests passed. The refund review found a separate one-cent difference with stacked discounts. The test trace reached its time limit.</p>
+              <p class="scene-proof">14 tests passed · Dev server running on :5173</p>
+            </div>
+            <div class="scene-shortcuts">
+              <button class="worker-link" type="button" data-scene-open="subagents"><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas>Open refund review<i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+              <button class="worker-link" type="button" data-scene-open="tasks"><i data-lucide="cpu" aria-hidden="true"></i>Open background tasks<i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+            </div>
+          </div>
+          <div class="scene-composer">Reply…</div>
+        </div>
+        <aside class="scene-inspector" aria-label="Chat workspace">
+          <div class="scene-tabs" role="tablist" aria-label="Workspace views">
+            <button type="button" class="ib" role="tab" id="scene-subagents-tab" data-scene-tab="subagents" aria-selected="true" aria-controls="scene-subagents" aria-label="Subagents" title="Subagents"><i data-lucide="bot" aria-hidden="true"></i></button>
+            <button type="button" class="ib" role="tab" id="scene-tasks-tab" data-scene-tab="tasks" aria-selected="false" aria-controls="scene-tasks" aria-label="Tasks" title="Tasks" tabindex="-1"><i data-lucide="cpu" aria-hidden="true"></i></button>
+          </div>
+          <div class="scene-pane" id="scene-subagents" role="tabpanel" aria-labelledby="scene-subagents-tab">
+            <div class="worker-list">
+              <div class="worker-head"><h3>Subagents</h3></div>
+              <details class="worker-row" name="scenario-workers" id="scene-refund-review" open>
+                <summary><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas><span><b>Refund review</b><span class="worker-meta">Codex · GPT-6 Astra</span></span><span class="worker-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Done<i data-lucide="chevron-down" aria-hidden="true"></i></span></summary>
+                <dl class="worker-info"><dt>Task</dt><dd>Check refunds with stacked discounts.</dd><dt>Finding</dt><dd>Two discounts can still shift the refund by one cent.</dd><dt>Elapsed</dt><dd>41s</dd></dl>
+              </details>
+              <details class="worker-row" name="scenario-workers">
+                <summary><canvas class="worker-face" data-worker="trace" aria-hidden="true"></canvas><span><b>Test trace</b><span class="worker-meta">Grok Build · Model not reported</span></span><span class="worker-state"><i data-lucide="circle-x" class="no" aria-hidden="true"></i>Failed<i data-lucide="chevron-down" aria-hidden="true"></i></span></summary>
+                <dl class="worker-info"><dt>Task</dt><dd>Find the refund fixture used by checkout.</dd><dt>Reason</dt><dd>Stopped at the time limit.</dd><dt>Elapsed</dt><dd>5m</dd></dl>
+              </details>
+            </div>
+          </div>
+          <div class="scene-pane" id="scene-tasks" role="tabpanel" aria-labelledby="scene-tasks-tab" hidden>
+            <div class="worker-head"><h3>Tasks</h3><small>1 running</small></div>
+            <details class="scene-task">
+              <summary><code>pnpm dev</code><span class="worker-state"><i class="spin" aria-hidden="true"></i>Running</span></summary>
+              <p>Port 5173 · 4m 12s elapsed</p>
+              <pre>Vite ready
+Local: http://localhost:5173/</pre>
+            </details>
+            <details class="scene-task" id="scene-finished-test" open>
+              <summary><code>pnpm test totals</code><span class="worker-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Finished</span></summary>
+              <p>Exit code 0 · 812ms</p>
+              <pre>src/cart/totals.test.ts
+14 passed</pre>
+            </details>
+          </div>
+        </aside>
+      </div>
     </div>
   </section>
 
@@ -4510,6 +4616,50 @@ document.querySelector('[data-worker-demo]').addEventListener('click',()=>{
   tab.focus({preventScroll:true});
   tools.scrollIntoView({behavior:reduce?'instant':'smooth',block:'center',inline:'end'});
 });
+
+/* Workspace scenario controls stay independent of the lab's main window. */
+{
+  const scene=document.getElementById('workspace-scenario');
+  const fit=scene.querySelector('.scene-fit'), frame=fit.querySelector('.scene-frame');
+  const sizes=[...scene.querySelectorAll('[data-scene-size]')];
+  const tabs=[...scene.querySelectorAll('[data-scene-tab]')];
+  const fitFrame=()=>{ frame.style.zoom=Math.min(1,fit.clientWidth/(frame.dataset.size==='wide'?1440:900)); };
+  new ResizeObserver(fitFrame).observe(fit);
+  fitFrame();
+  sizes.forEach(b=>b.addEventListener('click',()=>{
+    frame.dataset.size=b.dataset.sceneSize;
+    sizes.forEach(x=>{
+      x.classList.toggle('on',x===b);
+      x.setAttribute('aria-pressed',String(x===b));
+    });
+    fitFrame();
+  }));
+  function selectSceneTab(name){
+    tabs.forEach(b=>{
+      const active=b.dataset.sceneTab===name;
+      b.setAttribute('aria-selected',String(active));
+      b.tabIndex=active?0:-1;
+      document.getElementById(b.getAttribute('aria-controls')).hidden=!active;
+    });
+  }
+  tabs.forEach((b,i)=>{
+    b.addEventListener('click',()=>selectSceneTab(b.dataset.sceneTab));
+    b.addEventListener('keydown',e=>{
+      if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight') return;
+      e.preventDefault();
+      const next=tabs[(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];
+      selectSceneTab(next.dataset.sceneTab);
+      next.focus();
+    });
+  });
+  scene.querySelectorAll('[data-scene-open]').forEach(b=>b.addEventListener('click',()=>{
+    const name=b.dataset.sceneOpen;
+    selectSceneTab(name);
+    const result=document.getElementById(name==='subagents'?'scene-refund-review':'scene-finished-test');
+    result.open=true;
+    result.querySelector('summary').focus();
+  }));
+}
 
 /* design system: swatches read the live tokens, so the page and the system can't drift */
 (function ds(){
