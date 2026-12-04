@@ -32,6 +32,9 @@
 .rb.on{background:var(--win);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 .rb .lucide{width:18px;height:18px}
 .rb canvas{width:26px;height:26px}
+.rb.app-update{color:var(--ink)}
+.rb.app-update-progress{cursor:default;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.rb.app-update-progress:hover{background:transparent}
 .rail .grow{flex:1}
 .me{width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--win);display:grid;place-items:center;font-size:11px;font-weight:600;margin-top:4px}
 

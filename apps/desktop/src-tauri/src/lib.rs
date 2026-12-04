@@ -3,6 +3,8 @@
 //! one file), ion's memory folder and its files (nothing else in the data folder), sign-in pages in your browser, and
 //! the system's folder picker; everything else goes through the daemon's WebSocket API.
 
+mod app_update;
+
 use std::path::PathBuf;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
@@ -125,6 +127,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(app_update::UpdateState::default())
         .setup(|app| {
             // The window may open your mcp.json (Settings → Tools → Open config file) and ion's memory folder and
             // its files (Settings → Memory), nothing else.
@@ -142,7 +146,14 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![daemon_info, user_initial, start_daemon])
+        .invoke_handler(tauri::generate_handler![
+            daemon_info,
+            user_initial,
+            start_daemon,
+            app_update::check_app_update,
+            app_update::install_app_update,
+            app_update::restart_after_update
+        ])
         .run(tauri::generate_context!())
         .expect("ion couldn't open its window");
 }

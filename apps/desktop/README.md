@@ -45,3 +45,24 @@ pnpm --filter @ion/desktop dev             # or the UI alone in a browser, dev b
 ```
 
 Tests: `pnpm vitest run apps/desktop` (React parts run in jsdom), `cargo test` in `src-tauri`.
+
+## App updates (macOS)
+
+When a new version is available, the left rail shows **Update ion** directly above Settings. Click it
+to download and install; the rail shows the percentage when the server provides the size. Restart
+when the rail offers it to finish. Checking for an update never installs one.
+
+For a release, build with a real increasing version and set `ION_UPDATER_PUBLIC_KEY` to the approved
+Tauri updater public key at compile time. Enable `bundle.createUpdaterArtifacts` in the release build
+configuration, and sign the artifacts with the corresponding private key using the release secret
+store. The updater requires a version-bound signature, so sign each bundle for that exact version.
+Tauri's build binds the version automatically; use `tauri signer sign --app-version <version>` if
+signing an updater bundle by hand. Publish the signed updater bundle and its `latest.json` manifest on the ION GitHub release. The app
+checks `https://github.com/elseform-tech/ion/releases/latest/download/latest.json` over HTTPS. Builds
+without a configured public key do not check for updates. Do not put the private key in source,
+configuration files, or logs. See [Tauri's updater guide](https://v2.tauri.app/plugin/updater/).
+
+For walkthroughs, run a native development build against a synthetic tour home with
+`VITE_ION_UPDATE_WALKTHROUGH=1` on its development server. This drives the available, download and
+restart states without checking a feed or installing a release. The fixture is not present in
+production builds.
