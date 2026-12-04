@@ -36,7 +36,7 @@ Docs that describe what's built: `docs/research/` (`sandbox-denials.md`, `ion-ev
    Link the compact chat entry to that row. Start with subagents launched through ion, then cover those launched
    by the harness. Show a model when ion can verify it. Fold the raw `ion_subagent` tool label into this work.
    Verify that two reviewers run in parallel, one finishes and one fails, and both outcomes survive reopening
-   the chat.
+   the chat. [Design Lab sketch and 8-bit worker study](design/ion-design-lab.html#worker-avatar-study).
 2. **Background task status.** Extend the existing Tasks tab to show which worktree processes are running and
    which have exited. Keep the port and Stop controls for running processes. Show exit codes and recent output
    when ion captures them. Verify with a dev server and a one-off test command running side by side.
