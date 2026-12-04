@@ -1,5 +1,6 @@
-import { EV, type IonEvent, type SandboxWants, type ToolType } from "@ion/schema";
+import { EV, type IonEvent, type SandboxWants, type SubagentUpdate, type ToolType } from "@ion/schema";
 import { type Step, thinking, toolFinished, toolOutput, toolStarted, workEnded } from "./steps.js";
+import { interruptSubagents, subagentRun, type SubagentRun } from "./subagent-runs.js";
 
 type Choice = { label: string; consequence: string; recommended?: boolean };
 
@@ -25,6 +26,7 @@ export type Item =
     }
   | { kind: "agent"; text: string; done: boolean }
   | { kind: "work"; runId: string; started: string; ended?: string; steps: Step[] }
+  | { kind: "subagent"; id: string; name: string; task: string }
   | { kind: "retry"; until: string; done: boolean }
   | { kind: "ion"; tone: "allow" | "deny" | "note"; text: string }
   | {
@@ -93,6 +95,7 @@ export type Timeline = {
   changes: number;
   /** Each run's changed files so far, by path (the last counts win), for its end. */
   files: Record<string, Record<string, FileChange>>;
+  subagents: Record<string, SubagentRun>;
   asks: Record<string, string>;
   work: Record<string, number>;
   tools: Record<string, { at: number; step: number }>;
@@ -120,6 +123,7 @@ export const empty = (): Timeline => ({
   access: null,
   changes: 0,
   files: {},
+  subagents: {},
   asks: {},
   work: {},
   tools: {},
@@ -351,7 +355,13 @@ function finished(t: Timeline, d: D, e: IonEvent): Timeline {
     ...(t.files[runId] ? { files: Object.values(t.files[runId]) } : {}),
   });
   const running = t.running === runId ? null : t.running;
-  return { ...ended, running, waiting: running ? t.waiting : null, changes: t.changes + 1 };
+  return {
+    ...ended,
+    running,
+    waiting: running ? t.waiting : null,
+    changes: t.changes + 1,
+    subagents: interruptSubagents(t.subagents, e),
+  };
 }
 
 /** A new try started: any retry still counting down is done. */
@@ -379,6 +389,20 @@ function errorsGone(t: Timeline, runId: string): { t: Timeline; last: string | n
   return { t: last === null ? t : { ...t, items }, last };
 }
 
+function subagentUpdated(t: Timeline, _d: D, e: IonEvent): Timeline {
+  const update = e.data as SubagentUpdate;
+  const before = Object.hasOwn(t.subagents, update.id) ? t.subagents[update.id] : undefined;
+  const run = subagentRun(before, update, e);
+  if (!run || run === before) return t;
+  const next = { ...t, subagents: { ...t.subagents, [run.id]: run } };
+  return before
+    ? next
+    : {
+        ...push(next, { kind: "subagent", id: run.id, name: run.name, task: run.task }),
+        streaming: t.streaming,
+      };
+}
+
 type Handler = (t: Timeline, d: D, e: IonEvent) => Timeline;
 
 const HANDLERS: Record<string, Handler> = {
@@ -400,6 +424,7 @@ const HANDLERS: Record<string, Handler> = {
     started: { ...t.started, [e.runId ?? ""]: e.ts },
   }),
   [EV.toolStarted]: toolStarted,
+  [EV.subagentUpdated]: subagentUpdated,
   [EV.thinkingDelta]: thinking,
   [EV.toolFinished]: toolFinished,
   [EV.toolOutput]: toolOutput,

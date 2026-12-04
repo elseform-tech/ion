@@ -1,5 +1,6 @@
 import type { IonEvent } from "@ion/schema";
 import type { Item, Timeline } from "./timeline.js";
+import { hasSubagentResponse } from "./subagent-runs.js";
 
 /*
   A run's work, as the design lab shows it: one umbrella per turn holding its steps in order (thinking, tool
@@ -14,6 +15,7 @@ export type ToolStep = {
   ok?: boolean;
   input?: string;
   output?: string;
+  folded?: true;
 };
 type ThinkStep = { kind: "think"; text: string; from: string; to: string };
 export type Step = ToolStep | ThinkStep;
@@ -84,11 +86,12 @@ export const toolFinished = (t: Timeline, d: D): Timeline =>
   }));
 
 /** Output arrives in pieces; the chat keeps the first 20 KB. */
-export const toolOutput = (t: Timeline, d: D): Timeline =>
-  updateTool(t, str(d.toolId), (x) => ({
-    ...x,
-    output: ((x.output ?? "") + str(d.text)).slice(0, OUTPUT_MAX),
-  }));
+export const toolOutput = (t: Timeline, d: D, e: IonEvent): Timeline =>
+  updateTool(t, str(d.toolId), (x) => {
+    const output = ((x.output ?? "") + str(d.text)).slice(0, OUTPUT_MAX);
+    const folded = x.folded || hasSubagentResponse(x.name, output, e.runId ?? "", t.subagents);
+    return { ...x, output, ...(folded ? { folded: true as const } : {}) };
+  });
 
 /** The run ended: its work stops counting time. */
 export function workEnded(t: Timeline, e: IonEvent): Timeline {

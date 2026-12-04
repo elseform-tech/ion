@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { IonClient } from "@ion/client/browser";
-import type { ChatInfo } from "@ion/schema";
+import { EV, type ChatInfo, type IonEvent } from "@ion/schema";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chats } from "./Chats.js";
@@ -63,6 +63,51 @@ describe("Chats", () => {
     await waitFor(() => expect(container.querySelector(".tools")).not.toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Hide changes" }));
     expect(screen.queryByRole("complementary", { name: "Changes" })).toBeNull();
+  });
+
+  it("opens the exact subagent result from chat and restores both after reopening", async () => {
+    const c = client([chat("a", "storefront"), chat("b", "storefront")]);
+    const start = { phase: "started", name: "Reviewer", harness: "opencode" };
+    const events = [
+      { ...start, id: "s1", task: "Review totals" },
+      { ...start, id: "s2", task: "Review refunds" },
+      { id: "s2", phase: "finished", status: "done", findings: "A cent off" },
+      { id: "s1", phase: "finished", status: "failed", reason: "Time limit" },
+    ];
+    vi.mocked(c.subscribe).mockImplementation(async (filter, onEvent) => {
+      if (filter.chatId === "a") {
+        events.forEach((data, i) =>
+          onEvent({
+            v: 1,
+            chatId: "a",
+            runId: "r1",
+            type: EV.subagentUpdated,
+            data,
+            id: String(i),
+            seq: i,
+            ts: "2026-11-18T10:00:00.000Z",
+            origin: "daemon",
+          } as IonEvent),
+        );
+      }
+      return () => {};
+    });
+    const load = (id: string) => <Chats client={c} openId={id} setOpenId={() => {}} />;
+    const { rerender } = render(load("a"));
+    const links = await screen.findAllByRole("button", { name: "Open Reviewer" });
+    fireEvent.click(links[1]!);
+    expect(screen.getByRole("tab", { name: "Subagents" }).getAttribute("aria-selected")).toBe("true");
+    const result = screen.getByText("A cent off").closest("details");
+    expect(result?.open).toBe(true);
+    expect(result?.querySelector("summary")).toBe(document.activeElement);
+    expect(screen.getByText("Time limit").closest("details")?.open).toBe(false);
+
+    rerender(load("b"));
+    await waitFor(() => expect(screen.queryByText("A cent off")).toBeNull());
+    rerender(load("a"));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Open Reviewer" }))[0]!);
+    expect(screen.getByText("Time limit").closest("details")?.open).toBe(true);
+    expect(screen.getByText("A cent off").closest("details")?.open).toBe(false);
   });
 
   // Commit review, 2026-11-29: a project's Always can be taken back from any chat in it, a new one with no worktree
