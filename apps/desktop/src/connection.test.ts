@@ -91,6 +91,44 @@ describe("IonConnection", () => {
     c.stop();
   });
 
+  it("retries a failed launch in place and shows connecting only once there is a daemon", async () => {
+    let info: { port: number; token: string } | null = null;
+    const client = fakeClient();
+    let resolveClient: (client: IonClient) => void = () => {};
+    const pending = new Promise<IonClient>((resolve) => {
+      resolveClient = resolve;
+    });
+    const start = vi.fn(async () => false);
+    start.mockImplementationOnce(async () => false);
+    start.mockImplementationOnce(async () => {
+      info = { port: 4100, token: "t" };
+      return true;
+    });
+    const c = new IonConnection({
+      info: async () => info,
+      connect: () => pending,
+      start,
+      retryMs: 200,
+    });
+    const states: string[] = [];
+    c.subscribe(() => states.push(c.state));
+    c.start();
+    try {
+      await vi.waitFor(() => expect(c.state).toBe("down"));
+      states.length = 0;
+      c.retryNow();
+      await vi.waitFor(() => expect(c.state).toBe("connecting"));
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(states).toEqual(["starting", "connecting"]);
+      expect(c.client).toBeNull();
+      resolveClient(client);
+      await vi.waitFor(() => expect(c.state).toBe("up"));
+      expect(c.client).toBe(client);
+    } finally {
+      c.stop();
+    }
+  });
+
   // The user, 2026-11-30: bounded retries with backoff and jitter. The app tried ion again every 2 s for good; now the
   // wait doubles with jitter (2 s up to 30 s) while ion is down, and starts over once it's up.
   it("waits longer between tries while ion is down, 30 s at most, and starts over once it's up", async () => {

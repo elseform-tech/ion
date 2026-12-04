@@ -27,6 +27,49 @@ describe("Rail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(setMode).toHaveBeenCalledWith("settings");
   });
+  it("offers an app update immediately above Settings and starts it only on click", () => {
+    const act = vi.fn();
+    const props = { mode: "chats" as const, setMode: vi.fn(), initial: "Y", needs: 0 };
+    const { rerender } = render(<Rail {...props} />);
+    expect(screen.queryByRole("button", { name: /update/i })).toBeNull();
+    rerender(<Rail {...props} update={{ kind: "available", version: "1.2.3" }} onUpdate={act} />);
+    const button = screen.getByRole("button", { name: "Update ion to 1.2.3" });
+    expect(button.nextElementSibling).toBe(screen.getByRole("button", { name: "Settings" }));
+    expect(act).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(act).toHaveBeenCalledOnce();
+  });
+
+  it("shows bytes-based progress without allowing another click, then offers restart", () => {
+    const act = vi.fn();
+    const props = { mode: "chats" as const, setMode: vi.fn(), initial: "Y", needs: 0, onUpdate: act };
+    const { rerender } = render(<Rail {...props} update={{ kind: "downloading", percent: 42 }} />);
+    const progress = screen.getByRole("progressbar", { name: "Downloading ion update" });
+    expect(progress.getAttribute("aria-valuenow")).toBe("42");
+    expect(progress.textContent).toBe("42%");
+    fireEvent.click(progress);
+    expect(act).not.toHaveBeenCalled();
+    rerender(<Rail {...props} update={{ kind: "downloading", percent: null }} />);
+    expect(screen.getByRole("progressbar").hasAttribute("aria-valuenow")).toBe(false);
+    rerender(<Rail {...props} update={{ kind: "ready" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Restart ion to finish update" }));
+    expect(act).toHaveBeenCalledOnce();
+  });
+
+  it("shows a wait above Settings while the engine drains and allows a retry after a timeout", () => {
+    const act = vi.fn();
+    const props = { mode: "chats" as const, setMode: vi.fn(), initial: "Y", needs: 0, onUpdate: act };
+    const { rerender } = render(<Rail {...props} update={{ kind: "restarting" }} />);
+    const waiting = screen.getByRole("progressbar", { name: "Waiting for ion to restart" });
+    expect(waiting.nextElementSibling).toBe(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(waiting);
+    expect(act).not.toHaveBeenCalled();
+    const message = "Work is still running. Try again when it's done";
+    rerender(<Rail {...props} update={{ kind: "ready", message }} />);
+    fireEvent.click(screen.getByRole("button", { name: message }));
+    expect(act).toHaveBeenCalledOnce();
+  });
+
   // Plan 21 Task 4: the lab's Search sits under Ions, so a page tucked under More is one click away.
   it("opens Search from the rail", () => {
     const onSearch = vi.fn();

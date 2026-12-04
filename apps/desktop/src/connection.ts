@@ -32,6 +32,8 @@ export class IonConnection {
   private readonly listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
+  private pending = false;
+  private manualRetry = false;
   /** When ion was started from here (once), while it may still be starting. */
   private startedAt: number | null = null;
   private triedStart = false;
@@ -69,6 +71,17 @@ export class IonConnection {
     this.client?.close();
   }
 
+  /** Try again immediately without reloading the window or abandoning the open chat. */
+  retryNow = (): void => {
+    if (this.stopped || this.state !== "down") return;
+    this.manualRetry = true;
+    this.triedStart = false;
+    this.startedAt = null;
+    this.failures = 0;
+    clearTimeout(this.timer);
+    void this.attempt();
+  };
+
   /** For React's useSyncExternalStore. */
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
@@ -76,28 +89,37 @@ export class IonConnection {
   };
 
   private set(state: ConnState, client: IonClient | null): void {
+    if (this.state === state && this.client === client) return;
     this.state = state;
     this.client = client;
     for (const fn of this.listeners) fn();
   }
 
   private async attempt(): Promise<void> {
-    if (this.stopped) return;
+    if (this.stopped || this.pending) return;
+    this.pending = true;
     try {
       const info = await this.d.info();
       if (!info) throw new Error("ion isn't running");
+      if (this.stopped) return;
+      if (this.state === "starting" || this.manualRetry) this.set("connecting", null);
       const client = await this.d.connect(info);
       if (this.stopped) return client.close();
       client.onClose(() => {
-        if (this.client !== client) return;
+        if (this.stopped || this.client !== client) return;
         this.set("down", null);
         this.retry();
       });
       this.failures = 0;
       this.set("up", client);
     } catch {
-      this.set(this.notRunning(), null);
-      this.retry();
+      if (!this.stopped) {
+        this.set(this.notRunning(), null);
+        this.retry();
+      }
+    } finally {
+      this.pending = false;
+      this.manualRetry = false;
     }
   }
 

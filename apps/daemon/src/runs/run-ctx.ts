@@ -1,15 +1,21 @@
+import type { Commands } from "@ion/schema";
+import type { HarnessEntry } from "../adapters/registry.js";
+import type { HistoryMessage } from "../views/messages.js";
+import type { RunTools } from "./config-reads.js";
+import type { RunKeys } from "./run-env.js";
+import type { Given } from "./servers.js";
 import type { Access } from "../access/index.js";
 import type { PluginEvents } from "../hooks/events.js";
 import type { TheirRules } from "../access/agent-rules.js";
 import type { Grants } from "../mcp/index.js";
 import type { RunSkills } from "../skills/run.js";
 import type { PickSource } from "../skills/picks.js";
-import type { RunOwn } from "../tools/own-run.js";
+import type { OwnForRun, RunOwn } from "../tools/own-run.js";
 import type { RunAgent, RunServers } from "../tools/run-servers.js";
 import type { AskBlocked, AskingRun, BeforeTool } from "./approvals.js";
 import type { MemoryFiles } from "./history.js";
 import type { KnownAgents } from "./ready.js";
-import type { SandboxCtx } from "./sandbox.js";
+import type { LaunchSandbox, SandboxCtx } from "./sandbox.js";
 import type { SandboxReport } from "../needs/blocked-watch.js";
 import type { Outside } from "../needs/outside.js";
 
@@ -52,3 +58,45 @@ export type RunCtx = {
   /** What "/" and "@" can pick for a chat on this agent in this project (a message's picks resolve here). */
   picks?: (agent: string, projectId: string) => Promise<PickSource>;
 } & SandboxCtx;
+
+/** A run and the options kept for all its attempts. */
+export type Launch = {
+  h: HarnessEntry;
+  /** Its agent's id (its own allow and deny rules apply). */
+  harness?: string;
+  args: Commands["ask"]["args"];
+  chatId: string;
+  runId: string;
+  cwd: string;
+  /** The chat's earlier messages, for a new session that can't resume the old one (the newest, up to its budget). */
+  history: HistoryMessage[];
+  /** The history is longer than the agent's budget: a new session gets ion's summary and the last messages. */
+  long?: { budget: number; brief?: string };
+  /** ion's brief handing the chat to this agent (a limit): its text is the summary already. */
+  handoff?: true;
+  /** The harness session to continue on this try, if any. */
+  resume?: string | null;
+  /** A Stop hook's follow-up (Plan 24): not a message of yours. */
+  followUp?: true;
+  /** Its plugins' context for this try's instructions (a new session's, the message's). */
+  pluginContext?: string;
+  /** This try's first message starts with ion's memory index (its instructions say so only then). */
+  index?: boolean;
+  /** Its memory, read at its start: "none" (off in its project, or a chat you said not to remember), "project". */
+  memory?: "none" | "project";
+  projectId: string;
+  /** Full access, or Auto (ion decides each action outside the worktree). */
+  access: "auto" | "full";
+  /** What you asked in this run, as you wrote it (the judge sees this, never the replayed history). */
+  request: string;
+  /** This run's skills plugin (ion's data folder), when its agent takes skills from ion and some are on. */
+  pluginDir?: string;
+  /** The skills you picked with "/" (the judge is told, in ion's words). */
+  picked?: string[];
+  // & your MCP servers for this run, read at its start (its retries keep them, whatever changes meanwhile): what
+  // its agent is given, what ion's gateway serves (local ones ion runs, stopped when it ends), and what the agent's
+  // process may not inherit from ion's environment (your keys' names and values); its agent's own tools ("Use its own
+  // tools"), read at its start. & its keys (from launch to its end).
+} & Partial<Given & { own: OwnForRun } & RunTools> &
+  RunKeys &
+  LaunchSandbox;

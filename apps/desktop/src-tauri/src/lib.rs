@@ -3,6 +3,9 @@
 //! one file), ion's memory folder and its files (nothing else in the data folder), sign-in pages in your browser, and
 //! the system's folder picker; everything else goes through the daemon's WebSocket API.
 
+mod app_update;
+mod update_restart;
+
 use std::path::PathBuf;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
@@ -60,7 +63,10 @@ pub fn initial_of(name: Option<String>) -> String {
 /// The daemon this app starts when ion isn't running (Plan 21 audit, 2026-11-23: the app opened on "ion daemon
 /// start"): `$ION_DAEMON_BIN`, else (a development build only) the one built beside this app in ion's repo
 /// (`apps/daemon/dist/main.js`), when it's there; None otherwise (the app then shows the command).
-pub fn daemon_script(env: impl Fn(&str) -> Option<String>, built: Option<&std::path::Path>) -> Option<PathBuf> {
+pub fn daemon_script(
+    env: impl Fn(&str) -> Option<String>,
+    built: Option<&std::path::Path>,
+) -> Option<PathBuf> {
     if let Some(bin) = env("ION_DAEMON_BIN").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(bin));
     }
@@ -69,54 +75,179 @@ pub fn daemon_script(env: impl Fn(&str) -> Option<String>, built: Option<&std::p
 
 /// How the daemon is started: through your login shell, so it has your PATH (an app opened from the Finder gets a
 /// short one, and the daemon finds your agents and `node` on it): `<shell> -l -c 'exec node "$0"' <script>`.
-pub fn launch_args(env: impl Fn(&str) -> Option<String>, script: &std::path::Path) -> (String, Vec<String>) {
-    let shell = env("SHELL").filter(|s| s.starts_with('/')).unwrap_or_else(|| "/bin/zsh".to_string());
-    let args = vec!["-l".into(), "-c".into(), "exec node \"$0\"".into(), script.display().to_string()];
+pub fn launch_args(
+    env: impl Fn(&str) -> Option<String>,
+    script: &std::path::Path,
+) -> (String, Vec<String>) {
+    let fallback = if cfg!(target_os = "linux") {
+        "/bin/bash"
+    } else {
+        "/bin/zsh"
+    };
+    let shell = env("SHELL")
+        .filter(|s| s.starts_with('/') && std::path::Path::new(s).is_file())
+        .unwrap_or_else(|| fallback.to_string());
+    let args = vec![
+        "-l".into(),
+        "-c".into(),
+        "exec node \"$0\"".into(),
+        script.display().to_string(),
+    ];
     (shell, args)
+}
+
+/// The packaged runtime is resolved relative to Tauri's installed resource directory.
+fn packaged_daemon(resources: &std::path::Path) -> Option<(PathBuf, PathBuf)> {
+    let runtime = resources.join("ion-runtime");
+    let node = runtime.join("node");
+    let script = runtime.join("daemon/dist/main.js");
+    (node.is_file() && script.is_file()).then_some((node, script))
+}
+
+/// Pass both absolute paths as arguments, never interpolate them into the login shell's source.
+fn bundled_launch_args(
+    env: impl Fn(&str) -> Option<String>,
+    node: &std::path::Path,
+    script: &std::path::Path,
+) -> (String, Vec<String>) {
+    let shell = launch_args(env, script).0;
+    (
+        shell,
+        vec![
+            "-l".into(),
+            "-c".into(),
+            "exec \"$0\" \"$1\"".into(),
+            node.display().to_string(),
+            script.display().to_string(),
+        ],
+    )
 }
 
 /// The daemon built in ion's repo, beside this app's source: a development build only (review of Plan 21 Task 2,
 /// 2026-11-23: a release build must never run a file from where it was built).
 #[cfg(debug_assertions)]
-const BUILT_DAEMON: Option<&str> = Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../../daemon/dist/main.js"));
+const BUILT_DAEMON: Option<&str> = Some(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../daemon/dist/main.js"
+));
 #[cfg(not(debug_assertions))]
 const BUILT_DAEMON: Option<&str> = None;
 
-/// Starts the daemon in the background, its output in `<data>/daemon.log`; false when there's none to start.
+/// The disposable update test owns a separate data folder, including across restart from Finder.
+fn desktop_env(key: &str) -> Option<String> {
+    #[cfg(feature = "update-smoke")]
+    match key {
+        "ION_HOME" => return Some(env!("ION_UPDATE_SMOKE_HOME").into()),
+        "ION_AGENTS_HOME" => return Some(concat!(env!("ION_UPDATE_SMOKE_HOME"), "/agents").into()),
+        "ION_ALLOW_FAKE" | "ION_TOUR" => return Some("1".into()),
+        "USER" => return Some("Y".into()),
+        _ => {}
+    }
+    #[cfg(debug_assertions)]
+    if let Some(home) = option_env!("ION_PACKAGE_SMOKE_HOME") {
+        match key {
+            "ION_HOME" => return Some(home.into()),
+            "ION_AGENTS_HOME" => {
+                return Some(PathBuf::from(home).join("agents").display().to_string())
+            }
+            "ION_TOUR" => return Some("1".into()),
+            "USER" => return Some("Y".into()),
+            _ => {}
+        }
+    }
+    #[cfg(debug_assertions)]
+    if key == "ION_HOME" && option_env!("ION_PACKAGE_PREVIEW").is_some() {
+        let home = std::env::var_os("XDG_DATA_HOME")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|value| PathBuf::from(value).join(".local/share"))
+            })?;
+        return Some(home.join("ion-package-preview").display().to_string());
+    }
+    std::env::var(key).ok()
+}
+
+/// Starts the installed daemon in its own process group. An already-running daemon is left alone.
 #[tauri::command]
-fn start_daemon() -> bool {
-    use std::os::unix::process::CommandExt;
-    let env = |k: &str| std::env::var(k).ok();
-    let (Some(script), Some(data)) = (daemon_script(env, BUILT_DAEMON.map(std::path::Path::new)), data_dir(env)) else {
+fn start_daemon(app: tauri::AppHandle, update: tauri::State<'_, app_update::UpdateState>) -> bool {
+    if update.engine_start_held() {
         return false;
+    }
+    use std::os::unix::process::CommandExt;
+    use tauri::Manager;
+    let env = desktop_env;
+    let Some(data) = data_dir(env) else {
+        return false;
+    };
+    let packed = app
+        .path()
+        .resource_dir()
+        .ok()
+        .and_then(|path| packaged_daemon(&path));
+    let (shell, args, cli) = if let Some((node, script)) =
+        packed.filter(|_| env("ION_DAEMON_BIN").filter(|p| !p.is_empty()).is_none())
+    {
+        let cli = node.with_file_name("cli").join("dist/index.js");
+        let (shell, args) = bundled_launch_args(env, &node, &script);
+        (shell, args, Some(cli))
+    } else {
+        let Some(script) = daemon_script(env, BUILT_DAEMON.map(std::path::Path::new)) else {
+            return false;
+        };
+        let (shell, args) = launch_args(env, &script);
+        (shell, args, None)
     };
     if std::fs::create_dir_all(&data).is_err() {
         return false;
     }
-    let Ok(log) = std::fs::OpenOptions::new().create(true).append(true).open(data.join("daemon.log")) else {
+    let Ok(log) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(data.join("daemon.log"))
+    else {
         return false;
     };
-    let Ok(err) = log.try_clone() else { return false };
-    let (shell, args) = launch_args(env, &script);
-    std::process::Command::new(shell)
+    let Ok(err) = log.try_clone() else {
+        return false;
+    };
+    let mut command = std::process::Command::new(shell);
+    if let Some(cli) = cli {
+        command.env("ION_CLI_BIN", cli);
+    }
+    for key in ["ION_HOME", "ION_AGENTS_HOME", "ION_TOUR", "ION_ALLOW_FAKE"] {
+        if let Some(value) = env(key) {
+            command.env(key, value);
+        }
+    }
+    let child = command
         .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(log)
         .stderr(err)
         // Its own process group: closing the app doesn't stop ion.
         .process_group(0)
-        .spawn()
-        .is_ok()
+        .spawn();
+    match child {
+        Ok(mut child) => {
+            // Reap while the window is open; dropping Child alone leaves exited engines as zombies.
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 #[tauri::command]
 fn user_initial() -> String {
-    initial_of(std::env::var("USER").ok())
+    initial_of(desktop_env("USER"))
 }
 
 #[tauri::command]
 fn daemon_info() -> Option<DaemonInfo> {
-    read_daemon_info(&data_dir(|k| std::env::var(k).ok())?)
+    read_daemon_info(&data_dir(desktop_env)?)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -125,15 +256,20 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(app_update::UpdateState::default())
         .setup(|app| {
             // The window may open your mcp.json (Settings → Tools → Open config file) and ion's memory folder and
             // its files (Settings → Memory), nothing else.
-            let env = |k: &str| std::env::var(k).ok();
+            let env = desktop_env;
             let mut paths: Vec<PathBuf> = mcp_file(env).into_iter().collect();
             paths.extend(memory_paths(env).into_iter().flatten());
             if !paths.is_empty() {
                 use tauri::Manager;
-                let allow = paths.iter().map(|p| serde_json::json!({ "path": p })).collect();
+                let allow = paths
+                    .iter()
+                    .map(|p| serde_json::json!({ "path": p }))
+                    .collect();
                 app.add_capability(
                     tauri::ipc::CapabilityBuilder::new("ion-files")
                         .window("main")
@@ -142,7 +278,14 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![daemon_info, user_initial, start_daemon])
+        .invoke_handler(tauri::generate_handler![
+            daemon_info,
+            user_initial,
+            start_daemon,
+            app_update::check_app_update,
+            app_update::install_app_update,
+            app_update::restart_after_update
+        ])
         .run(tauri::generate_context!())
         .expect("ion couldn't open its window");
 }
@@ -153,7 +296,10 @@ mod tests {
     use std::collections::HashMap;
 
     fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
-        let m: HashMap<String, String> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let m: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         move |k| m.get(k).cloned()
     }
 
@@ -161,17 +307,36 @@ mod tests {
     fn ion_home_wins_then_xdg_then_home() {
         let all = env(&[("ION_HOME", "/i"), ("XDG_DATA_HOME", "/x"), ("HOME", "/h")]);
         assert_eq!(data_dir(all), Some(PathBuf::from("/i/data")));
-        assert_eq!(data_dir(env(&[("XDG_DATA_HOME", "/x"), ("HOME", "/h")])), Some(PathBuf::from("/x/ion")));
-        assert_eq!(data_dir(env(&[("HOME", "/h")])), Some(PathBuf::from("/h/.local/share/ion")));
-        assert_eq!(data_dir(env(&[("ION_HOME", ""), ("HOME", "/h")])), Some(PathBuf::from("/h/.local/share/ion")));
+        assert_eq!(
+            data_dir(env(&[("XDG_DATA_HOME", "/x"), ("HOME", "/h")])),
+            Some(PathBuf::from("/x/ion"))
+        );
+        assert_eq!(
+            data_dir(env(&[("HOME", "/h")])),
+            Some(PathBuf::from("/h/.local/share/ion"))
+        );
+        assert_eq!(
+            data_dir(env(&[("ION_HOME", ""), ("HOME", "/h")])),
+            Some(PathBuf::from("/h/.local/share/ion"))
+        );
     }
 
     #[test]
     fn mcp_file_is_beside_the_config_file() {
-        let all = env(&[("ION_HOME", "/i"), ("XDG_CONFIG_HOME", "/x"), ("HOME", "/h")]);
+        let all = env(&[
+            ("ION_HOME", "/i"),
+            ("XDG_CONFIG_HOME", "/x"),
+            ("HOME", "/h"),
+        ]);
         assert_eq!(mcp_file(all), Some(PathBuf::from("/i/mcp.json")));
-        assert_eq!(mcp_file(env(&[("XDG_CONFIG_HOME", "/x"), ("HOME", "/h")])), Some(PathBuf::from("/x/ion/mcp.json")));
-        assert_eq!(mcp_file(env(&[("HOME", "/h")])), Some(PathBuf::from("/h/.config/ion/mcp.json")));
+        assert_eq!(
+            mcp_file(env(&[("XDG_CONFIG_HOME", "/x"), ("HOME", "/h")])),
+            Some(PathBuf::from("/x/ion/mcp.json"))
+        );
+        assert_eq!(
+            mcp_file(env(&[("HOME", "/h")])),
+            Some(PathBuf::from("/h/.config/ion/mcp.json"))
+        );
         assert_eq!(mcp_file(env(&[])), None);
     }
 
@@ -189,7 +354,10 @@ mod tests {
     fn starts_the_daemon_named_else_the_one_built_beside_it() {
         let built = std::env::temp_dir().join(format!("ion-built-{}.js", std::process::id()));
         let named = env(&[("ION_DAEMON_BIN", "/x/main.js")]);
-        assert_eq!(daemon_script(named, Some(&built)), Some(PathBuf::from("/x/main.js")));
+        assert_eq!(
+            daemon_script(named, Some(&built)),
+            Some(PathBuf::from("/x/main.js"))
+        );
         assert_eq!(daemon_script(env(&[]), Some(&built)), None);
         std::fs::write(&built, "").unwrap();
         assert_eq!(daemon_script(env(&[]), Some(&built)), Some(built.clone()));
@@ -203,8 +371,52 @@ mod tests {
         let script = PathBuf::from("/repo/apps/daemon/dist/main.js");
         let (shell, args) = launch_args(env(&[("SHELL", "/bin/bash")]), &script);
         assert_eq!(shell, "/bin/bash");
-        assert_eq!(args, vec!["-l", "-c", "exec node \"$0\"", "/repo/apps/daemon/dist/main.js"]);
-        assert_eq!(launch_args(env(&[]), &script).0, "/bin/zsh");
+        assert_eq!(
+            args,
+            vec![
+                "-l",
+                "-c",
+                "exec node \"$0\"",
+                "/repo/apps/daemon/dist/main.js"
+            ]
+        );
+        // Desktop preview review, 2026-12-04: Linux launchers may supply no usable login shell.
+        let fallback = if cfg!(target_os = "linux") {
+            "/bin/bash"
+        } else {
+            "/bin/zsh"
+        };
+        assert_eq!(launch_args(env(&[]), &script).0, fallback);
+        assert_eq!(
+            launch_args(env(&[("SHELL", "/not-installed/ion-shell")]), &script).0,
+            fallback
+        );
+    }
+
+    #[test]
+    fn bundles_its_own_node_and_quotes_paths_through_the_login_shell() {
+        let root = std::env::temp_dir().join(format!("ion bundle {}", std::process::id()));
+        let runtime = root.join("ion-runtime");
+        let node = runtime.join("node");
+        let script = runtime.join("daemon/dist/main.js");
+        std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+        std::fs::write(&script, "").unwrap();
+        assert_eq!(packaged_daemon(&root), None);
+        std::fs::write(&node, "").unwrap();
+        assert_eq!(packaged_daemon(&root), Some((node.clone(), script.clone())));
+        let (shell, args) = bundled_launch_args(env(&[("SHELL", "/bin/bash")]), &node, &script);
+        assert_eq!(shell, "/bin/bash");
+        assert_eq!(
+            args,
+            vec![
+                "-l",
+                "-c",
+                "exec \"$0\" \"$1\"",
+                node.to_str().unwrap(),
+                script.to_str().unwrap()
+            ]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -219,8 +431,18 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ion-desktop-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(read_daemon_info(&dir), None);
-        std::fs::write(dir.join("daemon.json"), r#"{"pid":1,"port":4100,"token":"t"}"#).unwrap();
-        assert_eq!(read_daemon_info(&dir), Some(DaemonInfo { port: 4100, token: "t".into() }));
+        std::fs::write(
+            dir.join("daemon.json"),
+            r#"{"pid":1,"port":4100,"token":"t"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            read_daemon_info(&dir),
+            Some(DaemonInfo {
+                port: 4100,
+                token: "t".into()
+            })
+        );
         std::fs::write(dir.join("daemon.json"), "nope").unwrap();
         assert_eq!(read_daemon_info(&dir), None);
     }

@@ -1,7 +1,4 @@
-/* The app's own pieces, not in the design lab: the empty first frame and "ion isn't running". */
-.app--empty {
-  display: block;
-}
+/* Startup and connection failure fill the local app window. */
 .down {
   display: grid;
   place-content: center;
@@ -24,6 +21,21 @@
 .down code {
   font-family: var(--mono);
   color: var(--ink);
+}
+
+.down--startup {
+  box-sizing: border-box;
+  gap: 6px;
+  padding: 20px;
+}
+.down--startup .av {
+  width: 108px;
+  height: 108px;
+  margin-bottom: 12px;
+}
+.down--startup p {
+  margin-bottom: 0;
+  font-size: 13px;
 }
 
 /* A quiet line in the conversation (the user, 2026-11-18): the lab's muted .work text size, never a banner. */

@@ -30,6 +30,7 @@ async function main() {
   await sweepGroups(join(dataDir, MCP_GROUPS));
   const infoFile = join(dataDir, "daemon.json");
   const srv = await startServer({
+    requestUpdateRestart: () => void stop(),
     dataDir,
     configFile,
     home,

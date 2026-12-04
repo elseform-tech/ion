@@ -19,7 +19,7 @@ import type { Db, EventStore } from "../store/index.js";
 import { type IonBrain, ionBrain, limitedUntil, nextBrain, noAgentLeft } from "./brain.js";
 import { goOn, SessionSizes } from "./fresh.js";
 import { clearOwnFolders, forgetSession, ownFolder, ownStart, resumeOf, startSession } from "./sessions.js";
-import { errLine, type IonLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
+import { errLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
 import { ionRules, ionVerdict } from "./gate.js";
 export { ionRules } from "./gate.js";
 import { scopeOfTurn } from "./turn-scope.js";
@@ -48,8 +48,9 @@ export { NO_AGENT, noAgent, STOPPED, TOO_LONG } from "./fallback.js";
 /** What of a turn's session is kept on the ion's chat, so the app can draw its work. */
 const KEPT: ReadonlySet<string> = new Set([EV.toolStarted, EV.toolFinished, EV.thinkingDelta]);
 
-type Thread = { chatId: string; projectId: string };
 /** Skills and servers a thread starts with, by name ("/" and "@"; the user, 2026-11-21). */
+type Thread = { chatId: string; projectId: string };
+
 type Picks = { skills?: string[]; mentions?: string[] };
 type TurnRef = { ionId: string; turnId: string };
 type TurnRoutine = { routineProject?: string; request?: string | null };
@@ -74,17 +75,8 @@ export type TurnOpts = { request?: string; noThreads?: true; dream?: DreamTurn; 
 /** One pass of ion's dream: which files it sees and changes, how many changes are left, and how long it has. */
 export type DreamTurn = { pass: DreamPass; max: number; ms: number };
 
-/**
- * A turn's reply and the threads it started; `turnId`: the turn whose work its chat keeps (none when no session
- * started), which its reply carries so the app puts that work above it.
- */
-export type TurnResult = {
-  reply: string;
-  threads: Thread[];
-  turnId?: string;
-  /** The reply is ion's own line (no agent, too long, stopped), not its agent's words: set by ion only. */
-  ionLine?: IonLine;
-};
+/** A reply, the chats it started, and the turn whose work the app shows above the reply. */
+export type TurnResult = Said & { threads: Thread[]; turnId?: string };
 
 export type IonTurnsDeps = {
   store: EventStore;
@@ -163,6 +155,14 @@ export class IonTurns {
     this.servers = d.servers ?? new IonServers({ configFile: d.configFile, dataDir: d.dataDir });
     // What ion's own turns left in their folders before (a stuck session, a crash) goes (Task 4 review, M2).
     clearOwnFolders(d.dataDir);
+  }
+
+  canRestart(): boolean {
+    return this.pending.size === 0;
+  }
+
+  holdForRestart(): void {
+    this.stopping = true;
   }
 
   /** Your message to an ion: waits for its turn before (one session per ion at a time), then thinks. */

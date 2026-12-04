@@ -5,7 +5,7 @@ import { type ConnState, type DaemonInfo, IonConnection } from "./connection.js"
 
 const inTauri = () => "__TAURI_INTERNALS__" in window;
 
-/** The packaged app (a Tauri release build): it doesn't include ion yet, so it can't start it (Plan 21 final review). */
+/** A packaged Tauri build, rather than a developer starting ion from a checkout. */
 export const packaged = (): boolean => inTauri() && import.meta.env.PROD;
 
 /**
@@ -36,11 +36,11 @@ const connection = new IonConnection({
 });
 
 /** The app's connection to ion: its state, and the client while it's up. */
-export function useIon(): { state: ConnState; client: IonClient | null } {
+export function useIon(): { state: ConnState; client: IonClient | null; retry: () => void } {
   useEffect(() => {
     connection.start();
     return () => connection.stop();
   }, []);
   const state = useSyncExternalStore(connection.subscribe, () => connection.state);
-  return { state, client: state === "up" ? connection.client : null };
+  return { state, client: state === "up" ? connection.client : null, retry: connection.retryNow };
 }

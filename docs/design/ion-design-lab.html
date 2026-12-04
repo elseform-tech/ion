@@ -63,6 +63,9 @@ button{font:inherit;color:inherit}
 .rb.on{background:var(--win);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 .rb .lucide{width:18px;height:18px}
 .rb canvas{width:26px;height:26px}
+.rb.app-update{color:var(--ink)}
+.rb.app-update-progress{cursor:default;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.rb.app-update-progress:hover{background:transparent}
 .rail .grow{flex:1}
 .me{width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--win);display:grid;place-items:center;font-size:11px;font-weight:600;margin-top:4px}
 
@@ -1383,6 +1386,13 @@ details a{color:var(--accent)}
 .concept-room code{overflow-wrap:anywhere}
 .concept-reply{margin:0 20px 16px;padding:11px 15px;border:1px solid var(--line);border-radius:16px;color:var(--muted)}
 @media (max-width:520px){.concept-thread{padding:14px}.concept-thread .bu,.concept-thread .bi{max-width:95%}.concept-work{margin-left:0}.concept-reply{margin-inline:14px}}
+/* The startup states use the same chief avatar, copy and type as the desktop window. */
+.startup-states{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.startup-frame{display:grid;place-content:center;justify-items:center;min-height:232px;text-align:center;gap:6px;padding:20px;background:var(--win);border:1px solid var(--line);border-radius:var(--r-md)}
+.startup-frame .av{width:108px;height:108px;margin-bottom:12px}
+.startup-frame h3{margin:0;font:600 20px/1.3 var(--display)}
+.startup-frame p{margin:0;font-size:13px;color:var(--muted)}
+.startup-frame .btn{margin-top:2px}
 </style>
 
 <div class="wrap">
@@ -1413,6 +1423,7 @@ details a{color:var(--accent)}
       <button class="rb" type="button" data-go="ions" data-rail="ions" title="Ions"><canvas id="ionGlyph" aria-hidden="true"></canvas><i class="dotb"></i></button>
       <button class="rb" type="button" title="Search  ⌘K" data-pal><i data-lucide="search"></i></button>
       <span class="grow"></span>
+      <button class="rb app-update" type="button" data-update-demo title="Update ion to 1.2.3" aria-label="Update ion to 1.2.3"><i data-lucide="download"></i></button>
       <button class="rb" type="button" data-go="settings" data-rail="settings" title="Settings"><i data-lucide="settings"></i></button>
       <span class="me" title="You">Y</span>
     </nav>
@@ -2094,10 +2105,30 @@ export function sumLines(lines: Line[]) {
         <div class="quiet"><i data-lucide="info"></i>Git set up: 12 files in its first commit, 3 left out (secrets, dependencies, build output, big files)</div>
         <!-- after a first run's first answer, once: what ion remembers, linking to Settings → Memory -->
         <div class="quiet"><i data-lucide="brain"></i>ion keeps notes as you work <button type="button" class="link" style="padding:0;color:var(--muted)">Memory</button></div>
-        <!-- the app starting ion itself (the browser build keeps "ion isn't running" with its command) -->
-        <h3 style="font-size:20px;display:inline-flex;align-items:center;gap:10px;justify-content:center"><i class="spin"></i> Starting ion…</h3>
+
       </div></div>
     </div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-startup">
+    <h2 id="h-startup">Startup</h2>
+    <div class="startup-states">
+      <div class="startup-frame">
+        <canvas class="av" data-ion="lead" data-state="working" aria-hidden="true"></canvas>
+        <h3>Starting ion</h3>
+        <p role="status">Starting the local engine…</p>
+      </div>
+      <div class="startup-frame">
+        <canvas class="av" data-ion="lead" data-state="working" aria-hidden="true"></canvas>
+        <h3>Starting ion</h3>
+        <p role="status">Connecting to ion…</p>
+      </div>
+      <div class="startup-frame">
+        <h3>ion couldn't start</h3>
+        <button class="btn" type="button">Try again</button>
+      </div>
+    </div>
+    <p class="fine">The avatar holds still with reduced motion. Startup has no percentage. Once connected, open the app without an extra success screen or delay.</p>
   </section>
 
   <section class="sec" aria-labelledby="h-av">
@@ -4729,6 +4760,36 @@ setInterval(()=>{ if(curScreen!=='start') return; const w=Date.now()-startFrom, 
   el.textContent=START_WORDS[Math.floor(w/3000)%START_WORDS.length]; el.style.setProperty('--strength',Math.min(1,.2+.8*w/20000).toFixed(2)); },500);
 
 hydrate(document);
+// A sample update is available in the lab. Void of release or network behavior.
+document.querySelector('[data-update-demo]').addEventListener('click', e=>{
+  const button=e.currentTarget;
+  const progress=document.createElement('div');
+  progress.className='rb app-update app-update-progress';
+  progress.setAttribute('role','progressbar');
+  progress.setAttribute('aria-label','Downloading ion update');
+  progress.setAttribute('aria-valuenow','42');
+  progress.title='Downloading ion update: 42%';
+  progress.textContent='42%';
+  button.replaceWith(progress);
+  setTimeout(()=>{
+    const restart=document.createElement('button');
+    restart.type='button';
+    restart.className='rb app-update';
+    restart.title='Restart ion to finish update';
+    restart.setAttribute('aria-label',restart.title);
+    restart.innerHTML='<i data-lucide="rotate-cw"></i>';
+    progress.replaceWith(restart);
+    icons(restart);
+    restart.addEventListener('click',()=>{
+      progress.removeAttribute('aria-valuenow');
+      progress.title='Waiting for ion to restart';
+      progress.setAttribute('aria-label',progress.title);
+      progress.innerHTML='<i class="spin" aria-hidden="true"></i>';
+      restart.replaceWith(progress);
+      icons(progress);
+    },{once:true});
+  },1200);
+});
 function icons(root){ try{ window.lucide&&lucide.createIcons({root:root||document}); }catch(e){ try{ lucide.createIcons(); }catch(_){} } }
 icons();
 refreshAttention();
