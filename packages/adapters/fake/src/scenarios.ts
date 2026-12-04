@@ -316,6 +316,19 @@ export const SCENARIOS: Record<string, (s: Script) => Promise<"done" | "failed" 
     say(s, "Wrote notes.md.");
     return "done";
   },
+  /** "gated-edit": a harmless worktree edit to a file Auto leaves for the judge. */
+  async "gated-edit"(s) {
+    const path = ".gitattributes";
+    const content = /\bvariant\b/.test(ownText(s.text())) ? "*.txt text eol=lf\n" : "*.txt text\n";
+    const req = { kind: "edit", toolName: "Write", input: { file_path: path, content } };
+    tool(s, { toolId: "t1", name: "Write", kind: "edit", summary: path });
+    const verdict = await s.gate({ ...req, summary: path });
+    const ran = verdict.decision === "allow";
+    if (ran) s.write(path, content);
+    done(s, "t1", ran, ran ? null : "Not allowed");
+    say(s, ran ? "Updated .gitattributes." : "I wasn't allowed to update .gitattributes.");
+    return "done";
+  },
   async shell(s) {
     tool(s, { toolId: "t1", name: "Bash", kind: "command", summary: "pnpm test" });
     const decision = await s.ask("t1", "Run pnpm test", {
