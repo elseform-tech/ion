@@ -130,6 +130,17 @@ describe("Activity", () => {
     expect(c.call).toHaveBeenCalledWith("routine.update", { projectId: "docs", routineId: "deps", on: true });
   });
 
+  it("shows a chat failure trigger with pause and run now", async () => {
+    const planned = activity({ upcoming: [up({ next: null, when: "on chat-failed" })] });
+    expect(nextLine(planned)).toBe("Event routines on");
+    const { c } = await open(planned);
+    expect(screen.getByText("When a chat fails")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Skip next run" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Run now" }));
+    expect(c.call).toHaveBeenCalledWith("routine.run", { projectId: "storefront", routineId: "check" });
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  });
+
   it("lists today's and yesterday's runs; one opens its chat", async () => {
     const { onOpenChat, container } = await open();
     expect(screen.getByText("Today")).toBeTruthy();

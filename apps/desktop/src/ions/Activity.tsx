@@ -16,8 +16,10 @@ import {
   EV,
   type IonInfo,
   type RecentRun,
+  routineTriggerOf,
   timeLabel,
   type UpcomingRun,
+  whenLabel,
 } from "@ion/schema";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { type Run, useCallError } from "../callError.js";
@@ -67,7 +69,10 @@ export function useActivity(client: IonClient): [ActivityInfo | null, () => void
 export function nextLine(a: ActivityInfo | null): string {
   if (a?.paused) return "All routines paused";
   const u = a?.upcoming.find((x) => x.next);
-  return u?.next ? `Next: ${u.ion} · ${timeLabel(new Date(u.next), new Date())}` : "No routines scheduled";
+  if (u?.next) return `Next: ${u.ion} · ${timeLabel(new Date(u.next), new Date())}`;
+  return a?.upcoming.some((r) => r.on && routineTriggerOf(r.when))
+    ? "Event routines on"
+    : "No routines scheduled";
 }
 
 /** The lab's Activity row, atop the Ions panel. */
@@ -106,7 +111,12 @@ function UpcomingReminder({ u, ion, onOpen }: { u: UpcomingRun; ion?: IonInfo; o
 
 function UpcomingRow({ u, ion, paused, act }: { u: UpcomingRun; ion?: IonInfo; paused: boolean; act: Act }) {
   const off = !u.on || paused;
-  let when = u.next ? timeLabel(new Date(u.next), new Date()) : "";
+  const trigger = routineTriggerOf(u.when);
+  const skip = u.skipped
+    ? { label: "Undo skip", Icon: Undo2 }
+    : { label: "Skip next run", Icon: SkipForward };
+  let when = trigger ? whenLabel(u.when) : "";
+  if (u.next) when = timeLabel(new Date(u.next), new Date());
   if (u.skipped) when = "Skipped once";
   return (
     <div className={`arow${off ? " off" : ""}`}>
@@ -129,13 +139,15 @@ function UpcomingRow({ u, ion, paused, act }: { u: UpcomingRun; ion?: IonInfo; p
         <Icon label="Run now" disabled={paused} onClick={() => act("routine.run", u)}>
           <Play />
         </Icon>
-        <Icon
-          label={u.skipped ? "Undo skip" : "Skip next run"}
-          disabled={off}
-          onClick={() => act("routine.update", u, { skip: !u.skipped })}
-        >
-          {u.skipped ? <Undo2 /> : <SkipForward />}
-        </Icon>
+        {!trigger && (
+          <Icon
+            label={skip.label}
+            disabled={off}
+            onClick={() => act("routine.update", u, { skip: !u.skipped })}
+          >
+            <skip.Icon />
+          </Icon>
+        )}
         <Icon label={u.on ? "Pause" : "Resume"} onClick={() => act("routine.update", u, { on: !u.on })}>
           {u.on ? <Pause /> : <CirclePlay />}
         </Icon>

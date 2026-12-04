@@ -28,6 +28,10 @@ by the routine's name and briefed with its text. The worker edits its own worktr
 checks use your original request, alongside the worker brief. Activity shows the upcoming
 schedule and then the worker's run in Today or Yesterday.
 
+Project work can also run when one of your chats in that project fails or finishes successfully.
+For example, “When a storefront chat fails, start a read-only review of the test failure.” Chats
+started by an ion cannot trigger these routines. Activity lists the event next to the routine.
+
 ## Where they live
 
 In your config, under their project (`default` has no ion, so no routines):
@@ -60,6 +64,8 @@ Repeating schedules use local time in these forms (`@ion/schema` `parseWhen`, `n
 | `weekdays 09:00` | Monday to Friday at 9:00 |
 | `mon 09:00` … `sun 09:00` | that day each week |
 | `every 4h` (1–23) | on the hours counted from midnight: 0:00, 4:00, 8:00… (`every 5h`: 0, 5, 10, 15, 20, then 0) |
+| `on chat-failed` | when a chat you started in that project fails |
+| `on chat-finished` | when a chat you started in that project finishes successfully |
 
 `nextRun(when, from)` is the first slot strictly after `from`.
 
@@ -75,6 +81,10 @@ Repeating schedules use local time in these forms (`@ion/schema` `parseWhen`, `n
 - A skipped slot is recorded (`skipped: true`), and the skip leaves your config.
 - When the chat can't start (no agent ready), `routine.ran` says why, and the ion says so in its chat.
 - Run now (`routine.run`) starts it whatever its schedule (`by: "you"`, `due: null`). The schedule stays.
+- An event routine starts listening when saved. Pausing discards events until it resumes. A burst of
+  outcomes can start one run. Further outcomes within 15 minutes do not start another. The event is
+  claimed before starting work so a restart cannot repeat it. If the daemon stops between claiming
+  and starting work, you can still choose Run now.
 
 ## Commands
 
@@ -88,6 +98,7 @@ the routine that started it, how it ended, its cost and when it started.
 ```
 ion routines                         # list: id, project, when, next run
 ion routines add "Morning check" -p storefront -w "weekdays 9:00" -d "Run the tests." [--effort low]
+ion routines add "Review failures" -p storefront -w "on chat-failed" -d "Summarize the test failure."
 ion routines run morning-check       # -p when two projects have that id
 ion routines remove morning-check
 ```

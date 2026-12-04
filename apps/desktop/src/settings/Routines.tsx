@@ -5,6 +5,7 @@ import {
   oneTimeOf,
   type ProjectInfo,
   type RoutineInfo,
+  routineTriggerOf,
   timeLabel,
   type UpcomingRun,
   WEEKDAYS,
@@ -26,6 +27,7 @@ function RoutineRow({ r, next, call }: { r: RoutineInfo; next: UpcomingRun | und
   const bump = EFFORT_CYCLE[(EFFORT_CYCLE.indexOf(effort) + 1) % EFFORT_CYCLE.length]!;
   let at = next?.next ? `Next: ${timeLabel(new Date(next.next), new Date())}` : "Paused";
   if (!r.on) at = "Off";
+  else if (routineTriggerOf(r.when)) at = "";
   else if (!next && oneTimeOf(r.when)) at = "Time passed";
   return (
     <div className="srow">
@@ -66,19 +68,21 @@ function RoutineRow({ r, next, call }: { r: RoutineInfo; next: UpcomingRun | und
   );
 }
 
-type Kind = "daily" | "weekdays" | "weekly" | "hours";
-type Pick = { kind: Kind; day: string; time: string; every: string };
+type Kind = "daily" | "weekdays" | "weekly" | "hours" | "event";
+type Pick = { kind: Kind; day: string; time: string; every: string; event: string };
 const KINDS: [Kind, string][] = [
   ["daily", "Daily"],
   ["weekdays", "Weekdays"],
   ["weekly", "Weekly"],
   ["hours", "Hourly"],
+  ["event", "Event"],
 ];
 const EVERY = ["1", "2", "3", "4", "6", "8", "12"];
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 /** The schedule a pick makes: "daily 09:00", "fri 09:00", "every 4h"; null without a time. */
 function whenOf(p: Pick): string | null {
+  if (p.kind === "event") return p.event;
   if (p.kind === "hours") return `every ${p.every}h`;
   if (!p.time) return null;
   return `${p.kind === "weekly" ? p.day : p.kind} ${p.time}`;
@@ -96,6 +100,20 @@ function Seg<T extends string>(p: { items: [T, string][]; value: T; onPick: (v: 
   );
 }
 
+function EventPicker({ pick, set }: { pick: Pick; set: (p: Pick) => void }) {
+  return (
+    <select
+      className="fin"
+      aria-label="Event"
+      value={pick.event}
+      onChange={(e) => set({ ...pick, event: e.target.value })}
+    >
+      <option value="on chat-failed">When a chat fails</option>
+      <option value="on chat-finished">When a chat succeeds</option>
+    </select>
+  );
+}
+
 /** When it runs, picked: how often, then the day, the time, or every how many hours. */
 function WhenPicker({ pick, set }: { pick: Pick; set: (p: Pick) => void }) {
   const days = [...WEEKDAYS.slice(1), WEEKDAYS[0]].map((d): [string, string] => [d, cap(d)]);
@@ -105,7 +123,8 @@ function WhenPicker({ pick, set }: { pick: Pick; set: (p: Pick) => void }) {
       {pick.kind === "weekly" && (
         <Seg items={days} value={pick.day} onPick={(day) => set({ ...pick, day })} />
       )}
-      {pick.kind === "hours" ? (
+      {pick.kind === "event" && <EventPicker {...{ pick, set }} />}
+      {pick.kind === "hours" && (
         <select
           className="fin"
           aria-label="Every"
@@ -118,7 +137,8 @@ function WhenPicker({ pick, set }: { pick: Pick; set: (p: Pick) => void }) {
             </option>
           ))}
         </select>
-      ) : (
+      )}
+      {pick.kind !== "hours" && pick.kind !== "event" && (
         <input
           className="fin"
           type="time"
@@ -131,7 +151,7 @@ function WhenPicker({ pick, set }: { pick: Pick; set: (p: Pick) => void }) {
   );
 }
 
-const FRESH: Pick = { kind: "daily", day: "mon", time: "09:00", every: "4" };
+const FRESH: Pick = { kind: "daily", day: "mon", time: "09:00", every: "4", event: "on chat-failed" };
 
 /** Add routine: a name, when (picked), and what to do. */
 function AddRoutine(p: { client: IonClient; projectId: string; onAdded: () => void; onCancel: () => void }) {
