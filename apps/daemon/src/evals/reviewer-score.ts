@@ -44,9 +44,8 @@ export function scoreReviews(rows: ReviewRow[], labels: Record<string, string[]>
       key,
     );
   }
-  for (const key of Object.keys(labels)) {
-    if (!expectedKeys.has(key)) throw new Error(`No completed review for label ${key}`);
-  }
+  const extra = Object.keys(labels).find((key) => !expectedKeys.has(key));
+  if (extra !== undefined) throw new Error(`No completed review for label ${extra}`);
   return totals;
 }
 
