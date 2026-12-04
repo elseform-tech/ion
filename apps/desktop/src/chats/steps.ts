@@ -1,6 +1,6 @@
 import type { IonEvent } from "@ion/schema";
 import type { Item, Timeline } from "./timeline.js";
-import { hasSubagentResponse } from "./subagent-runs.js";
+import { hasNativeOutcome, hasSubagentResponse } from "./subagent-runs.js";
 
 /*
   A run's work, as the design lab shows it: one umbrella per turn holding its steps in order (thinking, tool
@@ -45,15 +45,20 @@ function workOf(t: Timeline, e: IonEvent): { t: Timeline; at: number; work: Work
 
 export function toolStarted(t0: Timeline, d: D, e: IonEvent): Timeline {
   const { t, at, work } = workOf(t0, e);
+  const toolId = str(d.toolId);
+  const native = Object.values(t.subagents).some(
+    (s) => s.runId === e.runId && s.toolId === toolId && hasNativeOutcome(s),
+  );
   const step: ToolStep = {
     kind: "tool",
     toolKind: str(d.kind),
     name: str(d.name),
     summary: str(d.summary),
     ...(d.input ? { input: str(d.input) } : {}),
+    ...(native ? { folded: true as const } : {}),
   };
   const next = replace(t, at, { ...work, steps: [...work.steps, step] });
-  return { ...next, tools: { ...t.tools, [str(d.toolId)]: { at, step: work.steps.length } } };
+  return { ...next, tools: { ...t.tools, [toolId]: { at, step: work.steps.length } } };
 }
 
 /** Thinking streams in pieces; consecutive pieces are one step, timed from the first to the last. */
@@ -74,6 +79,14 @@ function updateTool(t: Timeline, toolId: string, f: (x: ToolStep) => ToolStep): 
   if (!where || work?.kind !== "work") return t;
   const steps = work.steps.map((x, j) => (j === where.step && x.kind === "tool" ? f(x) : x));
   return { ...replace(t, where.at, { ...work, steps }), streaming: t.streaming };
+}
+
+/** A provider's own subagent event can arrive before or after its ordinary tool start. */
+export function foldNativeTool(t: Timeline, toolId: string, runId: string | null): Timeline {
+  const where = t.tools[toolId];
+  const work = where ? t.items[where.at] : undefined;
+  if (work?.kind !== "work" || work.runId !== runId) return t;
+  return updateTool(t, toolId, (step) => ({ ...step, folded: true }));
 }
 
 export const toolFinished = (t: Timeline, d: D): Timeline =>

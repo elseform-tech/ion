@@ -8,6 +8,7 @@ import {
   usageWindow,
 } from "@ion/adapter-kit";
 import { EV, type EffortLevel, type UsageWindow } from "@ion/schema";
+import { ClaudeNativeSubagents } from "./native-subagent.js";
 import { fileChange, toolKind, toolSummary } from "./tools.js";
 
 type Obj = Record<string, unknown>;
@@ -22,6 +23,7 @@ export type MapState = {
   sessionId: string | null;
   interrupted: boolean;
   tools: Map<string, { name: string; input: Obj }>;
+  subagents: ClaudeNativeSubagents;
   /** Why the run is failing, when Claude Code said so before its result (rate limit, overload, account). */
   failure: Failure | null;
   /** Its plan's windows as its requests said (rate_limit_info), by name; empty when it said none. */
@@ -48,6 +50,7 @@ export const createMapState = (o: {
   sessionId: null,
   interrupted: false,
   tools: new Map(),
+  subagents: new ClaudeNativeSubagents(),
   failure: null,
   windows: new Map(),
 });
@@ -246,7 +249,7 @@ export function mapSdkMessage(msg: unknown, s: MapState): AdapterEvent[] {
   const m = (msg ?? {}) as Obj;
   switch (m.type) {
     case "system":
-      return m.subtype === "init" ? mapInit(m, s) : [];
+      return m.subtype === "init" ? mapInit(m, s) : s.subagents.update(m);
     case "stream_event":
       return mapStream(m);
     case "assistant":

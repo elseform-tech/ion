@@ -72,6 +72,90 @@ describe("timeline", () => {
     expect(work?.steps[1]).not.toHaveProperty("folded");
   });
 
+  const nativeChild = {
+    ...ev(EV.subagentUpdated, {
+      phase: "started",
+      id: "native-child",
+      name: "Reviewer",
+      harness: "opencode",
+      task: "Check totals",
+      toolId: "native-tool",
+    }),
+    origin: "adapter" as const,
+  };
+
+  it.each([true, false])("folds a completed native tool in either event order (%s)", (toolFirst) => {
+    const tool = ev(EV.toolStarted, { toolId: "native-tool", name: "task" });
+    const result = ev(EV.subagentUpdated, {
+      id: "native-child",
+      phase: "finished",
+      status: "done",
+      findings: "One cent off",
+    });
+    const t = play(
+      ev(EV.toolStarted, { toolId: "different-tool", name: "task" }),
+      ...(toolFirst ? [tool, nativeChild, result] : [nativeChild, result, tool]),
+      ev(EV.runFinished, { status: "done" }),
+    );
+    const work = t.items.find((i) => i.kind === "work");
+    expect(work?.steps[0]).not.toHaveProperty("folded");
+    expect(work?.steps[1]).toMatchObject({ folded: true });
+    expect(t.subagents["native-child"]).toMatchObject({
+      native: true,
+      status: "done",
+      findings: "One cent off",
+    });
+  });
+
+  // Independent review of native telemetry: preserving the shortcut must not hide an unreported child's output.
+  it.each(["unknown", "done"] as const)(
+    "keeps native raw output when the child is %s without findings",
+    (status) => {
+      const t = play(
+        ev(EV.toolStarted, { toolId: "native-tool", name: "task" }),
+        nativeChild,
+        ev(EV.toolOutput, { toolId: "native-tool", text: "Result available only in the tool step" }),
+        ...(status === "done"
+          ? [
+              ev(EV.subagentUpdated, {
+                id: "native-child",
+                phase: "finished",
+                status,
+              }),
+            ]
+          : []),
+        ev(EV.runFinished, { status: "done" }),
+      );
+      const work = t.items.find((i) => i.kind === "work");
+      expect(work?.steps[0]).toMatchObject({ output: "Result available only in the tool step" });
+      expect(work?.steps[0]).not.toHaveProperty("folded");
+      expect(t.subagents["native-child"]).toMatchObject({ native: true, status });
+    },
+  );
+
+  // Independent review: a retry hides the attempt's run.finished, which left native rows running through backoff.
+  it("settles only observed native subagents in the retried attempt", () => {
+    const ended = "2026-11-18T10:00:04.000Z";
+    const t = play(
+      nativeChild,
+      ev(EV.subagentUpdated, {
+        phase: "started",
+        id: "ion-child",
+        name: "Ion reviewer",
+        harness: "opencode",
+        task: "Check totals",
+      }),
+      { ...nativeChild, runId: "other", data: { ...nativeChild.data, id: "other-child" } },
+      ev(EV.runRetrying, { delayS: 4 }, ended),
+      ev(EV.runStarted, { harness: "opencode", model: "test" }, "2026-11-18T10:00:09.000Z"),
+      { ...nativeChild, data: { ...nativeChild.data, id: "next-child" } },
+    );
+    expect(t.subagents["native-child"]).toMatchObject({ status: "unknown", ended });
+    expect(t.subagents["ion-child"]).toMatchObject({ status: "running" });
+    expect(t.subagents["other-child"]).toMatchObject({ status: "running" });
+    expect(t.subagents["next-child"]).toMatchObject({ status: "running" });
+  });
+
   it("shows your message, then the agent's streamed text as one message", () => {
     const t = play(
       ev("message.sent", { text: "Fix the tests" }),

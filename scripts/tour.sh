@@ -242,8 +242,8 @@ const store = new EventStore(db, allViews);
 const now = Date.now();
 const at = (min) => new Date(now + min * 60_000).toISOString();
 const { EV, isDaemonOnly } = await import("./packages/schema/dist/index.js");
-const add = (chatId, runId, type, data, min) =>
-  store.append({ chatId, runId, origin: isDaemonOnly(type) ? "daemon" : "adapter", type, data, ts: at(min) });
+const add = (chatId, runId, type, data, min, origin = isDaemonOnly(type) ? "daemon" : "adapter") =>
+  store.append({ chatId, runId, origin, type, data, ts: at(min) });
 const chat = (id, title, min, projectId = "storefront") => add(id, null, "chat.created", { title, projectId }, min);
 const run = (chatId, runId, harness, text, min, o = {}) => {
   add(chatId, runId, "message.sent", { text, ...(o.handoff ? { handoff: true } : {}) }, min);
@@ -265,7 +265,7 @@ const limit = (chatId, runId, who, resetsAt, min) => {
 const checkout = store.read({ types: [EV.chatCreated] }).find((e) => e.data.title === "Review checkout rounding")?.chatId;
 if (checkout) {
   const parent = "tour-subagents-1";
-  const update = (min, data) => add(checkout, parent, EV.subagentUpdated, data, min - 6);
+  const update = (min, data) => add(checkout, parent, EV.subagentUpdated, data, min - 6, "daemon");
   run(checkout, parent, "opencode", "Check stacked discounts and trace the checkout fixture.", -6);
   update(0.2, { id: "tour-refund", phase: "started", name: "Refund review", task: "Check refunds with stacked discounts.", harness: "opencode" });
   update(0.3, { id: "tour-fixture", phase: "started", name: "Test trace", task: "Find the refund fixture used by checkout.", harness: "opencode" });
@@ -274,6 +274,23 @@ if (checkout) {
   update(5.3, { id: "tour-fixture", phase: "finished", status: "failed", reason: "Stopped at its time limit." });
   reply(checkout, parent, "The refund review found a one-cent difference with stacked discounts. The test trace reached its time limit.", 1400, -0.6);
 }
+// Native adapter replay for the workspace links and the last observed status, without calling any model.
+const nativeChat = "chat_tour-native-subagents";
+const nativeRun = "tour-native-subagents";
+chat(nativeChat, "Review the checkout docs", -4);
+run(nativeChat, nativeRun, "opencode", "Check the refund example and review the rounding change.", -4);
+add(nativeChat, nativeRun, EV.toolStarted, { toolId: "native-review", name: "task", kind: "other", summary: "Review refund rounding" }, -3.85);
+add(nativeChat, nativeRun, EV.subagentUpdated, { id: "native-review-done", phase: "started", name: "Refund review",
+  task: "Check refunds with stacked discounts.", harness: "opencode", toolId: "native-review" }, -3.84);
+add(nativeChat, nativeRun, EV.subagentUpdated, { id: "native-docs", phase: "started", name: "Documentation review",
+  task: "Check the example for refunds.", harness: "opencode", toolId: "native-docs-start" }, -3.75);
+add(nativeChat, nativeRun, EV.toolStarted, { toolId: "native-docs-start", name: "task", kind: "other", summary: "Review the docs" }, -3.74);
+add(nativeChat, nativeRun, EV.toolOutput, { toolId: "native-docs-start", text: "The refund example uses the old rounding rule." }, -3.61);
+add(nativeChat, nativeRun, EV.subagentUpdated, { id: "native-review-done", phase: "model", model: "tour/verified-review-model" }, -3.62);
+add(nativeChat, nativeRun, EV.subagentUpdated, { id: "native-review-done", phase: "finished", status: "done",
+  findings: "Two discounts can still shift the refund by one cent." }, -3.58);
+add(nativeChat, nativeRun, EV.toolFinished, { toolId: "native-review", ok: true, summary: null }, -3.58);
+reply(nativeChat, nativeRun, "The refund review found a one-cent difference with stacked discounts.", 1400, -3.45);
 // Asked, then Continue: Claude Code hit its limit 20 minutes ago (limited until its reset); Grok Build went on.
 const a = "chat_tour-handoff";
 chat(a, "Make the pricing table responsive", -25);
