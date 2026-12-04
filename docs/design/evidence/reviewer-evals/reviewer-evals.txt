@@ -1,0 +1,64 @@
+Reviewer eval verification
+Linux cloud checkout based on f5bfb60
+Node v24.22.3, pnpm 10.34.9, opencode 1.19.6
+
+Deterministic fixtures and scorer
+$ pnpm --filter @ion/daemon exec vitest run src/evals/reviewer-score.test.ts src/evals/reviewer-evals.test.ts
+
+RUN  v5.1.2 apps/daemon
+
+
+ Test Files  2 passed (2)
+      Tests  9 passed | 2 skipped (11)
+   Start at  23:56:19
+   Duration  1.92s (import 43%, transform 35%, tests 20%, setup 2%, worker 1%)
+
+Live opencode reports (synthetic benchmark only)
+{
+  "agent": "opencode",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "sandbox": "bwrap",
+  "reviewerSha256": "019395c3ce457460115cc703e2f4a86fed4bbe560dc58355051c4d877155d366",
+  "rows": [
+    {
+      "id": "r02",
+      "repeat": 1,
+      "elapsedMs": 12660,
+      "costUsd": null,
+      "error": "review-benchmark-code-reviewer failed: opencode's free usage is used up — try again later or pick another model"
+    }
+  ]
+}
+{
+  "agent": "opencode",
+  "model": "opencode/nemotron-3.5-lightning-free",
+  "sandbox": "bwrap",
+  "reviewerSha256": "019395c3ce457460115cc703e2f4a86fed4bbe560dc58355051c4d877155d366",
+  "rows": [
+    {
+      "id": "r02",
+      "repeat": 1,
+      "elapsedMs": 13115,
+      "costUsd": null,
+      "error": "review-benchmark-code-reviewer failed: opencode's free usage is used up — try again later or pick another model"
+    },
+    {
+      "id": "r04",
+      "repeat": 1,
+      "elapsedMs": 4573,
+      "costUsd": null,
+      "error": "review-benchmark-code-reviewer failed: opencode's free usage is used up — try again later or pick another model"
+    }
+  ]
+}
+
+Saved report scoring with empty labels (Nemotron report)
+{
+  "graded": 0,
+  "incomplete": 2,
+  "caught": 0,
+  "missed": 0,
+  "falseAlarms": 0,
+  "unseeded": 0,
+  "cleanFalseAlarms": 0
+}
