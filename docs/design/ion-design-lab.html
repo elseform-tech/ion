@@ -3524,7 +3524,7 @@ document.addEventListener('click',e=>{
 });
 const IONS={
   lead:{name:'ion',role:'All projects',bot:'ion',state:'idle',last:'4 need you across 3 projects',harness:null,proj:'*',when:'Always on',
-    routines:[RT('Daily briefing','Every day 8:30 · all projects','Tomorrow 8:30',{effort:'low',instr:'Summarize what needs me, what merged and what failed, per project.'}),RT('Reconcile the refund ledger','Every Monday 9:15','Mon 9:15',{remind:true,repeat:'Every Monday',at:'09:15'})],stats:{runs:41,ok:37,prs:9,cost:'$14.80'},
+    routines:[RT('Daily briefing','Every day 8:30','Tomorrow 8:30',{report:true,repeat:'Daily',at:'08:30',instr:'Summarize what needs me, what merged and what failed, per project.'}),RT('Reconcile the refund ledger','Every Monday 9:15','Mon 9:15',{remind:true,repeat:'Every Monday',at:'09:15'})],stats:{runs:41,ok:37,prs:9,cost:'$14.80'},
     msgs:[
       {f:'i',t:'Morning. 4 things need you across 3 projects. They’re pinned above, most urgent first.',meta:'deep',work:'brief'},
       {sugg:'friday'},{sugg:'tw4'},
@@ -3541,15 +3541,18 @@ const IONS={
       {f:'u',t:'Every Monday, update storefront’s dependencies and open a PR if the tests pass.'},
       {routineAdded:{k:'storefront',ri:1}},
       {f:'u',t:'Do the same CI triage on payments-api.'},
-      {routineAdded:{k:'payments-api',ri:1}}]},
+      {routineAdded:{k:'payments-api',ri:1}},
+      {f:'i',t:'Report: Daily briefing\n\nTwo projects have questions waiting for you. The storefront checks passed.'}]},
   storefront:{name:'storefront',color:PAL.Orange,harness:'claude',proj:'storefront',state:'waiting',last:'Needs the staging login',stats:{runs:18,ok:15,prs:4,cost:'$5.10'},
     routines:[RT('CI triage','When CI fails on main','Next CI failure',{h:'grok',effort:'medium',instr:'Re-run failing e2e twice; open a chat if it still fails.'}),
-              RT('Dependency update','Mondays 9:00','Mon 9:00',{h:'codex',effort:'low',isNew:1,instr:'Update minor and patch versions; open a PR if tests pass.'})],
+              RT('Dependency update','Mondays 9:00','Mon 9:00',{h:'codex',effort:'low',isNew:1,instr:'Update minor and patch versions; open a PR if tests pass.'}),
+              RT('Refund checks','Every day 10:00','Tomorrow 10:00',{report:true,repeat:'Daily',at:'10:00',instr:'Summarize the storefront refund checks.'})],
     msgs:[
       {f:'i',t:'Cart drawer e2e failed twice on main (CI triage). I started a chat to reproduce it.'},
       {f:'i',link:['storefront','wait','Cart drawer e2e']},
       {f:'i',t:'It needs a staging login. Should I use the QA account?'},
-      {quick:['Use QA account','I’ll sign in','Skip for now']}]},
+      {quick:['Use QA account','I’ll sign in','Skip for now']},
+      {f:'i',t:'Report: Refund checks\n\nThe refund checks passed. The fixture export is still waiting for a review.'}]},
   'payments-api':{name:'payments-api',color:PAL.Green,harness:'claude',proj:'payments-api',state:'working',effort:'high',last:'Checking totals rounding',stats:{runs:9,ok:8,prs:6,cost:'$11.40'},
     routines:[RT('Pre-merge review','On every PR','Next PR',{effort:'high',instr:'Review diffs that touch money or migrations; ask before approving.'}),
               RT('CI triage','When CI fails on main','Next CI failure',{h:'grok',effort:'medium',isNew:1,instr:'Re-run failing e2e twice; open a chat if it still fails.'})],
@@ -4067,7 +4070,7 @@ function labRoutineButton(icon,label,attr){
   return `<button class="ib" type="button" title="${label}" aria-label="${label}" ${attr}><i data-lucide="${icon}"></i></button>`;
 }
 function labRoutines(){
-  const rows=IONS[curIon].routines.map((r,i)=>`<div class="routine-row"><i data-lucide="${r.remind?'bell':'calendar-clock'}"></i><div><b>${esc(r.n)}</b><div class="muted">${esc(r.w)}${r.remind?' · Next '+esc(r.nx):''}</div></div>${r.remind?labRoutineButton('pencil','Edit reminder',`data-lab-reminder="${i}"`)+labRoutineButton('square','Stop reminder',`data-lab-stop="${i}"`):''}</div>`).join('');
+  const rows=IONS[curIon].routines.map((r,i)=>`<div class="routine-row"><i data-lucide="${r.report?'notebook-text':r.remind?'bell':'calendar-clock'}"></i><div><b>${esc(r.n)}</b><div class="muted">${r.report?'Report · ':''}${esc(r.w)}${r.remind||r.report?' · Next '+esc(r.nx):''}</div></div>${r.remind||r.report?labRoutineButton('pencil',r.report?'Edit report':'Edit reminder',`data-lab-reminder="${i}"`)+labRoutineButton('square',r.report?'Stop report':'Stop reminder',`data-lab-stop="${i}"`):''}</div>`).join('');
   return `<aside class="tpeek routine-pane" aria-label="Routines"><header class="head"><span class="title">Routines</span><span class="sp"></span>${labRoutineButton('plus','Add reminder','data-lab-reminder="new"')}${labRoutineButton('x','Close routines','data-lab-routines')}</header><div class="routine-content">${rows||'<p class="quiet">No routines</p>'}</div></aside>`;
 }
 document.addEventListener('click',e=>{
@@ -4118,8 +4121,9 @@ chatEl.addEventListener('submit',e=>{
   const data=new FormData(e.target), prompt=data.get('prompt').trim(), repeat=data.get('repeat'), at=data.get('when');
   if(!prompt) return;
   const when=repeat==='Hourly'?`Every ${at} hours`:repeat==='Once'?at.replace('T',' '):`${repeat} ${at}`;
-  const r=RT(prompt,when,when,{remind:true,repeat,at});
   const list=IONS[curIon].routines, slot=e.target.dataset.labRoutineForm;
+  const report=slot!=='new'&&list[Number(slot)].report===true;
+  const r=RT(prompt,when,when,{report,remind:!report,repeat,at});
   if(slot==='new') list.push(r); else list[Number(slot)]=r;
   refreshLabRoutines();
 });
@@ -4330,6 +4334,8 @@ document.addEventListener('click',e=>{
 /* ===== activity: routines stay attached to ions; this is one list of what's next and what happened ===== */
 const RECENT=[
   {day:'Today',k:'lead',t:'Check the staging refund dashboard',why:'Reminder',out:'remind',cost:'',tm:'10:45'},
+  {day:'Today',k:'storefront',t:'Refund checks',why:'Report',report:true,out:'ok',cost:'',tm:'10:00'},
+  {day:'Today',k:'lead',t:'Daily briefing',why:'Report',report:true,out:'ok',cost:'',tm:'08:30'},
   {day:'Today',k:'payments-api',t:'Webhook retry backoff',why:'Asked by you',me:'Opus 5.5 · High',out:'run',cost:'$1.10',tm:'10:42'},
   {day:'Today',k:'storefront',t:'Cart drawer e2e',why:'CI triage',me:'grok-code · Medium',out:'wait',label:'Needs staging login',cost:'$0.38',tm:'09:12'},
   {day:'Today',k:'docs',t:'v2.3 changelog',why:'Changelog draft',me:'pi · Auto',out:'ok',label:'PR #490 opened',cost:'$0.21',tm:'08:30'},
@@ -4371,14 +4377,14 @@ function renderActivity(){
   h+=waitsHTML();
   h+=`<div class="ag">Upcoming</div><div class="group">`;
   h+=up.map(({k,v,r,i})=>{ const off=!r.on||pausedAll;
-    if(r.remind) return `<button class="arow${off?' off':''}" type="button" data-ionsel="${k}">${av(k)}<span class="g"><b>${esc(r.n)}</b><small>ion chief · Reminder</small></span><span class="when">${off?'Paused':esc(r.nx)}</span><span class="ra"><i data-lucide="bell"></i></span></button>`;
+    if(r.remind||r.report) return `<button class="arow${off?' off':''}" type="button" data-ionsel="${k}">${av(k)}<span class="g"><b>${esc(r.n)}</b><small>${k==='lead'?'ion chief':esc(v.name)} · ${r.report?'Report':'Reminder'}</small></span><span class="when">${off?'Paused':esc(r.nx)}</span><span class="ra"><i data-lucide="${r.report?'notebook-text':'bell'}"></i></span></button>`;
     return `<div class="arow${off?' off':''}">${av(k)}<span class="g"><b>${esc(r.n)}</b><small>${esc(v.name)} · ${esc(pj(v))} · ${esc(effLabel(r.effort||roleEffort(k)))}</small></span>
       <span class="when">${off?'<i data-lucide="pause"></i>Paused':r.skip?'Skipped once':esc(r.nx)}</span>
       <span class="ra"><button class="ib" type="button" title="Run now" data-run="${k}" data-i="${i}"${pausedAll?' disabled':''}><i data-lucide="play"></i></button><button class="ib" type="button" title="${r.skip?'Undo skip':'Skip next run'}" data-skip="${k}" data-i="${i}"><i data-lucide="${r.skip?'undo-2':'skip-forward'}"></i></button><button class="ib" type="button" title="${r.on?'Pause':'Resume'}" data-rtoggle="${k}" data-i="${i}"><i data-lucide="${r.on?'pause':'play-circle'}"></i></button></span></div>`; }).join('')||`<div class="srow"><div class="g s">No routines yet. Ask an ion to do something on a schedule.</div></div>`;
   h+=`</div>`;
   ['Today','Yesterday'].forEach(d=>{
     const rows=RECENT.filter(x=>x.day===d&&IONS[x.k]&&IONS[x.k].status!=='gone'&&inProj(x.k)); if(!rows.length) return;
-    h+=`<div class="ag">${d}</div><div class="group">`+rows.map(x=>`<button class="arow" type="button" ${x.out==='remind'?'data-ionsel="'+x.k+'"':'data-go="code"'}>${av(x.k)}<span class="g"><b>${esc(x.t)}</b><small>${esc(who(x.k))} · ${esc(x.why)}${x.me?` · ${esc(x.me)}`:''}</small></span>
+    h+=`<div class="ag">${d}</div><div class="group">`+rows.map(x=>`<button class="arow" type="button" ${x.out==='remind'||x.report?'data-ionsel="'+x.k+'"':'data-go="code"'}>${av(x.k)}<span class="g"><b>${esc(x.t)}</b><small>${esc(who(x.k))}${x.report?'':` · ${esc(x.why)}`}${x.me?` · ${esc(x.me)}`:''}</small></span>
       <span class="out">${OUT[x.out][0]}${esc(x.label||OUT[x.out][1])}</span><span class="cost">${esc(x.cost)}</span><span class="when">${esc(x.tm)}</span></button>`).join('')+`</div>`;
   });
   h+=`</div></div>`;

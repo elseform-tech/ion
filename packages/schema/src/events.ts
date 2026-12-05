@@ -344,7 +344,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
    * started, why it couldn't start, or that you skipped this one. One per slot: missed slots run once, as the last.
    */
   "routine.ran": z.object({
-    does: z.literal("remind").optional(),
+    does: z.enum(["remind", "report"]).optional(),
     projectId: z.string(),
     routineId: z.string(),
     name: z.string(),

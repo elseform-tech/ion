@@ -1,0 +1,22 @@
+Linux cloud worktree based on f5bfb60.
+Visual fixture: local daemon, real scheduler and browser UI, simulated agent.
+
+$ pnpm exec tsc -b apps/daemon
+$ pnpm exec vitest run apps/daemon/src/scheduler/scheduled-reports.test.ts apps/daemon/src/scheduler/routines.test.ts apps/daemon/src/ions/ions.test.ts apps/daemon/src/mcp/ion-tools.test.ts
+Test Files  4 passed (4)
+     Tests  108 passed (108)
+
+Daemon Activity receipt
+ion:storefront done Summarize the storefront refund checks
+ion:chief done Summarize questions waiting on me
+Worker chats after reports: 0
+
+Browser receipt
+chief 1440 × 900: report visible and recurring routine present
+storefront 1440 × 900: report visible and recurring routine present
+chief 900 × 700: report visible and recurring routine present
+storefront 900 × 700: report visible and recurring routine present
+Activity showed both future schedules and both completed reports.
+The completed storefront report opened its chat.
+Lab 1440 × 900: report editing preserves type; Activity opens the project ion.
+Lab 900 × 700: report editing preserves type; Activity opens the project ion.
