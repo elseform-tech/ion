@@ -3,6 +3,9 @@ import { isTauri } from "@tauri-apps/api/core";
 import type { FileDiff } from "@ion/schema";
 import {
   Bot,
+  ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Cpu,
   Eye,
   File as FileIcon,
@@ -14,7 +17,7 @@ import {
 import { Allowed, type AllowedLines } from "./Allowed.js";
 import { InChat, useArtifacts } from "./Artifacts.js";
 import { Preview, Tasks } from "./Preview.js";
-import { Fragment, lazy, memo, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { diffLines, fileMark, treeOf } from "./diffLines.js";
 import { Resizer } from "./Resizer.js";
 import { Subagents, type SubagentPanel } from "./Subagents.js";
@@ -32,25 +35,45 @@ export type Changes = {
 
 const fileId = (path: string) => `file-${encodeURIComponent(path)}`;
 
-/** One file in the lab's Changes: its header (path, +added, −removed), then its numbered lines. */
-const File = memo(function File({ f }: { f: FileDiff }) {
+const File = memo(function File(p: { f: FileDiff; open: boolean; toggle: (path: string) => void }) {
+  const { f, open, toggle } = p;
+  const id = fileId(f.path);
+  const linesId = `diff-lines-${id}`;
   return (
-    <section id={fileId(f.path)}>
-      <div className="fh">
-        <span>{f.path}</span>
-        <span className="sp" />
+    <section id={id} className="diff-file">
+      <button
+        className="fh"
+        type="button"
+        aria-expanded={open}
+        aria-controls={linesId}
+        onClick={() => toggle(f.path)}
+      >
+        <ChevronDown aria-hidden="true" />
+        <span className="sp" title={f.path}>
+          {f.path}
+        </span>
         {f.added > 0 && <span className="plus">+{f.added}</span>}
         {f.removed > 0 && <span className="minus">−{f.removed}</span>}
+      </button>
+      <div id={linesId} hidden={!open}>
+        {open && <DiffContent patch={f.patch} truncated={f.truncated} />}
       </div>
-      {diffLines(f.patch).map((l, i) => (
+    </section>
+  );
+});
+
+const DiffContent = memo(function DiffContent(p: { patch: string; truncated: boolean | undefined }) {
+  return (
+    <>
+      {diffLines(p.patch).map((l, i) => (
         <div key={i} className={`ln ${l.kind}`}>
           <span className="n">{l.n}</span>
           <span className="s">{l.sign}</span>
           <span>{l.text}</span>
         </div>
       ))}
-      {f.truncated && <div className="ln h">Too long to show in full</div>}
-    </section>
+      {p.truncated && <div className="ln h">Too long to show in full</div>}
+    </>
   );
 });
 
@@ -163,15 +186,67 @@ export function useDiff(client: IonClient, chatId: string, version: number): Cha
 /** A file picked in the conversation; `n` counts picks, so each one scrolls (once). */
 export type Focus = { path: string; n: number };
 
-/** Shows the Changes tab scrolled to a picked file, once per pick (waiting for the first read if need be). */
-function useFocus(focus: Focus | null | undefined, loaded: boolean, setTab: (t: Tab) => void): void {
-  const done = useRef(0);
+type Disclosure = { open: boolean; exceptions: Set<string> };
+
+function DiffActions({ setOpen }: { setOpen: (open: boolean) => void }) {
+  return (
+    <div className="diff-actions" role="group" aria-label="File diffs">
+      <button
+        className="ib"
+        type="button"
+        aria-label="Expand all files"
+        title="Expand all files"
+        onClick={() => setOpen(true)}
+      >
+        <ChevronsUpDown />
+      </button>
+      <button
+        className="ib"
+        type="button"
+        aria-label="Collapse all files"
+        title="Collapse all files"
+        onClick={() => setOpen(false)}
+      >
+        <ChevronsDownUp />
+      </button>
+    </div>
+  );
+}
+
+function DiffFiles(p: { active: boolean; files: FileDiff[]; focus: Focus | null | undefined }) {
+  const { active, files, focus } = p;
+  const [disclosure, setDisclosure] = useState<Disclosure>(() => ({ open: true, exceptions: new Set() }));
+  const shown = useRef(0);
+  const toggle = useCallback((path: string) => {
+    setDisclosure(({ open, exceptions }) => {
+      const next = new Set(exceptions);
+      if (!next.delete(path)) next.add(path);
+      return { open, exceptions: next };
+    });
+  }, []);
   useEffect(() => {
-    if (!focus || !loaded || focus.n === done.current) return;
-    done.current = focus.n;
-    setTab("diff");
-    document.getElementById(fileId(focus.path))?.scrollIntoView?.({ block: "start" });
-  }, [focus, loaded, setTab]);
+    if (!active || !focus || focus.n === shown.current) return;
+    const file = document.getElementById(fileId(focus.path));
+    if (!file) return;
+    shown.current = focus.n;
+    setDisclosure(({ open, exceptions }) => {
+      const next = new Set(exceptions);
+      if (open) next.delete(focus.path);
+      else next.add(focus.path);
+      return { open, exceptions: next };
+    });
+    file.scrollIntoView?.({ block: "start" });
+  }, [active, files, focus]);
+  if (!active || !files.length) return null;
+  const isOpen = (path: string) => disclosure.open !== disclosure.exceptions.has(path);
+  return (
+    <div className="code">
+      <DiffActions setOpen={(open) => setDisclosure({ open, exceptions: new Set() })} />
+      {files.map((f) => (
+        <File key={f.path} f={f} open={isOpen(f.path)} toggle={toggle} />
+      ))}
+    </div>
+  );
 }
 
 type PanelProps = Changes & {
@@ -207,35 +282,32 @@ function ChatTabs(p: ChatTabsProps & { version?: number }) {
   return null;
 }
 
-/** The changes, as a diff or as a tree whose files open in the preview. */
 function ChangeTabs(p: {
   tab: Tab;
   files: FileDiff[];
-  /** The changes have been read and there's nothing else to show: an empty list then says "No changes". */
+  focus: Focus | null | undefined;
   read: boolean;
   onPick: ((path: string) => void) | undefined;
 }) {
   const quiet = p.read && (p.tab === "diff" || p.tab === "files");
-  if (!p.files.length) return quiet ? <div className="changes-empty">No changes</div> : null;
-  if (p.tab === "diff")
-    return (
-      <div className="code">
-        {p.files.map((f) => (
-          <File key={f.path} f={f} />
-        ))}
-      </div>
-    );
-  if (p.tab === "files") return <Tree files={p.files} {...(p.onPick ? { onPick: p.onPick } : {})} />;
-  return null;
+  return (
+    <>
+      <DiffFiles active={p.tab === "diff"} files={p.files} focus={p.focus} />
+      {p.tab === "files" && p.files.length > 0 && (
+        <Tree files={p.files} {...(p.onPick ? { onPick: p.onPick } : {})} />
+      )}
+      {quiet && !p.files.length && <div className="changes-empty">No changes</div>}
+    </>
+  );
 }
 
-type BodyProps = Omit<PanelProps, "focus" | "subagents"> & {
+type BodyProps = Omit<PanelProps, "subagents"> & {
   tab: Tab;
   pick: string | null;
   onPick: (path: string) => void;
 };
 
-function PanelBody({ diff, error, client, chatId, version, allowed, tab, pick, onPick }: BodyProps) {
+function PanelBody({ diff, error, client, chatId, version, allowed, tab, pick, onPick, focus }: BodyProps) {
   const { omitted = 0, files = [] } = diff ?? {};
   const chat = client && chatId ? { client, chatId } : null;
   // What the chat made that isn't among its changes (screenshots, builds), kept while you're on other tabs.
@@ -250,6 +322,7 @@ function PanelBody({ diff, error, client, chatId, version, allowed, tab, pick, o
       <ChangeTabs
         tab={tab}
         files={files}
+        focus={focus}
         read={diff !== null && !error && !inChat}
         onPick={chat ? onPick : undefined}
       />
@@ -265,7 +338,10 @@ export function ToolsPanel({ focus, subagents, ...props }: PanelProps) {
   const [tab, setTab] = useState<Tab>(() => (startsAtSubagents ? "subagents" : "diff"));
   const [pick, setPick] = useState<string | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
-  useFocus(focus, props.diff !== null, setTab);
+  const focusNumber = focus?.n;
+  useEffect(() => {
+    if (focusNumber) setTab("diff");
+  }, [focusNumber]);
   useEffect(() => {
     if (subagentFocus) setTab("subagents");
   }, [subagentFocus]);
@@ -287,7 +363,13 @@ export function ToolsPanel({ focus, subagents, ...props }: PanelProps) {
         subagents={Boolean(subagents)}
       />
       <div className="panel" hidden={tab === "terminal"}>
-        <PanelBody {...props} tab={tab} pick={pick} onPick={open} />
+        <PanelBody
+          {...props}
+          {...(focus !== undefined ? { focus } : {})}
+          tab={tab}
+          pick={pick}
+          onPick={open}
+        />
         {subagents && tab === "subagents" && <Subagents {...subagents} />}
       </div>
       <ChatTerminal chatId={props.chatId} started={terminalOpen} visible={tab === "terminal"} />

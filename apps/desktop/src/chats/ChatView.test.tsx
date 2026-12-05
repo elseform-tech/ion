@@ -152,23 +152,37 @@ describe("ChatView", () => {
 
   // Plan 08, a quiet chat.
   // UX tour: quiet lines say it with an icon and few words; a failed run says why, once.
-  it("keeps errors, denials, failures and stops to one quiet line each, each with its icon", () => {
+  it("keeps errors, failures and stops to one quiet line each, each with its icon", () => {
     const { container } = view([
       { kind: "error", text: "Rate limited", runId: "r1" },
       { kind: "error", text: "Gone", runId: "r0", gone: true },
-      { kind: "ion", tone: "deny", text: "Denied by ion: cat ~/.ssh/id_rsa — Touches your secrets" },
       { kind: "end", status: "done", seconds: 3 },
       { kind: "end", status: "failed", seconds: 3, reason: "Overloaded" },
       { kind: "end", status: "interrupted", seconds: 3 },
     ]);
     const lines = [...container.querySelectorAll(".quiet")];
-    expect(lines.map((x) => x.textContent)).toEqual([
-      "Rate limited",
-      "Denied by ion: cat ~/.ssh/id_rsa — Touches your secrets",
-      "Overloaded",
-      "Stopped",
-    ]);
+    expect(lines.map((x) => x.textContent)).toEqual(["Rate limited", "Overloaded", "Stopped"]);
     expect(lines.every((x) => x.querySelector("svg"))).toBe(true);
+  });
+
+  // Dec 5: long denials in plain chat should only take one line until opened.
+  it("folds denial details until the user opens them", () => {
+    const { container } = view([
+      { kind: "ion", tone: "deny", text: "Denied by ion: read private.txt — Outside the chat's folder" },
+      { kind: "ion", tone: "deny", text: "Refused by a hook: write draft.txt — Keep the draft unchanged" },
+    ]);
+    const denials = [...container.querySelectorAll<HTMLDetailsElement>("details.denial")];
+    expect(denials.map((d) => d.querySelector("summary")?.textContent)).toEqual([
+      "Denied by ion",
+      "Refused by a hook",
+    ]);
+    expect(denials.every((d) => !d.open)).toBe(true);
+    fireEvent.click(denials[0]!.querySelector("summary")!);
+    expect(denials[0]?.open).toBe(true);
+    expect(denials[0]?.querySelector(".denial-detail")?.textContent).toBe(
+      "read private.txt — Outside the chat's folder",
+    );
+    expect(denials[1]?.open).toBe(false);
   });
 
   it("says just 'Worked' for under a second", () => {

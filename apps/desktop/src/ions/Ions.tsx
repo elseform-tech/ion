@@ -1,5 +1,5 @@
 import type { IonClient } from "@ion/client/browser";
-import { type ActivityInfo, EV, type IonInfo } from "@ion/schema";
+import { type ActivityInfo, EV, type IonInfo, type ProjectInfo } from "@ion/schema";
 import { useCallback, useEffect, useState } from "react";
 import { useLive } from "../chats/live.js";
 import { useEvents } from "../events.js";
@@ -128,6 +128,7 @@ function IonList(p: {
 function IonsPanel(p: {
   ions: IonInfo[];
   activity: ActivityInfo | null;
+  configured: number;
   live: ReturnType<typeof useLive>;
   openId: string | undefined;
   project: string | null;
@@ -151,7 +152,12 @@ function IonsPanel(p: {
         </b>
         <ProjectMenu projects={live.projects} needs={live.needs} project={project} onPick={setProject} />
       </div>
-      <ActivityRow activity={p.activity} on={openId === ACTIVITY} onOpen={() => setOpenId(ACTIVITY)} />
+      <ActivityRow
+        activity={p.activity}
+        configured={p.configured}
+        on={openId === ACTIVITY}
+        onOpen={() => setOpenId(ACTIVITY)}
+      />
       {chief && <Chief ion={chief} on={open?.ionId === "chief"} onOpen={() => setOpenId("chief")} />}
       <div className="ilist">
         <IonList ions={projects} openId={open?.ionId} onOpen={setOpenId} onStar={onStar} />
@@ -159,6 +165,48 @@ function IonsPanel(p: {
       </div>
     </aside>
   );
+}
+
+function useRoutineChanges(client: IonClient, refresh: () => void) {
+  useEvents(
+    client,
+    useCallback(
+      (event) => {
+        if (event.type === EV.routineUndone || event.type === EV.suggestionAnswered) refresh();
+        if (
+          event.type === EV.ionSaid &&
+          (event.data as { card?: { kind?: string } }).card?.kind === "routineSaved"
+        )
+          refresh();
+      },
+      [refresh],
+    ),
+  );
+}
+
+function countRoutines(projects: ProjectInfo[], activity: ActivityInfo | null, ionId?: string): number {
+  const shared = new Set(
+    ionId === "chief" ? projects.filter((p) => p.shareWithIon !== false).map((p) => p.id) : [],
+  );
+  const owns = (id: string) => !ionId || ionId === id || shared.has(id);
+  const work = projects.reduce(
+    (n, project) => n + (owns(project.id) ? (project.routines?.length ?? 0) : 0),
+    0,
+  );
+  const timed = activity?.upcoming.filter((u) => u.does && owns(u.projectId)).length ?? 0;
+  return work + timed;
+}
+
+function projectActions(client: IonClient, readIons: () => void, refresh: () => void) {
+  const changed = () => {
+    readIons();
+    refresh();
+  };
+  return {
+    onStar: (projectId: string, starred: boolean) =>
+      void client.call("project.star", { projectId, starred }).then(changed, () => {}),
+    addProject: (name: string) => client.call("project.create", { name }).then(changed),
+  };
 }
 
 /** The Ions screen, as the lab's: the header (project picker), ion chief, each project's ion (Starred first) and
@@ -175,24 +223,19 @@ export function Ions({
 }) {
   const [ions, readIons] = useIons(client);
   const live = useLive(client);
-  // Projects live in your config, not in ion's events: read them again after a change made here.
-  const changed = () => {
-    readIons();
-    live.refreshProjects();
-  };
-  const onStar = (projectId: string, starred: boolean) =>
-    void client.call("project.star", { projectId, starred }).then(changed, () => {});
+  useRoutineChanges(client, live.refreshProjects);
+  const { onStar, addProject } = projectActions(client, readIons, live.refreshProjects);
   const [openId, setOpenId] = useState(start);
   const [project, setProject] = useState<string | null>(null);
   const [activity, readActivity] = useActivity(client);
   const open = openId === ACTIVITY ? undefined : (ions.find((x) => x.ionId === openId) ?? ions[0]);
-  const addProject = (name: string) => client.call("project.create", { name }).then(changed);
   const openActivityChat = (id: string) => (id.startsWith("ion:") ? setOpenId(id.slice(4)) : onOpenChat(id));
-  const page = { client, activity, ions, reload: readActivity, onOpenChat: openActivityChat };
+  const configured = countRoutines(live.projects, activity);
+  const page = { client, activity, configured, ions, reload: readActivity, onOpenChat: openActivityChat };
   return (
     <>
       <IonsPanel
-        {...{ ions, activity, live, onStar, project, setProject }}
+        {...{ ions, activity, configured, live, onStar, project, setProject }}
         openId={open?.ionId ?? openId}
         onOpen={setOpenId}
         onNew={addProject}
@@ -208,7 +251,11 @@ export function Ions({
           waiting={live.needs}
           ions={ions}
           onOpenChat={onOpenChat}
-          onRoutinesChanged={readActivity}
+          onRoutinesChanged={() => {
+            readActivity();
+            live.refreshProjects();
+          }}
+          routineCount={countRoutines(live.projects, activity, open.ionId)}
           routineProject={open.ionId === "chief" ? project : null}
         />
       )}

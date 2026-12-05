@@ -148,6 +148,14 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
   gap: 8px;
   color: var(--muted);
 }
+.diff-actions{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;align-items:center;height:32px;padding:0 8px;background:var(--win);box-shadow:inset 0 -1px var(--line)}
+.diff-file{scroll-margin-top:32px}
+.diff-file .fh{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);top:32px;cursor:pointer}
+.diff-file .fh:hover{color:var(--ink)}
+.diff-file .fh:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.diff-file .fh svg{width:14px;height:14px;flex:none}
+.diff-file .fh .sp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.diff-file .fh[aria-expanded="false"] svg{transform:rotate(-90deg)}
 .fh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-family:var(--mono);font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--win);border-bottom:1px solid var(--line)}
 .fh .sp{flex:1}
 .fh .plus{color:var(--add-ink)} .fh .minus{color:var(--del-ink)}
@@ -191,6 +199,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .ir span{font-size:12.5px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ichat{display:grid;grid-template-rows:56px minmax(0,1fr) auto;min-height:0;min-width:0}
 .ichat .head{gap:10px}
+.ichat .routines-toggle{display:inline-flex;align-items:center;width:auto;gap:6px;padding:0 8px;font:inherit;font-size:12px;white-space:nowrap}
 .ichat .head canvas{width:28px;height:28px}
 .ichat .head .role{color:var(--faint);font-size:12.5px}
 .bubbles{overflow:auto;padding:28px 0 12px}
@@ -335,7 +344,8 @@ kbd{font-family:var(--body);font-size:11px;color:var(--faint);border:1px solid v
 
 /* lab: activity: its row, upcoming and recent runs, pause all */
 /* activity */
-.actrow{margin:0 8px;width:calc(100% - 16px)}
+.actrow{margin:0 8px;width:calc(100% - 16px);grid-template-columns:34px minmax(0,1fr) auto}
+.routine-count,.actrow .routine-count{flex:none;margin-left:auto;padding:1px 5px;border-radius:6px;background:var(--hover);color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .aico{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--hover);color:var(--ink)}
 .aico.sm{width:24px;height:24px}
 .aico.sm .lucide{width:14px;height:14px}
@@ -811,7 +821,8 @@ button.arow:hover{background:var(--hover)}
 .routine-row>.lucide{width:16px;height:16px;flex:none;color:var(--muted);margin-top:3px}
 .routine-row .muted,.routine-form label{font-size:12px;color:var(--muted)}
 .routine-form,.routine-form label{display:grid;gap:6px;min-width:0}
-.routine-form .fin{width:100%;min-width:0}
+.routine-form label[hidden]{display:none}
+.routine-form .fin{box-sizing:border-box;width:100%;min-width:0}
 .routine-form .acts{display:flex;gap:6px;justify-content:end}
 .ichat.peek .bcol{max-width:560px}
 .rin{margin-top:3px;font-size:12px;color:var(--faint);font-style:italic}

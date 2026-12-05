@@ -93,7 +93,7 @@ export function IonHead(p: {
   onOpenChat: (chatId: string) => void;
   /** Shows or hides its threads' panel; absent while it has started none. */
   panel?: { open: boolean; toggle: () => void };
-  routines: { open: boolean; toggle: () => void };
+  routines: { open: boolean; toggle: () => void; count: number };
 }) {
   return (
     <header className="head" data-tauri-drag-region>
@@ -104,13 +104,19 @@ export function IonHead(p: {
       <Started ion={p.ion} chats={p.chats} onOpenChat={p.onOpenChat} />
       <button
         type="button"
-        className={`ib${p.routines.open ? " on" : ""}`}
+        className={`ib routines-toggle${p.routines.open ? " on" : ""}`}
         title="Routines"
-        aria-label="Routines"
+        aria-label={p.routines.count ? `Routines (${p.routines.count})` : "Routines"}
         aria-pressed={p.routines.open}
         onClick={p.routines.toggle}
       >
         <CalendarClock />
+        <span>Routines</span>
+        {p.routines.count > 0 && (
+          <span className="routine-count" aria-hidden="true">
+            {p.routines.count}
+          </span>
+        )}
       </button>
       {p.panel && <PanelToggle {...p.panel} />}
     </header>

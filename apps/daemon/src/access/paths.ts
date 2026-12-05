@@ -110,7 +110,7 @@ export const withoutText = (req: ApprovalRequest): ApprovalRequest => ({
 /** opencode's edit's text, and the diff its permission prompt carries. */
 const EDIT_TEXT = ["newString", "oldString", "diff"];
 /** The field naming the file an edit changes. */
-const TARGETS = ["filePath", "file_path", "path"];
+const TARGETS = ["filePath", "filepath", "file_path", "path"];
 
 /** The files a diff's headers name (`Index:`, `---`, `+++`), as written and without git's `a/` or `b/`. */
 function diffHeaderPaths(diff: string): string[] {

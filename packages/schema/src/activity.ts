@@ -13,7 +13,12 @@ export type RoutineInfo = {
   skip?: string;
 };
 
-export type IonRoutineInfo = { id: string; owner: string; text: string } & (
+export type IonRoutineInfo = {
+  /** Work routines use `owner/routineId`. Reminders and reports use their stored ID. */
+  id: string;
+  owner: string;
+  text: string;
+} & (
   | { does: "remind" | "report"; nextAt: string; repeat?: string }
   | { does: "work"; name: string; repeat: string; on: boolean }
 );
@@ -53,6 +58,8 @@ export type RecentRun = {
 export type ActivityInfo = {
   paused: boolean;
   upcoming: UpcomingRun[];
+  /** Scheduled occurrences, counted separately from retries and follow-up attempts. */
+  routineExecutions?: { today: number; yesterday: number };
   today: RecentRun[];
   yesterday: RecentRun[];
 };
