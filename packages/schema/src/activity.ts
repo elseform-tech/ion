@@ -67,25 +67,3 @@ export const runQueued = z.object({
   model: z.string().min(1).optional(),
   effort: z.string().min(1).optional(),
 });
-
-export const routineEventSchemas = {
-  /** One slot handled, or a run started manually. */
-  "routine.ran": z.object({
-    does: z.enum(["remind", "report"]).optional(),
-    projectId: z.string(),
-    routineId: z.string(),
-    name: z.string(),
-    due: z.iso.datetime().nullable(),
-    by: z.enum(["schedule", "you"]),
-    chatId: z.string().optional(),
-    why: z.string().optional(),
-    skipped: z.literal(true).optional(),
-  }),
-  "routine.undoRequested": z.object({
-    undoId: z.uuid(),
-    does: z.enum(["remind", "work"]),
-    owner: z.string().min(1),
-    routineId: z.string().min(1),
-  }),
-  "routine.undone": z.object({ undoId: z.uuid(), changed: z.literal(true).optional() }),
-};

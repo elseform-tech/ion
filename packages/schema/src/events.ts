@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { routineEventSchemas, runQueued } from "./activity.js";
+import { runQueued } from "./activity.js";
 import { IonCardSchema, PICKED } from "./ion-cards.js";
 import { memoryEventSchemas } from "./memory.js";
 import { hookEventSchemas } from "./hook-events.js";
+import { routineEventSchemas } from "./routine-events.js";
 import { usageEventSchemas } from "./usage-events.js";
 import { subagentUpdate } from "./subagents.js";
 import { notifyEventSchemas } from "./notify.js";
@@ -49,6 +50,7 @@ export const DAEMON_EVENT_TYPES = [
   "checks.finished",
   "routine.proposed",
   "routine.ran",
+  "routine.cursor",
   "routine.undoRequested",
   "routine.undone",
   "briefing.written",
@@ -117,6 +119,7 @@ export const EV = {
   checksFinished: "checks.finished",
   routineProposed: "routine.proposed",
   routineRan: "routine.ran",
+  routineCursor: "routine.cursor",
   routineUndoRequested: "routine.undoRequested",
   routineUndone: "routine.undone",
   briefingWritten: "briefing.written",

@@ -86,7 +86,10 @@ its chat archived). `queue.failed` says why it waits (`why`; `"Stopped"` after y
 `why: null` that it goes on.
 
 A `routine.ran` (chatId null) is one slot of a routine handled: the thread it started, why it couldn't, or that
-you skipped it; `by: "you"` with `due: null` is a run you started now.
+you skipped it. `by: "you"` with `due: null` is a run you started now. An event-triggered work routine has
+`sourceEventId` and no due time. Its daemon-only `routine.cursor` events record how far it read the chat outcomes
+and when it last claimed one, so the claim survives restart.
+
 The `routineSaved` card on an ion's chat offers Undo for a new schedule. The daemon checks the original
 creation and schedule revision, then records `routine.undoRequested` with that exact target before changing
 the config. The daemon can finish a pending request after restart. `routine.undone { undoId, changed? }`

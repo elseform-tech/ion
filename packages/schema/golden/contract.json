@@ -37,6 +37,7 @@
     "checks.finished",
     "routine.proposed",
     "routine.ran",
+    "routine.cursor",
     "routine.undoRequested",
     "routine.undone",
     "briefing.written",
