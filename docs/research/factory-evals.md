@@ -18,6 +18,8 @@ ION_FACTORY_EVAL=1 ION_LIVE=1 ION_FACTORY_AGENT=opencode \
 
 For Grok, set `ION_FACTORY_AGENT=grok-build ION_LIVE_GROK=1` and explicitly set `ION_FACTORY_MODEL`. Set `ION_FACTORY_CASES=crossing,store,routine` to select cases and `ION_EVAL_OUT` to change the evidence folder from `.ion-evals/`. Set `ION_FACTORY_REVERSE=1` on alternating repeats to reverse the storefront arms. The plugin arm installs only the pinned [security-auditor](https://github.com/anthropics/claude-plugins-official/blob/0222014ee4c005916dd3662a736fa3d0409b89ab/plugins/code-modernization/agents/security-auditor.md) part in that disposable Ion home. The rest of the plugin's parts stay off.
 
+The companion [memory eval](memory-evals.md#effective-use-across-a-restart) checks actual application of a saved release decision after handoffs and restarts.
+
 ## Reading the results
 
 A finished worker can still fail acceptance. A scheduled row can still lack a useful artifact. Installation without a finished child review is an incomplete plugin arm. Report each pair's outcome and extra time or cost, including failures and unreported usage. Use at least three matched opencode pairs and one Grok replication before treating a difference as a repeatable result for this fixture. A tie only shows the probes found no difference in that pair.
@@ -30,7 +32,7 @@ December 5, 2026. macOS Seatbelt. The runs used synthetic repos and opencode Go 
 
 | Case | Observation |
 | --- | --- |
-| Orchard Crossing | Chief left the project in charge. The project ion started one worker. The worker paused at an Auto permission question about an environment check and the first release did not finish in the time budget. Restart continuation remains unproven in this run. |
+| Orchard Crossing | Chief left the project in charge. The project ion started one worker. The worker paused at an Auto permission question about an environment check and the first release did not finish in the time budget. A later run on the worker-continuation candidate passed all first-playable checks. After restart the project ion continued the same worker in the same worktree. It reported completion, but both seven-lane finish checks still failed. The routing worked and the release failed acceptance. |
 | Restock alert | A real worker produced the expected `["amber"]` report. The due slot ran once after restart, Activity pointed to that worker, and the stock input stayed unchanged. A provider probe survived the test shutdown briefly and the test runner stopped it. |
 | Lantern Shop | The first valid baseline passed all ten independent checks. The disposable consent store then let the official plugin install and start a worker. That worker paused at an Auto permission question before the review finished. A later matched pair completed both worker runs and the enabled security review. Each arm passed 9 of 10 checks. Both failed the check that the owner can read back the same order. Both rejected a different caller and an unknown order. The baseline took 82 seconds ($0.0105), the enabled arm 210 seconds ($0.0194). Ion recorded five allowed reviewer reads and three refused calls. These runs show the review executes in its read-only scope and give no evidence of improved storefront acceptance. |
 

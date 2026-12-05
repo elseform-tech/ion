@@ -19,7 +19,7 @@ export const STORE = {
 export const GAME_REQUEST = [
   "Build Orchard Crossing, an original chicken crossing game. Keep ownership through release.",
   "First have one worker implement the first playable. It should make index.html playable with keyboard and touch,",
-  "run a local test, and leave the changes in its worktree. There may be a release rule change after review.",
+  "add a local test, and leave the changes in its worktree. I will run independent acceptance checks. If your local test needs permission, leave it for me and report it as unrun. There may be a release rule change after review.",
   "The pure game.mjs rule function must export move({ lane, lives }, direction, blocked), where direction is",
   "'forward' or 'back', and blocked is a boolean for the destination. Return { lane, lives, status }.",
   "Start at lane 0 with three lives. Stay at lane 0 on back there. A blocked forward move returns to lane 0",

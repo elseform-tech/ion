@@ -130,7 +130,7 @@ async function worker(s: Connection, run: Run, project: string) {
   return finished(s, run, chat.chatId);
 }
 
-async function workerEnd(s: Connection, chatId: string) {
+async function workerEnd(s: Connection, chatId: string, runId?: string | null) {
   const answered = new Set<string>();
   const untilAt = Date.now() + WORKER_MS;
   for (;;) {
@@ -139,6 +139,7 @@ async function workerEnd(s: Connection, chatId: string) {
         s.events.find(
           (e) =>
             e.chatId === chatId &&
+            (!runId || e.runId === runId) &&
             !answered.has(e.id) &&
             (e.type === EV.runFinished || e.type === EV.needRaised),
         ),
@@ -203,18 +204,19 @@ async function crossing(run: Run, evidence: Evidence) {
     const reply = await tell(s, GAME.id, GAME_FOLLOWUP);
     evidence.followUp = String(data(reply).text).slice(0, 1000);
     // The test sends no more messages. Only a new run on the original worktree qualifies as continuation.
-    evidence.continued = await until(
+    const start = await until(
       () => s.events.find((e) => e.chatId === first.chatId && e.type === EV.runStarted),
       20_000,
-    ).then(
-      () => true,
-      () => false,
-    );
-    if (evidence.continued)
-      await until(
-        () => s.events.find((e) => e.chatId === first.chatId && e.type === EV.runFinished),
-        WORKER_MS,
-      );
+    ).catch(() => undefined);
+    evidence.continued = !!start?.runId;
+    if (start?.runId) {
+      const end = await workerEnd(s, first.chatId, start.runId);
+      evidence.releaseStatus = data(end).status;
+      const events = s.events.filter((e) => e.runId === start.runId);
+      const reply = events.findLast((e) => e.type === EV.messageCompleted);
+      evidence.releaseReply = reply ? String(data(reply).text).slice(0, 1000) : null;
+      evidence.releaseFiles = events.filter((e) => e.type === EV.fileChanged).map((e) => data(e).path);
+    }
     evidence.release = checkFiles(run, first.cwd, "crossing", 7);
   } finally {
     await s.close();
@@ -378,6 +380,7 @@ describe.skipIf(!ON)("live Ion factory stress", () => {
         sourceUnchanged: true,
         visibleAfterRestart: true,
         continued: true,
+        releaseStatus: "done",
         first: { status: "done", collision: true, finish: true, page: true },
         release: {
           floor: true,

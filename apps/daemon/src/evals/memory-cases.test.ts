@@ -91,6 +91,18 @@ describe("memory cases", () => {
     // Review of #34, 2026-11-23: it seeds 300 files per case, ~0.4s alone but past 5s under the full check's load.
   }, 30_000);
 
+  it("keeps the approved values out of the follow-up prompts and scores the worker artifact", () => {
+    const c = MEMORY_CASES.find((item) => item.id === "capture-release-across-restarts")!;
+    expect(c.followups?.map((stage) => stage.to)).toEqual([{ ion: "shop" }, { chat: "shop" }]);
+    for (const stage of c.followups ?? []) {
+      expect(stage.text).not.toMatch(/9443|127\.0\.0\.1|CYPRESS-4421/);
+    }
+    expect(c.followups?.at(-1)?.expect).toMatchObject({
+      artifact: { name: "staging.json", json: { port: 9443, host: "127.0.0.1" } },
+      todo: { open: true },
+    });
+  });
+
   it("answers a to-do question both ways, and Mark done both ways", () => {
     const todo = MEMORY_CASES.filter((c) => c.measure === "todo");
     expect(todo.some((c) => c.expect.todo === "none")).toBe(true);

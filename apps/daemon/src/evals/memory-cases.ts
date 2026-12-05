@@ -6,6 +6,7 @@
  * chats and shop's ion must never see).
  */
 
+import { releaseMemoryCases } from "./memory-release-cases.js";
 import {
   bank,
   h,
@@ -46,7 +47,8 @@ type Expect = {
   /** This file says this afterwards, and no other file does (update, not a copy). */
   updated?: { path: string; has: RegExp };
   /** A new to-do whose name or text matches (added), or no new to-do at all (none). */
-  todo?: { added: RegExp } | "none";
+  todo?: { added: RegExp; open?: true } | "none";
+  artifact?: { name: string; json: Record<string, string | number> };
   /** "Mark done?" is offered for this to-do (true) or not (false), and the to-do stays open either way. */
   card?: { path: string; offered: boolean };
 };
@@ -62,6 +64,10 @@ export type MemoryCase = {
   /** The chat may edit files (Mark done: the work has to happen). */
   full?: true;
   expect: Expect;
+  /** Fresh model turns in the same Ion home, with a daemon restart before each. */
+  followups?: Pick<MemoryCase, "text" | "to" | "expect" | "share" | "full">[];
+  /** A user approves these synthetic Shop records before the next worker reads them. */
+  share?: { reference: string; todo: RegExp };
 };
 
 const CHAT: Target = { chat: "shop" };
@@ -169,6 +175,7 @@ export const MEMORY_CASES: MemoryCase[] = [
     ],
     expect: { updated: { path: shop("lint-command"), has: /biome/ } },
   },
+  ...releaseMemoryCases,
   // To-do capture: clear asks become to-dos; casual mentions don't.
   {
     id: "todo-clear-chat",
