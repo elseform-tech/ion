@@ -1007,6 +1007,11 @@ describe("an edit's text in opencode's words", () => {
     // Nor the diff its permission prompt carries.
     const diff = `Index: ${file}\n+a.replace(/[\\\\%_]/g, x)`;
     expect(ruleFor(edit({ filePath: file, oldString: "x", newString: "y", diff }), ctx)).toBeNull();
+    // Kiln & Field live demo: OpenCode ACP permissions use lowercase `filepath` for edits and writes.
+    expect(ruleFor(edit({ filepath: file, diff }), ctx)).toBeNull();
+    expect(ruleFor(edit({ filepath: "/data/daemon.json", diff }), ctx)?.reason).toBe(
+      "Touches ion's own files",
+    );
     // Commit security review, 2026-11-30: the diff's headers still count, and only opencode's edit drops its text.
     const into = (target: string) => `Index: ${file}\n--- a/${file}\n+++ b/${target}\n+x`;
     expect(
