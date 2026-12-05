@@ -8,7 +8,7 @@ import {
   listIonRoutines,
   localTime,
   reminderLabel,
-  requireReportAuthority,
+  proposeIonReport,
   ROUTINE_WHEN,
   type RoutineAccess,
   saveIonRoutine,
@@ -59,7 +59,7 @@ function registerAdd(server: McpServer, access: RoutineAccess) {
   server.registerTool(
     "routine_add",
     {
-      description: `Schedule a reminder, project work or a read-only report. A report summarizes records in this ion's chat. Confirm its topic and schedule when they aren't clear from the user's request. For work supply a short name and a complete worker brief. Use only a project named by the user, their selected project, or this project ion's own project. A profile match is not a selection. Ask if unclear. Work starts in a worker's worktree when due. ${selected}${ROUTINE_WHEN}`,
+      description: `Schedule a reminder, project work or a read-only report. A report summarizes records in this ion's chat. The user saves the proposed report schedule on a card. For work supply a short name and a complete worker brief. Use only a project named by the user, their selected project, or this project ion's own project. A profile match is not a selection. Ask if unclear. Work starts in a worker's worktree when due. ${selected}${ROUTINE_WHEN}`,
       inputSchema,
     },
     guard((input: z.infer<z.ZodObject<typeof inputSchema>>) => {
@@ -68,12 +68,9 @@ function registerAdd(server: McpServer, access: RoutineAccess) {
           wrapData("saved work routine", addWorkRoutine(access, { ...input, name: input.name ?? "" })),
         );
       }
-      if (input.does === "report")
-        requireReportAuthority(access, { owner: input.projectId ?? access.owner, ...input });
-      const r = saveIonRoutine(access, input, input.does);
-      return ok(
-        wrapData(r.does === "report" ? "saved report" : "saved reminder", `${reminderLabel(r)}: ${r.text}`),
-      );
+      if (input.does === "report") return ok(proposeIonReport(access, input));
+      const r = saveIonRoutine(access, input);
+      return ok(wrapData("saved reminder", `${reminderLabel(r)}: ${r.text}`));
     }),
   );
 }
@@ -84,15 +81,15 @@ export function registerIonRoutines(server: McpServer, access: RoutineAccess): v
   server.registerTool(
     "routine_change",
     {
-      description: `Reschedule one existing routine by its ID from routine_list. Keep its recurrence unless the user asks to change it. ${ROUTINE_WHEN}`,
+      description: `Reschedule one existing routine by its ID from routine_list. Keep its recurrence unless the user asks to change it. Report changes require the user to save the proposed time. ${ROUTINE_WHEN}`,
       inputSchema: { id, when },
     },
     guard(({ id, when }: { id: string; when: string }) => {
       if (id.includes("/")) return ok(wrapData("moved work routine", changeWorkRoutine(access, id, when)));
+      const routine = listIonRoutines(access).routines.find((r) => r.id === id);
+      if (routine?.does === "report") return ok(proposeIonReport(access, { routineId: id, when }));
       const r = saveIonRoutine(access, { routineId: id, when });
-      return ok(
-        wrapData(r.does === "report" ? "moved report" : "moved reminder", `${reminderLabel(r)}: ${r.text}`),
-      );
+      return ok(wrapData("moved reminder", `${reminderLabel(r)}: ${r.text}`));
     }),
   );
   server.registerTool(

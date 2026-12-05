@@ -198,7 +198,6 @@ function httpServer(ctx: Ctx, turns: IonTurns, base: () => string, restart: Requ
     startThread: turns.startThread,
     holdRoutine: (projectId, id) => ctx.routines.hold(projectId, id),
     checkRoutineBrief: ctx.ions.checkRoutineBrief.bind(ctx.ions),
-    checkRoutineReport: ctx.ions.checkRoutineReport.bind(ctx.ions),
     usage: () => usageNow({ db, configFile }, harnessInfos.cached()),
     showQuestion: showQuestionOf(ctx),
     agent: (id: string) => harnessInfos.one(id),

@@ -1,0 +1,45 @@
+
+ RUN  v5.1.2 /workspace/ion-quota
+
+ ✓ apps/daemon/src/views/usage.test.ts > usageView > keeps live account usage through runs without a reading and expires windows at reset 46ms
+ ✓ apps/daemon/src/views/usage.test.ts > usageView > adds up each agent's tokens and cost today and over 7 days 9ms
+ ✓ apps/daemon/src/views/usage.test.ts > usageView > a Codex window snapshot is stored and shown 6ms
+ ✓ apps/daemon/src/views/usage.test.ts > usageView > a limit error marks the agent limited until its reset 10ms
+ ✓ apps/daemon/src/views/usage.test.ts > usageView > no reset → limited for 30 min, then one retry 31ms
+ ✓ apps/daemon/src/views/usage.test.ts > usageView > two threads on one limit make one mark 8ms
+ ✓ apps/daemon/src/views/usage.test.ts > usageView > a missing gauge shows No usage info 5ms
+ ✓ apps/daemon/src/views/usage.test.ts > usageView > an ion turn's usage and limit count for its agent 4ms
+ ✓ apps/daemon/src/views/usage.test.ts > usageView > a successful ion turn started after the mark clears it 5ms
+ ✓ apps/daemon/src/views/usage.test.ts > usageView > keeps the models each agent ran this week 6ms
+ ✓ apps/daemon/src/views/usage.test.ts > ion's own use > each of ion's own calls records its purpose 3ms
+ ✓ apps/daemon/src/views/usage.test.ts > ion's own use > a chat's run isn't counted as ion's own 5ms
+ ✓ apps/daemon/src/views/usage.test.ts > ion's own use > the overhead line sums by purpose 8ms
+ ✓ apps/daemon/src/views/usage.test.ts > upgrading the usage view > replays a version-5 view's unstamped rows as chats and other 11ms
+ ✓ apps/daemon/src/views/usage.test.ts > an agent's reset time > reads a malformed or past reset as unknown, and a far one as 7 days at most 13ms
+ ✓ apps/daemon/src/views/usage.test.ts > an agent's reset time > is checked before it marks the agent 7ms
+ ✓ apps/daemon/src/views/usage.test.ts > a stated reset ion can't verify > is a guess past the agent's only window 21ms
+ ✓ apps/daemon/src/views/usage.test.ts > a stated reset ion can't verify > keeps Codex's real week reset 8ms
+ ✓ apps/daemon/src/views/usage.test.ts > a stated reset ion can't verify > trusts 6 h for an agent with no windows, and never pushes a stated mark later 10ms
+ ✓ apps/daemon/src/api/routing.test.ts > Automatic > hands back what the request usually takes on the agent it picked 118ms
+ ✓ apps/daemon/src/api/routing.test.ts > Automatic > picks a chat's agent and says why 11ms
+ ✓ apps/daemon/src/api/routing.test.ts > Automatic > puts Claude Code last unless it's the only one, and never picks one you avoid 22ms
+ ✓ apps/daemon/src/api/routing.test.ts > pairs a high-effort delegation with a named model and its source 10ms
+ ✓ apps/daemon/src/api/routing.test.ts > chooses the lower allowance rates when both models fit the work 9ms
+ ✓ apps/daemon/src/api/routing.test.ts > uses the backed-up model when the cheaper model's own window is capped 42ms
+ ✓ apps/daemon/src/api/routing.test.ts > prefers the standard rate for a model offered in two service modes 35ms
+ ✓ apps/daemon/src/api/routing.test.ts > keeps the stronger default for high-effort work when the alternative is cheaper 20ms
+ ✓ apps/daemon/src/api/routing.test.ts > saves the frontier model for high effort or work beyond one lookup 58ms
+ ✓ apps/daemon/src/api/routing.test.ts > routes around a rejected model even while it stays in the catalog 4ms
+ ✓ apps/daemon/src/api/routing.test.ts > uses the new catalog default for routine work without rating it for high effort 5ms
+ ✓ apps/daemon/src/api/routing.test.ts > keeps an unnamed default from outranking an available replacement 5ms
+ ✓ apps/daemon/src/api/quota-acceptance.test.ts > routes against fresh quota and updates Settings after a controlled account read 4067ms
+ ✓ apps/daemon/src/api/quota-acceptance.test.ts > keeps an approved edit exact and project-scoped across a daemon restart 6956ms
+ ✓ apps/daemon/src/scheduler/live-usage.test.ts > skips busy agents, serializes reads, and backs off without blocking refresh 57ms
+
+ Test Files  4 passed (4)
+      Tests  34 passed (34)
+   Start at  00:01:05
+   Duration  21.25s (tests 65%, import 17%, transform 16%, setup 2%, worker 1%)
+
+    Isolate  4 workers spawned · ~672ms startup each (spawn + environment, per file)
+             at least ~2.02s faster with isolate: false — reuses workers across files instead of one per file

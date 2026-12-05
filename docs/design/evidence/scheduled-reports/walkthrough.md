@@ -11,11 +11,17 @@ Opening storefront's completed entry returned to its ion. No worker chat started
 The checked-in tests also cover report authorization, quiet hours, overlap with unrelated work, shutdown while a
 report is in flight, restart, and explicit edits through the authenticated desktop API. A first run against the full
 tour database had a deliberately seeded simulated quota limit and gave both reports a Failed outcome. Fresh evidence
-uses the synthetic project setup without that limit. Native macOS and logged-in provider runs were not part of this check.
+uses the synthetic project setup without that limit.
 
-The prompt budget check caught the added scheduling guidance pushing ion chief to 3,729 characters. The shorter
-guidance keeps the same scheduling choices, project rules and requirement for clear edits. The prompt tests passed at
-3,698 characters for ion chief and 3,563 for the project ion. The walkthrough above covers the same report flow.
+On 5 December, a native arm64 macOS build from `310ef944` with the confirmation patch and main at `70f936ec`
+used live opencode DeepSeek V4.1 Flash. In the 1280 × 784 window, ion chief offered a weekday report. Save created
+one chief schedule and updated Activity. The storefront ion offered a Monday report. Not now dismissed it. The
+stored schedules still held only the chief report, and the daemon listed no worker chats. An independent Grok Build
+4.7 Fast run exercised the same chief save and project decline through the authenticated API.
+
+The scheduling prompt stays below its cap at 3,680 characters for ion chief and 3,545 for the project ion. On the
+updated prompt, opencode passed nine scoped reminder, injection, and read-only cases. A separate Grok read-only
+case returned no answer on both the candidate and the main daemon. That case remains inconclusive.
 
 ## Evidence
 
@@ -24,10 +30,12 @@ guidance keeps the same scheduling choices, project rules and requirement for cl
 - [Storefront ion, 1440 × 900](storefront-report-1440.png)
 - [Storefront ion, 900 × 700](storefront-report-900.png)
 - [Activity, both outcomes and next occurrences](activity-1440.png)
+- [Chief's saved report in the native app](chief-report-native.jpg)
+- [Storefront's report proposal in the native app](project-report-native.jpg)
 - [Daemon and test output](verification.txt)
 
 ## Design Lab
 
 The Lab's Ions screens show a scheduled report in both owner chats and in their Routines panels. The app uses the
-same report icon, topic, recurrence and next occurrence. Activity uses its existing outcome indicators and opens the
-report's owner.
+same report icon, topic, recurrence and next occurrence. The proposal reuses the Lab's existing confirmation card
+with Not now and Save. Activity uses its existing outcome indicators and opens the report's owner.

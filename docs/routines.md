@@ -17,11 +17,11 @@ Activity shows scheduled reminders under Upcoming and delivered reminders under 
 ## Scheduled reports
 
 Ask ion chief or a project's ion to post a summary at a set time. For example, “Every weekday at 9, summarize
-the questions waiting on me.” The report appears in that ion's chat. It reads the records that ion can see.
+the questions waiting on me.” Click Save on the card to confirm the topic and time. The report appears in that ion's chat. It reads the records that ion can see.
 Use the Routines panel to edit or stop the report. Activity shows when it is due and how its last run ended.
 Quiet hours defer the report. If ion was closed during several recurring slots, it processes the report once
 and resumes the schedule. A slot that's already started isn't repeated after shutdown. Later due reports stay
-scheduled. Creating a report in chat or making it run more often requires an explicit request for its schedule.
+scheduled. Rescheduling a report in chat also asks you to save the new time.
 [Walkthrough](design/evidence/scheduled-reports/walkthrough.md)
 
 ## Project work routines

@@ -2,7 +2,7 @@ import { goesOn } from "../runs/recover.js";
 import { waitingWhy } from "./answer.js";
 import type { ThreadPicks } from "../mcp/ion-tools.js";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
-import { type EffortLevel as Effort, EV, type HarnessInfo, type IonCard, parseWhen } from "@ion/schema";
+import { type EffortLevel as Effort, EV, type HarnessInfo, type IonCard } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import { agentOrder, byPreference } from "../adapters/registry.js";
 import type { Db, EventStore } from "../store/index.js";
@@ -11,7 +11,7 @@ import { queueView } from "../views/queue.js";
 import type { ChatsPick } from "./brain.js";
 import { Confirms } from "./confirms.js";
 import { pickLines, picksOf } from "./turn-picks.js";
-import { asksForReport, tracesTo } from "./trace.js";
+import { tracesTo } from "./trace.js";
 import { refusedPick, type RouteWorker, signedInPick, workerChoice } from "./project.js";
 import { capReport, plainReport, reportPrompt, scheduledReportPrompt } from "./report-text.js";
 import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
@@ -235,7 +235,7 @@ export class Ions {
       this.refusal(projectId, turn.ionId, brief) ?? (await refusedPick(this.d.agent, askedOf(picks)));
     if (refused) return { why: refused };
     // Only the user asks for work (Plan 23 Task 4): a brief that traces to nothing they said came from content.
-    if (!tracesTo(brief, this.userSaid(turn.ionId, turn.request).text))
+    if (!tracesTo(brief, this.userSaid(turn.ionId, turn.request)))
       return { why: checkFirst(projectId, brief) };
     const n = (this.perTurn.get(turn.turnId) ?? 0) + 1;
     if (n > PER_TURN) return { why: "That's enough chats for one turn" };
@@ -260,19 +260,8 @@ export class Ions {
   checkRoutineBrief(ionId: string, projectId: string, request: string, brief: string): string | null {
     return (
       this.refusal(projectId, ionId, brief) ??
-      (tracesTo(brief, this.userSaid(ionId, request).text)
-        ? null
-        : "Ask the user to confirm this work first.")
+      (tracesTo(brief, this.userSaid(ionId, request)) ? null : "Ask the user to confirm this work first.")
     );
-  }
-
-  checkRoutineReport(ionId: string, request: string, topic: string, when: string): string | null {
-    if (!this.knows(ionId)) return "Not allowed";
-    const repeat = parseWhen(when);
-    const { offer } = this.userSaid(ionId, request);
-    const approved = [request, offer ?? ""].find((text) => asksForReport(text, repeat));
-    if (approved && tracesTo(topic, [approved])) return null;
-    return "Ask the user to confirm this report and schedule first.";
   }
 
   /**
@@ -280,16 +269,16 @@ export class Ions {
    * when this one accepts it (a "yes" to what it offered). Never a thread's report, chief's brief line, chat output,
    * tool results or file and memory text: only the ion's first line after a message of the user's can be an offer.
    */
-  private userSaid(ionId: string, request: string): { text: string[]; offer?: string } {
+  private userSaid(ionId: string, request: string): string[] {
     const events = this.d.store.read({ chatId: `ion:${ionId}` });
     const text = (e: { data: unknown }) => String((e.data as { text?: unknown }).text ?? "");
     const heard = events.filter((e) => e.type === EV.ionHeard);
     const said = [request, ...heard.slice(-USER_SAID).map(text)];
     const [before, last] = [heard.at(-2), heard.at(-1)];
-    if (!before || !last || text(last) !== request || !ACCEPTS.test(request.trim())) return { text: said };
+    if (!before || !last || text(last) !== request || !ACCEPTS.test(request.trim())) return said;
     const offerId = this.replies.get(before.id);
     const offer = events.find((e) => e.id === offerId && !(e.data as { card?: unknown }).card);
-    return offer ? { text: [...said, text(offer)], offer: text(offer) } : { text: said };
+    return offer ? [...said, text(offer)] : said;
   }
 
   /**

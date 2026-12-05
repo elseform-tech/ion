@@ -13,7 +13,6 @@ import type { McpServer } from "../tools/index.js";
 import { allViews } from "../views/index.js";
 import { needsView } from "../views/needs.js";
 import { ionInstructions } from "../ions/instructions.js";
-import { Ions } from "../ions/service.js";
 import { createGrants, createMcpHandler, type Grants } from "./index.js";
 
 let db: Db;
@@ -109,10 +108,8 @@ beforeEach(async () => {
   shopDir = root;
   yourTools = vi.fn(async (dirs: string[]) => yourToolsFixture(dirs));
   confirm = vi.fn();
-  const ions = new Ions({ store, db, configFile, runs: { ask: vi.fn() }, turns: { turn: vi.fn() } });
   const handle = createMcpHandler({
     ...{ store, db, grants, memory, configFile, startThread, yourTools, confirm },
-    checkRoutineReport: ions.checkRoutineReport.bind(ions),
   });
   http = createServer((req, res) => void handle(req, res));
   await new Promise<void>((r) => http.listen(0, "127.0.0.1", r));
@@ -141,9 +138,9 @@ const NOT_ALLOWED = { isError: true, content: [{ text: "Not allowed" }] };
 
 // The user, 2026-11-19: ion chief and project ions get real tools, each only over what it may see.
 describe("ion tools", () => {
-  // Independent review: a model request to save recurring paid work isn't itself user authorization.
-  it("only lets the authorized ion schedule a report the user asked for", async () => {
-    const args = { does: "report", text: "Summarize refund exceptions", when: "daily 09:00" };
+  // December 5 PR review: the model could save a different time from the one requested.
+  it("waits for the user's click on the exact report schedule", async () => {
+    const args = { does: "report", text: "Summarize refund exceptions", when: "daily 10:00" };
     const without = await chief();
     const withRequest = await client(
       grants.create({
@@ -161,6 +158,13 @@ describe("ion tools", () => {
           .isError,
       ).toBe(true);
       expect((await withRequest.callTool({ name: "routine_add", arguments: args })).isError).not.toBe(true);
+      expect(loadUserConfig(configFile).config.routines?.entries ?? []).toEqual([]);
+      expect(confirm).toHaveBeenCalledOnce();
+      const [owner, card] = confirm.mock.calls[0]!;
+      expect(owner).toBe("chief");
+      expect(card.question).toContain(args.text);
+      expect(card.question).toContain("10:00");
+      await card.act();
       expect(loadUserConfig(configFile).config.routines?.entries).toMatchObject([
         { owner: "chief", does: "report", text: args.text, repeat: args.when },
       ]);
@@ -171,33 +175,71 @@ describe("ion tools", () => {
     }
   });
 
-  it("requires matching schedule authority before a report can repeat more often", async () => {
+  it("confirms report rescheduling and preserves a later edit", async () => {
     const text = "Summarize refund exceptions";
     const nextAt = "2099-12-04T10:15:00.000Z";
     const { config } = loadUserConfig(configFile);
-    saveUserConfig(configFile, {
-      ...config,
-      routines: { paused: false, entries: [{ id: "refunds", owner: "chief", does: "report", text, nextAt }] },
-    });
-    const edit = (request: string, turnId: string) =>
-      client(grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId, request }));
-    const one = await edit("Move tomorrow's refund exceptions report to 9.", "one-time");
-    const daily = await edit("Post the refund exceptions report every day at 9.", "daily");
-    const hourly = await edit("Post the refund exceptions report every two hours.", "frequent");
-    const change = (c: Client, when: string) =>
-      c.callTool({ name: "routine_change", arguments: { id: "refunds", when } });
+    const routine = {
+      id: "refunds",
+      owner: "chief",
+      does: "report" as const,
+      text,
+      nextAt,
+      repeat: "daily 09:00",
+    };
+    saveUserConfig(configFile, { ...config, routines: { paused: false, entries: [routine] } });
+    const c = await client(
+      grants.create({
+        kind: "ion",
+        ionId: "chief",
+        projects: ALL,
+        turnId: "move",
+        request: "Move the report.",
+      }),
+    );
     try {
-      expect((await change(one, "daily 09:00")).isError).toBe(true);
-      expect((await change(daily, "daily 09:00")).isError).not.toBe(true);
-      expect((await change(one, "daily 10:00")).isError).not.toBe(true);
-      expect((await change(daily, "every 2h")).isError).toBe(true);
-      expect((await change(hourly, "every 1h")).isError).toBe(true);
-      expect((await change(hourly, "every 2h")).isError).not.toBe(true);
-      expect(loadUserConfig(configFile).config.routines?.entries).toMatchObject([{ repeat: "every 2h" }]);
+      const propose = () =>
+        c.callTool({ name: "routine_change", arguments: { id: routine.id, when: "daily 10:00" } });
+      expect((await propose()).isError).not.toBe(true);
+      const read = () => loadUserConfig(configFile).config.routines?.entries[0];
+      expect(read()?.repeat).toBe(routine.repeat);
+      const [, card] = confirm.mock.calls[0]!;
+      expect(card.question).toContain("10:00");
+      await card.act();
+      expect(read()?.repeat).toBe("daily 10:00");
+      expect((await propose()).isError).not.toBe(true);
+      const [, stale] = confirm.mock.calls[1]!;
+      saveUserConfig(configFile, {
+        ...config,
+        routines: { paused: false, entries: [{ ...routine, repeat: "daily 11:00" }] },
+      });
+      await expect(stale.act()).rejects.toThrow("That report has changed");
+      expect(read()?.repeat).toBe("daily 11:00");
     } finally {
-      await one.close();
-      await daily.close();
-      await hourly.close();
+      await c.close();
+    }
+  });
+
+  // December 5 PR review: the reminder path could rewrite a report with a duplicate ID.
+  it("refuses to move a reminder that shares an ID with a report", async () => {
+    const { config } = loadUserConfig(configFile);
+    const shared = { id: "refunds", owner: "chief", text: "Refunds", nextAt: "2099-12-04T10:15:00.000Z" };
+    const entries = [
+      { ...shared, does: "remind" as const },
+      { ...shared, does: "report" as const },
+    ];
+    saveUserConfig(configFile, { ...config, routines: { paused: false, entries } });
+    const c = await chief();
+    try {
+      const result = await c.callTool({
+        name: "routine_change",
+        arguments: { id: shared.id, when: "daily 10:00" },
+      });
+      expect(result.isError).toBe(true);
+      expect(loadUserConfig(configFile).config.routines?.entries).toEqual(entries);
+      expect(confirm).not.toHaveBeenCalled();
+    } finally {
+      await c.close();
     }
   });
 
