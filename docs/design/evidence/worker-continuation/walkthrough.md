@@ -6,6 +6,10 @@ A live opencode Go DeepSeek V4.1 Flash project ion started one worker in a dispo
 
 Service and MCP tests verify the reused worker, the original user request in Auto, rejection of user-owned or cross-project chats, chief's project boundary, and preservation of an unanswered question.
 
+The full Orchard Crossing stress run produced a five-lane playable that passed its rule checks, then resumed the same worker after restart. The worker finished but the two seven-lane finish checks failed. The stock routine passed in the same run and the test runner reported no leftover ACP process.
+
+The adapter regression test confirms a cancelled ACP model probe exits before returning. The macOS sandbox reader releases its exit listener on shutdown. A refused reviewer glob gives a direct read-only recovery step. The security checks still deny writing, the web, other projects and ion's own files.
+
 ## Evidence
 
 - [Live daemon and worktree verification](live-opencode.txt)

@@ -19,7 +19,8 @@ import {
 } from "@ion/adapter-kit";
 import { describeAdapterContract } from "@ion/adapter-kit/contract";
 import { EV } from "@ion/schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { probeModels } from "./connection.js";
 import { promptOf } from "./session.js";
 import { type AcpHarness, createAcpAdapter, OPENCODE } from "./index.js";
 
@@ -59,6 +60,22 @@ describe("acp adapter", () => {
     } finally {
       delete process.env.FAKE_ACP_SIGNED_OUT;
     }
+  });
+
+  // December 5 stress runs: a model probe could outlive the catalog request and its daemon.
+  it("cancels the model probe and waits for its ACP child to exit", async () => {
+    const record = join(mkdtempSync(join(tmpdir(), "ion-acp-probe-")), "pid");
+    const js = `require("node:fs").writeFileSync(${JSON.stringify(record)}, String(process.pid)); setInterval(() => {}, 250)`;
+    const stop = new AbortController();
+    const probe = probeModels({ ...fake, args: ["-e", js] }, process.execPath, {
+      signal: stop.signal,
+      timeoutMs: 1200,
+    });
+    const result = expect(probe).rejects.toThrow("Catalog request ended");
+    await vi.waitFor(() => expect(existsSync(record)).toBe(true));
+    stop.abort(new Error("Catalog request ended"));
+    await result;
+    expect(() => process.kill(Number(readFileSync(record, "utf8")), 0)).toThrow(/ESRCH/);
   });
 
   // PR #94 live eval: a completed Grok turn still owned an ACP child at teardown.

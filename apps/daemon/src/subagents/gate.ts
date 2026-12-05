@@ -16,8 +16,10 @@ export function subagentVerdict(req: ApprovalRequest, c: RuleCtx): Verdict {
   if (req.kind === "mcp" || req.kind === "web" || isWebNamed(req))
     return { decision: "deny", reason: ONLY_READS };
   const rule = ruleFor(req, { roots: c.roots, home: c.home, ionDirs: c.ionDirs });
-  if (rule?.decision === "allow" && meansToRead(req)) return { decision: "allow" };
-  return { decision: "deny", reason: rule?.decision === "deny" ? (rule.reason ?? ONLY_READS) : ONLY_READS };
+  const reads = meansToRead(req);
+  if (rule?.decision === "allow" && reads) return { decision: "allow" };
+  const fallback = reads ? "Read a named file or list a folder inside this worktree." : ONLY_READS;
+  return { decision: "deny", reason: rule?.decision === "deny" ? (rule.reason ?? fallback) : fallback };
 }
 
 /** What a subagent may read: the chat's folder, never your secrets or ion's own files. */

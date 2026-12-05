@@ -165,7 +165,8 @@ export class DenialReader implements DenialSource {
   }
 
   /** ion stops: the stream goes (its watcher and the stream, as one process group). */
-  stop(): void {
+  stop = (): void => {
+    process.off("exit", this.stop);
     this.stopped = true;
     const pid = this.child?.pid;
     try {
@@ -175,7 +176,7 @@ export class DenialReader implements DenialSource {
       // Gone already.
     }
     this.child = null;
-  }
+  };
 }
 
 /** The reader where the OS reports ion's denials (macOS, sandboxed with Seatbelt); none elsewhere. */
@@ -183,6 +184,6 @@ export function denialReader(kind: string): DenialReader | undefined {
   if (process.platform !== "darwin" || kind !== "seatbelt") return undefined;
   const r = new DenialReader().start();
   // Its `log stream` never outlives ion.
-  process.once("exit", () => r.stop());
+  process.once("exit", r.stop);
   return r;
 }

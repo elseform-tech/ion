@@ -289,10 +289,14 @@ function bareOpts(h: AcpHarness, opts: StartOpts, timeoutMs?: number): ConnectOp
 /** The agent's models (from a session opened without a prompt), the last live list kept (`deps.saved`). */
 function acpCatalog(h: AcpHarness, binary: () => string | null, deps: AcpDeps) {
   return cachedCatalog(
-    async () => {
+    async (signal) => {
       const path = binary();
       if (!path) throw new Error(`${h.label} isn't installed`);
-      const read = await probeModels(h, path, { timeoutMs: deps.startTimeoutMs, place: deps.probes?.() });
+      const read = await probeModels(h, path, {
+        timeoutMs: deps.startTimeoutMs,
+        place: deps.probes?.(),
+        signal,
+      });
       return h.prices ? { ...read, models: await h.prices(path, read.models) } : read;
     },
     { fallback: { models: [], defaultModel: h.defaultModel }, ...(deps.saved ? { saved: deps.saved } : {}) },
