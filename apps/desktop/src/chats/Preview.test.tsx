@@ -24,6 +24,15 @@ function client(files: Record<string, unknown> = {}, made: Made[] = [], tasks: u
 // The user, 2026-11-18: a preview box on the right of the chat for the workspace: files, artifacts, background
 // tasks with their PIDs, the diff.
 describe("the preview", () => {
+  // December 5 review: an unavailable task scan left the tab blank.
+  it("shows progress and an error when the first tasks read fails", async () => {
+    const c = client();
+    c.call.mockRejectedValueOnce(new Error("offline"));
+    render(<Tasks client={c} chatId="c1" />);
+    expect(screen.getByRole("status").textContent).toBe("Loading tasks…");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't load tasks");
+  });
+
   it("lists what's running in the chat's worktree, with PID and port, and stops one", async () => {
     const c = client();
     render(<Tasks client={c} chatId="c1" />);

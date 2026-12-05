@@ -56,25 +56,29 @@ describe("IonConnection", () => {
 
   // Plan 21 audit, 2026-11-23: the app opened on "ion isn't running. Start it with: ion daemon start", a terminal
   // command a beginner doesn't know. The app starts ion itself where it can (once), and says so while it waits.
+  // December 5 CI: a fixed startup delay let retries back off past the assertion's deadline.
   it("starts ion itself once when it isn't running, and says Starting while it waits", async () => {
+    vi.useFakeTimers();
     let info: { port: number; token: string } | null = null;
-    const start = vi.fn(async () => {
-      setTimeout(() => {
-        info = { port: 4100, token: "t" };
-      }, 300);
-      return true;
-    });
+    const start = vi.fn(async () => true);
     const c = new IonConnection({
       info: async () => info,
       connect: async () => fakeClient(),
       start,
       retryMs: 5,
     });
-    c.start();
-    await vi.waitFor(() => expect(c.state).toBe("starting"));
-    await vi.waitFor(() => expect(c.state).toBe("up"));
-    expect(start).toHaveBeenCalledTimes(1);
-    c.stop();
+    try {
+      c.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(c.state).toBe("starting");
+      info = { port: 4100, token: "t" };
+      await vi.advanceTimersByTimeAsync(5);
+      expect(c.state).toBe("up");
+      expect(start).toHaveBeenCalledTimes(1);
+    } finally {
+      c.stop();
+      vi.useRealTimers();
+    }
   });
 
   it("is down, with the command, when ion couldn't be started", async () => {

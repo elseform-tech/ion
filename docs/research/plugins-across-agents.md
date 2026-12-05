@@ -449,3 +449,22 @@ silent-failure-hunter was left out of ion's copy (its one-line description holds
 Claude Code reads): one plain key per line is now read as text. opencode's edit text (`oldString`, `newString`, the
 prompt's `diff`) was read as paths, so a regex in new code refused the chat's own file ("Touches ion's own files"); only
 opencode's edit drops them now, a diff's header paths still checked.
+
+### Installed plugin command verification (2026-12-04)
+
+An offline worker-chat fixture installs a local plugin, turns on its command and skill, and checks both the generated
+run folder and the source of the chat's `/` picks. The skill reaches each agent and serves as a positive control.
+
+| Worker agent | Enabled command offered by the plugin catalog for this run | In the run folder | In the chat's `/` picks |
+|---|---|---|---|
+| Claude Code | Yes | Absent | Absent |
+| Grok Build | Yes | Absent | Absent |
+| opencode | No | Absent | Absent |
+| Codex | No | Absent | Absent |
+
+Claude Code and Grok can read native plugin commands, but ion does not copy these enabled command parts into the
+plugin it prepares for a worker. The chat's picks source reads commands from the agent's own setup only. Installing a
+plugin through ion and installing the same plugin into an agent's own setup therefore exercise different paths.
+Adding delivery for ion-installed commands would require changes to worker startup and chat picks. A separate change
+should verify each adapter's invocation behavior, including what happens to native command features such as inline
+shell expansion. This fixture uses no live providers. [Walkthrough evidence](../design/evidence/plugin-commands/walkthrough.md)

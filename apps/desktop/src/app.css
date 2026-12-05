@@ -158,13 +158,6 @@
 .bp-models .pmi {
   margin: 0 2px 4px;
 }
-.bp-scroll {
-  overflow: auto;
-  max-height: min(300px, 38vh);
-  display: grid;
-  gap: 1px;
-  align-content: start;
-}
 .bp-row .g,
 .bp-row small {
   white-space: nowrap;

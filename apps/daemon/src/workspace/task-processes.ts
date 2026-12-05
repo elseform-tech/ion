@@ -3,6 +3,7 @@ import { scanTasks, type TaskSnapshot } from "./tasks.js";
 
 const MAX_CHATS = 50;
 const MAX_EXITED = 20;
+const MAX_TRACKED = 100;
 
 type History = {
   running: Map<string, RunningTaskInfo>;
@@ -24,8 +25,11 @@ function reconcile(history: History, { tasks, live }: TaskSnapshot): void {
   history.exited.length = Math.min(history.exited.length, MAX_EXITED);
   for (const task of tasks) {
     const identity = live.get(task.pid);
-    if (identity) history.running.set(identity, task);
+    if (!identity) continue;
+    history.running.delete(identity);
+    history.running.set(identity, task);
   }
+  while (history.running.size > MAX_TRACKED) history.running.delete(history.running.keys().next().value!);
 }
 
 /** Recently seen processes during this daemon session. The OS does not expose their exit details. */

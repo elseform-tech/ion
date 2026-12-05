@@ -17,14 +17,26 @@ The focused automated suites passed, including repeated tool IDs across runs, ev
 process disappearance, PID reuse, and the task panel. Two live opencode attempts with
 `opencode/deepseek-v4.1-flash-free` and `opencode/nemotron-3.5-lightning-free` exhausted their
 free quota before making a tool call. No authenticated model was called for this walkthrough.
-The full tour initially stopped at Linux bubblewrap while preparing its fixture. Native macOS
-visual verification remains outstanding.
+The full tour initially stopped at Linux bubblewrap while preparing its fixture.
+
+On 5 December, a native arm64 macOS build from `6fdf33cf` with the history patch and main at `70f936ec`
+used live opencode DeepSeek V4.1 Flash Free in a synthetic checkout. At 1280 × 787, the Tasks tab showed the
+loopback server's PID and port and a finished `node --test totals.test.cjs` entry with its actual output.
+The provider did not return an exit code for that test result. Stop moved the server to Exited. Both records
+were still present when the workspace reopened, and a separate check confirmed the PID had exited and the port
+was closed. The agent's compound follow-up probe was refused by the gate. The original test and server start had
+already succeeded.
+
+The new tests verify the loading and error states and cap the number of remembered processes without dropping
+rows from the current running list.
 
 ## Evidence
 
 - [Running server beside finished test at 1440 × 900](01-wide.jpg)
 - [The same workspace at 900 × 700](02-narrow.jpg)
 - [Server after Stop, with the test result still open](03-stopped.jpg)
+- [Native running server and real test output](running-task-native.jpg)
+- [Native server after Stop](exited-task-native.jpg)
 
 ## Design Lab
 

@@ -5,9 +5,10 @@ import { useEffect, useState } from "react";
 import { why } from "../callError.js";
 
 const TASKS_MS = 3000;
+type TaskReading = TaskInfo[] | "failed" | null;
 
-function useTasks(client: IonClient, chatId: string): [TaskInfo[] | null, () => void] {
-  const [snapshot, setSnapshot] = useState<{ chatId: string; tasks: TaskInfo[] } | null>(null);
+function useTasks(client: IonClient, chatId: string): [TaskReading, () => void] {
+  const [snapshot, setSnapshot] = useState<{ chatId: string; reading: TaskReading } | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
     let live = true;
@@ -15,9 +16,11 @@ function useTasks(client: IonClient, chatId: string): [TaskInfo[] | null, () => 
     const read = async () => {
       try {
         const tasks = await client.call("chat.tasks", { chatId, includeExited: true });
-        if (live) setSnapshot({ chatId, tasks });
+        if (live) setSnapshot({ chatId, reading: tasks });
       } catch {
         // Keep the last reading across a lost connection.
+        if (live)
+          setSnapshot((previous) => (previous?.chatId === chatId ? previous : { chatId, reading: "failed" }));
       }
       if (live) timer = setTimeout(read, TASKS_MS);
     };
@@ -27,7 +30,7 @@ function useTasks(client: IonClient, chatId: string): [TaskInfo[] | null, () => 
       clearTimeout(timer);
     };
   }, [client, chatId, n]);
-  return [snapshot?.chatId === chatId ? snapshot.tasks : null, () => setN((x) => x + 1)];
+  return [snapshot?.chatId === chatId ? snapshot.reading : null, () => setN((x) => x + 1)];
 }
 
 function Running({ task, stop }: { task: RunningTaskInfo; stop: (pid: number) => void }) {
@@ -93,7 +96,8 @@ function Exited({ task }: { task: ExitedTaskInfo }) {
 
 /** A chat's running processes and the commands that ended. */
 export function Tasks({ client, chatId }: { client: IonClient; chatId: string }) {
-  const [tasks, again] = useTasks(client, chatId);
+  const [reading, again] = useTasks(client, chatId);
+  const tasks = Array.isArray(reading) ? reading : [];
   const [error, setError] = useState<{ chatId: string; text: string } | null>(null);
   const stop = (pid: number) => {
     setError(null);
@@ -104,8 +108,18 @@ export function Tasks({ client, chatId }: { client: IonClient; chatId: string })
   return (
     <div className="tasks">
       {error?.chatId === chatId && <div className="changes-empty">{error.text}</div>}
-      {tasks?.length === 0 && <div className="changes-empty">No tasks</div>}
-      {tasks?.map((t) =>
+      {reading === null && (
+        <div className="changes-empty" role="status">
+          Loading tasks…
+        </div>
+      )}
+      {reading === "failed" && (
+        <div className="changes-empty" role="alert">
+          Couldn't load tasks
+        </div>
+      )}
+      {Array.isArray(reading) && tasks.length === 0 && <div className="changes-empty">No tasks</div>}
+      {tasks.map((t) =>
         t.status === "exited" ? <Exited key={t.id} task={t} /> : <Running key={t.pid} task={t} stop={stop} />,
       )}
     </div>
