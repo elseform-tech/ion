@@ -50,10 +50,63 @@ describe("the sandbox's rules", () => {
   // Task review, 2026-11-21: bubblewrap's run had the terminal's session (TIOCSTI), the D-Bus session socket and the
   // host's /dev/shm.
   it("gives bubblewrap's run its own session, no D-Bus session socket and its own /dev/shm", () => {
-    const a = bwrapArgs(FIXED, { XDG_RUNTIME_DIR: "/run/user/1000" });
-    expect(a).toContain("--new-session");
-    expect(a.join(" ")).toContain("--tmpfs /dev/shm");
-    expect(a.join(" ")).toContain("--tmpfs /run/user/1000/bus");
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "ion-bwrap-bus-")));
+    try {
+      const bus = join(root, "bus");
+      writeFileSync(bus, "");
+      const args = bwrapArgs(FIXED, { XDG_RUNTIME_DIR: root });
+      expect(args).toContain("--new-session");
+      expect(args.join(" ")).toContain("--tmpfs /dev/shm");
+      expect(args.join(" ")).toContain(`--ro-bind /dev/null ${bus}`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // Cloud tour, 2026-12-04: a shared config directory masks config.toml and mcp.json individually.
+  // Bubblewrap can't mount a directory over an existing file.
+  it("masks existing files with a read-only null device and keeps directory masks", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "ion-bwrap-mask-")));
+    try {
+      const config = join(root, "config.toml");
+      const alias = join(root, "config-alias");
+      const data = join(root, "data");
+      writeFileSync(config, "fixture only");
+      mkdirSync(data);
+      symlinkSync(config, alias);
+      const args = bwrapArgs({ deny: [alias, data], read: [], write: [], noWrite: [] }, {});
+      expect(args.slice(-5)).toEqual(["--ro-bind", "/dev/null", config, "--tmpfs", data]);
+      expect(args).not.toContain(alias);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.runIf(sandboxKind() === "bwrap")("starts a real Linux sandbox with both masks in place", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "ion-bwrap-run-")));
+    try {
+      const config = join(root, "config.toml");
+      const data = join(root, "data");
+      const note = join(data, "note");
+      writeFileSync(config, "fixture only");
+      mkdirSync(data);
+      writeFileSync(note, "data fixture only");
+      const paths = { deny: [config, data], read: [], write: [], noWrite: [] };
+      const run = sandboxed({ kind: "bwrap", paths, dataDir: data }, "/usr/bin/test", [
+        "-c",
+        config,
+        "-a",
+        "!",
+        "-e",
+        note,
+      ]);
+      const observed = spawnSync(run.command, run.args, { encoding: "utf8", timeout: 5000 });
+      expect(observed.status, observed.stderr).toBe(0);
+      expect(readFileSync(config, "utf8")).toBe("fixture only");
+      expect(readFileSync(note, "utf8")).toBe("data fixture only");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("wraps a command in the sandbox, every process it starts inside", () => {

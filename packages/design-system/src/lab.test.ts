@@ -77,6 +77,14 @@ describe("lab.css", () => {
     expect(labCss()).toBe(lab);
   });
 
+  // Cloud handoff, 2026-12-04: the narrow tour clipped long trade-offs behind an ellipsis.
+  it("wraps question trade-offs and scrolls the chat's option list when it gets tall", () => {
+    const option = lab.match(/\.qopt \.why\{([^}]+)\}/)?.[1];
+    expect(option).toContain("overflow-wrap:anywhere");
+    expect(option).not.toMatch(/nowrap|ellipsis/);
+    expect(lab).toMatch(/\.foot \.qopts\{[^}]*max-height:[^;]+;overflow-y:auto/);
+  });
+
   it("copies each rule exactly as the lab has it", () => {
     const copied = lab.slice(0, lab.indexOf("/* app: not in the lab */"));
     // A whole rule on one line: starts like a selector, holds a "{", ends with "}".

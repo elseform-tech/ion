@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, saveUserConfig } from "@ion/config";
 import { EV } from "@ion/schema";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type Db, EventStore, openDb } from "../store/index.js";
+import { chatsView } from "../views/chats.js";
 import { allViews } from "../views/index.js";
 import { Routines } from "./routines.js";
 
@@ -82,6 +83,7 @@ beforeEach(() => {
 
 afterEach(() => {
   db.close();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -109,6 +111,18 @@ it("accepts only failures of chats you started in that project", async () => {
   finish("passed", "shop", { done: true });
   await routines.tick();
   expect(start).not.toHaveBeenCalled();
+});
+
+// December 5 review: each routine loaded the entire chat table just to check the run that ended.
+it("claims a new matching result without listing unrelated chats", async () => {
+  save();
+  const routines = make();
+  await routines.tick();
+  const list = vi.spyOn(chatsView, "list");
+  finish("matching");
+  await routines.tick();
+  expect(start).toHaveBeenCalledExactlyOnceWith("shop", failure, "event");
+  expect(list).not.toHaveBeenCalled();
 });
 
 it("does not start work from a chat you asked ion not to remember", async () => {

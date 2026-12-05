@@ -48,18 +48,12 @@ export class EventRoutines {
   }
 
   private match(events: IonEvent[], projectId: string, status: string): IonEvent | undefined {
-    const chats = new Set(
-      chatsView
-        .list(this.d.db)
-        .filter((chat) => chat.projectId === projectId && !chat.by && !chat.notRemembered)
-        .map((chat) => chat.chatId),
-    );
     return events.findLast(
       (e) =>
         e.origin === "daemon" &&
         e.chatId &&
-        chats.has(e.chatId) &&
         (e.data as { status: string }).status === status &&
+        chatsView.isRememberedUserChat(this.d.db, e.chatId, projectId) &&
         (status !== "failed" || !endedOnLimit(this.d.store, e.runId)),
     );
   }

@@ -21,6 +21,8 @@ export function sandboxGit(sb: RunSandbox | undefined): void {
   box = sb;
 }
 
+export const gitUsesBubblewrap = (): boolean => box?.kind === "bwrap";
+
 /**
  * Only what git needs; nothing like GIT_DIR, GIT_SSH_COMMAND or tokens leaks in from the daemon. No global or system
  * config either (a run can write ~/.gitconfig), except for a repo ion has just made for you (`yours`: its identity).

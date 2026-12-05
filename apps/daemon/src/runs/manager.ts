@@ -375,7 +375,11 @@ export class RunManager {
     if (this.busy(chatId)) throw new UserError("Stop the chat's run first");
     const chat = chatFor(this.db, { chatId, text: "" });
     const worktree = chatsView.worktree(this.db, chatId);
-    if (worktree) await removeWorktree(repo ?? projectPath(this.ctx.configFile, chat.projectId), worktree);
+    if (worktree)
+      await removeWorktree(repo ?? projectPath(this.ctx.configFile, chat.projectId), worktree, {
+        dataDir: this.ctx.dataDir,
+        chatId,
+      });
     this.needs.supersedeChat(chatId);
     this.store.append({ chatId, runId: null, origin: "daemon", type: EV.chatArchived, data: {} });
   }
