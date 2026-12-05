@@ -15,7 +15,7 @@ import { bindConnections } from "./connection.js";
 import { yourToolsOf } from "./tools.js";
 import { NeedsService } from "../needs/index.js";
 import { RunManager } from "../runs/manager.js";
-import { machineSandbox, startSandbox } from "../runs/sandbox.js";
+import { ionDenied, machineSandbox, startSandbox } from "../runs/sandbox.js";
 import { pluginHooks } from "../hooks/events.js";
 import { startHooks } from "../hooks/start.js";
 import { configVersion, createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
@@ -474,7 +474,10 @@ function openState(
   const picks = { tools, skills, ionServers };
   const runCtx = runCtxOf({ opts, base, late, grants, plugins: pluginHooks(hooks, cli), picks, memory });
   // Said once in the daemon's log when this computer can't sandbox chats' agents; ion's own git runs sandboxed too.
-  const sandbox = startOwnAgents(opts, startSandbox(opts));
+  const kind = startSandbox(opts);
+  // A file masked individually must already be a file when bubblewrap builds its mount.
+  if (kind === "bwrap" && ionDenied(opts).includes(tools.file.path)) tools.file.read();
+  const sandbox = startOwnAgents(opts, kind);
   const runs = new RunManager(
     store,
     { ...runCtx, access, ionBin, sandbox, servers: chatServers, ...sb.forRuns, ...forRuns },

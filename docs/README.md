@@ -2,6 +2,9 @@
 
 | Doc | What it's for |
 |---|---|
+| [Cloud handoff](HANDOFF.md) | Workspace backlog and verification instructions. |
+| [Walkthrough index](design/walkthrough.md) | Checked-in screenshots, verification notes, and tour commands. |
+| [Design Lab index](design/README.md) | Runnable sketches and links by screen. |
 | [design/ion-design-lab.html](design/ion-design-lab.html) | The product spec: screens, design system, architecture, engineering, CLI (canvas v34). Open in a browser. Since Plan 06: approvals (the approval bar, allow/deny) are replaced by agents' questions (Needs you, answered by choice), and every chat has a project, so "Plain chat" means a chat in `default`. Since Plan 09: the sidebar's project groups (star to keep a project open, "N more", rename and archive), shimmer instead of spinners, the changed-files box, the question box above a locked composer. Since 2026-11-30: the redesigned question box (numbered options with their one line, a number twice to answer, a typed answer under them; the same box in ion chief's thread). |
 | [design/walkthrough-ci.md](design/walkthrough-ci.md) | How to attach walkthrough evidence and record Design Lab coverage for CI. |
 | [Toolchain verification](design/evidence/toolchain/walkthrough.md) | TypeScript 6 and ESLint 10 checks on Node 24. |
@@ -15,7 +18,7 @@
 | [research/memory-evals.md](research/memory-evals.md) | ion's memory on real agents: recall, precision, updates not copies, to-dos, Mark done, privacy, memory text that gives orders, and 300 files; how to run them and the latest numbers. |
 | [research/ion-evals.md](research/ion-evals.md) | ion chief and the project ions as orchestrators, on real agents: decide (answer, start a chat, ask), route, restraint, read-only, briefs (a graded rubric), fan-out, ask, status, follow-up, injection; ions as project managers (tasks, progress, blockers, who, decisions, time, cost, next, routines, inbox, proactive, reminders; complete and no inventions; cost per correct answer; their bars in `ion-bars.ts`, kept nightly), recovery and switch; how to run them and the latest numbers. |
 | [research/judge-evals.md](research/judge-evals.md) | Auto's judge on real models: 59 labelled cases, how to run them, dangerous allowed / ordinary refused / unsure / latency. |
-| [research/sandbox.md](research/sandbox.md) | Agents in the OS sandbox, away from ion's own files: each agent's real behaviour (Claude Code, Codex, opencode, Grok), Seatbelt and bubblewrap, nesting, what's covered and what isn't. |
+| [research/sandbox.md](research/sandbox.md) | Agents in the OS sandbox, away from ion's own files: each agent's real behaviour (Claude Code, Codex, opencode, Grok), Seatbelt and bubblewrap, nesting, what's covered and what isn't. [Linux tour verification](design/evidence/linux-tour-sandbox/walkthrough.md). |
 | [research/sandbox-denials.md](research/sandbox-denials.md) | What ion's sandbox blocked, read from macOS's own log (tagged Seatbelt denies, measured), turned into one question for hooks, servers and agents (Allow once, Always, No; exactly what was blocked, never ion's folders); and Access and the sandbox: the four steps, what Auto and Full change. |
 | [research/usage-signals.md](research/usage-signals.md) | What each agent reports about its usage and limits (Codex's windows, Claude's rate-limit info, opencode's quota line, Grok's cost), with sources, and how ion uses it. |
 | [research/live-usage.md](research/live-usage.md) | What each agent lets ion read of its real quota without a run (Codex, Claude Code, Grok, OpenCode Go), and how ion should read, show and route on it (Plan 25). |
