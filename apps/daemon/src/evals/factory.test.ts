@@ -145,11 +145,11 @@ async function workerEnd(s: Connection, chatId: string) {
       untilAt - Date.now(),
     );
     if (event.type === EV.runFinished) return event;
-    // The scenario skips environment probes. Only replay that denial and record the real question.
+    // A user can decline a command and let the worker use its file tools. Business decisions stop the run.
     const need = data(event);
     const choices = need.choices as { label: string }[] | undefined;
     const deny = choices?.findIndex((choice) => choice.label === "Don't allow") ?? -1;
-    if (deny < 0 || !/^Allow `(?:cat README\.md && )?node --version`\?/.test(String(need.summary)))
+    if (deny < 0 || !String(need.summary).startsWith("Allow `"))
       throw new Error(`The worker needed input: ${String(need.summary)}`);
     await s.client.call("need.answer", { needId: String(need.needId), choice: deny + 1 });
     answered.add(event.id);
