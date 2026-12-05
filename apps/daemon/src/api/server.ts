@@ -116,15 +116,9 @@ const subagentsOf = (ctx: Ctx, gateUrl: () => string): Subagents | undefined =>
     : undefined;
 
 function backgroundLoops(ctx: Ctx, opts: ServerOpts & { home: string }, connected: () => boolean) {
-  const { db, store, memory } = ctx;
+  const { db, memory } = ctx;
   const unwatch = memory.watch();
-  const notifier = new Notifier({
-    store,
-    db,
-    configFile: opts.configFile,
-    memory,
-    writeBriefing: (facts) => ctx.ions.writeBriefing(facts),
-  });
+  const notifier = new Notifier({ ...ctx, writeBriefing: (facts) => ctx.ions.writeBriefing(facts) });
   const stopNotifier = notifier.start();
   ctx.runs.closeUnfinishedRuns(runsView.rows(db));
   const stops = [ctx.routines.start(), ctx.suggestions.start(), ctx.dreams!.start(), stopNotifier, unwatch];
