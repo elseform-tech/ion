@@ -1,71 +1,9 @@
 import type { IonClient } from "@ion/client/browser";
-import { Square } from "@ion/design-system";
-import type { FilePreview, TaskInfo } from "@ion/schema";
+import type { FilePreview } from "@ion/schema";
 import { useEffect, useState } from "react";
 import { why } from "../callError.js";
 
-/** How often the Tasks tab reads again while it's open. */
-const TASKS_MS = 3000;
-
-/** What's still running in the chat's worktree, read again every few seconds while shown. */
-function useTasks(client: IonClient, chatId: string): [TaskInfo[] | null, () => void] {
-  const [tasks, setTasks] = useState<TaskInfo[] | null>(null);
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    let live = true;
-    const read = () =>
-      void client.call("chat.tasks", { chatId }).then(
-        (t) => live && setTasks(t),
-        () => {},
-      );
-    read();
-    const timer = setInterval(read, TASKS_MS);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [client, chatId, n]);
-  return [tasks, () => setN((x) => x + 1)];
-}
-
-/** Background tasks: each one's command, PID, ports and how long it's run; Stop ends it. */
-export function Tasks({ client, chatId }: { client: IonClient; chatId: string }) {
-  const [tasks, again] = useTasks(client, chatId);
-  const [error, setError] = useState<string | null>(null);
-  const stop = (pid: number) =>
-    void client.call("task.stop", { chatId, pid }).then(again, (e: unknown) => setError(why(e)));
-  if (tasks?.length === 0) return <div className="changes-empty">Nothing running</div>;
-  return (
-    <div className="tasks">
-      {error && <div className="changes-empty">{error}</div>}
-      {tasks?.map((t) => (
-        <div className="task" key={t.pid}>
-          <div className="tc">{t.command}</div>
-          {/* Where it runs, when that isn't the chat's worktree and is known (the daemon says so). */}
-          {t.where && <div className="tw">{t.where}</div>}
-          <div className="tm">
-            <span className="chip mono">PID {t.pid}</span>
-            {t.ports.map((p) => (
-              <span className="chip mono" key={p}>
-                :{p}
-              </span>
-            ))}
-            <span className="te">{t.elapsed}</span>
-          </div>
-          <button
-            className="ib"
-            type="button"
-            aria-label={`Stop ${t.pid}`}
-            title="Stop"
-            onClick={() => stop(t.pid)}
-          >
-            <Square />
-          </button>
-        </div>
-      ))}
-    </div>
-  );
-}
+export { Tasks } from "./Tasks.js";
 
 type PreviewProps = {
   client: IonClient;

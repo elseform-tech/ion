@@ -24,6 +24,15 @@ function client(files: Record<string, unknown> = {}, made: Made[] = [], tasks: u
 // The user, 2026-11-18: a preview box on the right of the chat for the workspace: files, artifacts, background
 // tasks with their PIDs, the diff.
 describe("the preview", () => {
+  // December 5 review: an unavailable task scan left the tab blank.
+  it("shows progress and an error when the first tasks read fails", async () => {
+    const c = client();
+    c.call.mockRejectedValueOnce(new Error("offline"));
+    render(<Tasks client={c} chatId="c1" />);
+    expect(screen.getByRole("status").textContent).toBe("Loading tasks…");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't load tasks");
+  });
+
   it("lists what's running in the chat's worktree, with PID and port, and stops one", async () => {
     const c = client();
     render(<Tasks client={c} chatId="c1" />);
@@ -32,6 +41,30 @@ describe("the preview", () => {
     expect(screen.getByText(":3000")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stop 4242" }));
     expect(c.call).toHaveBeenCalledWith("task.stop", { chatId: "c1", pid: 4242 });
+  });
+
+  it("shows a finished command beside a running server, with captured output and exit code", async () => {
+    const tasks = [
+      vite,
+      {
+        id: "test1",
+        status: "exited",
+        command: "pnpm test totals",
+        elapsed: "812ms",
+        exitCode: 0,
+        output: "14 passed",
+        ok: true,
+      },
+    ];
+    render(<Tasks client={client({}, [], tasks)} chatId="c1" />);
+    expect(await screen.findByText("node vite --port 3000")).toBeTruthy();
+    expect(screen.getByText("Running")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop 4242" })).toBeTruthy();
+    fireEvent.click(screen.getByText("pnpm test totals"));
+    expect(screen.getByText("Finished")).toBeTruthy();
+    expect(screen.getByText("Exit code 0")).toBeTruthy();
+    expect(screen.getByText("14 passed")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Stop/ })).toHaveLength(1);
   });
 
   it("shows text as code, HTML in a locked frame, and an image", async () => {
