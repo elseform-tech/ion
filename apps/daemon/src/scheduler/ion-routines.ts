@@ -19,6 +19,7 @@ import {
 } from "@ion/schema";
 import { changeConfig } from "../api/settings.js";
 import { UserError } from "../api/errors.js";
+import type { Confirm } from "../ions/confirms.js";
 import { whenOf } from "../mcp/when.js";
 import { withIonRoutines } from "./requested-reminders.js";
 
@@ -43,7 +44,7 @@ function schedule(when: string, now: Date): Pick<IonRoutineEntry, "nextAt" | "re
   throw new UserError(`Pick a time in the future. ${ROUTINE_WHEN}`);
 }
 
-export const reminderLabel = (r: IonRoutineEntry) =>
+export const reminderLabel = (r: Pick<IonRoutineEntry, "nextAt" | "repeat">) =>
   r.repeat ? whenLabel(r.repeat) : localTime(new Date(r.nextAt));
 
 export type RoutineAccess = {
@@ -54,6 +55,7 @@ export type RoutineAccess = {
   request?: string;
   hold?: (projectId: string, id: string) => void;
   authorize?: (projectId: string, request: string, brief: string) => string | null;
+  confirmReport?: (proposal: Confirm) => void;
 };
 
 function routinesFor(access: RoutineAccess) {
@@ -70,7 +72,8 @@ function routinesFor(access: RoutineAccess) {
   const visible = all.filter((r) => r.owner === ionId || (ionId === "chief" && owners.includes(r.owner)));
   const find = (id: string) => {
     const r = visible.find((entry) => entry.id === id);
-    if (!r) throw new UserError("Can't find that reminder");
+    if (!r || all.some((entry) => entry.id === id && entry !== r))
+      throw new UserError("Can't find that reminder");
     return r;
   };
   return {
@@ -127,22 +130,65 @@ function sameDue(
 export function saveIonRoutine(
   access: RoutineAccess,
   input: { routineId?: string; text?: string; when: string },
+  does: IonRoutineEntry["does"] = "remind",
 ): IonRoutineEntry {
   const state = routinesFor(access);
   const old = input.routineId ? state.find(input.routineId) : undefined;
   const dates = schedule(input.when, new Date());
   const text = reminderText(input.text ?? old?.text);
   const owner = old?.owner ?? access.owner;
+  const kind = old?.does ?? does;
   if (!old) {
     const duplicate = state.all.find(
-      (r) => r.owner === owner && r.text === text && sameDue(r, dates, input.when),
+      (r) => r.owner === owner && r.does === kind && r.text === text && sameDue(r, dates, input.when),
     );
     if (duplicate) return duplicate;
   }
   const id = old?.id ?? `routine_${randomUUID().replaceAll("-", "")}`;
-  const r = { id, owner, text, does: "remind" as const, ...dates };
+  const r = { id, owner, text, does: kind, ...dates };
   state.save(old ? state.all.map((entry) => (entry.id === id ? r : entry)) : [...state.all, r]);
   return r;
+}
+
+type ReportInput = { when: string; text?: string; projectId?: string; routineId?: string };
+
+function currentReport(access: RoutineAccess, id: string): IonRoutineEntry {
+  const { all } = routinesFor(access);
+  const [report, duplicate] = all.filter((r) => r.id === id);
+  if (!report || duplicate || report.does !== "report" || report.owner !== access.owner)
+    throw new UserError("That report has changed");
+  return report;
+}
+
+export function proposeIonReport(access: RoutineAccess, input: ReportInput): string {
+  if (input.projectId !== undefined && input.projectId !== access.owner)
+    throw new UserError("Ask that ion in its own chat");
+  if (!access.request?.trim() || !access.confirmReport)
+    throw new UserError("Ask the user to confirm this report and schedule first.");
+  const old = input.routineId ? currentReport(access, input.routineId) : undefined;
+  const text = reminderText(old?.text ?? input.text);
+  const dates = schedule(input.when, new Date());
+  const when = input.when.startsWith("in ")
+    ? `in ${input.when.slice(3, -1)} min after Save`
+    : reminderLabel(dates);
+  access.confirmReport({
+    question: `${old ? "Move" : "Schedule"} report “${text}” · ${when}?`,
+    yes: "Save",
+    act: async () => {
+      if (old) {
+        const current = currentReport(access, old.id);
+        if (
+          current.text !== old.text ||
+          current.repeat !== old.repeat ||
+          (!old.repeat && current.nextAt !== old.nextAt)
+        )
+          throw new UserError("That report has changed");
+      }
+      const saved = saveIonRoutine(access, { ...input, text }, "report");
+      return `Report scheduled · ${reminderLabel(saved)} · ${saved.text}`;
+    },
+  });
+  return "Asked the user to save the report schedule.";
 }
 
 export function stopIonRoutine(access: RoutineAccess, id: string): IonRoutineEntry {

@@ -1,11 +1,12 @@
 import type { IonClient } from "@ion/client/browser";
-import { Bell, CalendarClock, Pencil, Plus, Square, X } from "@ion/design-system";
+import { Bell, CalendarClock, NotebookText, Pencil, Plus, Square, X } from "@ion/design-system";
 import { EV, type IonEvent, type IonRoutineInfo, timeLabel, WEEKDAYS, whenLabel } from "@ion/schema";
 import { useCallback, useEffect, useState } from "react";
 import { useEvents } from "../events.js";
 import { projectName } from "../projectName.js";
 
-type Reminder = Extract<IonRoutineInfo, { does: "remind" }>;
+type Reminder = Extract<IonRoutineInfo, { nextAt: string }>;
+const ROUTINE_ICON = { remind: Bell, report: NotebookText, work: CalendarClock };
 type Draft = { repeat: string; value: string; text: string };
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const choices = [
@@ -115,7 +116,7 @@ function ReminderActions(p: {
       <button
         type="button"
         className="ib"
-        title="Edit reminder"
+        title={r.does === "report" ? "Edit report" : "Edit reminder"}
         aria-label={`Edit ${r.text}`}
         disabled={p.busy}
         onClick={() => p.edit(r)}
@@ -125,7 +126,7 @@ function ReminderActions(p: {
       <button
         type="button"
         className="ib"
-        title="Stop reminder"
+        title={r.does === "report" ? "Stop report" : "Stop reminder"}
         aria-label={`Stop ${r.text}`}
         disabled={p.busy}
         onClick={() => p.stop(r)}
@@ -144,17 +145,19 @@ function RoutineRow(p: {
   stop: (r: Reminder) => void;
 }) {
   const r = p.routine;
-  const next = r.does === "remind" ? timeLabel(new Date(r.nextAt), new Date()) : "";
+  const next = r.does === "work" ? "" : timeLabel(new Date(r.nextAt), new Date());
   const when = r.repeat ? whenLabel(r.repeat) : next;
   const upcoming = r.repeat && next ? `Next ${next}` : "";
+  const Icon = ROUTINE_ICON[r.does];
   return (
     <div className="routine-row">
-      {r.does === "remind" ? <Bell /> : <CalendarClock />}
+      <Icon />
       <div>
         <b>{r.does === "work" ? r.name : r.text}</b>
         <div className="muted">
           {[
             p.chief && r.owner !== "chief" ? projectName(r.owner) : "",
+            r.does === "report" ? "Report" : "",
             when,
             upcoming,
             r.does === "work" && !r.on ? "Off" : "",
@@ -163,7 +166,7 @@ function RoutineRow(p: {
             .join(" · ")}
         </div>
       </div>
-      {r.does === "remind" && <ReminderActions {...p} reminder={r} />}
+      {r.does !== "work" && <ReminderActions {...p} reminder={r} />}
     </div>
   );
 }

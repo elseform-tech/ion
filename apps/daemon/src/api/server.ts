@@ -44,11 +44,11 @@ import { routed, usageNow } from "./routing.js";
 import { liveUsageOf } from "./live-usage.js";
 import type { EffortLevel } from "@ion/schema";
 import { PromptQueue } from "../queue/index.js";
-import { Dreams, dreamThink, Routines } from "../scheduler/index.js";
+import { Dreams, dreamThink } from "../scheduler/index.js";
 import { Suggestions } from "../ions/suggestions.js";
 import { TodoOffers } from "../ions/todo-offers.js";
 import { chatsView } from "../views/chats.js";
-import { addRoutineTo } from "./routines.js";
+import { addRoutineTo, routinesOf } from "./routines.js";
 import { Notifier } from "../notify/index.js";
 import type { Secrets } from "../secrets/index.js";
 import type { OAuth } from "../secrets/oauth.js";
@@ -492,8 +492,7 @@ function openState(
   late.decisions = decisions;
   const at = { runs, grants, base, ionServers, memory, recoveries };
   const { ions, turns, dreams } = startIons({ store, db, ...opts, ...at });
-  // A routine's time came (or you ran it now): its ion starts its thread.
-  const routines = new Routines({ store, db, configFile: opts.configFile, start: ions.routine.bind(ions) });
+  const routines = routinesOf({ store, db, configFile: opts.configFile, ions });
   const suggestions = chiefSuggestions({ store, db, configFile: opts.configFile, runs, routines, memory });
   const base0 = {
     ...{ configFile: opts.configFile, dataDir: opts.dataDir, startedAt: Date.now(), version: VERSION },
