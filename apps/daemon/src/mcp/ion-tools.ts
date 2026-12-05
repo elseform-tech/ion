@@ -1,4 +1,3 @@
-import type { EffortLevel } from "@ion/schema";
 import type { Sign } from "../secrets/consent-key.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
@@ -23,7 +22,7 @@ import { needsView } from "../views/needs.js";
 import { decisionLine } from "./ask.js";
 import type { IonScope } from "./grants.js";
 import { registerYourTools, type YourTools } from "./ion-your-tools.js";
-import { brainArgs, registerChatsTool } from "./ion-chats-tool.js";
+import { registerChatsTool } from "./ion-chats-tool.js";
 import { addHookWith, registerHookTool } from "./ion-hook-tool.js";
 import type { Confirm } from "../ions/confirms.js";
 import { guard, ok, q } from "./result.js";
@@ -34,29 +33,8 @@ import { CHECK_ION, registerCheckTool } from "./check-tool.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { ionCaller, ionMemory, leastIonMemory } from "../memory/switch.js";
 import { type Deps, needsData, SEARCH_MAX, searchData } from "./tools.js";
+import { registerStartThread, type StartThread } from "./ion-start-thread.js";
 import { registerIonRoutines } from "./ion-routines.js";
-
-/** Skills and servers a thread starts with, by name (the user, 2026-11-21: "/" and "@" for ions too). */
-/**
- * What an ion passes with a thread: the skills and connections to use, and (only when you asked for this chat) the
- * agent, model and effort it runs on (the user, 2026-11-24).
- */
-export type ThreadPicks = {
-  skills?: string[];
-  mentions?: string[];
-  routineProject?: string;
-  harness?: string;
-  model?: string;
-  effort?: EffortLevel;
-};
-
-/** Starts a thread in a project for an ion's turn: its chat, or why it couldn't. */
-type StartThread = (
-  projectId: string,
-  brief: string,
-  turnId: string,
-  picks?: ThreadPicks,
-) => Promise<{ chatId: string; reason?: string } | { why: string } | { asked: string }>;
 
 export type IonDeps = Deps & {
   configFile: string;
@@ -124,7 +102,7 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
   // A report writes nothing and starts nothing: only the tools that read go in its prompt (Plan 22 Task 4).
   if (scope.report) return;
   routineTools(server, ion);
-  threadTool(server, ion);
+  registerStartThread(server, { scope, grants: d.grants, need: ion.need, startThread: d.startThread });
   usageTool(server, d.usage);
   registerQuestionTool(server, {
     scope,
@@ -348,53 +326,6 @@ function usageTool(server: McpServer, usage?: () => Promise<AgentUsage[]>): void
     }),
   );
 }
-
-function threadTool(server: McpServer, ion: Ion): void {
-  const { scope, d } = ion;
-  server.registerTool(
-    "start_thread",
-    {
-      description: `Start work in a project: a chat its agent works in, briefed with what to do there. To have it use a skill or a connection, name it in skills or mentions. Pass harness, model or effort only when the user asked for this chat to run on them (e.g. "use Codex for this, at low effort"); otherwise leave them out. Include the choice and its reason in your reply when returned. At most ${PER_TURN} per turn.`,
-      inputSchema: {
-        projectId: z.string().min(1),
-        brief: z.string().min(1).max(4000),
-        skills: z.array(z.string().min(1).max(100)).max(10).optional(),
-        mentions: z.array(z.string().min(1).max(100)).max(10).optional(),
-        ...brainArgs(),
-      },
-    },
-    guard(async (a: { projectId: string; brief: string } & ThreadPicks) => {
-      const { projectId, brief } = a;
-      const picks = picksOf(a);
-      if (!d.startThread) throw new UserError("Not available here");
-      notInReport(scope);
-      ion.need(projectId);
-      // A slot is taken before starting (two calls at once can't both take the 5th) and given back unless it started.
-      if (d.grants.noteThread(scope.turnId) > PER_TURN) {
-        d.grants.noteThread(scope.turnId, -1);
-        throw new UserError("That's enough chats for one turn");
-      }
-      const r = await d.startThread(projectId, brief, scope.turnId, picks).catch((e: unknown) => {
-        d.grants.noteThread(scope.turnId, -1);
-        throw e;
-      });
-      if (!("chatId" in r)) d.grants.noteThread(scope.turnId, -1);
-      if ("why" in r) throw new UserError(r.why);
-      // An agent you avoid: it starts only when you click Run (security scan, 2026-11-24).
-      if ("asked" in r) return ok(`Asked the user: ${r.asked}`);
-      return ok([`Started ${r.chatId}`, r.reason].filter(Boolean).join("\n"));
-    }),
-  );
-}
-
-/** The skills, mentions and asked-for agent, model and effort given, only the ones there are. */
-const picksOf = (a: ThreadPicks): ThreadPicks => ({
-  ...(a.skills?.length ? { skills: a.skills } : {}),
-  ...(a.mentions?.length ? { mentions: a.mentions } : {}),
-  ...(a.harness ? { harness: a.harness } : {}),
-  ...(a.model ? { model: a.model } : {}),
-  ...(a.effort ? { effort: a.effort } : {}),
-});
 
 function profileTool(server: McpServer, ion: Ion): void {
   const { scope, d } = ion;

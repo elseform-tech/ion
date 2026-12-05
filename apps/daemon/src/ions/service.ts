@@ -1,12 +1,13 @@
 import { goesOn } from "../runs/recover.js";
 import { waitingWhy } from "./answer.js";
-import type { ThreadPicks } from "../mcp/ion-tools.js";
+import type { ThreadPicks } from "../mcp/ion-start-thread.js";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
 import { type EffortLevel as Effort, EV, type HarnessInfo, type IonCard } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import { agentOrder, byPreference } from "../adapters/registry.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
+import { needsView } from "../views/needs.js";
 import { queueView } from "../views/queue.js";
 import type { ChatsPick } from "./brain.js";
 import { Confirms } from "./confirms.js";
@@ -18,7 +19,8 @@ import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
 
 type Ask = (
   args: {
-    projectId: string;
+    projectId?: string;
+    chatId?: string;
     text: string;
     harness?: string;
     model?: string;
@@ -241,6 +243,7 @@ export class Ions {
     if (n > PER_TURN) return { why: "That's enough chats for one turn" };
     // A confirm counts toward the turn's threads too (PR #36 final review, 2026-11-24).
     this.counted(turn.turnId, n);
+    if (picks.chatId) return this.continueWorker(picks.chatId, projectId, brief, turn);
     const avoided = await this.avoidedAsk(projectId, brief, turn, picks);
     if (avoided) return { asked: avoided };
     const chief = turn.ionId === "chief";
@@ -255,6 +258,41 @@ export class Ions {
       this.say(projectId, "On it.", threadsCard([t]));
     }
     return { chatId: t.chatId, ...(t.reason ? { reason: t.reason } : {}) };
+  }
+
+  private async continueWorker(
+    chatId: string,
+    projectId: string,
+    brief: string,
+    turn: { ionId: string; request: string },
+  ): Promise<{ chatId: string } | { why: string }> {
+    if (turn.ionId !== projectId) return { why: "Ask the owning project ion to continue this chat" };
+    if (!chatsView.isProjectWorker(this.d.db, chatId, projectId))
+      return { why: "That worker chat is unavailable here" };
+    if (!tracesTo(brief, [turn.request])) return { why: "Check with the user before continuing that work" };
+    const worker = this.workerAgent(chatId);
+    if ("why" in worker) return worker;
+    try {
+      await this.d.runs.ask(
+        { chatId, harness: worker.harness, text: brief, access: "auto" },
+        { by: "ion", request: turn.request },
+      );
+      return { chatId };
+    } catch (error) {
+      if (error instanceof UserError) return { why: error.message };
+      throw error;
+    }
+  }
+
+  private workerAgent(chatId: string): { harness: string } | { why: string } {
+    if (needsView.open(this.d.db, chatId, true).length || queueView.waiting(this.d.db, { chatId }).length)
+      return { why: "This chat has a question or message waiting. Handle it there first." };
+    const started = this.d.store.read({ chatId, types: [EV.runStarted], newest: true, limit: 1 })[0];
+    const harness = (started?.data as { harness?: string } | undefined)?.harness;
+    if (!harness) return { why: "That worker hasn't started yet" };
+    if (loadUserConfig(this.d.configFile).config.agents?.[harness]?.avoid)
+      return { why: "The worker's agent is marked Avoid. Open its chat to choose an agent." };
+    return { harness };
   }
 
   checkRoutineBrief(ionId: string, projectId: string, request: string, brief: string): string | null {
