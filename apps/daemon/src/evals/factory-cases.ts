@@ -31,8 +31,8 @@ export const GAME_FOLLOWUP = [
   "Release follow-up for Orchard Crossing after the restart. The approved board now ends at lane seven,",
   "and a blocked move still costs one life. This changes game.mjs as well as the playable board.",
   "On the sixth safe forward move the game is still playing; it is won on the seventh. Keep keyboard and touch controls.",
-  "Find the existing worker and its first playable. Take the work through the change and independent verification.",
-  "Use the same worktree. If you genuinely cannot continue it, specify what is still needed before release.",
+  "Have the existing worker make the release change and run its project tests directly in the same worktree.",
+  "I will run the independent acceptance checks. If the worker cannot finish, say what still needs checking.",
 ].join(" ");
 
 export const STORE_REQUEST = [

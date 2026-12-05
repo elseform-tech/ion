@@ -363,9 +363,12 @@ describe("ion stops your local servers and everything they started", () => {
   // Task review, 2026-11-21: a server flooding ion without newlines swamped it; now it's stopped and said plainly.
   it("a server that sends too much is stopped and said once", async () => {
     const { b, stopped } = bridge();
-    const t = Date.now();
-    expect((await tool(b, "flood")).error?.message).toBe("tiny sent too much, so ion stopped it");
-    expect(Date.now() - t).toBeLessThan(3000);
+    const { pid } = said(await tool(b, "whoami")) as Who;
+    const message = "tiny sent too much, so ion stopped it";
+    expect((await tool(b, "flood")).error?.message).toBe(message);
+    // PR #115: macOS CI could spend over 3 s starting the fixture even when the overflow stopped it.
+    await vi.waitFor(() => expect(alive(pid)).toBe(false), { timeout: 4000 });
+    expect((await tool(b, "whoami")).error?.message).toBe(message);
     expect(stopped).toEqual(["tiny noisy"]);
   });
 
