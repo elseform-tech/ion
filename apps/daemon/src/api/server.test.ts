@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFile
 import { connect as tcp, Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sandboxKind } from "@ion/adapter-kit";
 import { connect, type IonClient } from "@ion/client";
 import type { IonEvent } from "@ion/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +41,27 @@ describe("daemon api", () => {
     client.close();
     await srv.close();
   });
+
+  // Linux cloud review: a missing mcp.json was created as a directory by bubblewrap's mount.
+  it.runIf(sandboxKind() === "bwrap")(
+    "keeps the MCP file usable in a shared Linux config folder",
+    async () => {
+      const shared = join(home, "shared");
+      mkdirSync(shared);
+      const configFile = join(shared, "config.toml");
+      writeFileSync(configFile, `[folders]\nprojects = ${JSON.stringify(join(shared, "projects"))}\n`);
+      const next = await startServer({ dataDir: join(shared, "data"), configFile });
+      const owner = await connect({ port: next.port, token: next.token });
+      try {
+        await owner.call("project.create", { name: "shared-fixture" });
+        const mcp = join(shared, "mcp.json");
+        expect(JSON.parse(readFileSync(mcp, "utf8"))).toEqual({ mcpServers: {} });
+      } finally {
+        owner.close();
+        await next.close();
+      }
+    },
+  );
 
   // Justin's signed AppImage restart left the previous engine running (2026-12-04).
   it("only lets the owner request an update restart", async () => {

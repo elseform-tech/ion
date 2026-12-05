@@ -1,4 +1,4 @@
-import type { FilePreview, TaskInfo } from "@ion/schema";
+import type { FilePreview, RunningTaskInfo } from "@ion/schema";
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
@@ -8,13 +8,13 @@ import { UserError } from "../api/errors.js";
 import { IMAGE_TYPES } from "./artifacts.js";
 
 /** A process a chat's agent left running (a dev server, a watcher): what the preview's Tasks tab shows. */
-export type Task = TaskInfo;
+export type Task = RunningTaskInfo;
 
-const run = (cmd: string, args: string[]) =>
+const run = (cmd: string, args: string[], complete = false) =>
   new Promise<string>((resolve) =>
     // A tool that fails or isn't there answers nothing: the list is then empty, never an error.
     execFile(cmd, args, { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }, (_e, out) =>
-      resolve(String(out ?? "")),
+      resolve(complete && _e ? "" : String(out ?? "")),
     ),
   );
 
@@ -152,17 +152,23 @@ const SHELLS = new Set([
   "xonsh",
 ]);
 type Proc = { ppid: number; shell: boolean };
+type ProcessRow = Proc & { identity: string };
 
 /** Whether an executable (`comm`, a path or a login shell's `-zsh`) is a shell, whatever its case. */
 export const isShell = (comm: string) => SHELLS.has(basename(comm).replace(/^-/, "").toLowerCase());
 
 /** Every process's parent, and whether it's a shell (by its executable's name). */
-async function processTable(): Promise<Map<number, Proc>> {
-  const table = new Map<number, Proc>();
-  for (const line of (await run("ps", ["-A", "-o", "pid=,ppid=,comm="])).split("\n")) {
-    const [pid, ppid, ...comm] = line.trim().split(/\s+/);
-    if (!pid || !ppid || !/^\d+$/.test(pid)) continue;
-    table.set(Number(pid), { ppid: Number(ppid), shell: isShell(comm.join(" ")) });
+async function processTable(): Promise<Map<number, ProcessRow>> {
+  const table = new Map<number, ProcessRow>();
+  const out = await run("ps", ["-A", "-o", "pid=,ppid=,stat=,lstart=,comm="], true);
+  for (const line of out.split("\n")) {
+    const [pid, ppid, status, day, month, date, time, year, ...comm] = line.trim().split(/\s+/);
+    if (!pid || !ppid || !status || !year || !comm.length || !/^\d+$/.test(pid)) continue;
+    table.set(Number(pid), {
+      ppid: Number(ppid),
+      shell: isShell(comm.join(" ")),
+      identity: status.startsWith("Z") ? "" : `${pid}:${day} ${month} ${date} ${time} ${year}`,
+    });
   }
   return table;
 }
@@ -203,22 +209,30 @@ function markedFor(chatId: string, only?: number): Promise<Set<number>> {
  * background job whose folder moved). Each says where it runs.
  */
 export async function listTasks(worktree: string, chatId: string): Promise<Task[]> {
+  return (await scanTasks(worktree, chatId)).tasks;
+}
+
+export type TaskSnapshot = { tasks: Task[]; live: Map<number, string> | null };
+
+export async function scanTasks(worktree: string, chatId: string): Promise<TaskSnapshot> {
   const dir = await realpath(worktree).catch(() => worktree);
   const [where, marked, table] = await Promise.all([cwds(), markedFor(chatId), processTable()]);
+  const live = table.size ? new Map([...table].map(([pid, proc]) => [pid, proc.identity])) : null;
   const inWorktree = [...where].filter(([, cwd]) => inside(dir, cwd)).map(([pid]) => pid);
   const pids = [...new Set([...inWorktree, ...marked])];
-  if (!pids.length) return [];
+  if (!pids.length) return { tasks: [], live };
   const rows = (await run("ps", ["-o", "pid=,ppid=,etime=,command=", "-p", pids.join(",")])).split("\n");
   const open = await ports(pids);
-  return rows
+  const tasks = rows
     .map(row)
     .filter((t): t is Task & { ppid: number } => t !== null)
-    .filter((t) => !ionsOwn(t, table))
+    .filter((t) => live?.get(t.pid) !== "" && !ionsOwn(t, table))
     .map(({ ppid: _p, ...t }) => ({
       ...t,
       ports: open.get(t.pid) ?? [],
       where: whereOf(dir, where.get(t.pid)),
     }));
+  return { tasks, live };
 }
 
 /** Whether this one process is still the chat's: running in its worktree, or carrying its marker. */

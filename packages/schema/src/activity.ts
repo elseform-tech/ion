@@ -14,13 +14,13 @@ export type RoutineInfo = {
 };
 
 export type IonRoutineInfo = { id: string; owner: string; text: string } & (
-  | { does: "remind"; nextAt: string; repeat?: string }
+  | { does: "remind" | "report"; nextAt: string; repeat?: string }
   | { does: "work"; name: string; repeat: string; on: boolean }
 );
 
 /** A routine's next run, for Activity. `next` is null while it, or every routine, is paused. */
 export type UpcomingRun = {
-  does?: "remind";
+  does?: "remind" | "report";
   projectId: string;
   routineId: string;
   name: string;
@@ -71,7 +71,7 @@ export const runQueued = z.object({
 export const routineEventSchemas = {
   /** One slot handled, or a run started manually. */
   "routine.ran": z.object({
-    does: z.literal("remind").optional(),
+    does: z.enum(["remind", "report"]).optional(),
     projectId: z.string(),
     routineId: z.string(),
     name: z.string(),

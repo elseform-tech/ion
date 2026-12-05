@@ -152,6 +152,33 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .ttabs .sp{flex:1}
 .panel{overflow:auto;min-height:0}
 .panel[hidden]{display:none}
+.terminal-panel {
+  overflow: hidden;
+}
+
+.worktree-terminal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  padding: 8px;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.worktree-terminal-screen {
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.worktree-terminal-message {
+  grid-row: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
 .fh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-family:var(--mono);font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--win);border-bottom:1px solid var(--line)}
 .fh .sp{flex:1}
 .fh .plus{color:var(--add-ink)} .fh .minus{color:var(--del-ink)}
@@ -724,6 +751,17 @@ button.arow:hover{background:var(--hover)}
 .task .te{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums}
 .task .ib{grid-row:1/span 2;grid-column:2}
 .task:has(.tw) .ib{grid-row:1/span 3}
+.task-heading{display:flex;justify-content:space-between;align-items:center;min-width:0;gap:8px}
+.task-state{display:flex;align-items:center;gap:5px;font-size:11.5px;white-space:nowrap;color:var(--muted)}
+.task-state .lucide{width:13px;height:13px}
+.task-state .ion-spinner{display:block;width:11px;height:11px}
+.task .tm{flex-wrap:wrap}
+.task-ended{display:block}
+.task-ended summary{cursor:pointer;list-style:none}
+.task-ended summary::-webkit-details-marker{display:none}
+.task-ended[open] .task-chevron{transform:rotate(180deg)}
+.task-ended .tm{margin-top:6px;color:var(--muted);font-size:12px}
+.task-output{max-height:180px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0 0;padding:8px;border-radius:6px;background:var(--code);color:var(--muted);font:12px/1.5 var(--mono)}
 /* pin evidence */
 .pev{grid-column:1/-1;display:grid;gap:6px;margin-top:4px;padding:10px;border-radius:10px;background:var(--code);box-shadow:0 0 0 1px var(--line)}
 .pev pre{margin:0;font-family:var(--mono);font-size:11.5px;line-height:1.6;color:var(--muted);white-space:pre-wrap}
@@ -805,10 +843,12 @@ button.arow:hover{background:var(--hover)}
 .ebars i:nth-child(1){height:4px}.ebars i:nth-child(2){height:6px}.ebars i:nth-child(3){height:8.5px}.ebars i:nth-child(4){height:11px}
 .ebars i.on{background:currentColor}
 .ebars i.a{background:var(--accent);opacity:.75}
-.bpop{position:absolute;z-index:6;width:640px;max-width:calc(100% - 16px);background:var(--win);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 24px 60px -16px rgba(0,0,0,.75);padding:8px;display:grid;gap:6px}
+.bpop{position:absolute;box-sizing:border-box;z-index:6;width:640px;max-width:calc(100% - 16px);background:var(--win);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 24px 60px -16px rgba(0,0,0,.75);padding:8px;display:grid;grid-template-rows:minmax(0,1fr) auto;height:min(300px,var(--bp-room,300px));gap:6px}
 .bpop[hidden]{display:none}
-.bp-cols{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:6px}
-.bp-col{display:grid;gap:1px;align-content:start;padding:2px}
+.bp-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);min-height:0;gap:6px}
+.bp-col{display:flex;flex-direction:column;min-height:0;min-width:0;gap:1px;padding:2px}
+.bp-col>:not(.bp-scroll){flex-shrink:0}
+.bp-scroll{overflow:auto;min-height:0;display:grid;gap:1px;align-content:start;scrollbar-width:thin}
 .bp-col+.bp-col{border-left:1px solid var(--line);padding-left:8px}
 .bp-h{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--faint);font-weight:500;padding:4px 6px 6px}
 .bp-h .nat{font-family:var(--mono);font-size:10.5px;font-weight:400;margin-left:auto;cursor:help}
@@ -1304,7 +1344,7 @@ details a{color:var(--accent)}
 .trow.at{background:var(--hover)}
 /* the question box (the user, 2026-11-30): a plain border and a soft shadow, an accent question mark, the question in
    plain sentences (who or what in bold, a path or a command in a tinted mono pill; never scrolled, never cut), numbered
-   options each with one muted line on its trade-off (the recommended one tinted, with a solid tag), and a "Type here…"
+   options each with a muted trade-off that wraps (the recommended one tinted, with a solid tag), and a "Type here…"
    field when it takes your words. Click, or press a number twice (once arms it); arrows and Enter; Esc folds it. While
    it waits the message box is dimmed and out of reach; Stop still works. The same box in ion chief's thread (.qcard). */
 .qbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;background:var(--win);box-shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px -12px rgba(30,40,120,.55);font-size:13px;min-width:0}
@@ -1321,13 +1361,16 @@ details a{color:var(--accent)}
 .qdetail{margin-left:26px;font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--code);border-radius:8px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 .qdetail.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .qopts{display:grid;gap:4px;list-style:none;margin:0;padding:0 0 0 26px}
+.foot .qopts{max-height:45vh;overflow-y:auto;scrollbar-width:thin}
+.foot .qopt:focus-visible{outline-offset:-2px}
 .qopt{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--win);font:inherit;font-size:13px;color:var(--ink);text-align:left}
 .qopt .n{grid-row:span 2;width:22px;height:22px;border-radius:999px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--hl-bg);color:var(--hl);font-variant-numeric:tabular-nums}
 .qopt .lab{font-weight:500;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;overflow-wrap:anywhere}
-.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
 .qopt .rec{font-size:11px;font-weight:600;color:var(--win);background:var(--accent);border-radius:999px;padding:0 7px}
 .qopt:hover{border-color:var(--accent)}
-.qopt.recd{background:var(--hl-bg);border-color:transparent}.qopt.recd:hover{border-color:var(--accent)}
+.qopts:not(:has(.armed,.chosen)) .qopt.recd{background:var(--hl-bg);border-color:transparent}.qopts:not(:has(.armed,.chosen)) .qopt.recd:hover{border-color:var(--accent)}
+.qopts:has(.armed,.chosen) .qopt:not(.armed,.chosen) .rec{background:transparent;color:var(--muted)}
 .qopt.armed{border-color:var(--accent);background:var(--accent-soft)}.qopt.armed .n{background:var(--accent);color:var(--win)}
 .qopt.chosen{border-color:var(--accent);background:var(--accent);color:var(--win)}.qopt.chosen .n{background:var(--win);color:var(--accent)}
 .qopt.chosen .why,.qopt.chosen .rec{color:var(--win);background:transparent}
@@ -1458,10 +1501,6 @@ details a{color:var(--accent)}
 .scene-pane{overflow:auto;padding:12px}
 .scene-pane[hidden]{display:none}
 .scene-pane .worker-list{padding:0}
-.scene-task{margin-bottom:8px;padding:9px;border-radius:8px;background:var(--side)}
-.scene-task summary{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px}
-.scene-task p{font-size:12px;margin:6px 0 0}
-.scene-task pre{margin:8px 0 0;padding:8px;border-radius:6px;background:var(--code);white-space:pre-wrap;font:12px/1.5 var(--mono);color:var(--muted)}
 </style>
 
 <div class="wrap">
@@ -1617,7 +1656,7 @@ export function sumLines(lines: Line[]) {
                     <button class="thumb" type="button" data-view="shot"><span data-mock="after"></span><span class="tl">After</span></button>
                     <button class="thumb rec" type="button" data-view="rec"><span data-mock="after"></span><span class="play"><i data-lucide="play"></i></span><span class="tl">0:32</span></button>
                   </div>
-                  <div class="proof"><i data-lucide="shield-check" class="ok"></i><button type="button" data-opentab="term">14/14 tests</button><span>·</span><button type="button" data-view="shot">2 screenshots</button><span>·</span><button type="button" data-view="rec">Recording 0:32</button></div>
+                  <div class="proof"><i data-lucide="shield-check" class="ok"></i><button type="button" data-opentab="terminal">14/14 tests</button><span>·</span><button type="button" data-view="shot">2 screenshots</button><span>·</span><button type="button" data-view="rec">Recording 0:32</button></div>
                   <button class="worker-link" type="button" data-opentab="subagents" data-worker-result="edge-review"><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas>Edge-case review finished<i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
                 </div>
                 <div class="files"><div class="fsum"><span class="fct">15 files changed</span><span class="plus">+241</span><span class="minus">−55</span></div>
@@ -1661,13 +1700,18 @@ export function sumLines(lines: Line[]) {
               <div class="ttabs" role="tablist" aria-label="Panel">
                 <button class="ib" type="button" role="tab" data-tab="preview" title="Preview"><i data-lucide="globe"></i></button>
                 <button class="ib on" type="button" role="tab" data-tab="diff" title="Changes"><i data-lucide="git-compare"></i></button>
-                <button class="ib" type="button" role="tab" data-tab="term" title="Terminal"><i data-lucide="square-terminal"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="files" title="Files and media"><i data-lucide="folder-tree"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="tasks" title="Tasks"><i data-lucide="cpu"></i></button>
+                <button class="ib" type="button" role="tab" data-tab="terminal" aria-label="Terminal" title="Terminal"><i data-lucide="square-terminal"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="subagents" title="Subagents" aria-label="Subagents" aria-controls="worker-panel"><i data-lucide="bot"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="view" title="Viewer"><i data-lucide="eye"></i></button>
               </div>
               <div class="panel" data-panel="view" hidden id="vPanel"></div>
+              <div class="panel terminal-panel" data-panel="terminal" hidden><div class="worktree-terminal"><pre class="worktree-terminal-screen">storefront % pnpm test totals
+
+✓ 14 tests passed
+
+storefront % ▋</pre></div></div>
               <div class="panel" data-panel="preview" hidden><div class="browser">
                 <div class="url"><i data-lucide="rotate-cw"></i>localhost:5173/checkout</div>
                 <div class="pv"><h5>Order summary</h5>
@@ -1694,16 +1738,6 @@ export function sumLines(lines: Line[]) {
                 <div class="ln add"><span class="n">90</span><span class="s">+</span><span>    .toBe(18866);</span></div>
                 <div class="ln add"><span class="n">91</span><span class="s">+</span><span>});</span></div>
               </div></div>
-              <div class="panel" data-panel="term" hidden>
-<div class="term"><span class="dim">~/storefront</span> $ pnpm test totals
-
- <span class="ok">✓</span> src/cart/totals.test.ts (14)
-
- Tests  <span class="ok">14 passed</span> (14)
-  Time  <span class="dim">812ms</span>
-
-<span class="dim">~/storefront</span> $ ▍</div>
-              </div>
               <div class="panel" data-panel="tasks" hidden><div class="tasks"><div class="task"><div class="tc">pnpm vite --port 5173</div><div class="tm"><span class="chip mono">PID 48211</span><span class="chip mono">:5173</span><span class="te">12:04</span></div><button class="ib" type="button" title="Stop"><i data-lucide="square"></i></button></div><div class="task"><div class="tc">node e2e/server.js</div><div class="tw">~/storefront-e2e</div><div class="tm"><span class="chip mono">PID 48377</span><span class="chip mono">:4000</span><span class="te">03:41</span></div><button class="ib" type="button" title="Stop"><i data-lucide="square"></i></button></div></div></div>
               <div class="panel worker-list" id="worker-panel" role="tabpanel" aria-label="Subagents" data-panel="subagents" hidden>
                 <div class="worker-head"><h3>Subagents</h3><small>1 running</small></div>
@@ -1802,8 +1836,8 @@ export function sumLines(lines: Line[]) {
                 <div class="qbox" role="group" aria-label="Question" id="askBox" data-qbox>
                   <div class="qhead"><i data-lucide="circle-help"></i><p class="qtext">Should I keep your custom <code>xs</code> breakpoint when moving to <b>Tailwind 4</b>?</p><button type="button" class="ib" aria-label="Always for this project" title="Always for this project" aria-pressed="false" data-qkeep><i data-lucide="repeat"></i></button><button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button></div>
                   <ul class="qopts">
-                    <li><button type="button" class="qopt recd" title="Moves xs into the theme; nothing changes on screen." data-need="tw4" data-a="done"><span class="n">1</span><span class="lab">Keep xs by moving it into the theme<span class="rec">Recommended</span></span><span class="why">Moves xs into the theme; nothing changes on screen.</span></button></li>
-                    <li><button type="button" class="qopt" title="Drops xs; 9 components shift on small phones." data-need="tw4" data-a="done"><span class="n">2</span><span class="lab">Drop xs and use Tailwind's defaults</span><span class="why">Drops xs; 9 components shift on small phones.</span></button></li>
+                    <li><button type="button" class="qopt recd" data-need="tw4" data-a="done"><span class="n">1</span><span class="lab">Keep xs by moving it into the theme<span class="rec">Recommended</span></span><span class="why">Keeps the current layouts on small phones and preserves the existing snapshots, but the team must carry a custom breakpoint forward whenever it upgrades the theme.</span></button></li>
+                    <li><button type="button" class="qopt" data-need="tw4" data-a="done"><span class="n">2</span><span class="lab">Drop xs and use Tailwind's defaults</span><span class="why">Makes future upgrades simpler, but nine components need a visual review because their spacing changes on small phones.</span></button></li>
                     <li><button type="button" class="qopt" data-need="tw4" data-a="done"><span class="n">3</span><span class="lab">Map xs onto the sm breakpoint</span></button></li>
                   </ul>
                   <label class="qtype"><i data-lucide="pen-line"></i><input aria-label="Your own answer" placeholder="Type here…"><i data-lucide="corner-down-left" class="k"></i></label>
@@ -3156,18 +3190,19 @@ recordings_keep    = <span class="v">"30d"</span></pre>
           </div>
           <div class="scene-pane" id="scene-tasks" role="tabpanel" aria-labelledby="scene-tasks-tab" hidden>
             <div class="worker-head"><h3>Tasks</h3><small>1 running</small></div>
-            <details class="scene-task">
-              <summary><code>pnpm dev</code><span class="worker-state"><i class="spin" aria-hidden="true"></i>Running</span></summary>
-              <p>Port 5173 · 4m 12s elapsed</p>
-              <pre>Vite ready
-Local: http://localhost:5173/</pre>
-            </details>
-            <details class="scene-task" id="scene-finished-test" open>
-              <summary><code>pnpm test totals</code><span class="worker-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Finished</span></summary>
-              <p>Exit code 0 · 812ms</p>
-              <pre>src/cart/totals.test.ts
+            <div class="tasks">
+              <div class="task">
+                <div class="task-heading"><code class="tc">pnpm dev</code><span class="task-state"><i class="spin" aria-hidden="true"></i>Running</span></div>
+                <div class="tm"><span class="chip mono">PID 4242</span><span class="chip mono">:5173</span><span class="te">04:12</span></div>
+                <button class="ib" type="button" aria-label="Stop 4242" title="Stop"><i data-lucide="square" aria-hidden="true"></i></button>
+              </div>
+              <details class="task task-ended" id="scene-finished-test" open>
+                <summary class="task-heading"><code class="tc">pnpm test totals</code><span class="task-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Finished<i data-lucide="chevron-down" class="task-chevron" aria-hidden="true"></i></span></summary>
+                <div class="tm"><span>Exit code 0</span><span class="te">812ms</span></div>
+                <pre class="task-output">src/cart/totals.test.ts
 14 passed</pre>
-            </details>
+              </details>
+            </div>
           </div>
         </aside>
       </div>
@@ -3464,7 +3499,7 @@ document.addEventListener('click',e=>{
 });
 const IONS={
   lead:{name:'ion',role:'All projects',bot:'ion',state:'idle',last:'4 need you across 3 projects',harness:null,proj:'*',when:'Always on',
-    routines:[RT('Daily briefing','Every day 8:30 · all projects','Tomorrow 8:30',{effort:'low',instr:'Summarize what needs me, what merged and what failed, per project.'}),RT('Reconcile the refund ledger','Every Monday 9:15','Mon 9:15',{remind:true,repeat:'Every Monday',at:'09:15'})],stats:{runs:41,ok:37,prs:9,cost:'$14.80'},
+    routines:[RT('Daily briefing','Every day 8:30','Tomorrow 8:30',{report:true,repeat:'Daily',at:'08:30',instr:'Summarize what needs me, what merged and what failed, per project.'}),RT('Reconcile the refund ledger','Every Monday 9:15','Mon 9:15',{remind:true,repeat:'Every Monday',at:'09:15'})],stats:{runs:41,ok:37,prs:9,cost:'$14.80'},
     msgs:[
       {f:'i',t:'Morning. 4 things need you across 3 projects. They’re pinned above, most urgent first.',meta:'deep',work:'brief'},
       {sugg:'friday'},{sugg:'tw4'},
@@ -3481,15 +3516,18 @@ const IONS={
       {f:'u',t:'Every Monday, update storefront’s dependencies and open a PR if the tests pass.'},
       {routineAdded:{k:'storefront',ri:1}},
       {f:'u',t:'Do the same CI triage on payments-api.'},
-      {routineAdded:{k:'payments-api',ri:1}}]},
+      {routineAdded:{k:'payments-api',ri:1}},
+      {f:'i',t:'Report: Daily briefing\n\nTwo projects have questions waiting for you. The storefront checks passed.'}]},
   storefront:{name:'storefront',color:PAL.Orange,harness:'claude',proj:'storefront',state:'waiting',last:'Needs the staging login',stats:{runs:18,ok:15,prs:4,cost:'$5.10'},
     routines:[RT('CI triage','When CI fails on main','Next CI failure',{h:'grok',effort:'medium',instr:'Re-run failing e2e twice; open a chat if it still fails.'}),
-              RT('Dependency update','Mondays 9:00','Mon 9:00',{h:'codex',effort:'low',isNew:1,instr:'Update minor and patch versions; open a PR if tests pass.'})],
+              RT('Dependency update','Mondays 9:00','Mon 9:00',{h:'codex',effort:'low',isNew:1,instr:'Update minor and patch versions; open a PR if tests pass.'}),
+              RT('Refund checks','Every day 10:00','Tomorrow 10:00',{report:true,repeat:'Daily',at:'10:00',instr:'Summarize the storefront refund checks.'})],
     msgs:[
       {f:'i',t:'Cart drawer e2e failed twice on main (CI triage). I started a chat to reproduce it.'},
       {f:'i',link:['storefront','wait','Cart drawer e2e']},
       {f:'i',t:'It needs a staging login. Should I use the QA account?'},
-      {quick:['Use QA account','I’ll sign in','Skip for now']}]},
+      {quick:['Use QA account','I’ll sign in','Skip for now']},
+      {f:'i',t:'Report: Refund checks\n\nThe refund checks passed. The fixture export is still waiting for a review.'}]},
   'payments-api':{name:'payments-api',color:PAL.Green,harness:'claude',proj:'payments-api',state:'working',effort:'high',last:'Checking totals rounding',stats:{runs:9,ok:8,prs:6,cost:'$11.40'},
     routines:[RT('Pre-merge review','On every PR','Next PR',{effort:'high',instr:'Review diffs that touch money or migrations; ask before approving.'}),
               RT('CI triage','When CI fails on main','Next CI failure',{h:'grok',effort:'medium',isNew:1,instr:'Re-run failing e2e twice; open a chat if it still fails.'})],
@@ -4007,7 +4045,7 @@ function labRoutineButton(icon,label,attr){
   return `<button class="ib" type="button" title="${label}" aria-label="${label}" ${attr}><i data-lucide="${icon}"></i></button>`;
 }
 function labRoutines(){
-  const rows=IONS[curIon].routines.map((r,i)=>`<div class="routine-row"><i data-lucide="${r.remind?'bell':'calendar-clock'}"></i><div><b>${esc(r.n)}</b><div class="muted">${esc(r.w)}${r.remind?' · Next '+esc(r.nx):''}</div></div>${r.remind?labRoutineButton('pencil','Edit reminder',`data-lab-reminder="${i}"`)+labRoutineButton('square','Stop reminder',`data-lab-stop="${i}"`):''}</div>`).join('');
+  const rows=IONS[curIon].routines.map((r,i)=>`<div class="routine-row"><i data-lucide="${r.report?'notebook-text':r.remind?'bell':'calendar-clock'}"></i><div><b>${esc(r.n)}</b><div class="muted">${r.report?'Report · ':''}${esc(r.w)}${r.remind||r.report?' · Next '+esc(r.nx):''}</div></div>${r.remind||r.report?labRoutineButton('pencil',r.report?'Edit report':'Edit reminder',`data-lab-reminder="${i}"`)+labRoutineButton('square',r.report?'Stop report':'Stop reminder',`data-lab-stop="${i}"`):''}</div>`).join('');
   return `<aside class="tpeek routine-pane" aria-label="Routines"><header class="head"><span class="title">Routines</span><span class="sp"></span>${labRoutineButton('plus','Add reminder','data-lab-reminder="new"')}${labRoutineButton('x','Close routines','data-lab-routines')}</header><div class="routine-content">${rows||'<p class="quiet">No routines</p>'}</div></aside>`;
 }
 document.addEventListener('click',e=>{
@@ -4058,8 +4096,9 @@ chatEl.addEventListener('submit',e=>{
   const data=new FormData(e.target), prompt=data.get('prompt').trim(), repeat=data.get('repeat'), at=data.get('when');
   if(!prompt) return;
   const when=repeat==='Hourly'?`Every ${at} hours`:repeat==='Once'?at.replace('T',' '):`${repeat} ${at}`;
-  const r=RT(prompt,when,when,{remind:true,repeat,at});
   const list=IONS[curIon].routines, slot=e.target.dataset.labRoutineForm;
+  const report=slot!=='new'&&list[Number(slot)].report===true;
+  const r=RT(prompt,when,when,{report,remind:!report,repeat,at});
   if(slot==='new') list.push(r); else list[Number(slot)]=r;
   refreshLabRoutines();
 });
@@ -4269,6 +4308,8 @@ document.addEventListener('click',e=>{
 /* ===== activity: routines stay attached to ions; this is one list of what's next and what happened ===== */
 const RECENT=[
   {day:'Today',k:'lead',t:'Check the staging refund dashboard',why:'Reminder',out:'remind',cost:'',tm:'10:45'},
+  {day:'Today',k:'storefront',t:'Refund checks',why:'Report',report:true,out:'ok',cost:'',tm:'10:00'},
+  {day:'Today',k:'lead',t:'Daily briefing',why:'Report',report:true,out:'ok',cost:'',tm:'08:30'},
   {day:'Today',k:'payments-api',t:'Webhook retry backoff',why:'Asked by you',me:'Opus 5.5 · High',out:'run',cost:'$1.10',tm:'10:42'},
   {day:'Today',k:'storefront',t:'Cart drawer e2e',why:'CI triage',me:'grok-code · Medium',out:'wait',label:'Needs staging login',cost:'$0.38',tm:'09:12'},
   {day:'Today',k:'docs',t:'v2.3 changelog',why:'Changelog draft',me:'pi · Auto',out:'ok',label:'PR #490 opened',cost:'$0.21',tm:'08:30'},
@@ -4310,14 +4351,14 @@ function renderActivity(){
   h+=waitsHTML();
   h+=`<div class="ag">Upcoming</div><div class="group">`;
   h+=up.map(({k,v,r,i})=>{ const off=!r.on||pausedAll;
-    if(r.remind) return `<button class="arow${off?' off':''}" type="button" data-ionsel="${k}">${av(k)}<span class="g"><b>${esc(r.n)}</b><small>ion chief · Reminder</small></span><span class="when">${off?'Paused':esc(r.nx)}</span><span class="ra"><i data-lucide="bell"></i></span></button>`;
+    if(r.remind||r.report) return `<button class="arow${off?' off':''}" type="button" data-ionsel="${k}">${av(k)}<span class="g"><b>${esc(r.n)}</b><small>${k==='lead'?'ion chief':esc(v.name)} · ${r.report?'Report':'Reminder'}</small></span><span class="when">${off?'Paused':esc(r.nx)}</span><span class="ra"><i data-lucide="${r.report?'notebook-text':'bell'}"></i></span></button>`;
     return `<div class="arow${off?' off':''}">${av(k)}<span class="g"><b>${esc(r.n)}</b><small>${esc(v.name)} · ${esc(pj(v))} · ${esc(effLabel(r.effort||roleEffort(k)))}</small></span>
       <span class="when">${off?'<i data-lucide="pause"></i>Paused':r.skip?'Skipped once':esc(r.nx)}</span>
       <span class="ra"><button class="ib" type="button" title="Run now" data-run="${k}" data-i="${i}"${pausedAll?' disabled':''}><i data-lucide="play"></i></button><button class="ib" type="button" title="${r.skip?'Undo skip':'Skip next run'}" data-skip="${k}" data-i="${i}"><i data-lucide="${r.skip?'undo-2':'skip-forward'}"></i></button><button class="ib" type="button" title="${r.on?'Pause':'Resume'}" data-rtoggle="${k}" data-i="${i}"><i data-lucide="${r.on?'pause':'play-circle'}"></i></button></span></div>`; }).join('')||`<div class="srow"><div class="g s">No routines yet. Ask an ion to do something on a schedule.</div></div>`;
   h+=`</div>`;
   ['Today','Yesterday'].forEach(d=>{
     const rows=RECENT.filter(x=>x.day===d&&IONS[x.k]&&IONS[x.k].status!=='gone'&&inProj(x.k)); if(!rows.length) return;
-    h+=`<div class="ag">${d}</div><div class="group">`+rows.map(x=>`<button class="arow" type="button" ${x.out==='remind'?'data-ionsel="'+x.k+'"':'data-go="code"'}>${av(x.k)}<span class="g"><b>${esc(x.t)}</b><small>${esc(who(x.k))} · ${esc(x.why)}${x.me?` · ${esc(x.me)}`:''}</small></span>
+    h+=`<div class="ag">${d}</div><div class="group">`+rows.map(x=>`<button class="arow" type="button" ${x.out==='remind'||x.report?'data-ionsel="'+x.k+'"':'data-go="code"'}>${av(x.k)}<span class="g"><b>${esc(x.t)}</b><small>${esc(who(x.k))}${x.report?'':` · ${esc(x.why)}`}${x.me?` · ${esc(x.me)}`:''}</small></span>
       <span class="out">${OUT[x.out][0]}${esc(x.label||OUT[x.out][1])}</span><span class="cost">${esc(x.cost)}</span><span class="when">${esc(x.tm)}</span></button>`).join('')+`</div>`;
   });
   h+=`</div></div>`;
@@ -4571,19 +4612,20 @@ const HUSE=new Proxy({},{get:(_,h)=>{ const c=HCONN[h]; return !c?'':c.st==='on'
 const ebars=e=>`<span class="ebars" aria-hidden="true">${[1,2,3,4].map(n=>`<i class="${e==='auto'?'a':n<=(EFFN[e]||0)?'on':''}"></i>`).join('')}</span>`;
 const BRAIN={new:{h:'claude',m:'Opus 5.5',e:'medium',src:'storefront default'},code:{h:'claude',m:'Opus 5.5',e:'high',src:'storefront default',started:'claude'},chat:{h:'claude',m:'Sonnet 5.5',e:'auto',src:'your default',started:'claude'},routed:{h:'codex',m:'gpt-codex',e:'medium',src:'Pick by usage',started:'codex'}};
 const BDEF=JSON.parse(JSON.stringify(BRAIN));
-function brainPill(id){ if(id==='usage') return `<i data-lucide="gauge"></i><span>Automatic</span>${ebars('')}<i data-lucide="chevron-up" class="bchev"></i>`; const b=BRAIN[id]; return `<canvas class="av" data-bot="${b.h}" aria-hidden="true"></canvas><span>${esc(LIB[b.h].name)}</span><span class="bsep">·</span><span>${esc(b.m)}</span><span class="bsep">·</span>${ebars(b.e)}<span>${effLabel(b.e)}</span><i data-lucide="chevron-up" class="bchev"></i>`; }
+let newAuto=false;
+function brainPill(id){ if(id==='usage'||(id==='new'&&newAuto)) return `<i data-lucide="gauge"></i><span>Automatic</span>${ebars('')}<i data-lucide="chevron-up" class="bchev"></i>`; const b=BRAIN[id]; return `<canvas class="av" data-bot="${b.h}" aria-hidden="true"></canvas><span>${esc(LIB[b.h].name)}</span><span class="bsep">·</span><span>${esc(b.m)}</span><span class="bsep">·</span>${ebars(b.e)}<span>${effLabel(b.e)}</span><i data-lucide="chevron-up" class="bchev"></i>`; }
 function paintPills(){ document.querySelectorAll('[data-brain]').forEach(p=>{ p.innerHTML=brainPill(p.dataset.brain); hydrate(p); icons(p); }); }
 const bpop=document.createElement('div'); bpop.className='bpop'; bpop.hidden=true; bpop.setAttribute('role','dialog'); bpop.setAttribute('aria-label','Agent, model and effort'); document.getElementById('win').append(bpop);
 let bpFor=null;
 function renderBpop(){
-  const b=BRAIN[bpFor]||BRAIN.new, sup=ESUP[b.h];
+  const b=BRAIN[bpFor]||BRAIN.new, sup=ESUP[b.h], auto=bpFor==='new'&&newAuto;
   bpop.innerHTML=`<div class="bp-cols">
-    <div class="bp-col"><div class="bp-h">Agent</div>${HARNESSES.map(h=>`<button type="button" class="bp-row${h===b.h?' on':''}" data-bh="${h}"><canvas class="av" data-bot="${h}" aria-hidden="true"></canvas><span class="g">${esc(LIB[h].name)}<small class="${h==='grok'?'warn':''}">${esc(HUSE[h]||'')}</small></span></button>`).join('')}</div>
-    <div class="bp-col"><div class="bp-h">Model</div>${MODELS[b.h].map(([m,d])=>`<button type="button" class="bp-row${m===b.m?' on':''}" data-bm="${esc(m)}"><span class="g">${esc(m)}<small>${esc(d)}</small></span>${m===b.m?'<i data-lucide="check" class="ck"></i>':''}</button>`).join('')}</div>
-    <div class="bp-col"><div class="bp-h">Effort<span class="nat" title="What ${esc(LIB[b.h].name)} calls it">${esc(ENATIVE[b.h])}</span></div>${EFF.map(([id,l,hint])=>{ const ok=sup.includes(id); return `<button type="button" class="bp-row${id===b.e?' on':''}" data-be="${id}"${ok?'':' disabled title="Not supported by '+esc(LIB[b.h].name)+'"'}>${ebars(id)}<span class="g">${l}<small>${ok?hint:'Not supported'}</small></span></button>`; }).join('')}</div>
+    <div class="bp-col"><div class="bp-h">Agent</div>${bpFor==='new'?`<button type="button" class="bp-row${auto?' on':''}" data-bauto><i data-lucide="gauge"></i><span class="g">Automatic</span></button>`:''}<div class="bp-scroll">${HARNESSES.map(h=>`<button type="button" class="bp-row${h===b.h&&!auto?' on':''}" data-bh="${h}"><canvas class="av" data-bot="${h}" aria-hidden="true"></canvas><span class="g">${esc(LIB[h].name)}<small class="${h==='grok'?'warn':''}">${esc(HUSE[h]||'')}</small></span></button>`).join('')}</div></div>
+    <div class="bp-col"><div class="bp-h">Model</div><div class="bp-scroll">${MODELS[b.h].map(([m,d])=>`<button type="button" class="bp-row${m===b.m?' on':''}" data-bm="${esc(m)}"><span class="g">${esc(m)}<small>${esc(d)}</small></span>${m===b.m?'<i data-lucide="check" class="ck"></i>':''}</button>`).join('')}</div></div>
+    <div class="bp-col"><div class="bp-h">Effort<span class="nat" title="What ${esc(LIB[b.h].name)} calls it">${esc(ENATIVE[b.h])}</span></div><div class="bp-scroll">${EFF.map(([id,l,hint])=>{ const ok=sup.includes(id); return `<button type="button" class="bp-row${id===b.e?' on':''}" data-be="${id}"${ok?'':' disabled title="Not supported by '+esc(LIB[b.h].name)+'"'}>${ebars(id)}<span class="g">${l}<small>${ok?hint:'Not supported'}</small></span></button>`; }).join('')}</div></div>
   </div>
   ${b.started&&b.h!==b.started?`<div class="bp-warn"><i data-lucide="git-branch-plus"></i>Switching harness starts a new session. ion hands over a summary of this chat.</div>`:''}
-  <div class="bp-f"><i data-lucide="layers"></i><span>${effLabel(b.e)} · from <b>${esc(b.src)}</b></span>${b.src!==BDEF[bpFor].src?'<button type="button" class="link sm" data-breset>Reset</button>':''}<span class="sp"></span><kbd>⌘</kbd><kbd>.</kbd><span>cycles effort</span></div>`;
+  <div class="bp-f"><i data-lucide="layers"></i><span>${effLabel(b.e)} · from <b>${esc(b.src)}</b></span>${b.src!==(BDEF[bpFor]||BDEF.new).src?'<button type="button" class="link sm" data-breset>Reset</button>':''}<span class="sp"></span><kbd>⌘</kbd><kbd>.</kbd><span>cycles effort</span></div>`;
   hydrate(bpop); icons(bpop);
 }
 function openBpop(pill){
@@ -4591,13 +4633,16 @@ function openBpop(pill){
   const w=document.getElementById('win').getBoundingClientRect(), r=pill.getBoundingClientRect();
   const left=Math.min(Math.max(8,r.left-w.left-8), w.width-bpop.offsetWidth-8);
   bpop.style.left=left+'px'; bpop.style.bottom=(w.bottom-r.top+8)+'px';
+  const paneTop=pill.closest('.first,.empty,.convo')?.getBoundingClientRect().top??w.top;
+  bpop.style.setProperty('--bp-room',Math.max(0,r.top-Math.max(w.top,paneTop)-16)+'px');
 }
 document.addEventListener('click',e=>{
   const pill=e.target.closest('[data-brain]'); if(pill){ e.stopPropagation(); if(!bpop.hidden&&bpFor===pill.dataset.brain){ bpop.hidden=true; return; } openBpop(pill); return; }
   if(bpop.hidden) return;
   if(!e.target.closest('.bpop')){ bpop.hidden=true; return; }
-  const b=BRAIN[bpFor], t=e.target.closest('[data-bh],[data-bm],[data-be],[data-breset]'); if(!t) return;
-  if(t.dataset.bh){ b.h=t.dataset.bh; b.m=MODELS[b.h][0][0]; if(!ESUP[b.h].includes(b.e)) b.e='auto'; }
+  const b=BRAIN[bpFor]||BRAIN.new, t=e.target.closest('[data-bh],[data-bm],[data-be],[data-breset],[data-bauto]'); if(!t) return;
+  if('bauto' in t.dataset){ newAuto=true; renderBpop(); paintPills(); return; }
+  if(t.dataset.bh){ if(bpFor==='new') newAuto=false; b.h=t.dataset.bh; b.m=MODELS[b.h][0][0]; if(!ESUP[b.h].includes(b.e)) b.e='auto'; }
   if(t.dataset.bm) b.m=t.dataset.bm;
   if(t.dataset.be) b.e=t.dataset.be;
   if('breset' in t.dataset) Object.assign(b,JSON.parse(JSON.stringify(BDEF[bpFor])));

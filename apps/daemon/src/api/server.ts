@@ -15,7 +15,7 @@ import { bindConnections } from "./connection.js";
 import { yourToolsOf } from "./tools.js";
 import { NeedsService } from "../needs/index.js";
 import { RunManager } from "../runs/manager.js";
-import { machineSandbox, startSandbox } from "../runs/sandbox.js";
+import { ionDenied, machineSandbox, startSandbox } from "../runs/sandbox.js";
 import { pluginHooks } from "../hooks/events.js";
 import { startHooks } from "../hooks/start.js";
 import { configVersion, createAccess, harnessRunner, ionDirsOf } from "../access/index.js";
@@ -44,12 +44,12 @@ import { routed, usageNow } from "./routing.js";
 import { liveUsageOf } from "./live-usage.js";
 import type { EffortLevel } from "@ion/schema";
 import { PromptQueue } from "../queue/index.js";
-import { Dreams, dreamThink, Routines } from "../scheduler/index.js";
+import { Dreams, dreamThink } from "../scheduler/index.js";
 import { recoverRoutineChanges } from "../scheduler/routine-undo.js";
 import { Suggestions } from "../ions/suggestions.js";
 import { TodoOffers } from "../ions/todo-offers.js";
 import { chatsView } from "../views/chats.js";
-import { addRoutineTo } from "./routines.js";
+import { addRoutineTo, routinesOf } from "./routines.js";
 import { Notifier } from "../notify/index.js";
 import type { Secrets } from "../secrets/index.js";
 import type { OAuth } from "../secrets/oauth.js";
@@ -476,7 +476,10 @@ function openState(
   const picks = { tools, skills, ionServers };
   const runCtx = runCtxOf({ opts, base, late, grants, plugins: pluginHooks(hooks, cli), picks, memory });
   // Said once in the daemon's log when this computer can't sandbox chats' agents; ion's own git runs sandboxed too.
-  const sandbox = startOwnAgents(opts, startSandbox(opts));
+  const kind = startSandbox(opts);
+  // A file masked individually must already be a file when bubblewrap builds its mount.
+  if (kind === "bwrap" && ionDenied(opts).includes(tools.file.path)) tools.file.read();
+  const sandbox = startOwnAgents(opts, kind);
   const runs = new RunManager(
     store,
     { ...runCtx, access, ionBin, sandbox, servers: chatServers, ...sb.forRuns, ...forRuns },
@@ -491,8 +494,7 @@ function openState(
   late.decisions = decisions;
   const at = { runs, grants, base, ionServers, memory, recoveries };
   const { ions, turns, dreams } = startIons({ store, db, ...opts, ...at });
-  // A routine's time came (or you ran it now): its ion starts its thread.
-  const routines = new Routines({ store, db, configFile: opts.configFile, start: ions.routine.bind(ions) });
+  const routines = routinesOf({ store, db, configFile: opts.configFile, ions });
   const suggestions = chiefSuggestions({ store, db, configFile: opts.configFile, runs, routines, memory });
   const base0 = {
     ...{ configFile: opts.configFile, dataDir: opts.dataDir, startedAt: Date.now(), version: VERSION },

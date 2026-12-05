@@ -14,6 +14,15 @@ import {
   type LastPick,
   type TaskEstimate,
 } from "./agents.js";
+import type { ArtifactInfo, FilePreview, TaskInfo } from "./workspace-api.js";
+
+export type {
+  ArtifactInfo,
+  ExitedTaskInfo,
+  FilePreview,
+  RunningTaskInfo,
+  TaskInfo,
+} from "./workspace-api.js";
 
 /** Close code sent when a connection has a missing or wrong token. */
 export const UNAUTHORIZED_CLOSE = 4401;
@@ -139,32 +148,6 @@ export type SettingsPatch = Partial<
   };
 };
 
-/**
- * A process a chat's agent left running, in its worktree or anywhere else. `where`: "" in the worktree, null when
- * unknown, else its working folder, your home shown as ~.
- */
-export type TaskInfo = {
-  pid: number;
-  command: string;
-  elapsed: string;
-  ports: number[];
-  where: string | null;
-};
-
-/** A file a chat's runs made, as the Artifacts tab lists it; `path` is relative to the worktree. */
-export type ArtifactInfo = {
-  path: string;
-  size: number;
-  changedAt: string;
-  kind: "image" | "html" | "text" | "binary";
-};
-
-/** A file as the preview shows it: text, HTML (rendered locked), an image, or a binary it can't show. */
-export type FilePreview =
-  | { path: string; kind: "text" | "html"; text: string; size: number }
-  | { path: string; kind: "image"; dataUrl: string; size: number }
-  | { path: string; kind: "binary"; size: number };
-
 /** The lab's ion colours, by name, in the order new projects take them. */
 export const ION_COLORS: { name: string; hex: string }[] = [
   { name: "Orange", hex: "#ED712E" },
@@ -221,8 +204,8 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   "judge.check": { args: { harness: string }; result: JudgeCheckInfo };
   /** An ion's threads' runs over the last 30 days (ion chief: every ion's). */
   "ion.stats": { args: { ionId: string }; result: IonStats };
-  /** What a chat's agent left running (dev servers, watchers), wherever it runs, with PIDs and ports. */
-  "chat.tasks": { args: { chatId: string }; result: TaskInfo[] };
+  /** A chat's running processes and, when requested, its recent exits. */
+  "chat.tasks": { args: { chatId: string; includeExited?: boolean }; result: TaskInfo[] };
   /** What's allowed past ion's sandbox for this chat: its Allow once items and its project's Always items. */
   "chat.allowed": { args: { chatId: string }; result: import("./sandbox.js").AllowedLine[] };
   /** Takes one of them back (yours alone): in the sandbox again, asked again if it's blocked. */
@@ -351,7 +334,7 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   "routine.list": { args: { ionId: string }; result: { paused: boolean; routines: IonRoutineInfo[] } };
   "routine.save": {
     args: { ionId: string; routineId?: string; text?: string; when: string };
-    result: Extract<IonRoutineInfo, { does: "remind" }>;
+    result: Extract<IonRoutineInfo, { nextAt: string }>;
   };
   "routine.stop": { args: { ionId: string; routineId: string }; result: { ok: true } };
   "routine.undo": { args: { ionId: string; undoId: string }; result: { ok: true } };

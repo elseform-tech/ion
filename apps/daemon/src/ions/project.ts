@@ -3,16 +3,6 @@ import { loadUserConfig } from "@ion/config";
 import { agentOrder, byPreference, listedHarnessIds } from "../adapters/registry.js";
 import { type ChatsPick, chatsPick, projectAgent } from "./brain.js";
 
-const REPORT_MAX = 1200;
-
-/** Without the ion's agent: the agent's own reply when it finished, else what happened, in plain words. */
-export function plainReport(title: string, status: string, reply: string): string {
-  if (status === "done") return reply.trim().slice(0, REPORT_MAX) || `“${title}” is done.`;
-  if (status === "interrupted") return `“${title}” was stopped.`;
-  if (status === "capped") return `“${title}” hit its limit before it finished.`;
-  return `I couldn't finish “${title}”.`;
-}
-
 /**
  * What you asked an ion to run a chat on, checked against the agent's sign-in (the user, 2026-11-24): why not, in
  * one line the ion passes on ("Codex can't use x with this sign-in: it has a, b"), or null.

@@ -6,6 +6,7 @@ import {
   CirclePause,
   CirclePlay,
   CircleX,
+  NotebookText,
   Pause,
   Play,
   SkipForward,
@@ -89,18 +90,18 @@ export function ActivityRow(p: { activity: ActivityInfo | null; on: boolean; onO
 type Act = (cmd: "routine.update" | "routine.run", u: UpcomingRun, extra?: object) => void;
 
 /** A routine's next run: its ion, name, effort and time, then run now, skip next and pause. */
-function UpcomingReminder({ u, ion, onOpen }: { u: UpcomingRun; ion?: IonInfo; onOpen: () => void }) {
+function UpcomingTimed({ u, ion, onOpen }: { u: UpcomingRun; ion?: IonInfo; onOpen: () => void }) {
   return (
     <button className={`arow${u.next ? "" : " off"}`} type="button" onClick={onOpen}>
       {ion ? <IonAvatar ion={ion} /> : <span />}
       <span className="g">
         <b>{u.name}</b>
-        <small>{u.ion} · Reminder</small>
+        <small>
+          {u.ion} · {u.does === "report" ? "Report" : "Reminder"}
+        </small>
       </span>
       <span className="when">{u.next ? timeLabel(new Date(u.next), new Date()) : "Paused"}</span>
-      <span className="ra">
-        <Bell />
-      </span>
+      <span className="ra">{u.does === "report" ? <NotebookText /> : <Bell />}</span>
     </button>
   );
 }
@@ -237,9 +238,9 @@ function Upcoming(p: PageProps & { paused: boolean; run: Run }) {
         {list.map((u) => {
           const key = `${u.projectId}/${u.routineId}`;
           const ion = p.ions.find((x) => x.ionId === u.projectId);
-          if (u.does === "remind")
+          if (u.does)
             return (
-              <UpcomingReminder key={key} u={u} ion={ion} onOpen={() => p.onOpenChat(`ion:${u.projectId}`)} />
+              <UpcomingTimed key={key} u={u} ion={ion} onOpen={() => p.onOpenChat(`ion:${u.projectId}`)} />
             );
           return <UpcomingRow key={key} u={u} ion={ion} paused={p.paused} act={act} />;
         })}

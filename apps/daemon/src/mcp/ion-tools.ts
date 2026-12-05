@@ -124,17 +124,7 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
   memoryTools(server, ion);
   // A report writes nothing and starts nothing: only the tools that read go in its prompt (Plan 22 Task 4).
   if (scope.report) return;
-  registerIonRoutines(server, {
-    owner: scope.ionId,
-    configFile: d.configFile,
-    projects: () => idsOf(ion),
-    routineProject: scope.routineProject,
-    request: scope.request,
-    hold: d.holdRoutine,
-    authorize: (projectId, request, brief) =>
-      d.checkRoutineBrief?.(scope.ionId, projectId, request, brief) ?? null,
-    created: (schedule) => noteRoutineSaved(d.store, schedule),
-  });
+  routineTools(server, ion);
   threadTool(server, ion);
   usageTool(server, d.usage);
   registerQuestionTool(server, {
@@ -161,6 +151,23 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
     ...(d.yourTools ? { yours: d.yourTools } : {}),
   });
   if (scope.ionId !== "chief") profileTool(server, ion);
+}
+
+function routineTools(server: McpServer, ion: Ion): void {
+  const { scope, d } = ion;
+  const { confirm } = d;
+  registerIonRoutines(server, {
+    owner: scope.ionId,
+    configFile: d.configFile,
+    projects: () => idsOf(ion),
+    routineProject: scope.routineProject,
+    request: scope.request,
+    hold: d.holdRoutine,
+    authorize: (projectId, request, brief) =>
+      d.checkRoutineBrief?.(scope.ionId, projectId, request, brief) ?? null,
+    created: (schedule) => noteRoutineSaved(d.store, schedule),
+    ...(confirm ? { confirmReport: (proposal) => confirm(scope.ionId, proposal) } : {}),
+  });
 }
 
 /**

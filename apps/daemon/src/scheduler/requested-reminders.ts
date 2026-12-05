@@ -9,7 +9,7 @@ export function withIonRoutines(config: UserConfig, entries: IonRoutineEntry[]):
 }
 
 export const localTime = (date: Date) => whenOf(date.toISOString(), date).slice(0, 16);
-export const reminderLabel = (r: IonRoutineEntry) =>
+export const reminderLabel = (r: Pick<IonRoutineEntry, "nextAt" | "repeat">) =>
   r.repeat ? whenLabel(r.repeat) : localTime(new Date(r.nextAt));
 
 /** A slot has distinct durable events for the chat and notification, so retrying a save can't repeat either. */
@@ -58,7 +58,7 @@ export function deliverReminders(store: EventStore, config: UserConfig, now: Dat
   const owners = new Set(config.projects.filter((p) => p.id !== DEFAULT_PROJECT).map((p) => p.id));
   owners.add("chief");
   const pending = reminders.flatMap((r) => {
-    if (!owners.has(r.owner) || Date.parse(r.nextAt) > now.getTime()) return [r];
+    if (r.does !== "remind" || !owners.has(r.owner) || Date.parse(r.nextAt) > now.getTime()) return [r];
     deliver(store, r);
     return r.repeat ? [{ ...r, nextAt: nextRun(r.repeat, now).toISOString() }] : [];
   });
