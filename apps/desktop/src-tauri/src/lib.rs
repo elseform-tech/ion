@@ -4,6 +4,7 @@
 //! the system's folder picker; everything else goes through the daemon's WebSocket API.
 
 mod app_update;
+mod terminal;
 mod update_restart;
 
 use std::path::PathBuf;
@@ -258,6 +259,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(app_update::UpdateState::default())
+        .manage(terminal::TerminalState::default())
         .setup(|app| {
             // The window may open your mcp.json (Settings → Tools → Open config file) and ion's memory folder and
             // its files (Settings → Memory), nothing else.
@@ -284,7 +286,12 @@ pub fn run() {
             start_daemon,
             app_update::check_app_update,
             app_update::install_app_update,
-            app_update::restart_after_update
+            app_update::restart_after_update,
+            terminal::terminal_start,
+            terminal::terminal_read,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_close
         ])
         .run(tauri::generate_context!())
         .expect("ion couldn't open its window");

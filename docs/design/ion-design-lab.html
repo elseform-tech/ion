@@ -152,6 +152,33 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .ttabs .sp{flex:1}
 .panel{overflow:auto;min-height:0}
 .panel[hidden]{display:none}
+.terminal-panel {
+  overflow: hidden;
+}
+
+.worktree-terminal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  padding: 8px;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.worktree-terminal-screen {
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.worktree-terminal-message {
+  grid-row: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
 .fh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-family:var(--mono);font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--win);border-bottom:1px solid var(--line)}
 .fh .sp{flex:1}
 .fh .plus{color:var(--add-ink)} .fh .minus{color:var(--del-ink)}
@@ -1622,7 +1649,7 @@ export function sumLines(lines: Line[]) {
                     <button class="thumb" type="button" data-view="shot"><span data-mock="after"></span><span class="tl">After</span></button>
                     <button class="thumb rec" type="button" data-view="rec"><span data-mock="after"></span><span class="play"><i data-lucide="play"></i></span><span class="tl">0:32</span></button>
                   </div>
-                  <div class="proof"><i data-lucide="shield-check" class="ok"></i><button type="button" data-opentab="term">14/14 tests</button><span>·</span><button type="button" data-view="shot">2 screenshots</button><span>·</span><button type="button" data-view="rec">Recording 0:32</button></div>
+                  <div class="proof"><i data-lucide="shield-check" class="ok"></i><button type="button" data-opentab="terminal">14/14 tests</button><span>·</span><button type="button" data-view="shot">2 screenshots</button><span>·</span><button type="button" data-view="rec">Recording 0:32</button></div>
                   <button class="worker-link" type="button" data-opentab="subagents" data-worker-result="edge-review"><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas>Edge-case review finished<i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
                 </div>
                 <div class="files"><div class="fsum"><span class="fct">15 files changed</span><span class="plus">+241</span><span class="minus">−55</span></div>
@@ -1666,13 +1693,18 @@ export function sumLines(lines: Line[]) {
               <div class="ttabs" role="tablist" aria-label="Panel">
                 <button class="ib" type="button" role="tab" data-tab="preview" title="Preview"><i data-lucide="globe"></i></button>
                 <button class="ib on" type="button" role="tab" data-tab="diff" title="Changes"><i data-lucide="git-compare"></i></button>
-                <button class="ib" type="button" role="tab" data-tab="term" title="Terminal"><i data-lucide="square-terminal"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="files" title="Files and media"><i data-lucide="folder-tree"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="tasks" title="Tasks"><i data-lucide="cpu"></i></button>
+                <button class="ib" type="button" role="tab" data-tab="terminal" aria-label="Terminal" title="Terminal"><i data-lucide="square-terminal"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="subagents" title="Subagents" aria-label="Subagents" aria-controls="worker-panel"><i data-lucide="bot"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="view" title="Viewer"><i data-lucide="eye"></i></button>
               </div>
               <div class="panel" data-panel="view" hidden id="vPanel"></div>
+              <div class="panel terminal-panel" data-panel="terminal" hidden><div class="worktree-terminal"><pre class="worktree-terminal-screen">storefront % pnpm test totals
+
+✓ 14 tests passed
+
+storefront % ▋</pre></div></div>
               <div class="panel" data-panel="preview" hidden><div class="browser">
                 <div class="url"><i data-lucide="rotate-cw"></i>localhost:5173/checkout</div>
                 <div class="pv"><h5>Order summary</h5>
@@ -1699,16 +1731,6 @@ export function sumLines(lines: Line[]) {
                 <div class="ln add"><span class="n">90</span><span class="s">+</span><span>    .toBe(18866);</span></div>
                 <div class="ln add"><span class="n">91</span><span class="s">+</span><span>});</span></div>
               </div></div>
-              <div class="panel" data-panel="term" hidden>
-<div class="term"><span class="dim">~/storefront</span> $ pnpm test totals
-
- <span class="ok">✓</span> src/cart/totals.test.ts (14)
-
- Tests  <span class="ok">14 passed</span> (14)
-  Time  <span class="dim">812ms</span>
-
-<span class="dim">~/storefront</span> $ ▍</div>
-              </div>
               <div class="panel" data-panel="tasks" hidden><div class="tasks"><div class="task"><div class="tc">pnpm vite --port 5173</div><div class="tm"><span class="chip mono">PID 48211</span><span class="chip mono">:5173</span><span class="te">12:04</span></div><button class="ib" type="button" title="Stop"><i data-lucide="square"></i></button></div><div class="task"><div class="tc">node e2e/server.js</div><div class="tw">~/storefront-e2e</div><div class="tm"><span class="chip mono">PID 48377</span><span class="chip mono">:4000</span><span class="te">03:41</span></div><button class="ib" type="button" title="Stop"><i data-lucide="square"></i></button></div></div></div>
               <div class="panel worker-list" id="worker-panel" role="tabpanel" aria-label="Subagents" data-panel="subagents" hidden>
                 <div class="worker-head"><h3>Subagents</h3><small>1 running</small></div>
