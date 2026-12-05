@@ -1,0 +1,16 @@
+Linux cloud checkout based on f5bfb60, Node 24.22.3, pnpm 10.34.9.
+Synthetic plugin. No provider session.
+
+$ pnpm exec turbo run build --filter='@ion/daemon...' --concurrency=2
+Tasks:    10 successful, 10 total
+
+$ pnpm exec vitest run apps/daemon/src/skills/plugin-skills.test.ts apps/daemon/src/skills/commands.test.ts apps/daemon/src/skills/picks.test.ts --reporter=verbose
+
+Output excerpt
+ ✓ installed plugin commands in worker chats > claude-code does not get the command in its run folder or prompt picks
+ ✓ installed plugin commands in worker chats > grok-build does not get the command in its run folder or prompt picks
+ ✓ installed plugin commands in worker chats > opencode does not get the command in its run folder or prompt picks
+ ✓ installed plugin commands in worker chats > codex does not get the command in its run folder or prompt picks
+
+ Test Files  3 passed (3)
+      Tests  28 passed (28)
