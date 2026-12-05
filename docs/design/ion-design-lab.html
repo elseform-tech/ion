@@ -3524,7 +3524,7 @@ document.addEventListener('click',e=>{
 });
 const IONS={
   lead:{name:'ion',role:'All projects',bot:'ion',state:'idle',last:'4 need you across 3 projects',harness:null,proj:'*',when:'Always on',
-    routines:[RT('Daily briefing','Every day 8:30','Tomorrow 8:30',{report:true,repeat:'Daily',at:'08:30',instr:'Summarize what needs me, what merged and what failed, per project.'}),RT('Reconcile the refund ledger','Every Monday 9:15','Mon 9:15',{remind:true,repeat:'Every Monday',at:'09:15'})],stats:{runs:41,ok:37,prs:9,cost:'$14.80'},
+    routines:[RT('Friday project report','Every Friday 16:00','Friday 16:00',{report:true,repeat:'Every Friday',at:'16:00',instr:'Report on open blockers and verified releases.'}),RT('Reconcile the refund ledger','Every Monday 9:15','Mon 9:15',{remind:true,repeat:'Every Monday',at:'09:15'})],stats:{runs:41,ok:37,prs:9,cost:'$14.80'},
     msgs:[
       {f:'i',t:'Morning. 4 things need you across 3 projects. They’re pinned above, most urgent first.',meta:'deep',work:'brief'},
       {sugg:'friday'},{sugg:'tw4'},
@@ -3542,7 +3542,7 @@ const IONS={
       {routineAdded:{k:'storefront',ri:1}},
       {f:'u',t:'Do the same CI triage on payments-api.'},
       {routineAdded:{k:'payments-api',ri:1}},
-      {f:'i',t:'Report: Daily briefing\n\nTwo projects have questions waiting for you. The storefront checks passed.'}]},
+      {f:'i',t:'The storefront checkout tests passed. Finance still needs to approve the refund export. I’d settle that before releasing.'}]},
   storefront:{name:'storefront',color:PAL.Orange,harness:'claude',proj:'storefront',state:'waiting',last:'Needs the staging login',stats:{runs:18,ok:15,prs:4,cost:'$5.10'},
     routines:[RT('Review chat failures','When a chat fails','When a chat fails',{event:true,h:'grok',effort:'medium',instr:'Summarize why the storefront chat failed.'}),
               RT('Dependency update','Mondays 9:00','Mon 9:00',{h:'codex',effort:'low',isNew:1,instr:'Update minor and patch versions; open a PR if tests pass.'}),
@@ -4213,10 +4213,10 @@ function renderNotif(){
   el.innerHTML=`<div><h4>How loud</h4><div class="group">
       ${row('bell-ring','Urgent','','<span class="chip">Notify and pin</span>')}
       ${row('pin','Needs you','','<span class="chip">Pin</span>')}
-      ${row('inbox','Updates','','<span class="chip">Briefing</span>')}
+      ${row('inbox','Updates','','<span class="chip">Per project</span>')}
     </div></div>
     <div><h4>Timing</h4><div class="group">
-      ${row('sunrise','Daily briefing','',`<div class="acts2"><input class="fin time" type="time" value="08:30" aria-label="Briefing time"><button type="button" class="sw on" role="switch" aria-checked="true" aria-label="Daily briefing"></button></div>`)}
+      ${row('sunrise','Daily briefing','',`<div class="acts2"><input class="fin time" type="time" value="08:30" aria-label="Briefing time"><button type="button" class="sw" role="switch" aria-checked="false" aria-label="Daily briefing"></button></div>`)}
       ${row('moon','Quiet hours','',`<div class="acts2"><input class="fin time" type="time" value="22:00" aria-label="Quiet from"><span class="dash">–</span><input class="fin time" type="time" value="08:00" aria-label="Quiet until"><button type="button" class="sw on" role="switch" aria-checked="true" aria-label="Quiet hours"></button></div>`)}
     </div></div>
     <div><h4>Per project</h4><div class="group">

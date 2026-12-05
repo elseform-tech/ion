@@ -3,6 +3,7 @@ import { EV, nextRun, oneTimeOf, plainText, routineTriggerOf, stripControl, time
 import { dreamLines } from "../memory/dream.js";
 import type { MemoryFiles } from "../memory/index.js";
 import { chiefSuggestions, chiefTodos, dayLabel, sharedIds } from "../memory/todos.js";
+import { ionMemory, type IonMemory } from "../memory/switch.js";
 import type { Db, EventStore } from "../store/index.js";
 import type { MemoryRow } from "../views/memory.js";
 import { chatsView } from "../views/chats.js";
@@ -49,24 +50,6 @@ function inProject(projects: Map<string, ProjectEntry>, projectId: string | null
 const readable = (projects: Map<string, ProjectEntry>, projectId: string | null) =>
   !projectId || projectId === DEFAULT_PROJECT || projects.has(projectId);
 
-/** Your chats (and ion's threads) that finished since `since`, by project: "Finished in Storefront: “A” and “B”." */
-function finished(
-  d: { store: EventStore; db: Db },
-  projects: Map<string, ProjectEntry>,
-  since: string,
-): string[] {
-  const chats = new Map(chatsView.list(d.db).map((c) => [c.chatId, c]));
-  const byProject = new Map<string, Set<string>>();
-  for (const e of d.store.read({ since, types: [EV.runFinished] })) {
-    const chat = e.chatId ? chats.get(e.chatId) : undefined;
-    if (!chat || (e.data as { status: string }).status !== "done") continue;
-    if (!readable(projects, chat.projectId)) continue;
-    const where = inProject(projects, chat.projectId);
-    byProject.set(where, (byProject.get(where) ?? new Set()).add(quoted(chat.title)));
-  }
-  return [...byProject].map(([where, titles]) => sentence(`Finished${where}: ${listed([...titles])}`));
-}
-
 /** What needs you now: "2 things need you: “A” and “B”." */
 function needing(db: Db, projects: Map<string, ProjectEntry>): string[] {
   const open = needsView.open(db).filter((n) => readable(projects, n.projectId));
@@ -111,14 +94,15 @@ function todoLines(todos: MemoryRow[], today: string): string[] {
   ];
 }
 
-type BriefingDeps = { store: EventStore; db: Db; memory?: MemoryFiles };
+export type BriefingWriter = (facts: string) => Promise<{ text: string; turnId?: string }>;
+type BriefingDeps = { store: EventStore; db: Db; memory?: MemoryFiles; writeBriefing?: BriefingWriter };
 
 /**
  * What an ion wrote since `since` that chats would see, still waiting for your Keep (final review, 2026-11-22):
  * "Suggested by ion: “A” and “B” — keep them in Memory."
  */
-function suggestedLines(memory: MemoryFiles, c: UserConfig, since: string): string[] {
-  const waiting = chiefSuggestions(memory, sharedIds(c)).filter(
+function suggestedLines(memory: MemoryFiles, scope: IonMemory, since: string): string[] {
+  const waiting = chiefSuggestions(memory, scope.projects, scope.you).filter(
     (r) => r.suggested?.startsWith("_") && r.updatedAt >= since,
   );
   if (!waiting.length) return [];
@@ -126,40 +110,101 @@ function suggestedLines(memory: MemoryFiles, c: UserConfig, since: string): stri
   return [`Suggested by ion: ${listed(waiting.map((r) => quoted(r.name)))} — keep ${it} in Memory.`];
 }
 
-/** The briefing's words: plain sentences, no headings; "" when there's nothing to say. To-dos lead. */
+/** Recent setbacks and successful runs with a concrete change or check. The chief can inspect these chats. */
+function recentWork(d: BriefingDeps, projects: Map<string, ProjectEntry>, since: string): string[] {
+  const finishes = d.store.read({ since, types: [EV.runFinished], newest: true, limit: 60 }).reverse();
+  if (!finishes.length) return [];
+  const chats = new Map(
+    chatsView
+      .list(d.db)
+      .filter((chat) => !chat.archived && readable(projects, chat.projectId))
+      .map((chat) => [chat.chatId, chat]),
+  );
+  const items = new Map<string, string>();
+  for (const e of finishes) {
+    const chat = e.chatId && chats.get(e.chatId);
+    const status = (e.data as { status: string }).status;
+    if (!chat || !e.runId || items.has(chat.chatId) || chat.lastRunStatus !== status) continue;
+    const important =
+      status === "failed" ||
+      status === "capped" ||
+      (status === "done" &&
+        d.store.read({ runId: e.runId, types: [EV.fileChanged, EV.checksFinished], limit: 1 }).length);
+    if (!important) continue;
+    items.set(
+      chat.chatId,
+      `Recent work${inProject(projects, chat.projectId)}: chat ${chat.chatId}, run ${status}.`,
+    );
+    if (items.size === 8) break;
+  }
+  return [...items.values()];
+}
+
+/** The same project and memory scopes used by chief's live conversation. */
+export function briefingScope(c: UserConfig) {
+  const projects = sharedIds(c).sort();
+  return { projects, memory: ionMemory(c, projects, false) };
+}
+
+/** Bounded records for chief to interpret. */
 function briefingText(d: BriefingDeps, c: UserConfig, since: string, now: Date): string {
   const projects = shared(c);
-  const todos = d.memory ? todoLines(chiefTodos(d.memory, sharedIds(c)), dayOf(now)) : [];
+  const allowed = briefingScope(c);
+  const scope = allowed.memory ?? { you: true, projects: allowed.projects };
+  const todos = d.memory ? todoLines(chiefTodos(d.memory, scope.projects, scope.you), dayOf(now)) : [];
+  const dream =
+    !allowed.memory && allowed.projects.length === c.projects.length ? dreamLines(d.store, since) : [];
   return [
     ...todos,
-    ...(d.memory ? suggestedLines(d.memory, c, since) : []),
-    ...dreamLines(d.store, since),
-    ...finished(d, projects, since),
+    ...(d.memory ? suggestedLines(d.memory, scope, since) : []),
+    ...dream,
     ...needing(d.db, projects),
     ...routinesToday(c, projects, now),
+    ...recentWork(d, projects, since),
   ].join("\n");
 }
 
-/**
- * ion chief's daily briefing, once its time came today: "posted" (now, or earlier today: `briefing.posted` keeps
- * that across a restart), "nothing" to say today, or "waiting" (not yet its time, or it's off). It names your open
- * to-dos (due today and overdue first), what finished since the last briefing (a day back at most), what needs you,
- * and today's routines.
- */
-export function briefIfDue(d: BriefingDeps, c: UserConfig, now: Date): "posted" | "nothing" | "waiting" {
+/** Starts one read-only synthesis when today's slot is due and has material. */
+export function briefIfDue(
+  d: BriefingDeps,
+  c: UserConfig,
+  now: Date,
+  state: { stillCurrent: () => boolean; retry: () => void },
+): "settled" | "waiting" {
   const b = c.notifications.briefing;
   if (!b.on || now < onDay(now, b.at)) return "waiting";
   const day = dayOf(now);
-  const posts = d.store.read({ types: [EV.briefingPosted] });
-  if (posts.some((e) => (e.data as { day: string }).day === day)) return "posted";
-  // A day back at most: after a week away, the first briefing doesn't name the whole week.
+  const posts = d.store.read({ types: [EV.briefingPosted], limit: 1, newest: true });
+  const last = posts[0];
+  if ((last?.data as { day: string } | undefined)?.day === day) return "settled";
   const dayBack = new Date(now.getTime() - DAY_MS).toISOString();
-  const last = posts.at(-1)?.ts;
-  const since = last && last > dayBack ? last : dayBack;
-  const text = briefingText(d, c, since, now);
-  if (!text) return "nothing";
-  // Recorded first: a crash between the two loses a briefing rather than posting it twice.
-  d.store.append({ chatId: null, runId: null, origin: "daemon", type: EV.briefingPosted, data: { day } });
-  d.store.append({ chatId: CHIEF, runId: null, origin: "daemon", type: EV.ionSaid, data: { text } });
-  return "posted";
+  const since = last && last.ts > dayBack ? last.ts : dayBack;
+  const facts = briefingText(d, c, since, now);
+  if (!facts) {
+    postBriefing(d.store, day, "Nothing needs your attention today.");
+    return "settled";
+  }
+  if (!d.writeBriefing) return "settled";
+  void d
+    .writeBriefing(facts)
+    .then((draft) => {
+      if (!draft.text.trim() || !state.stillCurrent() || dayOf(new Date()) !== day) return;
+      postBriefing(d.store, day, draft.text, draft.turnId);
+    })
+    .catch((error: unknown) => {
+      console.warn("ion couldn't write the daily briefing:", error);
+      if (dayOf(new Date()) === day && state.stillCurrent()) state.retry();
+    });
+  return "settled";
+}
+
+function postBriefing(store: EventStore, day: string, text: string, turnId?: string): void {
+  store.append({ chatId: null, runId: null, origin: "daemon", type: EV.briefingPosted, data: { day } });
+  store.append({
+    chatId: CHIEF,
+    runId: turnId ?? null,
+    origin: "daemon",
+    type: EV.ionSaid,
+    data: { text },
+  });
 }

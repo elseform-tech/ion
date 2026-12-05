@@ -738,7 +738,7 @@ setTimeout(() => {}, 300_000);
       for (const c of ["prefer [options] [ids...]", "check-judge <id>"]) expect(agents).toContain(c);
       expect((await ion("projects", "--help")).out).toContain("agent [options] <id> [agent]");
       const said = async (...a: string[]) => (await ion(...a)).out;
-      expect(await said("settings", "briefing")).toBe("Briefing: 08:30");
+      expect(await said("settings", "briefing")).toBe("Briefing: off");
       expect(await said("settings", "briefing", "07:45")).toBe("Briefing: 07:45");
       expect(await said("settings", "briefing", "off")).toBe("Briefing: off");
       expect(await said("settings", "quiet", "23:00-07:00")).toBe("Quiet hours: 23:00–07:00");

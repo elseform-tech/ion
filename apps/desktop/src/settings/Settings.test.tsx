@@ -551,7 +551,7 @@ describe("Settings, reviewed", () => {
 describe("advanced things appear when they matter", () => {
   const fresh: ProjectInfo[] = [{ id: "shop", name: "Shop", path: "/p/shop", starred: false }];
   const notifications = {
-    briefing: { on: true, at: "08:30" },
+    briefing: { on: false, at: "08:30" },
     quiet: { on: true, from: "22:00", to: "08:00" },
     projects: { shop: "needs" as const },
   };

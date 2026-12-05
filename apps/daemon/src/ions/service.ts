@@ -13,7 +13,13 @@ import { Confirms } from "./confirms.js";
 import { pickLines, picksOf } from "./turn-picks.js";
 import { tracesTo } from "./trace.js";
 import { refusedPick, type RouteWorker, signedInPick, workerChoice } from "./project.js";
-import { capReport, plainReport, reportPrompt, scheduledReportPrompt } from "./report-text.js";
+import {
+  briefingPrompt,
+  capReport,
+  plainReport,
+  reportPrompt,
+  scheduledReportPrompt,
+} from "./report-text.js";
 import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
 
 type Ask = (
@@ -435,16 +441,30 @@ export class Ions {
 
   /** A user-scheduled summary uses the same read-only turn as an ion's report on a finished chat. */
   async scheduledReport(ionId: string, topic: string): Promise<{ why?: string }> {
-    const r = await this.d.turns
-      .turn(ionId, scheduledReportPrompt(topic), { noThreads: true })
-      .catch(() => null);
-    const text = r?.reply.trim() && !r.ionLine ? capReport(r.reply) : "";
+    const { text, turnId } = await this.draftReport(ionId, scheduledReportPrompt(topic));
     const why = text ? undefined : "Couldn't write the scheduled report";
-    this.say(ionId, why ? `${why}: ${topic}` : `Report: ${topic}\n\n${text}`, undefined, {
-      turnId: r?.turnId,
-    });
+    this.say(ionId, why ? `${why}: ${topic}` : `Report: ${topic}\n\n${text}`, undefined, { turnId });
     this.ended(ionId);
     return why ? { why } : {};
+  }
+
+  async writeBriefing(facts: string): Promise<{ text: string; turnId?: string }> {
+    try {
+      const result = await this.draftReport("chief", briefingPrompt(facts));
+      if (result.unavailable) throw new Error("Chief did not receive a reply");
+      return result;
+    } finally {
+      this.ended("chief");
+    }
+  }
+
+  private async draftReport(ionId: string, prompt: string) {
+    const r = await this.d.turns.turn(ionId, prompt, { noThreads: true }).catch(() => null);
+    return {
+      text: r?.reply.trim() && !r.ionLine ? capReport(r.reply) : "",
+      turnId: r?.turnId,
+      unavailable: !r || r.ionLine === "no-agent" || r.ionLine === "late",
+    };
   }
 
   /**

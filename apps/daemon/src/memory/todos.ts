@@ -27,14 +27,14 @@ export const sharedIds = (c: UserConfig) =>
   c.projects.filter((p) => p.shareWithIon !== false).map((p) => p.id);
 
 /** Open to-dos ion chief may see: yours and those of the projects shared with it. */
-export function chiefTodos(memory: MemoryFiles, projects: string[]): MemoryRow[] {
-  const m = new ScopedMemory(memory, { kind: "ion", ionId: "chief", projects });
+export function chiefTodos(memory: MemoryFiles, projects: string[], you = true): MemoryRow[] {
+  const m = new ScopedMemory(memory, { kind: "ion", ionId: "chief", projects, you: you ? undefined : false });
   return m.index({ type: "todo", status: "open", limit: ALL });
 }
 
 /** Suggestions ion chief may see (yours and the shared projects'), each waiting for your Keep. */
-export function chiefSuggestions(memory: MemoryFiles, projects: string[]): MemoryRow[] {
-  const m = new ScopedMemory(memory, { kind: "ion", ionId: "chief", projects });
+export function chiefSuggestions(memory: MemoryFiles, projects: string[], you = true): MemoryRow[] {
+  const m = new ScopedMemory(memory, { kind: "ion", ionId: "chief", projects, you: you ? undefined : false });
   return m.index({ limit: ALL }).filter((r) => r.suggested);
 }
 

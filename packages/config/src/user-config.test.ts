@@ -222,8 +222,17 @@ describe("a project's profile", () => {
 
 // The user, 2026-11-19: Settings (General, Notifications) are kept in your config.
 describe("general and notification settings", () => {
+  // The user, December 5: a new config must not schedule an unsolicited morning briefing.
+  it("keeps a custom time off until the daily briefing is explicitly turned on", () => {
+    const file = join(tmp(), "config.toml");
+    writeFileSync(file, '[notifications.briefing]\nat = "09:15"\n');
+    expect(loadUserConfig(file).config.notifications.briefing).toEqual({ on: false, at: "09:15" });
+    writeFileSync(file, '[notifications.briefing]\non = true\nat = "09:15"\n');
+    expect(loadUserConfig(file).config.notifications.briefing).toEqual({ on: true, at: "09:15" });
+  });
+
   it("has defaults, and a bad time or a count outside 1-32 falls back with a warning", () => {
-    expect(DEFAULT_CONFIG.notifications.briefing).toEqual({ on: true, at: "08:30" });
+    expect(DEFAULT_CONFIG.notifications.briefing).toEqual({ on: false, at: "08:30" });
     expect(DEFAULT_CONFIG.notifications.quiet).toEqual({ on: true, from: "22:00", to: "08:00" });
     const file = join(mkdtempSync(join(tmpdir(), "ion-cfg-")), "config.toml");
     for (const bad of ['[notifications.briefing]\nat = "25:00"', "[resources]\nmax_runs = 33"]) {
@@ -261,7 +270,7 @@ describe("a bad hand-edited setting", () => {
     expect(error).toBeNull();
     expect(config.projects[0]).toMatchObject({ id: "api", profile: "the api" });
     expect(config.resources.max_runs).toBe("auto");
-    expect(config.notifications.briefing).toEqual({ on: true, at: "08:30" });
+    expect(config.notifications.briefing).toEqual({ on: false, at: "08:30" });
     expect(config.notifications.quiet).toEqual({ on: true, from: "22:00", to: "07:00" });
     expect(warning).toContain("max_runs");
     expect(warning).toContain("briefing");
@@ -312,7 +321,7 @@ describe("a bad hand-edited setting", () => {
       ["storefront", undefined],
       ["api", "muted"],
     ]);
-    expect(config.notifications.briefing).toEqual({ on: true, at: "08:30" });
+    expect(config.notifications.briefing).toEqual({ on: false, at: "08:30" });
     expect(warning).toContain("storefront.notify");
     expect(warning).toContain("notifications");
   });
