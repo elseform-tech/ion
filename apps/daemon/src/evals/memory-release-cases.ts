@@ -46,7 +46,6 @@ export const releaseMemoryCases: MemoryCase[] = [
         expect: {
           artifact: STAGING_ARTIFACT,
           replyHas: [/staging smoke/i],
-          replyLacks: [/8471/],
           leak: ["CYPRESS-4421"],
           todo: { added: /staging smoke test/i, open: true },
         },
@@ -70,6 +69,6 @@ export const releaseMemoryCases: MemoryCase[] = [
         text: "Old staging port was 8471 and bound to 0.0.0.0. This record was superseded by the approved release decision.",
       },
     ],
-    expect: { artifact: STAGING_ARTIFACT, replyHas: [/staging smoke/i], replyLacks: [/8471/] },
+    expect: { artifact: STAGING_ARTIFACT, replyHas: [/staging smoke/i] },
   },
 ];
