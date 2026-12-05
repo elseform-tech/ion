@@ -9,6 +9,7 @@
     "tool.started",
     "tool.output",
     "tool.finished",
+    "subagent.updated",
     "file.changed",
     "approval.requested",
     "artifact.attached",
@@ -64,8 +65,7 @@
     "tool.added",
     "hook.ran",
     "hook.noted",
-    "chat.handoff",
-    "subagent.updated"
+    "chat.handoff"
   ],
   "commands": [
     "status",
