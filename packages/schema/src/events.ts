@@ -20,6 +20,7 @@ export const ADAPTER_EVENT_TYPES = [
   "tool.started",
   "tool.output",
   "tool.finished",
+  "subagent.updated",
   "file.changed",
   "approval.requested",
   "artifact.attached",
@@ -76,7 +77,6 @@ export const DAEMON_EVENT_TYPES = [
   "hook.ran",
   "hook.noted",
   "chat.handoff",
-  "subagent.updated",
 ] as const;
 
 export const EVENT_TYPES = [...ADAPTER_EVENT_TYPES, ...DAEMON_EVENT_TYPES] as const;

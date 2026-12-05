@@ -109,6 +109,11 @@ The start records its name, task, and agent. A model update comes from the child
 records its status and any findings or reason, with an optional receipt to fold the matching tool output into the
 chat's Subagents shortcut. Replay marks a child whose outcome is missing when the parent ends as stopped.
 
+Adapters also emit `subagent.updated` for native subagents where the agent supplies a recognizable lifecycle.
+The start can carry its native tool call ID. The chat folds only the matching tool step in the same parent run.
+A native subagent with no terminal frame is shown as unknown when its parent ends. The model comes from
+the child's reported metadata when available.
+
 
 ## Adapter interface
 

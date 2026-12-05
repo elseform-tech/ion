@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Square, Spinner, type LucideIcon } from "@ion/design-system";
+import { CircleCheck, CircleHelp, CircleX, Square, Spinner, type LucideIcon } from "@ion/design-system";
 import type { HarnessInfo } from "@ion/schema";
 import { memo, useEffect, useRef, useState } from "react";
 import { Markdown } from "./Message.js";
@@ -30,9 +30,15 @@ const SHAPES = [
   [0, 4, 6, 6, 8, 10, 12, 14, 14, 14, 14, 12, 10, 8],
 ] as const;
 
-type Activity = Exclude<SubagentRun["status"], "running"> | NonNullable<SubagentRun["activity"]> | "starting";
-const activityOf = (w: SubagentRun): Activity =>
-  w.status === "running" ? (w.activity ?? "starting") : w.status;
+type Activity =
+  | Exclude<SubagentRun["status"], "running">
+  | NonNullable<SubagentRun["activity"]>
+  | "starting"
+  | "running";
+function activityOf(w: SubagentRun): Activity {
+  if (w.status !== "running") return w.status;
+  return w.activity ?? (w.native ? "running" : "starting");
+}
 
 /** Use every shape before rotating colors, with the same appearance everywhere a run is shown. */
 const WorkerFace = memo(function WorkerFace({ avatar, activity }: { avatar: number; activity: Activity }) {
@@ -63,12 +69,14 @@ const WorkerFace = memo(function WorkerFace({ avatar, activity }: { avatar: numb
 
 const STATUS: Record<Activity, { label: string; icon: LucideIcon | null }> = {
   starting: { label: "Starting", icon: null },
+  running: { label: "Running", icon: null },
   thinking: { label: "Thinking", icon: null },
   working: { label: "Working", icon: null },
   replying: { label: "Replying", icon: null },
   done: { label: "Done", icon: CircleCheck },
   failed: { label: "Failed", icon: CircleX },
   interrupted: { label: "Stopped", icon: Square },
+  unknown: { label: "Unknown", icon: CircleHelp },
 };
 
 export function SubagentAvatars(p: {
@@ -149,6 +157,7 @@ function WorkerDetails({ worker: w }: { worker: SubagentRun }) {
       )}
       {w.reason && <p className="worker-meta">{w.reason}</p>}
       <small>
+        {w.status === "unknown" && "Observed for "}
         <Elapsed started={w.started} ended={w.ended} />
       </small>
     </div>
