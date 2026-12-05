@@ -157,11 +157,14 @@ describe("the daily briefing", () => {
     expect(posted()).toEqual(["2026-11-19", "2026-11-20"]);
   });
 
-  it("no briefing on a day with nothing to say", async () => {
+  // December 5 feedback: when the briefing is enabled, a quiet day should still have a human answer.
+  it("posts one conversational line on a quiet day, even across a restart", async () => {
     boot();
     await until(at(19, 12));
-    expect(briefings()).toEqual([]);
-    expect(posted()).toEqual([]);
+    restart();
+    await until(at(19, 14));
+    expect(briefings()).toEqual(["Nothing needs your attention today."]);
+    expect(posted()).toEqual(["2026-11-19"]);
   });
 
   // A quiet day never invokes the writer. With a question waiting, the next day sends its facts to chief.
@@ -169,13 +172,13 @@ describe("the daily briefing", () => {
     const write = vi.fn(async (facts: string) => ({ text: facts }));
     boot(undefined, write);
     await until(at(19, 12));
-    expect(briefings()).toEqual([]);
+    expect(briefings()).toEqual(["Nothing needs your attention today."]);
     expect(write).not.toHaveBeenCalled();
     chat("c1", "Preview");
     need("c1", "Approve the preview?");
     await until(at(20, 8, 31));
-    expect(briefings()).toHaveLength(1);
-    expect(briefings()[0]).toContain("Approve the preview?");
+    expect(briefings()).toHaveLength(2);
+    expect(briefings()[1]).toContain("Approve the preview?");
     expect(write).toHaveBeenCalledOnce();
   });
 
@@ -203,7 +206,7 @@ describe("the daily briefing", () => {
     const write = vi.fn().mockRejectedValue(new Error("provider unavailable"));
     boot(undefined, write);
     await until(at(19, 9));
-    expect(write).toHaveBeenCalledOnce();
+    expect(write).toHaveBeenCalledTimes(2);
     expect(briefings()).toEqual([]);
   });
 
@@ -218,6 +221,23 @@ describe("the daily briefing", () => {
     );
     expect(write.mock.calls.flat().join(" ")).not.toContain("Check the Android cart");
     expect(briefings()).toEqual(["Verify checkout on Android before release."]);
+  });
+
+  // December 5 cold startup: the briefing's first turn can fail before the configured agent is ready.
+  it("retries a transient writer failure once at the next look", async () => {
+    chat("c1", "Preview");
+    need("c1", "Approve the preview?");
+    const write = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Agent unavailable"))
+      .mockResolvedValue({ text: "Approve the preview before release." });
+    boot(undefined, write);
+    await until(at(19, 8, 30));
+    expect(briefings()).toEqual([]);
+    await until(at(19, 8, 35));
+    expect(briefings()).toEqual(["Approve the preview before release."]);
+    await until(at(19, 10));
+    expect(write).toHaveBeenCalledTimes(2);
   });
 
   // Review Focus 2: a restart after the briefing went never posts it again that day.
@@ -251,15 +271,15 @@ describe("the briefing's ticks", () => {
 });
 
 // The user, December 5: routine reports and direct requests can summarize work. The briefing never lists finished chats.
-it("posts nothing when only worker chats finished, even with the briefing on", async () => {
+it("keeps a quiet briefing clear of incidental worker titles", async () => {
   chat("c1", "Use the native Agent tool with the general-purpose subagent");
   chat("c2", "Use the native spawn_subagent tool with a reviewer");
   finished("c1");
   finished("c2");
   boot();
   await until(at(19, 8, 31));
-  expect(briefings()).toEqual([]);
-  expect(posted()).toEqual([]);
+  expect(briefings()).toEqual(["Nothing needs your attention today."]);
+  expect(posted()).toEqual(["2026-11-19"]);
 });
 
 describe("the briefing's to-dos", () => {
@@ -329,7 +349,7 @@ describe("the briefing's suggestions", () => {
     await until(at(19, 8, 30));
     expect(briefings()).toEqual(["Suggested by ion: “Spaces” — keep it in Memory."]);
     await until(at(20, 8, 30));
-    expect(briefings()).toHaveLength(1);
+    expect(briefings().at(-1)).toBe("Nothing needs your attention today.");
   });
 });
 
@@ -357,6 +377,6 @@ describe("the briefing after a dream", () => {
     ]);
     // Said once: the next day's briefing has nothing new to say.
     await until(at(20, 8, 30));
-    expect(briefings()).toHaveLength(1);
+    expect(briefings().at(-1)).toBe("Nothing needs your attention today.");
   });
 });

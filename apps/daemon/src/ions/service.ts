@@ -451,7 +451,8 @@ export class Ions {
   async writeBriefing(facts: string): Promise<{ text: string; turnId?: string }> {
     try {
       const result = await this.draftReport("chief", briefingPrompt(facts));
-      return result.text === "NO_BRIEFING" ? { text: "" } : result;
+      if (result.unavailable) throw new Error("Chief did not receive a reply");
+      return result;
     } finally {
       this.ended("chief");
     }
@@ -459,7 +460,11 @@ export class Ions {
 
   private async draftReport(ionId: string, prompt: string) {
     const r = await this.d.turns.turn(ionId, prompt, { noThreads: true }).catch(() => null);
-    return { text: r?.reply.trim() && !r.ionLine ? capReport(r.reply) : "", turnId: r?.turnId };
+    return {
+      text: r?.reply.trim() && !r.ionLine ? capReport(r.reply) : "",
+      turnId: r?.turnId,
+      unavailable: !r || r.ionLine === "no-agent" || r.ionLine === "late",
+    };
   }
 
   /**

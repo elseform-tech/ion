@@ -152,6 +152,7 @@ export class Notifier {
   private off: (() => void) | undefined;
   /** The day the briefing is settled (posted, or nothing to say): ticks don't look again that day. */
   private looked: string | null = null;
+  private retriedBriefing: string | null = null;
   /** The end of the last quiet window whose summary is settled (sent, or nothing held): ticks don't look again. */
   private summarized: string | null = null;
   /** When this notifier started: a window that ended after it may be summed up late (the computer slept). */
@@ -246,7 +247,13 @@ export class Notifier {
         sharedIds(current).sort().join("\0") === sharedIds(c).sort().join("\0")
       );
     };
-    if (briefIfDue(this.d, c, now, stillCurrent) !== "waiting") this.looked = day;
+    const retry = () => {
+      if (this.looked === day && this.retriedBriefing !== day) {
+        this.retriedBriefing = day;
+        this.looked = null;
+      }
+    };
+    if (briefIfDue(this.d, c, now, { stillCurrent, retry }) !== "waiting") this.looked = day;
   }
 
   private later(ms: number): void {

@@ -158,7 +158,7 @@ export function briefIfDue(
   d: BriefingDeps,
   c: UserConfig,
   now: Date,
-  stillCurrent: () => boolean,
+  state: { stillCurrent: () => boolean; retry: () => void },
 ): "settled" | "waiting" {
   const b = c.notifications.briefing;
   if (!b.on || now < onDay(now, b.at)) return "waiting";
@@ -169,20 +169,31 @@ export function briefIfDue(
   const dayBack = new Date(now.getTime() - DAY_MS).toISOString();
   const since = last && last.ts > dayBack ? last.ts : dayBack;
   const facts = briefingText(d, c, since, now);
-  if (!facts || !d.writeBriefing) return "settled";
+  if (!facts) {
+    postBriefing(d.store, day, "Nothing needs your attention today.");
+    return "settled";
+  }
+  if (!d.writeBriefing) return "settled";
   void d
     .writeBriefing(facts)
-    .then(({ text, turnId }) => {
-      if (!text.trim() || !stillCurrent() || dayOf(new Date()) !== day) return;
-      d.store.append({ chatId: null, runId: null, origin: "daemon", type: EV.briefingPosted, data: { day } });
-      d.store.append({
-        chatId: CHIEF,
-        runId: turnId ?? null,
-        origin: "daemon",
-        type: EV.ionSaid,
-        data: { text },
-      });
+    .then((draft) => {
+      if (!draft.text.trim() || !state.stillCurrent() || dayOf(new Date()) !== day) return;
+      postBriefing(d.store, day, draft.text, draft.turnId);
     })
-    .catch((error: unknown) => console.warn("ion couldn't write the daily briefing:", error));
+    .catch((error: unknown) => {
+      console.warn("ion couldn't write the daily briefing:", error);
+      if (dayOf(new Date()) === day && state.stillCurrent()) state.retry();
+    });
   return "settled";
+}
+
+function postBriefing(store: EventStore, day: string, text: string, turnId?: string): void {
+  store.append({ chatId: null, runId: null, origin: "daemon", type: EV.briefingPosted, data: { day } });
+  store.append({
+    chatId: CHIEF,
+    runId: turnId ?? null,
+    origin: "daemon",
+    type: EV.ionSaid,
+    data: { text },
+  });
 }
