@@ -93,7 +93,7 @@ describe("General and notification settings", () => {
     expect(first).toMatchObject({
       maxRuns: "auto",
       notifications: {
-        briefing: { on: true, at: "08:30" },
+        briefing: { on: false, at: "08:30" },
         quiet: { on: true, from: "22:00", to: "08:00" },
       },
     });

@@ -190,8 +190,8 @@ const UserConfigSchema = z.looseObject({
     .default({ max_runs: "auto" }),
   notifications: z
     .looseObject({
-      /** One message from ion chief a day: what finished, what needs you. */
-      briefing: z.looseObject({ on: z.boolean().default(true), at: Clock.default("08:30") }).prefault({}),
+      /** Optional daily message from ion chief about questions, to-dos, and upcoming routines. */
+      briefing: z.looseObject({ on: z.boolean().default(false), at: Clock.default("08:30") }).prefault({}),
       /** System notifications wait until these hours end. */
       quiet: z
         .looseObject({

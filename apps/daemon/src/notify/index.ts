@@ -15,7 +15,7 @@ import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { needsView } from "../views/needs.js";
 import type { MemoryRow } from "../views/memory.js";
-import { briefIfDue, dueTodayLine, line } from "./briefing.js";
+import { briefIfDue, type BriefingWriter, dueTodayLine, line } from "./briefing.js";
 import { dayOf, lastQuiet, nextAt, quietNow, type Window } from "./clock.js";
 
 /** The stream the app listens on for system notifications. */
@@ -168,7 +168,15 @@ export class Notifier {
    */
   private readonly failing: Backoff = backoff({ baseMs: 60_000, capMs: 30 * 60_000, minMs: 5_000 });
 
-  constructor(private readonly d: { store: EventStore; db: Db; configFile: string; memory?: MemoryFiles }) {}
+  constructor(
+    private readonly d: {
+      store: EventStore;
+      db: Db;
+      configFile: string;
+      memory?: MemoryFiles;
+      writeBriefing?: BriefingWriter;
+    },
+  ) {}
 
   /** Starts listening and looking; returns a stop. */
   start(): () => void {
@@ -217,7 +225,7 @@ export class Notifier {
       const c = this.config();
       this.summarize(c, now);
       const day = dayOf(now);
-      if (this.looked !== day && briefIfDue(this.d, c, now) !== "waiting") this.looked = day;
+      this.brief(c, now, day);
       this.remindTodos(c, now, day);
       this.failing.succeeded();
       this.arm(c, now);
@@ -225,6 +233,20 @@ export class Notifier {
       console.warn(`ion couldn't notify: ${(err as Error).message}`);
       this.later(this.failing.failed());
     }
+  }
+
+  private brief(c: UserConfig, now: Date, day: string): void {
+    if (this.looked === day) return;
+    const listening = this.off;
+    const stillCurrent = () => {
+      if (!listening || listening !== this.off) return false;
+      const current = this.config();
+      return (
+        current.notifications.briefing.on &&
+        sharedIds(current).sort().join("\0") === sharedIds(c).sort().join("\0")
+      );
+    };
+    if (briefIfDue(this.d, c, now, stillCurrent) !== "waiting") this.looked = day;
   }
 
   private later(ms: number): void {

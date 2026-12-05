@@ -77,8 +77,9 @@ carry a token: tokens live only in the keychain.
 A system notification is a `notify` event on the `notify` stream (chatId `"notify"`): `title` (the project's name,
 or "ion"), `body` (a line), the `chatId` it opens, and `kind`: `urgent` (a call ion stopped, a run that gave up),
 `needs` (any other question), `update` (a run that finished), or `summary` (one, when quiet hours end, for what they
-held). Which kinds notify is the project's `notify` level. ion chief's daily briefing is an `ion.said` in its chat;
-`briefing.posted { day }` (local `YYYY-MM-DD`) keeps it to once a day.
+held). Which kinds notify is the project's `notify` level. When enabled, ion chief writes a read-only daily briefing from open questions, to-dos, upcoming routines and
+recent work with a concrete change or setback. It posts an `ion.said` only when there is a useful update or follow-up.
+`briefing.posted { day }` (local `YYYY-MM-DD`) keeps it to once a day. Task summaries belong to direct asks and scheduled reports.
 
 A queued message (your next message to a chat or an ion while it works) is its events on the chat's stream (an
 ion's: `ion:<ionId>`): `queue.added` (its text and brain), then `queue.sent`, or `queue.removed` (removed, edited,

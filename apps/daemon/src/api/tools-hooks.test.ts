@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, type IonClient } from "@ion/client";
-import { loadUserConfig } from "@ion/config";
+import { loadUserConfig, saveUserConfig } from "@ion/config";
 import type { ToolsInfo } from "@ion/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KeychainError, memorySecrets, type Secrets } from "../secrets/index.js";
@@ -209,7 +209,10 @@ describe("hooks in Settings → Tools", () => {
       event: "run.finished",
       run: "echo hi",
     });
-    writeFileSync(file, readFileSync(file, "utf8").replace("on = false", "on = true"));
+    saveUserConfig(file, {
+      ...config,
+      tools: { ...config.tools, hooks: config.tools.hooks.map((hook) => ({ ...hook, on: true })) },
+    });
     expect(mine(await client.call("tools.list", {}))[0]).toMatchObject({ on: false, new: true });
   });
 

@@ -11,7 +11,7 @@ import { allViews } from "../views/index.js";
 import { Notifier } from "./index.js";
 
 // The user, 2026-11-19: "also build the settings as well … notifications …"; the lab's Timing: a daily briefing
-// from ion chief at 8:30 — what finished, what needs you, today's routines. Built from views, no model.
+// from ion chief at 8:30. Facts come from views and the writer is stubbed for scheduler tests.
 
 let db: Db;
 let store: EventStore;
@@ -55,8 +55,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function boot(memory?: MemoryFiles): void {
-  const x = new Notifier({ store, db, configFile, ...(memory ? { memory } : {}) });
+function boot(
+  memory?: MemoryFiles,
+  writeBriefing: (facts: string) => Promise<{ text: string; turnId?: string }> = async (facts) => ({
+    text: facts,
+  }),
+): void {
+  const x = new Notifier({ store, db, configFile, ...(memory ? { memory } : {}), writeBriefing });
   x.start();
   stops.push(() => x.stop());
 }
@@ -72,10 +77,20 @@ function chat(chatId: string, title: string): void {
   store.append({ chatId, runId: null, origin: "daemon", type: EV.chatCreated, data });
 }
 
-function finished(chatId: string): void {
+function finished(chatId: string, changed = false): void {
+  const runId = `r${++n}`;
+  if (changed) {
+    store.append({
+      chatId,
+      runId,
+      origin: "adapter",
+      type: EV.fileChanged,
+      data: { path: "checkout.test.mjs", change: "add", added: 12, removed: 0 },
+    });
+  }
   store.append({
     chatId,
-    runId: `r${++n}`,
+    runId,
     origin: "daemon",
     type: EV.runFinished,
     data: { status: "done" },
@@ -115,7 +130,7 @@ const posted = () =>
 const until = (t: Date) => vi.advanceTimersByTimeAsync(t.getTime() - Date.now());
 
 describe("the daily briefing", () => {
-  it("the briefing posts once a day at its time, with what finished, what needs you and today's routines", async () => {
+  it("the briefing posts once a day at its time, with what needs you and today's routines", async () => {
     save([morning]);
     chat("c1", "Fix the cart");
     chat("c2", "Pick a database");
@@ -128,7 +143,7 @@ describe("the daily briefing", () => {
     expect(briefings()).toHaveLength(1);
     const text = briefings()[0]!;
     expect(text).toContain("Storefront");
-    expect(text).toContain("Fix the cart");
+    expect(text).not.toContain("Fix the cart");
     expect(text).toContain("1 thing needs you");
     expect(text).toContain("Postgres or SQLite?");
     expect(text).toContain("Morning check at 9:00");
@@ -136,7 +151,6 @@ describe("the daily briefing", () => {
     expect(posted()).toEqual(["2026-11-19"]);
     await until(at(19, 23, 59));
     expect(briefings()).toHaveLength(1);
-    // The next day: only what finished since, so "Fix the cart" isn't told twice.
     await until(at(20, 8, 30));
     expect(briefings()).toHaveLength(2);
     expect(briefings()[1]).not.toContain("Fix the cart");
@@ -150,26 +164,66 @@ describe("the daily briefing", () => {
     expect(posted()).toEqual([]);
   });
 
-  // Plan 22 Task 4 (2026-11-28, Review Focus 4): the briefing is built from events and memory, never a model. A day
-  // with no news posts nothing and starts no turn; a day with news is the plain list, with no model call either.
+  // A quiet day never invokes the writer. With a question waiting, the next day sends its facts to chief.
   it("the briefing without news makes no model call", async () => {
-    const ownCalls = () =>
-      store.read({}).filter((e) => e.type === EV.usageReported || e.type === EV.ionHeard).length;
-    boot();
+    const write = vi.fn(async (facts: string) => ({ text: facts }));
+    boot(undefined, write);
     await until(at(19, 12));
     expect(briefings()).toEqual([]);
-    expect(ownCalls()).toBe(0);
-    chat("c1", "Fix the cart");
-    finished("c1");
+    expect(write).not.toHaveBeenCalled();
+    chat("c1", "Preview");
+    need("c1", "Approve the preview?");
     await until(at(20, 8, 31));
-    expect(briefings()).toEqual(["Finished in Storefront: “Fix the cart”."]);
-    expect(ownCalls()).toBe(0);
+    expect(briefings()).toHaveLength(1);
+    expect(briefings()[0]).toContain("Approve the preview?");
+    expect(write).toHaveBeenCalledOnce();
+  });
+
+  // The user, December 5: give chief the records and show its considered follow-up, instead of their raw wording.
+  it("uses chief's synthesized recommendation as the briefing", async () => {
+    chat("c1", "Verify the cart");
+    need("c1", "Postgres or SQLite?");
+    const write = vi.fn(async () => ({
+      text: "Choose the database before QA retries the cart. SQLite fits the local preview.",
+      turnId: "turn_briefing",
+    }));
+    boot(undefined, write);
+    await until(at(19, 8, 31));
+    expect(write).toHaveBeenCalledOnce();
+    expect(write).toHaveBeenCalledWith(expect.stringContaining("Postgres or SQLite?"));
+    expect(briefings()).toEqual([
+      "Choose the database before QA retries the cart. SQLite fits the local preview.",
+    ]);
+    expect(store.read({ chatId: "ion:chief" })[0]?.runId).toBe("turn_briefing");
+  });
+
+  it("does not copy the source records when chief cannot write the briefing", async () => {
+    chat("c1", "Verify the cart");
+    need("c1", "Postgres or SQLite?");
+    const write = vi.fn().mockRejectedValue(new Error("provider unavailable"));
+    boot(undefined, write);
+    await until(at(19, 9));
+    expect(write).toHaveBeenCalledOnce();
+    expect(briefings()).toEqual([]);
+  });
+
+  it("offers recent work with a change for inspection, without reproducing chat titles", async () => {
+    chat("chat_changed", "Check the Android cart");
+    finished("chat_changed", true);
+    const write = vi.fn(async () => ({ text: "Verify checkout on Android before release." }));
+    boot(undefined, write);
+    await until(at(19, 8, 31));
+    expect(write).toHaveBeenCalledWith(
+      expect.stringContaining("Recent work in Storefront: chat chat_changed, run done."),
+    );
+    expect(write.mock.calls.flat().join(" ")).not.toContain("Check the Android cart");
+    expect(briefings()).toEqual(["Verify checkout on Android before release."]);
   });
 
   // Review Focus 2: a restart after the briefing went never posts it again that day.
   it("no second briefing after a restart", async () => {
-    chat("c1", "Fix the cart");
-    finished("c1");
+    chat("c1", "Preview");
+    need("c1", "Approve the preview?");
     boot();
     await until(at(19, 8, 31));
     expect(briefings()).toHaveLength(1);
@@ -185,8 +239,8 @@ describe("the daily briefing", () => {
 describe("the briefing's ticks", () => {
   // Task review, 2026-11-20: every tick read the log for today's briefing; once it's posted, ticks read nothing.
   it("ticks don't look for the briefing again once today's is posted", async () => {
-    chat("c1", "Fix the cart");
-    finished("c1");
+    chat("c1", "Preview");
+    need("c1", "Approve the preview?");
     boot();
     await until(at(19, 8, 31));
     expect(briefings()).toHaveLength(1);
@@ -196,33 +250,18 @@ describe("the briefing's ticks", () => {
   });
 });
 
-// Final review, 2026-11-20: the first briefing after a long gap (a week away) named everything that finished since
-// the last one; it names at most a day back.
-describe("the briefing after a gap", () => {
-  it("names only what finished in the last day", async () => {
-    chat("c1", "Fix the cart");
-    finished("c1");
-    boot();
-    await until(at(19, 8, 31));
-    expect(briefings()).toHaveLength(1);
-    for (const s of stops) s();
-    stops = [];
-    vi.setSystemTime(at(22, 12));
-    chat("c2", "Old work");
-    finished("c2");
-    vi.setSystemTime(at(25, 7));
-    chat("c3", "New work");
-    finished("c3");
-    boot();
-    await until(at(25, 8, 31));
-    expect(briefings()).toHaveLength(2);
-    expect(briefings()[1]).toContain("New work");
-    expect(briefings()[1]).not.toContain("Old work");
-  });
+// The user, December 5: routine reports and direct requests can summarize work. The briefing never lists finished chats.
+it("posts nothing when only worker chats finished, even with the briefing on", async () => {
+  chat("c1", "Use the native Agent tool with the general-purpose subagent");
+  chat("c2", "Use the native spawn_subagent tool with a reviewer");
+  finished("c1");
+  finished("c2");
+  boot();
+  await until(at(19, 8, 31));
+  expect(briefings()).toEqual([]);
+  expect(posted()).toEqual([]);
 });
 
-// The user, 2026-11-21: "does memory cover todo as well". To-dos are memory files; ion chief's briefing starts with
-// what's due today or overdue, then the rest of what's open, in plain words. Done ones aren't named.
 describe("the briefing's to-dos", () => {
   it("the briefing lists due and overdue first", async () => {
     const memory = new MemoryFiles({
@@ -251,7 +290,7 @@ describe("the briefing's to-dos", () => {
     expect(lines[0]).toBe("Due today: “Update the README”.");
     expect(lines[1]).toBe("Overdue: “Rotate the keys” (Tue 17 Nov).");
     expect(lines[2]).toBe("Still to do: “Fix the cart badge” (Mon 30 Nov) and “Write the changelog”.");
-    expect(lines[3]).toContain("Finished in Storefront");
+    expect(lines).toHaveLength(3);
     expect(briefings()[0]).not.toContain("Old thing");
   });
 

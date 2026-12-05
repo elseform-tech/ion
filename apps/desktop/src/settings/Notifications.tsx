@@ -14,7 +14,7 @@ type Notifs = NonNullable<SettingsPatch["notifications"]>;
 const LOUD: [LucideIcon, string, string][] = [
   [BellRing, "Urgent", "Notify and pin"],
   [Pin, "Needs you", "Pin"],
-  [Inbox, "Updates", "Briefing"],
+  [Inbox, "Updates", "Per project"],
 ];
 
 const LEVELS: [NotifyLevel, string][] = [
