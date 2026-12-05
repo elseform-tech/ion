@@ -25,4 +25,11 @@ export const routineEventSchemas = {
     afterId: z.string().nullable(),
     attemptedAt: z.iso.datetime().nullable(),
   }),
+  "routine.undoRequested": z.object({
+    undoId: z.uuid(),
+    does: z.enum(["remind", "work"]),
+    owner: z.string().min(1),
+    routineId: z.string().min(1),
+  }),
+  "routine.undone": z.object({ undoId: z.uuid(), changed: z.literal(true).optional() }),
 };

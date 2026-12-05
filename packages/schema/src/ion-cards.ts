@@ -43,6 +43,12 @@ export const IonCardSchema = z.discriminatedUnion("kind", [
     dates: z.array(z.iso.datetime()).min(1),
   }),
   z.object({
+    kind: z.literal("routineSaved"),
+    undoId: z.uuid(),
+    title: z.string().min(1),
+    when: z.string().min(1),
+  }),
+  z.object({
     kind: z.literal("stalled"),
     suggestionId: z.string(),
     chatId: z.string(),

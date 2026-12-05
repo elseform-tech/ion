@@ -16,6 +16,7 @@ import {
 } from "@ion/schema";
 import { activityOf } from "../scheduler/activity.js";
 import { listIonRoutines, saveIonRoutine, stopIonRoutine } from "../scheduler/ion-routines.js";
+import { undoRoutine } from "../scheduler/routine-undo.js";
 import { Routines } from "../scheduler/routines.js";
 import { z } from "zod";
 import type { Ctx, Handlers } from "./commands.js";
@@ -40,6 +41,7 @@ const saveArgs = z.object({
   when: z.string().min(1).max(32),
 });
 const stopArgs = z.object({ ionId, routineId });
+const undoArgs = z.object({ ionId, undoId: z.uuid() });
 
 export function routinesOf({ ions, ...deps }: Pick<Ctx, "store" | "db" | "configFile" | "ions">): Routines {
   return new Routines({ ...deps, start: ions.routine.bind(ions), report: ions.scheduledReport.bind(ions) });
@@ -89,6 +91,7 @@ export const routineHandlers: Pick<
   | "routine.list"
   | "routine.save"
   | "routine.stop"
+  | "routine.undo"
   | "routine.run"
   | "routines.pause"
   | "activity.list"
@@ -120,6 +123,11 @@ export const routineHandlers: Pick<
   "routine.stop": (a, ctx) => {
     const data = stopArgs.parse(a);
     stopIonRoutine({ configFile: ctx.configFile, owner: data.ionId }, data.routineId);
+    return { ok: true };
+  },
+  "routine.undo": (a, ctx) => {
+    const { ionId, undoId } = undoArgs.parse(a);
+    undoRoutine(ctx, ionId, undoId);
     return { ok: true };
   },
   "routine.run": (a, ctx) => ctx.routines.run(String(a.projectId ?? ""), String(a.routineId ?? "")),
