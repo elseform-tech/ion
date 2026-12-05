@@ -92,18 +92,15 @@ describe("the sandbox's rules", () => {
       mkdirSync(data);
       writeFileSync(note, "data fixture only");
       const paths = { deny: [config, data], read: [], write: [], noWrite: [] };
-      const check = 'test -z "$(cat "$1" 2>/dev/null)" && test ! -e "$2"';
-      const run = sandboxed({ kind: "bwrap", paths, dataDir: data }, "/bin/sh", [
+      const run = sandboxed({ kind: "bwrap", paths, dataDir: data }, "/usr/bin/test", [
         "-c",
-        check,
-        "sh",
         config,
+        "-a",
+        "!",
+        "-e",
         note,
       ]);
-      const observed = spawnSync(run.command, run.args, {
-        encoding: "utf8",
-        timeout: 5000,
-      });
+      const observed = spawnSync(run.command, run.args, { encoding: "utf8", timeout: 5000 });
       expect(observed.status, observed.stderr).toBe(0);
       expect(readFileSync(config, "utf8")).toBe("fixture only");
       expect(readFileSync(note, "utf8")).toBe("data fixture only");

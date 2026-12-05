@@ -65,12 +65,12 @@ function useAvailableUpdate(setUpdate: SetUpdate, locked: RefObject<boolean>) {
     let active = true;
     const check = () => {
       if (locked.current) return;
-      void source.check().then(
-        (version) => {
+      void source
+        .check()
+        .catch(() => null)
+        .then((version) => {
           if (active && !locked.current) setUpdate((previous) => nextOffer(version, previous));
-        },
-        () => {},
-      );
+        });
     };
     check();
     const timer = window.setInterval(check, 30 * 60 * 1000);
@@ -107,9 +107,11 @@ export function useAppUpdate() {
       .install(version, (progress) => setUpdate(progressState(progress)))
       .then(
         () => setUpdate({ kind: "ready" }),
-        () => {
+        async () => {
+          setUpdate(undefined);
+          const offered = await source.check().catch(() => null);
           locked.current = false;
-          setUpdate({ kind: "failed", version });
+          setUpdate(nextOffer(offered, { kind: "failed", version }));
         },
       );
   };
