@@ -806,10 +806,12 @@ button.arow:hover{background:var(--hover)}
 .ebars i:nth-child(1){height:4px}.ebars i:nth-child(2){height:6px}.ebars i:nth-child(3){height:8.5px}.ebars i:nth-child(4){height:11px}
 .ebars i.on{background:currentColor}
 .ebars i.a{background:var(--accent);opacity:.75}
-.bpop{position:absolute;z-index:6;width:640px;max-width:calc(100% - 16px);background:var(--win);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 24px 60px -16px rgba(0,0,0,.75);padding:8px;display:grid;gap:6px}
+.bpop{position:absolute;box-sizing:border-box;z-index:6;width:640px;max-width:calc(100% - 16px);background:var(--win);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 24px 60px -16px rgba(0,0,0,.75);padding:8px;display:grid;grid-template-rows:minmax(0,1fr) auto;height:min(300px,var(--bp-room,300px));gap:6px}
 .bpop[hidden]{display:none}
-.bp-cols{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:6px}
-.bp-col{display:grid;gap:1px;align-content:start;padding:2px}
+.bp-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);min-height:0;gap:6px}
+.bp-col{display:flex;flex-direction:column;min-height:0;min-width:0;gap:1px;padding:2px}
+.bp-col>:not(.bp-scroll){flex-shrink:0}
+.bp-scroll{overflow:auto;min-height:0;display:grid;gap:1px;align-content:start;scrollbar-width:thin}
 .bp-col+.bp-col{border-left:1px solid var(--line);padding-left:8px}
 .bp-h{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--faint);font-weight:500;padding:4px 6px 6px}
 .bp-h .nat{font-family:var(--mono);font-size:10.5px;font-weight:400;margin-left:auto;cursor:help}
@@ -1305,7 +1307,7 @@ details a{color:var(--accent)}
 .trow.at{background:var(--hover)}
 /* the question box (the user, 2026-11-30): a plain border and a soft shadow, an accent question mark, the question in
    plain sentences (who or what in bold, a path or a command in a tinted mono pill; never scrolled, never cut), numbered
-   options each with one muted line on its trade-off (the recommended one tinted, with a solid tag), and a "Type here…"
+   options each with a muted trade-off that wraps (the recommended one tinted, with a solid tag), and a "Type here…"
    field when it takes your words. Click, or press a number twice (once arms it); arrows and Enter; Esc folds it. While
    it waits the message box is dimmed and out of reach; Stop still works. The same box in ion chief's thread (.qcard). */
 .qbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;background:var(--win);box-shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px -12px rgba(30,40,120,.55);font-size:13px;min-width:0}
@@ -1322,13 +1324,16 @@ details a{color:var(--accent)}
 .qdetail{margin-left:26px;font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--code);border-radius:8px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 .qdetail.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .qopts{display:grid;gap:4px;list-style:none;margin:0;padding:0 0 0 26px}
+.foot .qopts{max-height:45vh;overflow-y:auto;scrollbar-width:thin}
+.foot .qopt:focus-visible{outline-offset:-2px}
 .qopt{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--win);font:inherit;font-size:13px;color:var(--ink);text-align:left}
 .qopt .n{grid-row:span 2;width:22px;height:22px;border-radius:999px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--hl-bg);color:var(--hl);font-variant-numeric:tabular-nums}
 .qopt .lab{font-weight:500;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;overflow-wrap:anywhere}
-.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
 .qopt .rec{font-size:11px;font-weight:600;color:var(--win);background:var(--accent);border-radius:999px;padding:0 7px}
 .qopt:hover{border-color:var(--accent)}
-.qopt.recd{background:var(--hl-bg);border-color:transparent}.qopt.recd:hover{border-color:var(--accent)}
+.qopts:not(:has(.armed,.chosen)) .qopt.recd{background:var(--hl-bg);border-color:transparent}.qopts:not(:has(.armed,.chosen)) .qopt.recd:hover{border-color:var(--accent)}
+.qopts:has(.armed,.chosen) .qopt:not(.armed,.chosen) .rec{background:transparent;color:var(--muted)}
 .qopt.armed{border-color:var(--accent);background:var(--accent-soft)}.qopt.armed .n{background:var(--accent);color:var(--win)}
 .qopt.chosen{border-color:var(--accent);background:var(--accent);color:var(--win)}.qopt.chosen .n{background:var(--win);color:var(--accent)}
 .qopt.chosen .why,.qopt.chosen .rec{color:var(--win);background:transparent}
@@ -1795,8 +1800,8 @@ export function sumLines(lines: Line[]) {
                 <div class="qbox" role="group" aria-label="Question" id="askBox" data-qbox>
                   <div class="qhead"><i data-lucide="circle-help"></i><p class="qtext">Should I keep your custom <code>xs</code> breakpoint when moving to <b>Tailwind 4</b>?</p><button type="button" class="ib" aria-label="Always for this project" title="Always for this project" aria-pressed="false" data-qkeep><i data-lucide="repeat"></i></button><button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button></div>
                   <ul class="qopts">
-                    <li><button type="button" class="qopt recd" title="Moves xs into the theme; nothing changes on screen." data-need="tw4" data-a="done"><span class="n">1</span><span class="lab">Keep xs by moving it into the theme<span class="rec">Recommended</span></span><span class="why">Moves xs into the theme; nothing changes on screen.</span></button></li>
-                    <li><button type="button" class="qopt" title="Drops xs; 9 components shift on small phones." data-need="tw4" data-a="done"><span class="n">2</span><span class="lab">Drop xs and use Tailwind's defaults</span><span class="why">Drops xs; 9 components shift on small phones.</span></button></li>
+                    <li><button type="button" class="qopt recd" data-need="tw4" data-a="done"><span class="n">1</span><span class="lab">Keep xs by moving it into the theme<span class="rec">Recommended</span></span><span class="why">Keeps the current layouts on small phones and preserves the existing snapshots, but the team must carry a custom breakpoint forward whenever it upgrades the theme.</span></button></li>
+                    <li><button type="button" class="qopt" data-need="tw4" data-a="done"><span class="n">2</span><span class="lab">Drop xs and use Tailwind's defaults</span><span class="why">Makes future upgrades simpler, but nine components need a visual review because their spacing changes on small phones.</span></button></li>
                     <li><button type="button" class="qopt" data-need="tw4" data-a="done"><span class="n">3</span><span class="lab">Map xs onto the sm breakpoint</span></button></li>
                   </ul>
                   <label class="qtype"><i data-lucide="pen-line"></i><input aria-label="Your own answer" placeholder="Type here…"><i data-lucide="corner-down-left" class="k"></i></label>
@@ -4560,19 +4565,20 @@ const HUSE=new Proxy({},{get:(_,h)=>{ const c=HCONN[h]; return !c?'':c.st==='on'
 const ebars=e=>`<span class="ebars" aria-hidden="true">${[1,2,3,4].map(n=>`<i class="${e==='auto'?'a':n<=(EFFN[e]||0)?'on':''}"></i>`).join('')}</span>`;
 const BRAIN={new:{h:'claude',m:'Opus 5.5',e:'medium',src:'storefront default'},code:{h:'claude',m:'Opus 5.5',e:'high',src:'storefront default',started:'claude'},chat:{h:'claude',m:'Sonnet 5.5',e:'auto',src:'your default',started:'claude'},routed:{h:'codex',m:'gpt-codex',e:'medium',src:'Pick by usage',started:'codex'}};
 const BDEF=JSON.parse(JSON.stringify(BRAIN));
-function brainPill(id){ if(id==='usage') return `<i data-lucide="gauge"></i><span>Automatic</span>${ebars('')}<i data-lucide="chevron-up" class="bchev"></i>`; const b=BRAIN[id]; return `<canvas class="av" data-bot="${b.h}" aria-hidden="true"></canvas><span>${esc(LIB[b.h].name)}</span><span class="bsep">·</span><span>${esc(b.m)}</span><span class="bsep">·</span>${ebars(b.e)}<span>${effLabel(b.e)}</span><i data-lucide="chevron-up" class="bchev"></i>`; }
+let newAuto=false;
+function brainPill(id){ if(id==='usage'||(id==='new'&&newAuto)) return `<i data-lucide="gauge"></i><span>Automatic</span>${ebars('')}<i data-lucide="chevron-up" class="bchev"></i>`; const b=BRAIN[id]; return `<canvas class="av" data-bot="${b.h}" aria-hidden="true"></canvas><span>${esc(LIB[b.h].name)}</span><span class="bsep">·</span><span>${esc(b.m)}</span><span class="bsep">·</span>${ebars(b.e)}<span>${effLabel(b.e)}</span><i data-lucide="chevron-up" class="bchev"></i>`; }
 function paintPills(){ document.querySelectorAll('[data-brain]').forEach(p=>{ p.innerHTML=brainPill(p.dataset.brain); hydrate(p); icons(p); }); }
 const bpop=document.createElement('div'); bpop.className='bpop'; bpop.hidden=true; bpop.setAttribute('role','dialog'); bpop.setAttribute('aria-label','Agent, model and effort'); document.getElementById('win').append(bpop);
 let bpFor=null;
 function renderBpop(){
-  const b=BRAIN[bpFor]||BRAIN.new, sup=ESUP[b.h];
+  const b=BRAIN[bpFor]||BRAIN.new, sup=ESUP[b.h], auto=bpFor==='new'&&newAuto;
   bpop.innerHTML=`<div class="bp-cols">
-    <div class="bp-col"><div class="bp-h">Agent</div>${HARNESSES.map(h=>`<button type="button" class="bp-row${h===b.h?' on':''}" data-bh="${h}"><canvas class="av" data-bot="${h}" aria-hidden="true"></canvas><span class="g">${esc(LIB[h].name)}<small class="${h==='grok'?'warn':''}">${esc(HUSE[h]||'')}</small></span></button>`).join('')}</div>
-    <div class="bp-col"><div class="bp-h">Model</div>${MODELS[b.h].map(([m,d])=>`<button type="button" class="bp-row${m===b.m?' on':''}" data-bm="${esc(m)}"><span class="g">${esc(m)}<small>${esc(d)}</small></span>${m===b.m?'<i data-lucide="check" class="ck"></i>':''}</button>`).join('')}</div>
-    <div class="bp-col"><div class="bp-h">Effort<span class="nat" title="What ${esc(LIB[b.h].name)} calls it">${esc(ENATIVE[b.h])}</span></div>${EFF.map(([id,l,hint])=>{ const ok=sup.includes(id); return `<button type="button" class="bp-row${id===b.e?' on':''}" data-be="${id}"${ok?'':' disabled title="Not supported by '+esc(LIB[b.h].name)+'"'}>${ebars(id)}<span class="g">${l}<small>${ok?hint:'Not supported'}</small></span></button>`; }).join('')}</div>
+    <div class="bp-col"><div class="bp-h">Agent</div>${bpFor==='new'?`<button type="button" class="bp-row${auto?' on':''}" data-bauto><i data-lucide="gauge"></i><span class="g">Automatic</span></button>`:''}<div class="bp-scroll">${HARNESSES.map(h=>`<button type="button" class="bp-row${h===b.h&&!auto?' on':''}" data-bh="${h}"><canvas class="av" data-bot="${h}" aria-hidden="true"></canvas><span class="g">${esc(LIB[h].name)}<small class="${h==='grok'?'warn':''}">${esc(HUSE[h]||'')}</small></span></button>`).join('')}</div></div>
+    <div class="bp-col"><div class="bp-h">Model</div><div class="bp-scroll">${MODELS[b.h].map(([m,d])=>`<button type="button" class="bp-row${m===b.m?' on':''}" data-bm="${esc(m)}"><span class="g">${esc(m)}<small>${esc(d)}</small></span>${m===b.m?'<i data-lucide="check" class="ck"></i>':''}</button>`).join('')}</div></div>
+    <div class="bp-col"><div class="bp-h">Effort<span class="nat" title="What ${esc(LIB[b.h].name)} calls it">${esc(ENATIVE[b.h])}</span></div><div class="bp-scroll">${EFF.map(([id,l,hint])=>{ const ok=sup.includes(id); return `<button type="button" class="bp-row${id===b.e?' on':''}" data-be="${id}"${ok?'':' disabled title="Not supported by '+esc(LIB[b.h].name)+'"'}>${ebars(id)}<span class="g">${l}<small>${ok?hint:'Not supported'}</small></span></button>`; }).join('')}</div></div>
   </div>
   ${b.started&&b.h!==b.started?`<div class="bp-warn"><i data-lucide="git-branch-plus"></i>Switching harness starts a new session. ion hands over a summary of this chat.</div>`:''}
-  <div class="bp-f"><i data-lucide="layers"></i><span>${effLabel(b.e)} · from <b>${esc(b.src)}</b></span>${b.src!==BDEF[bpFor].src?'<button type="button" class="link sm" data-breset>Reset</button>':''}<span class="sp"></span><kbd>⌘</kbd><kbd>.</kbd><span>cycles effort</span></div>`;
+  <div class="bp-f"><i data-lucide="layers"></i><span>${effLabel(b.e)} · from <b>${esc(b.src)}</b></span>${b.src!==(BDEF[bpFor]||BDEF.new).src?'<button type="button" class="link sm" data-breset>Reset</button>':''}<span class="sp"></span><kbd>⌘</kbd><kbd>.</kbd><span>cycles effort</span></div>`;
   hydrate(bpop); icons(bpop);
 }
 function openBpop(pill){
@@ -4580,13 +4586,16 @@ function openBpop(pill){
   const w=document.getElementById('win').getBoundingClientRect(), r=pill.getBoundingClientRect();
   const left=Math.min(Math.max(8,r.left-w.left-8), w.width-bpop.offsetWidth-8);
   bpop.style.left=left+'px'; bpop.style.bottom=(w.bottom-r.top+8)+'px';
+  const paneTop=pill.closest('.first,.empty,.convo')?.getBoundingClientRect().top??w.top;
+  bpop.style.setProperty('--bp-room',Math.max(0,r.top-Math.max(w.top,paneTop)-16)+'px');
 }
 document.addEventListener('click',e=>{
   const pill=e.target.closest('[data-brain]'); if(pill){ e.stopPropagation(); if(!bpop.hidden&&bpFor===pill.dataset.brain){ bpop.hidden=true; return; } openBpop(pill); return; }
   if(bpop.hidden) return;
   if(!e.target.closest('.bpop')){ bpop.hidden=true; return; }
-  const b=BRAIN[bpFor], t=e.target.closest('[data-bh],[data-bm],[data-be],[data-breset]'); if(!t) return;
-  if(t.dataset.bh){ b.h=t.dataset.bh; b.m=MODELS[b.h][0][0]; if(!ESUP[b.h].includes(b.e)) b.e='auto'; }
+  const b=BRAIN[bpFor]||BRAIN.new, t=e.target.closest('[data-bh],[data-bm],[data-be],[data-breset],[data-bauto]'); if(!t) return;
+  if('bauto' in t.dataset){ newAuto=true; renderBpop(); paintPills(); return; }
+  if(t.dataset.bh){ if(bpFor==='new') newAuto=false; b.h=t.dataset.bh; b.m=MODELS[b.h][0][0]; if(!ESUP[b.h].includes(b.e)) b.e='auto'; }
   if(t.dataset.bm) b.m=t.dataset.bm;
   if(t.dataset.be) b.e=t.dataset.be;
   if('breset' in t.dataset) Object.assign(b,JSON.parse(JSON.stringify(BDEF[bpFor])));

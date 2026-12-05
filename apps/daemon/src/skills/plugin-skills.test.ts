@@ -4,9 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, saveUserConfig } from "@ion/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { pickSource } from "../api/tools-picks.js";
+import { memorySecrets } from "../secrets/index.js";
+import { createTools } from "../tools/index.js";
 import type { Plugins } from "../tools/plugins/index.js";
 import { home as pluginsHome, kit, put, repo } from "../tools/plugins/test/repos.js";
 import { createSkills, type SkillReaders } from "./index.js";
+import { chatPicks, resolvePicks } from "./picks.js";
 import { runSkillsOf } from "./run.js";
 
 // Plan 24 Task 2: a plugin's skills you turned on load natively in every agent (Claude Code's SDK plugins, Codex's
@@ -214,5 +218,34 @@ describe("plugin subagents in a run", () => {
     await plugins.setPart("kit", "skill:rules", true);
     const dir = await run.forRun({ runId: "a2", harness: "opencode", projectId: "app" });
     expect(existsSync(join(dir!, "agents"))).toBe(false);
+  });
+});
+
+describe("installed plugin commands in worker chats", () => {
+  it.each([
+    ["claude-code", true],
+    ["grok-build", true],
+    ["opencode", false],
+    ["codex", false],
+  ] as const)("%s does not get the command in its run folder or prompt picks", async (harness, native) => {
+    const { configFile, plugins, project, run, skills } = setup();
+    const command = "command:kit";
+    await plugins.add(repo().dir);
+    await plugins.setPart("kit", command, true);
+    await plugins.setPart("kit", "skill:rules", true);
+
+    // The enabled command is reported as native for Claude Code and Grok, even though no loader consumes it.
+    const parts = await plugins.forRun(harness, false);
+    expect(parts.native.some((part) => part.id === command)).toBe(native);
+
+    const dir = await run.forRun({ runId: "command-probe", harness, projectId: "app" });
+    expect(dir).not.toBeNull();
+    expect(readFileSync(join(dir!, "skills", "kit-rules", "SKILL.md"), "utf8")).toContain("Write rules.");
+    expect(existsSync(join(dir!, "commands"))).toBe(false);
+
+    const tools = createTools({ configFile, secrets: memorySecrets() });
+    const picks = await pickSource({ configFile, skills, tools }, harness, [project]);
+    expect(chatPicks(harness, picks).skills.filter((pick) => pick.kind === "command")).toEqual([]);
+    expect(resolvePicks(harness, picks, { skills: ["kit:kit"] }).skills).toEqual([]);
   });
 });
