@@ -118,6 +118,11 @@ const textOf = (content: unknown) => {
 const lateSummary = (t: ToolInfo): string | null =>
   t.command && !t.commandSent && acpToolKind(t.kind) === "command" ? t.command : null;
 
+function commandExit(kind: string, value: unknown): { exitCode?: number } {
+  if (acpToolKind(kind) !== "command" || typeof value !== "number" || !Number.isSafeInteger(value)) return {};
+  return { exitCode: value };
+}
+
 function toolUpdate(u: Json, s: AcpState): AdapterEvent[] {
   const toolId = String(u.toolCallId);
   const tool = remember(u, s, toolId);
@@ -125,13 +130,16 @@ function toolUpdate(u: Json, s: AcpState): AdapterEvent[] {
   s.tools.delete(toolId);
   const ok = u.status === "completed";
   // Its output: the text the agent shows for it, else its raw output.
-  const raw = u.rawOutput as { output?: unknown } | undefined;
+  const raw = u.rawOutput as { output?: unknown; exitCode?: unknown } | undefined;
   const text = toolText(blocksText(u.content) ?? raw?.output ?? u.rawOutput, TOOL_OUTPUT_MAX);
   const late = tool.input && !tool.inputSent ? { input: tool.input } : {};
   const summary = lateSummary(tool);
   const out: AdapterEvent[] = [
     ...(text ? [{ type: EV.toolOutput, data: { toolId, text } }] : []),
-    { type: EV.toolFinished, data: { toolId, ok, summary, ...late } },
+    {
+      type: EV.toolFinished,
+      data: { toolId, ok, summary, ...late, ...commandExit(tool.kind, raw?.exitCode) },
+    },
   ];
   if (!ok) return out;
   const diffs = diffChanges(u, s, tool);
