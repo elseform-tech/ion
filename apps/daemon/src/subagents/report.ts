@@ -9,6 +9,8 @@ import {
   type SubagentUpdate,
 } from "@ion/schema";
 
+type Activity = Extract<SubagentUpdate, { phase: "activity" }>["activity"];
+type ToolEntry = Omit<Extract<SubagentUpdate, { phase: "tool" }>, "id">;
 type Report = Omit<Extract<SubagentUpdate, { phase: "finished" }>, "id" | "phase">;
 
 export type Heard = {
@@ -20,12 +22,15 @@ export type Heard = {
 };
 
 const clean = (text: string, limit: number) => stripControl(text).slice(0, limit);
+const field = (value: unknown, limit: number) =>
+  typeof value === "string" ? clean(value, limit).trim() || undefined : undefined;
 
 export class SubagentReport {
+  private readonly tools = new Set<string>();
   private transcript = 0;
   private replyChars = 0;
   private capped = false;
-  private lastActivity?: "thinking" | "working";
+  private lastActivity?: Activity;
 
   constructor(
     private readonly append: (e: NewEvent) => unknown,
@@ -51,16 +56,33 @@ export class SubagentReport {
       this.update({ id: this.ids.id, phase: "model", model: label });
   }
 
-  activity(activity: "thinking" | "working"): void {
+  activity(activity: Activity): void {
     if (activity === this.lastActivity) return;
     this.lastActivity = activity;
     this.update({ id: this.ids.id, phase: "activity", activity });
   }
 
-  tool(name: unknown): void {
-    if (typeof name !== "string") return;
-    const label = clean(name, 120).trim();
-    if (label) this.entry({ phase: "tool", name: label });
+  tool(data: { name: unknown; toolId: unknown; kind: unknown; summary: unknown }): void {
+    const name = field(data.name, 120);
+    const toolId = field(data.toolId, 512);
+    if (!name || (toolId && this.tools.has(toolId))) return;
+    const toolKind = field(data.kind, 20);
+    const summary = field(data.summary, 512);
+    const kept = this.entry({ phase: "tool", name, toolId, toolKind, summary });
+    if (kept && toolId) this.tools.add(toolId);
+    this.activity("working");
+  }
+
+  toolFinished(data: { toolId: unknown; ok: unknown; summary: unknown }): void {
+    const toolId = field(data.toolId, 512);
+    if (!toolId || typeof data.ok !== "boolean" || !this.tools.delete(toolId)) return;
+    this.update({
+      id: this.ids.id,
+      phase: "toolFinished",
+      toolId,
+      ok: data.ok,
+      summary: field(data.summary, 512),
+    });
   }
 
   reply(text: string): void {
@@ -69,16 +91,17 @@ export class SubagentReport {
   }
 
   /** Keep replay bounded even when a provider sends many long intermediate replies. */
-  private entry(entry: { phase: "tool"; name: string } | { phase: "reply"; text: string }): void {
+  private entry(entry: ToolEntry | { phase: "reply"; text: string }): boolean {
     const chars = entry.phase === "reply" ? entry.text.length : 0;
     if (this.transcript >= SUBAGENT_TRANSCRIPT_MAX || this.replyChars + chars > 2 * SUBAGENT_FINDINGS_MAX) {
       if (!this.capped) this.update({ id: this.ids.id, phase: "transcriptCapped" });
       this.capped = true;
-      return;
+      return false;
     }
     this.transcript++;
     this.replyChars += chars;
     this.update({ id: this.ids.id, ...entry });
+    return true;
   }
 
   heard(heard: Heard, response: string | null): void {

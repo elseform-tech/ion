@@ -242,7 +242,7 @@ export class Subagents {
       signal: o.signal,
       decide: async (req: ApprovalRequest) => this.verdict(o.live, req).decision,
     };
-    return { opts, redact: redactor([gateKey ?? undefined]) };
+    return { opts, redact: redactor([gateKey ?? undefined, ...(start.envDrop?.values ?? [])]) };
   }
 
   /** Sends the task and reads the run to its end, its time limit or its cost cap; its usage counts as the chat's. */
@@ -303,9 +303,11 @@ function hearActivity(
 ): void {
   if (type === EV.runStarted) report.model(redact(d.model));
   if (type === EV.thinkingDelta) report.activity("thinking");
-  if (type === EV.toolStarted || type === EV.messageDelta || type === EV.messageCompleted)
-    report.activity("working");
-  if (type === EV.toolStarted) report.tool(redact(d.name));
+  if (type === EV.messageDelta || type === EV.messageCompleted) report.activity("replying");
+  if (type === EV.toolStarted)
+    report.tool(redact({ name: d.name, toolId: d.toolId, kind: d.kind, summary: d.summary }));
+  if (type === EV.toolFinished)
+    report.toolFinished(redact({ toolId: d.toolId, ok: d.ok, summary: d.summary }));
   if (type === EV.runFinished) heard.status = String(d.status ?? "");
   if (type === EV.messageCompleted) {
     heard.last = redact(String(d.text ?? ""));

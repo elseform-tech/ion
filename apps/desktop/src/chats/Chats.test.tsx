@@ -75,13 +75,18 @@ describe("Chats", () => {
       { id: "s2", phase: "model", model: "reported-model" },
       ...Array.from({ length: 6 }, (_, i) => ({ ...start, id: `s${i + 3}`, task: `Check case ${i + 3}` })),
       { id: "s1", phase: "tool", name: "Grep" },
-      { id: "s2", phase: "tool", name: "Read" },
+      { id: "s2", phase: "activity", activity: "thinking" },
+      { id: "s2", phase: "tool", name: "Read", toolId: "read-2", summary: "refund.mjs" },
+      { id: "s2", phase: "activity", activity: "working" },
       { id: "s2", phase: "reply", text: "I found the fixture." },
+      { id: "s2", phase: "tool", name: "List" },
       { id: "s2", phase: "reply", text: "A cent off" },
       { id: "s2", phase: "finished", status: "done", findings: "A cent off" },
       { id: "s1", phase: "finished", status: "failed", reason: "Time limit" },
       { id: "s3", phase: "activity", activity: "thinking" },
+      { id: "s4", phase: "tool", name: "Read" },
       { id: "s4", phase: "activity", activity: "working" },
+      { id: "s5", phase: "activity", activity: "replying" },
     ];
     vi.mocked(c.subscribe).mockImplementation(async (filter, onEvent) => {
       if (filter.chatId === "a") {
@@ -114,6 +119,7 @@ describe("Chats", () => {
     expect(links[1]?.querySelector("svg")?.getAttribute("data-activity")).toBe("done");
     expect(links[2]?.querySelector("svg")?.getAttribute("data-activity")).toBe("thinking");
     expect(links[3]?.querySelector("svg")?.getAttribute("data-activity")).toBe("working");
+    expect(links[4]?.getAttribute("aria-label")).toBe("Open Reviewer, Replying");
     fireEvent.click(links[1]!);
     expect(screen.getByRole("tab", { name: "Subagents" }).getAttribute("aria-selected")).toBe("true");
     const panel = screen.getByRole("tabpanel", { name: "Subagents" });
@@ -124,9 +130,20 @@ describe("Chats", () => {
     expect(within(panel).getByText("Review refunds")).toBeTruthy();
     expect(within(panel).getByText(/reported-model/)).toBeTruthy();
     expect(within(panel).queryByText(/old-model/)).toBeNull();
-    expect(within(panel).getByText("Tool · Read")).toBeTruthy();
+    expect(within(panel).getByRole("heading", { name: "Subagents" }).parentElement).toBe(
+      avatars.parentElement,
+    );
+    const work = within(panel).getByRole("button", { name: /^Worked$/ });
+    expect(work.getAttribute("aria-expanded")).toBe("false");
+    expect(within(panel).queryByText("Read")).toBeNull();
+    fireEvent.click(work);
+    expect(work.getAttribute("aria-expanded")).toBe("true");
+    expect(within(panel).getByText("Read")).toBeTruthy();
+    expect(within(panel).getByText("refund.mjs")).toBeTruthy();
+    expect(within(panel).getByText("List")).toBeTruthy();
+    expect(within(panel).getByText("Thought for 1s")).toBeTruthy();
     expect(within(panel).getByText("I found the fixture.")).toBeTruthy();
-    expect(within(panel).queryByText("Tool · Grep")).toBeNull();
+    expect(within(panel).queryByText("Grep")).toBeNull();
     expect(within(panel).queryByText("Time limit")).toBeNull();
 
     rerender(load("b"));

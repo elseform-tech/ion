@@ -185,6 +185,21 @@ describe("a command step", () => {
     expect(done.at(-1)?.data).toMatchObject({ toolId: "b1", summary: "pnpm test" });
   });
 
+  it("keeps a structured command exit code without guessing it from the tool status", () => {
+    const st = s();
+    mapUpdate({ sessionUpdate: "tool_call", toolCallId: "b2", title: "bash", kind: "execute" }, st);
+    const done = mapUpdate(
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "b2",
+        status: "completed",
+        rawOutput: { output: "A test failed", exitCode: 1 },
+      },
+      st,
+    );
+    expect(done.at(-1)?.data).toMatchObject({ ok: true, exitCode: 1 });
+  });
+
   it("is summarized by its command when it comes with the start", () => {
     const st = s();
     const started = mapUpdate(
@@ -201,6 +216,21 @@ describe("a command step", () => {
     const done = mapUpdate({ sessionUpdate: "tool_call_update", toolCallId: "b2", status: "completed" }, st);
     expect(done.at(-1)?.data).toMatchObject({ summary: null });
   });
+});
+
+// The user, December 5: opencode showed only "read" or "search" in the subagent's work.
+it("fills in an opencode read path and search pattern when their input arrives late", () => {
+  const st = s();
+  for (const [kind, title, rawInput, summary] of [
+    ["read", "read", { filePath: "/repo/refund.mjs" }, "refund.mjs"],
+    ["search", "grep", { pattern: "refundableCents" }, "refundableCents"],
+  ] as const) {
+    const toolCallId = kind;
+    mapUpdate({ sessionUpdate: "tool_call", toolCallId, kind, title }, st);
+    mapUpdate({ sessionUpdate: "tool_call_update", toolCallId, status: "in_progress", rawInput }, st);
+    const done = mapUpdate({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" }, st);
+    expect(done.at(-1)?.data).toMatchObject({ toolId: toolCallId, summary });
+  }
 });
 
 // Real run on Grok, 2026-11-19: a grep showed as "other grep" (ACP's kind, then the title). A tool of no known kind

@@ -6,6 +6,8 @@ export const SUBAGENT_REASON_MAX = 2_000;
 export const SUBAGENT_TRANSCRIPT_MAX = 100;
 
 const id = z.string().min(1);
+const toolId = z.string().min(1).max(512);
+const summary = z.string().min(1).max(512);
 
 export const subagentUpdate = z.discriminatedUnion("phase", [
   z.strictObject({
@@ -17,10 +19,24 @@ export const subagentUpdate = z.discriminatedUnion("phase", [
     requestedModel: z.string().min(1).max(200).optional(),
   }),
   z.strictObject({ id, phase: z.literal("model"), model: z.string().min(1) }),
-  z.strictObject({ id, phase: z.literal("tool"), name: z.string().min(1).max(120) }),
+  z.strictObject({
+    id,
+    phase: z.literal("tool"),
+    name: z.string().min(1).max(120),
+    toolId: toolId.optional(),
+    toolKind: z.string().min(1).max(20).optional(),
+    summary: summary.optional(),
+  }),
+  z.strictObject({
+    id,
+    phase: z.literal("toolFinished"),
+    toolId,
+    ok: z.boolean(),
+    summary: summary.optional(),
+  }),
   z.strictObject({ id, phase: z.literal("reply"), text: z.string().min(1).max(SUBAGENT_FINDINGS_MAX) }),
   z.strictObject({ id, phase: z.literal("transcriptCapped") }),
-  z.strictObject({ id, phase: z.literal("activity"), activity: z.enum(["thinking", "working"]) }),
+  z.strictObject({ id, phase: z.literal("activity"), activity: z.enum(["thinking", "working", "replying"]) }),
   z.strictObject({
     id,
     phase: z.literal("finished"),

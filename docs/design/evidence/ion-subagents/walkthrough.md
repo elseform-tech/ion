@@ -2,35 +2,52 @@
 
 ## Verification
 
-On the packaged arm64 macOS build from PR #101, select the avatar below a parent chat.
-The Subagents panel opens and focuses the same avatar. The panel places the task near the
-right edge and the subagent replies near the left. Reported tool names appear in order between
-the message bubbles. The name, reported model and status sit on the panel surface.
+On packaged arm64 macOS, select an avatar below a parent chat. The small Subagents label
+and the avatar strip share one row. The selected reviewer shows its reported model, the task
+sent by the parent, and its visible replies in chat bubbles. Expand the main chat's Work
+component inside the subagent conversation to see timed thinking, tool names, and the
+reported targets. Working starts when a tool is reported. Replying means visible text is
+being generated.
 
-The signed-in **Grok 4.7 Fast** child ran in a disposable storefront worktree. Its parent sent the
-task “Read README.md and return the verification marker.” The child replied, called List and Read
-in that order, then returned `mint-review-64`. The parent returned the same marker.
-**opencode DeepSeek V4.1 Flash Free** also reported Read and returned the same marker.
-The two parent runs reported $0.1307 and $0.0000 respectively.
+Signed-in opencode DeepSeek V4.1 Flash Free and Grok 4.7 Fast each reviewed a seeded refund
+bug in a disposable worktree. Both found that `refundableCents(1000, 1200, 50)` returned
+−200 instead of 0. I ran the tests independently. One reproduced the failure and one
+passed. Applying the recommended clamp to a separate disposable copy made both pass.
 
-A scripted fixture showed eight distinct shapes and colors. I clicked the eighth avatar from chat
-and then the first at compact width. The first remained visible and selectable throughout.
-The same fixture in Chromium at 1440 × 900 and 900 × 700 checked all eight bounds, exact selection,
-chat bubbles, and CSS animations for thinking, working, and completion. With reduced motion all
-tested avatar motion was disabled. The daemon regression test verifies that reasoning text, raw tool
-inputs and the child gate key never enter the recorded conversation.
+The final opencode rerun showed a search for `**/refund*.mjs` and reads of `refund.mjs` and
+`refund.test.mjs` inside one expanded Work block, alongside thinking durations and the
+reported model. The adapter regression covers opencode reporting its target after the tool
+name. In plain chat, a separate signed-in opencode run executed `node --test refund.test.mjs`.
+Expanding Worked showed that exact command, and the reply matched the independently
+observed one-pass, one-fail result.
+
+| Model | Parent start to delegation | Child launch to first tool | Child duration | Whole CLI turn |
+| --- | ---: | ---: | ---: | ---: |
+| opencode DeepSeek V4.1 Flash Free | 7.2 s | 4.3 s | 13.8 s | 24.8 s |
+| Grok 4.7 Fast | 19.7 s | 3.4 s | 24.1 s | 48.6 s |
+
+These are single observations for the same seeded review. The parent phase includes tool
+discovery and the decision to delegate. No provider latency baseline was measured.
+
+In a separate eight-reviewer fixture, Chromium at 1440 × 900 and 900 × 700 checked all
+eight bounds, exact selection, all three avatar animations, and reduced motion. The compact
+and wide macOS captures show the avatar layout before the final Work block update.
+Daemon tests check redaction of the child gate key, bounded storage, tool and reply order,
+and that raw tool inputs and reasoning text stay out of the conversation.
 
 Older Ion-launched runs can reopen their saved task and final reply. Provider-native child
 conversations depend on the events those providers expose.
 
 ## Evidence
 
-- [Live Grok reviewer in the native Mac app](avatars-live-grok-macos.jpg)
-- [Eight-avatar fixture in the wide native Mac app](avatars-eight-macos.jpg)
-- [Eight-avatar fixture in the compact native Mac app](avatars-compact-macos.jpg)
+- [Live refund reviewer with tool targets and thinking times](live-review-tool-targets-macos.jpg)
+- [Live plain-chat test command](plain-chat-command-macos.jpg)
+- [Earlier wide eight-avatar fixture](avatars-eight-macos.jpg)
+- [Earlier compact eight-avatar fixture](avatars-compact-macos.jpg)
 
 ## Design Lab
 
-The [workspace scenario](../../ion-design-lab.html#workspace-scenario) now uses the same avatar
-strip and flat, bubble-based conversation at both sizes. The [avatar study](../../ion-design-lab.html#worker-avatar-study)
-shows eight pixel faces and lets you replay the completion animation.
+The [workspace scenario](../../ion-design-lab.html#workspace-scenario) matches the avatar
+header, message bubbles and expandable Work block. The
+[avatar study](../../ion-design-lab.html#worker-avatar-study) shows eight silhouettes and lets
+the reader replay the completion animation.

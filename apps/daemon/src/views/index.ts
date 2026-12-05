@@ -8,6 +8,7 @@ import { queueView } from "./queue.js";
 import { routinesView } from "./routines.js";
 import { runsView } from "./runs.js";
 import { asksView, suggestionsView } from "./suggestions.js";
+import { taskHistoryView } from "./task-history.js";
 import { toolUseView } from "./tool-use.js";
 import { usageView } from "./usage.js";
 
@@ -26,4 +27,5 @@ export const allViews = [
   suggestionsView,
   queueView,
   toolUseView,
+  taskHistoryView,
 ];

@@ -1,8 +1,9 @@
 import { CircleCheck, CircleX, Square, Spinner, type LucideIcon } from "@ion/design-system";
 import type { HarnessInfo } from "@ion/schema";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Markdown } from "./Message.js";
-import type { SubagentRun } from "./subagent-runs.js";
+import { WorkBlock } from "./Work.js";
+import { type SubagentRun, subagentWork } from "./subagent-runs.js";
 import "./subagents.css";
 
 export type SubagentFocus = { id: string };
@@ -29,12 +30,12 @@ const SHAPES = [
   [0, 4, 6, 6, 8, 10, 12, 14, 14, 14, 14, 12, 10, 8],
 ] as const;
 
-type Activity = Exclude<SubagentRun["status"], "running"> | "starting" | "thinking" | "working";
+type Activity = Exclude<SubagentRun["status"], "running"> | NonNullable<SubagentRun["activity"]> | "starting";
 const activityOf = (w: SubagentRun): Activity =>
   w.status === "running" ? (w.activity ?? "starting") : w.status;
 
 /** Use every shape before rotating colors, with the same appearance everywhere a run is shown. */
-function WorkerFace({ avatar, activity }: { avatar: number; activity: Activity }) {
+const WorkerFace = memo(function WorkerFace({ avatar, activity }: { avatar: number; activity: Activity }) {
   const shape = avatar % SHAPES.length;
   const color = COLORS[(shape + Math.floor(avatar / SHAPES.length)) % COLORS.length]!;
   const face = useRef<SVGSVGElement>(null);
@@ -58,12 +59,13 @@ function WorkerFace({ avatar, activity }: { avatar: number; activity: Activity }
       <path d="M5 6h2v4H5zm4 0h2v4H9z" fill="var(--bg)" />
     </svg>
   );
-}
+});
 
 const STATUS: Record<Activity, { label: string; icon: LucideIcon | null }> = {
   starting: { label: "Starting", icon: null },
   thinking: { label: "Thinking", icon: null },
   working: { label: "Working", icon: null },
+  replying: { label: "Replying", icon: null },
   done: { label: "Done", icon: CircleCheck },
   failed: { label: "Failed", icon: CircleX },
   interrupted: { label: "Stopped", icon: Square },
@@ -120,6 +122,9 @@ function Elapsed({ started, ended }: { started: string; ended?: string | undefin
 function WorkerDetails({ worker: w }: { worker: SubagentRun }) {
   const transcript = w.transcript ?? [];
   const last = transcript.at(-1);
+  const firstWork = transcript.find((entry) => entry.phase !== "reply");
+  const work = subagentWork(w);
+  const liveLabel = w.activity === "replying" ? "Replying" : undefined;
   const finalReply = last?.phase === "reply" && last.text === w.findings ? undefined : w.findings;
   return (
     <div className="worker-conversation" role="region" aria-label="Subagent conversation">
@@ -127,17 +132,15 @@ function WorkerDetails({ worker: w }: { worker: SubagentRun }) {
         <b>Task</b>
         <p>{w.task}</p>
       </div>
-      {transcript.map((entry, i) =>
-        entry.phase === "reply" ? (
+      {transcript.map((entry, i) => {
+        if (entry.phase !== "reply")
+          return entry === firstWork ? <WorkBlock w={work} liveLabel={liveLabel} key={i} /> : null;
+        return (
           <div className="worker-message" key={i}>
             <Markdown text={entry.text} htmlAsText noImages />
           </div>
-        ) : (
-          <div className="worker-tool" key={i}>
-            Tool · {entry.name}
-          </div>
-        ),
-      )}
+        );
+      })}
       {w.transcriptCapped && <small>Some activity was omitted</small>}
       {finalReply && (
         <div className="worker-message">
@@ -188,15 +191,11 @@ export function Subagents({ workers, harnesses, focus }: SubagentPanel) {
     if (focus) setSelected(focus.id);
   }, [focus]);
   const worker = workers.find((w) => w.id === selected) ?? workers[0];
-  const running = workers.filter((w) => w.status === "running").length;
   return (
     <div className="worker-list" role="tabpanel" aria-label="Subagents">
       <div className="worker-head">
         <h3>Subagents</h3>
-        {running > 0 && <small>{running} running</small>}
-      </div>
-      {worker ? (
-        <>
+        {worker && (
           <SubagentAvatars
             workers={workers}
             label="Choose subagent"
@@ -204,8 +203,10 @@ export function Subagents({ workers, harnesses, focus }: SubagentPanel) {
             onOpen={setSelected}
             focus={focus}
           />
-          <WorkerResult worker={worker} agent={harnesses.find((a) => a.id === worker.harness)} />
-        </>
+        )}
+      </div>
+      {worker ? (
+        <WorkerResult worker={worker} agent={harnesses.find((a) => a.id === worker.harness)} />
       ) : (
         <div className="worker-meta">No subagents</div>
       )}
