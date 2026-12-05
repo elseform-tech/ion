@@ -46,8 +46,10 @@ function trimEnd(title: string): string {
  * Why a brief that doesn't trace to the user's words didn't start yet (final review, 2026-11-28): never "the user
  * didn't ask" (it may be their request in other words); the ion checks with them, and their yes then traces.
  */
-const checkFirst = (projectId: string, brief: string) =>
-  `Not started yet: check with the user first. Ask them in one plain question whether to start this in ${projectId}: "${brief.trim().slice(0, 200)}". Start it once they say yes.`;
+const checkFirst = (projectId: string, brief: string, continuing: boolean) =>
+  continuing
+    ? "Check with the user before continuing that work"
+    : `Not started yet: check with the user first. Ask them in one plain question whether to start this in ${projectId}: "${brief.trim().slice(0, 200)}". Start it once they say yes.`;
 /** A reply this short, after a run that went well and changed nothing, is said as it is (no report turn). */
 const PLAIN_MAX = 300;
 
@@ -224,9 +226,7 @@ export class Ions {
     if (refused) return { why: refused };
     // Only the user asks for work (Plan 23 Task 4): a brief that traces to nothing they said came from content.
     if (!tracesTo(brief, this.userSaid(turn.ionId, turn.request, !picks.chatId)))
-      return {
-        why: picks.chatId ? "Check with the user before continuing that work" : checkFirst(projectId, brief),
-      };
+      return { why: checkFirst(projectId, brief, !!picks.chatId) };
     const n = (this.perTurn.get(turn.turnId) ?? 0) + 1;
     if (n > PER_TURN) return { why: "That's enough chats for one turn" };
     // A confirm counts toward the turn's threads too (PR #36 final review, 2026-11-24).
