@@ -6,6 +6,7 @@ type D = Record<string, unknown>;
 /** One row per chat: title, project, worktree, branch, archived, and its last run's status. */
 export const chatsView: View & {
   list(db: Db): ChatInfo[];
+  isRememberedUserChat(db: Db, chatId: string, projectId: string): boolean;
   worktree(db: Db, chatId: string): string | null;
   /** The chat's session, and the memory it started with ("all" for one from before memory could be off). */
   session(db: Db, chatId: string): { harness: string; sessionId: string; memory: string } | null;
@@ -73,6 +74,13 @@ export const chatsView: View & {
       ...(waiting ? { waiting } : {}),
       ...(off ? { notRemembered: true as const } : {}),
     }));
+  },
+  isRememberedUserChat(db, chatId, projectId) {
+    return !!db
+      .prepare(
+        "SELECT 1 FROM view_chats WHERE chat_id = ? AND project_id = ? AND coalesce(by, '') = '' AND not_remembered = 0",
+      )
+      .get(chatId, projectId);
   },
   lastAgent(db, projectId) {
     const r = db

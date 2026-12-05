@@ -6,10 +6,11 @@ import {
   type UserConfig,
   updateRoutine,
 } from "@ion/config";
-import { EV, nextRun, oneTimeOf } from "@ion/schema";
+import { EV, nextRun, oneTimeOf, routineTriggerOf } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import type { Db, EventStore } from "../store/index.js";
 import { routinesView } from "../views/routines.js";
+import { EventRoutines } from "./event-routines.js";
 import { deliverReminders } from "./requested-reminders.js";
 import { deliverReports } from "./scheduled-reports.js";
 
@@ -20,7 +21,7 @@ const TICK_MS = 60_000;
 export type StartThread = (
   projectId: string,
   r: RoutineEntry,
-  by: "schedule" | "you",
+  by: "schedule" | "event" | "you",
 ) => Promise<{ chatId: string } | { why: string }>;
 
 type Ran = {
@@ -32,6 +33,7 @@ type Ran = {
   chatId?: string;
   why?: string;
   skipped?: true;
+  sourceEventId?: string;
 };
 
 const keyOf = (projectId: string, routineId: string) => `${projectId}/${routineId}`;
@@ -53,6 +55,7 @@ export class Routines {
   private readonly held = new Map<string, number>();
   /** A routine that never ran waits for its first slot after ion started. */
   private readonly bootedAt = Date.now();
+  private readonly events: EventRoutines;
   private ticking = false;
   private reporting = false;
   private stopped = false;
@@ -65,7 +68,9 @@ export class Routines {
       start: StartThread;
       report?: (owner: string, text: string) => Promise<{ why?: string }>;
     },
-  ) {}
+  ) {
+    this.events = new EventRoutines(d);
+  }
 
   /** Looks now (a run missed while ion was stopped goes now), then every minute. Returns stop. */
   start(): () => void {
@@ -142,7 +147,7 @@ export class Routines {
 
   /** When it runs next (after the one you skipped); null while it's off or everything is paused. */
   next(r: RoutineEntry): Date | null {
-    if (!r.on || this.paused()) return null;
+    if (!r.on || this.paused() || routineTriggerOf(r.when)) return null;
     const now = new Date();
     const once = oneTimeOf(r.when);
     if (once) return once > now && r.skip !== once.toISOString() ? once : null;
@@ -160,6 +165,7 @@ export class Routines {
 
   /** Runs the routine if a slot came since it last ran (or was held): once, for the latest of them. */
   private async due(projectId: string, r: RoutineEntry, now: Date): Promise<void> {
+    if (routineTriggerOf(r.when)) return this.dueEvent(projectId, r, now);
     const key = keyOf(projectId, r.id);
     const last = routinesView.lastDue(this.d.db, projectId, r.id);
     const held = this.held.get(key) ?? 0;
@@ -189,6 +195,25 @@ export class Routines {
     this.record({ ...ran, ...(await this.started(projectId, current.routine, "schedule")) });
   }
 
+  private async dueEvent(projectId: string, r: RoutineEntry, now: Date): Promise<void> {
+    const current = this.currentRoutine(projectId, r);
+    if (!current) return;
+    const { routine, paused } = current;
+    const key = { projectId, routine };
+    if (!routine.on || paused) return this.events.hold(key);
+    const sourceEventId = this.events.claim(key, now);
+    if (!sourceEventId) return;
+    this.record({
+      projectId,
+      routineId: routine.id,
+      name: routine.name,
+      due: null,
+      by: "schedule",
+      sourceEventId,
+      ...(await this.started(projectId, routine, "event")),
+    });
+  }
+
   private currentRoutine(projectId: string, snapshot: RoutineEntry) {
     const { config, error } = loadUserConfig(this.d.configFile);
     if (error) return null;
@@ -198,6 +223,7 @@ export class Routines {
   }
 
   private holdSlot(projectId: string, r: RoutineEntry, now: number): void {
+    if (routineTriggerOf(r.when)) return this.events.hold({ projectId, routine: r });
     this.held.set(keyOf(projectId, r.id), now);
     const once = oneTimeOf(r.when);
     if (!once || once.getTime() > now) return;
@@ -206,7 +232,7 @@ export class Routines {
     this.record({ projectId, routineId: r.id, name: r.name, due, by: "schedule", skipped: true });
   }
 
-  private async started(projectId: string, r: RoutineEntry, by: "schedule" | "you") {
+  private async started(projectId: string, r: RoutineEntry, by: Parameters<StartThread>[2]) {
     try {
       return await this.d.start(projectId, r, by);
     } catch (e) {
