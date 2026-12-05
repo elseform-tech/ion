@@ -34,7 +34,7 @@ Adapter events: `run.started`, `run.finished` (done | failed | interrupted | cap
 `approval.requested`, `artifact.attached`, `usage.reported`, `error` (code, retryable).
 
 Daemon events: `chat.created`, `run.queued`, `run.waiting`, `run.retrying`, `approval.resolved`,
-`need.raised`, `need.resolved`, `route.sent`, `claim.checked`, `checks.finished`, `routine.proposed`, `routine.ran`,
+`need.raised`, `need.resolved`, `route.sent`, `claim.checked`, `checks.finished`, `routine.proposed`, `routine.ran`, `routine.undoRequested`, `routine.undone`,
 `briefing.written`, `signal.raised`, `proposal.made`, `proposal.answered`, `memory.written`, `memory.forgotten`,
 `decision.recorded`, `decision.outcome`, `decision.forgotten`, `queue.added`, `queue.removed`, `queue.sent`,
 `queue.failed`, `notify`, `briefing.posted`, `tool.signedIn`, `tool.signedOut`, `tool.needsSignIn`,
@@ -90,6 +90,12 @@ A `routine.ran` (chatId null) is one slot of a routine handled: the thread it st
 you skipped it. `by: "you"` with `due: null` is a run you started now. An event-triggered work routine has
 `sourceEventId` and no due time. Its daemon-only `routine.cursor` events record how far it read the chat outcomes
 and when it last claimed one, so the claim survives restart.
+
+The `routineSaved` card on an ion's chat offers Undo for a new schedule. The daemon checks the original
+creation and schedule revision, then records `routine.undoRequested` with that exact target before changing
+the config. The daemon can finish a pending request after restart. `routine.undone { undoId, changed? }`
+records its outcome on the same chat. A repeating reminder's delivery cursor can advance between creation
+and Undo.
 
 An ion's chat is its events on `ion:<ionId>`: `ion.heard` (your message) and `ion.said` (its words, with an
 optional `card`). Each turn an ion thinks is an agent session: its `tool.started`, `tool.finished` and

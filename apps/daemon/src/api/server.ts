@@ -45,6 +45,7 @@ import { liveUsageOf } from "./live-usage.js";
 import type { EffortLevel } from "@ion/schema";
 import { PromptQueue } from "../queue/index.js";
 import { Dreams, dreamThink } from "../scheduler/index.js";
+import { recoverRoutineChanges } from "../scheduler/routine-undo.js";
 import { Suggestions } from "../ions/suggestions.js";
 import { TodoOffers } from "../ions/todo-offers.js";
 import { chatsView } from "../views/chats.js";
@@ -133,6 +134,7 @@ export async function startServer(
   let port = 0;
   const base = () => `http://127.0.0.1:${port}`;
   const { ctx, turns } = openState(opts, base);
+  recoverRoutineChanges(ctx);
   const auth = createAuth();
   const who = wsAccess(auth, ctx.grants);
   const http = httpServer(ctx, turns, base, updateRestart(auth, ctx.runs, turns, opts.requestUpdateRestart));

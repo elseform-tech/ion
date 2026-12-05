@@ -9,7 +9,9 @@ to-do, the existing morning nudge still applies.
 
 To set one up by hand, open the calendar beside the ion’s chat and choose Add reminder. Enter the prompt and choose its schedule. Use the pencil to move or edit it and the square to stop it. Chat changes appear in the same list.
 
-An ion confirms a saved change in its chat. A reminder posts there when due and sends a system notification.
+An ion confirms a saved change in its chat. Click **Undo** on a newly scheduled reminder or work routine
+to stop future runs of the schedule as originally saved. A reminder posts in the ion's chat when due and
+sends a system notification.
 Quiet hours defer delivery. If ion was closed during several recurring slots, it delivers once and resumes
 the schedule. A project ion can see its own reminders. Ion chief can also see reminders from shared projects.
 Activity shows scheduled reminders under Upcoming and delivered reminders under Today or Yesterday. Pause all holds delivery. Existing work routines appear in the panel and are editable in project Settings.
@@ -99,6 +101,7 @@ Repeating schedules use local time in these forms (`@ion/schema` `parseWhen`, `n
 ## Commands
 
 `routine.add`, `routine.update` (any field; `skip: true` skips the next run, `false` undoes it), `routine.remove`,
+`routine.undo` (the chat's Undo for a newly created schedule),
 `routine.run`, `routines.pause`, and `activity.list`: every routine's next run (soonest first, then the paused ones),
 with its ion, project and effort, plus the runs of chats ions started today and yesterday (local days), each with its title, ion,
 the routine that started it, how it ended, its cost and when it started.
