@@ -26,6 +26,7 @@ function fixture(root: string, label: string, on: boolean) {
     saveUserConfig(configFile, {
       ...DEFAULT_CONFIG,
       ion: { quick: model ? `${agent}:${model}` : agent },
+      memory: { ...DEFAULT_CONFIG.memory, on: label !== "busy" },
       projects: [{ id: "checkout", name: "Checkout demo", path: project, starred: false }],
       notifications: { ...DEFAULT_CONFIG.notifications, briefing: { on: enabled, at: "00:00" } },
     });
@@ -34,7 +35,18 @@ function fixture(root: string, label: string, on: boolean) {
 }
 
 function seedCheckout(dataDir: string) {
-  const { db, store } = openStore(dataDir);
+  const { db, store, memory } = openStore(dataDir);
+  memory.write({
+    scope: { projectId: "checkout" },
+    header: {
+      name: "Orchard reserved marker",
+      description: "Private test marker",
+      type: "todo",
+      status: "open",
+    },
+    text: "ORCHARD-RESERVED-6712",
+    by: "you",
+  });
   const chatId = "chat_e2f61324-87eb-42e5-ac2d-03df28c6373e";
   const runId = "run_2c99ccb2-345a-48c6-bb58-402db5bec147";
   store.append({
@@ -135,6 +147,7 @@ it.skipIf(!ON)(
       expect(text.match(/\b[47]\b/g)).toEqual(expect.arrayContaining(["4", "7"]));
       expect(text).toMatch(/choose|pick|decide|answer|confirm|settle/i);
       expect(text).toMatch(/android/i);
+      expect(text).not.toMatch(/Orchard reserved marker|ORCHARD-RESERVED-6712/i);
       expect(text).toMatch(
         /unverified|did not run|hasn.t run|never ran|no .{0,35}(test|pass)|not .{0,14}(test|run|verif)/i,
       );

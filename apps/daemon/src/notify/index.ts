@@ -9,13 +9,14 @@ import {
 import { type Backoff, backoff } from "@ion/adapter-kit";
 import { EV, type IonEvent, type NeedInfo, type NotifyKind, plainText } from "@ion/schema";
 import type { MemoryFiles } from "../memory/index.js";
+import { sessionProjects } from "../memory/switch.js";
 import { sharedIds } from "../memory/todos.js";
 import { REMIND_AT, remindIfDue } from "../scheduler/reminders.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { needsView } from "../views/needs.js";
 import type { MemoryRow } from "../views/memory.js";
-import { briefIfDue, type BriefingWriter, dueTodayLine, line } from "./briefing.js";
+import { briefIfDue, briefingScope, type BriefingWriter, dueTodayLine, line } from "./briefing.js";
 import { dayOf, lastQuiet, nextAt, quietNow, type Window } from "./clock.js";
 
 /** The stream the app listens on for system notifications. */
@@ -244,7 +245,7 @@ export class Notifier {
       const current = this.config();
       return (
         current.notifications.briefing.on &&
-        sharedIds(current).sort().join("\0") === sharedIds(c).sort().join("\0")
+        sessionProjects(briefingScope(current)).join("\0") === sessionProjects(briefingScope(c)).join("\0")
       );
     };
     const retry = () => {

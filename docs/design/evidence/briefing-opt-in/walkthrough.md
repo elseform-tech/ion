@@ -12,6 +12,8 @@
 - In a native macOS window connected to the current daemon, chief showed the quiet-day line as a normal chat message. The isolated test recorded one scheduled briefing and zero worker chats.
 - The conversational eval passed with opencode Go DeepSeek V4.1 Flash and Grok Build. Each surfaced the fee decision, attributed the unrun test to the worker, kept Android open, gave a next step, and produced a single brief across restarts without internal codes.
 
+The privacy checks verify that a disabled personal or project scope contributes no to-do or suggestion names to the model. Free-form Dream notes stay in Memory. A draft is discarded if memory access changes during the turn. To-do reminders still go directly to the user on their own schedule.
+
 ## Evidence
 
 - [Daily briefing off in the packaged macOS app](daily-briefing-off-macos.jpg)

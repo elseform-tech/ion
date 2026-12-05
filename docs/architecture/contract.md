@@ -78,7 +78,7 @@ A system notification is a `notify` event on the `notify` stream (chatId `"notif
 or "ion"), `body` (a line), the `chatId` it opens, and `kind`: `urgent` (a call ion stopped, a run that gave up),
 `needs` (any other question), `update` (a run that finished), or `summary` (one, when quiet hours end, for what they
 held). Which kinds notify is the project's `notify` level. When enabled, ion chief writes a read-only daily briefing
-from open questions, to-dos, upcoming routines and recent work with a concrete change or setback. On a quiet day
+from open questions, to-dos in enabled memory scopes, upcoming routines and recent work with a concrete change or setback. On a quiet day
 it posts one plain line without calling a model. A failed briefing turn gets one retry while the schedule remains on.
 `briefing.posted { day }` (local `YYYY-MM-DD`) keeps it to once a day. Task summaries belong to direct asks and scheduled reports.
 

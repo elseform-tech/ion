@@ -3,6 +3,7 @@ import { EV, nextRun, oneTimeOf, plainText, routineTriggerOf, stripControl, time
 import { dreamLines } from "../memory/dream.js";
 import type { MemoryFiles } from "../memory/index.js";
 import { chiefSuggestions, chiefTodos, dayLabel, sharedIds } from "../memory/todos.js";
+import { ionMemory, type IonMemory } from "../memory/switch.js";
 import type { Db, EventStore } from "../store/index.js";
 import type { MemoryRow } from "../views/memory.js";
 import { chatsView } from "../views/chats.js";
@@ -100,8 +101,8 @@ type BriefingDeps = { store: EventStore; db: Db; memory?: MemoryFiles; writeBrie
  * What an ion wrote since `since` that chats would see, still waiting for your Keep (final review, 2026-11-22):
  * "Suggested by ion: “A” and “B” — keep them in Memory."
  */
-function suggestedLines(memory: MemoryFiles, c: UserConfig, since: string): string[] {
-  const waiting = chiefSuggestions(memory, sharedIds(c)).filter(
+function suggestedLines(memory: MemoryFiles, scope: IonMemory, since: string): string[] {
+  const waiting = chiefSuggestions(memory, scope.projects, scope.you).filter(
     (r) => r.suggested?.startsWith("_") && r.updatedAt >= since,
   );
   if (!waiting.length) return [];
@@ -139,14 +140,24 @@ function recentWork(d: BriefingDeps, projects: Map<string, ProjectEntry>, since:
   return [...items.values()];
 }
 
+/** The same project and memory scopes used by chief's live conversation. */
+export function briefingScope(c: UserConfig) {
+  const projects = sharedIds(c).sort();
+  return { projects, memory: ionMemory(c, projects, false) };
+}
+
 /** Bounded records for chief to interpret. */
 function briefingText(d: BriefingDeps, c: UserConfig, since: string, now: Date): string {
   const projects = shared(c);
-  const todos = d.memory ? todoLines(chiefTodos(d.memory, sharedIds(c)), dayOf(now)) : [];
+  const allowed = briefingScope(c);
+  const scope = allowed.memory ?? { you: true, projects: allowed.projects };
+  const todos = d.memory ? todoLines(chiefTodos(d.memory, scope.projects, scope.you), dayOf(now)) : [];
+  const dream =
+    !allowed.memory && allowed.projects.length === c.projects.length ? dreamLines(d.store, since) : [];
   return [
     ...todos,
-    ...(d.memory ? suggestedLines(d.memory, c, since) : []),
-    ...dreamLines(d.store, since),
+    ...(d.memory ? suggestedLines(d.memory, scope, since) : []),
+    ...dream,
     ...needing(d.db, projects),
     ...routinesToday(c, projects, now),
     ...recentWork(d, projects, since),

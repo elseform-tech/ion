@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_CONFIG, type RoutineEntry, saveUserConfig } from "@ion/config";
+import { DEFAULT_CONFIG, loadUserConfig, type RoutineEntry, saveUserConfig } from "@ion/config";
 import { EV, type MemoryScope } from "@ion/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFiles } from "../memory/index.js";
@@ -183,6 +183,95 @@ describe("the daily briefing", () => {
   });
 
   // The user, December 5: give chief the records and show its considered follow-up, instead of their raw wording.
+  // December 5 review of #116: the briefing writer must follow the same memory switches as chief's chat.
+  it.each([
+    { you: false, project: true },
+    { you: true, project: false },
+  ])("excludes disabled memory from model-bound facts ($you, $project)", async ({ you, project }) => {
+    const { config } = loadUserConfig(configFile);
+    saveUserConfig(configFile, {
+      ...config,
+      memory: { ...config.memory, on: you },
+      projects: config.projects.map((p) => ({ ...p, memory: project })),
+    });
+    const memory = new MemoryFiles({
+      root: join(mkdtempSync(join(tmpdir(), "ion-brief-mem-")), "m"),
+      store,
+      db,
+    });
+    const todo = (scope: MemoryScope, name: string) =>
+      memory.write({
+        scope,
+        header: { name, description: name, type: "todo", status: "open" },
+        text: name,
+        by: "you",
+      });
+    todo("you", "Personal candidate");
+    todo({ projectId: "storefront" }, "Storefront candidate");
+    const ion = new ScopedMemory(memory, { kind: "ion", ionId: "chief", projects: ["storefront"] });
+    ion.write({
+      scope: "you",
+      name: "Personal suggestion",
+      description: "Personal suggestion",
+      type: "preference",
+      text: "Sample.",
+    });
+    ion.write({
+      scope: "storefront",
+      name: "Storefront suggestion",
+      description: "Storefront suggestion",
+      type: "preference",
+      text: "Sample.",
+    });
+    store.append({
+      chatId: null,
+      runId: null,
+      origin: "daemon",
+      type: EV.memoryDreamed,
+      data: {
+        status: "done",
+        merged: 1,
+        updated: 0,
+        forgot: 0,
+        moved: 0,
+        changed: [],
+        forgotten: [],
+        notes: ["Hidden dream note"],
+      },
+    });
+    chat("c1", "Preview");
+    need("c1", "Approve the preview?");
+    const write = vi.fn(async (_facts: string) => ({ text: "Approve the preview before release." }));
+    boot(memory, write);
+    await until(at(19, 8, 31));
+    const facts = write.mock.calls[0]?.[0];
+    expect(facts).toContain("Approve the preview?");
+    expect(facts?.includes("Personal candidate")).toBe(you);
+    expect(facts?.includes("Storefront candidate")).toBe(project);
+    expect(facts?.includes("Personal suggestion")).toBe(you);
+    expect(facts?.includes("Storefront suggestion")).toBe(project);
+    expect(facts).not.toMatch(/Tidied memory|Hidden dream note/);
+  });
+
+  it("drops a draft if memory access changes during the briefing turn", async () => {
+    chat("c1", "Preview");
+    need("c1", "Approve the preview?");
+    let finish!: (value: { text: string }) => void;
+    const draft = new Promise<{ text: string }>((resolve) => {
+      finish = resolve;
+    });
+    const write = vi.fn(() => draft);
+    boot(undefined, write);
+    await until(at(19, 8, 31));
+    expect(write).toHaveBeenCalledOnce();
+    const { config } = loadUserConfig(configFile);
+    saveUserConfig(configFile, { ...config, memory: { ...config.memory, on: false } });
+    finish({ text: "Approve the preview before release." });
+    await until(at(19, 8, 32));
+    expect(briefings()).toEqual([]);
+    expect(posted()).toEqual([]);
+  });
+
   it("uses chief's synthesized recommendation as the briefing", async () => {
     chat("c1", "Verify the cart");
     need("c1", "Postgres or SQLite?");
@@ -372,9 +461,7 @@ describe("the briefing after a dream", () => {
     });
     boot();
     await until(at(19, 8, 30));
-    expect(briefings()).toEqual([
-      "Tidied memory: merged 2, updated 1, forgot 1 — undo in Memory.\n“Sam” may be out of date: Sam moved to Porto in a chat.",
-    ]);
+    expect(briefings()).toEqual(["Tidied memory: merged 2, updated 1, forgot 1 — undo in Memory."]);
     // Said once: the next day's briefing has nothing new to say.
     await until(at(20, 8, 30));
     expect(briefings().at(-1)).toBe("Nothing needs your attention today.");
