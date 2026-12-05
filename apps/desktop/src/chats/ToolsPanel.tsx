@@ -2,6 +2,7 @@ import { ApiCallError, type IonClient } from "@ion/client/browser";
 import { isTauri } from "@tauri-apps/api/core";
 import type { FileDiff } from "@ion/schema";
 import {
+  Bot,
   Cpu,
   Eye,
   File as FileIcon,
@@ -16,6 +17,7 @@ import { Preview, Tasks } from "./Preview.js";
 import { Fragment, lazy, memo, Suspense, useEffect, useRef, useState } from "react";
 import { diffLines, fileMark, treeOf } from "./diffLines.js";
 import { Resizer } from "./Resizer.js";
+import { Subagents, type SubagentPanel } from "./Subagents.js";
 
 const SETTLE_MS = 500;
 const TerminalPanel = lazy(async () => ({ default: (await import("./TerminalPanel.js")).TerminalPanel }));
@@ -95,10 +97,11 @@ function Tree({ files, onPick }: { files: FileDiff[]; onPick?: (path: string) =>
   );
 }
 
-type Tab = "diff" | "files" | "preview" | "tasks" | "terminal";
+type Tab = "diff" | "files" | "preview" | "tasks" | "subagents" | "terminal";
 
 /** The lab's .ttabs: Changes and Files; with a chat, also Preview and Tasks (what's running, with PIDs). */
-function Tabs({ tab, onTab, live }: { tab: Tab; onTab: (t: Tab) => void; live: boolean }) {
+function Tabs(p: { tab: Tab; onTab: (t: Tab) => void; live: boolean; subagents: boolean }) {
+  const { tab, onTab, live, subagents } = p;
   const one = (t: Tab, title: string, Icon: typeof GitCompare) => (
     <button
       className={`ib${tab === t ? " on" : ""}`}
@@ -118,6 +121,7 @@ function Tabs({ tab, onTab, live }: { tab: Tab; onTab: (t: Tab) => void; live: b
       {one("files", "Files", FolderTree)}
       {live && one("preview", "Preview", Eye)}
       {live && one("tasks", "Tasks", Cpu)}
+      {subagents && one("subagents", "Subagents", Bot)}
       {live && isTauri() && one("terminal", "Terminal", SquareTerminal)}
     </div>
   );
@@ -177,6 +181,7 @@ type PanelProps = Changes & {
   chatId?: string;
   /** What's allowed past ion's sandbox for the chat, in its Files tab. */
   allowed?: AllowedLines;
+  subagents?: SubagentPanel;
 };
 
 type ChatTabsProps = { tab: Tab; client: IonClient; chatId: string; files: FileDiff[]; pick: string | null };
@@ -224,6 +229,72 @@ function ChangeTabs(p: {
   return null;
 }
 
+type BodyProps = Omit<PanelProps, "focus" | "subagents"> & {
+  tab: Tab;
+  pick: string | null;
+  onPick: (path: string) => void;
+};
+
+function PanelBody({ diff, error, client, chatId, version, allowed, tab, pick, onPick }: BodyProps) {
+  const { omitted = 0, files = [] } = diff ?? {};
+  const chat = client && chatId ? { client, chatId } : null;
+  // What the chat made that isn't among its changes (screenshots, builds), kept while you're on other tabs.
+  const made = useArtifacts(client, chatId, tab === "files", files);
+  const inChat = tab === "files" && made.length > 0;
+  if (tab === "subagents") return null;
+  return (
+    <>
+      {error && <div className="changes-empty">{error}</div>}
+      <Allowed allowed={allowed} shown={tab === "files"} />
+      {inChat && <InChat made={made} onOpen={onPick} />}
+      <ChangeTabs
+        tab={tab}
+        files={files}
+        read={diff !== null && !error && !inChat}
+        onPick={chat ? onPick : undefined}
+      />
+      {chat && <ChatTabs tab={tab} {...chat} files={files} pick={pick} version={version} />}
+      {omitted > 0 && <div className="changes-empty">{omitted} more files not shown</div>}
+    </>
+  );
+}
+
+export function ToolsPanel({ focus, subagents, ...props }: PanelProps) {
+  const subagentFocus = subagents?.focus;
+  const startsAtSubagents = subagentFocus || (subagents?.workers.length && !props.client);
+  const [tab, setTab] = useState<Tab>(() => (startsAtSubagents ? "subagents" : "diff"));
+  const [pick, setPick] = useState<string | null>(null);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  useFocus(focus, props.diff !== null, setTab);
+  useEffect(() => {
+    if (subagentFocus) setTab("subagents");
+  }, [subagentFocus]);
+  const open = (path: string) => {
+    setPick(path);
+    setTab("preview");
+  };
+  const selectTab = (next: Tab) => {
+    if (next === "terminal") setTerminalOpen(true);
+    setTab(next);
+  };
+  return (
+    <aside className="tools" aria-label="Changes">
+      <Resizer name="--tools-w" label="Panel width" initial={400} min={300} max={760} edge="left" />
+      <Tabs
+        tab={tab}
+        onTab={selectTab}
+        live={Boolean(props.client && props.chatId)}
+        subagents={Boolean(subagents)}
+      />
+      <div className="panel" hidden={tab === "terminal"}>
+        <PanelBody {...props} tab={tab} pick={pick} onPick={open} />
+        {subagents && tab === "subagents" && <Subagents {...subagents} />}
+      </div>
+      <ChatTerminal chatId={props.chatId} started={terminalOpen} visible={tab === "terminal"} />
+    </aside>
+  );
+}
+
 function ChatTerminal(p: { chatId: string | undefined; started: boolean; visible: boolean }) {
   if (!p.chatId || !p.started) return null;
   return (
@@ -232,46 +303,5 @@ function ChatTerminal(p: { chatId: string | undefined; started: boolean; visible
         <TerminalPanel key={p.chatId} chatId={p.chatId} />
       </Suspense>
     </div>
-  );
-}
-
-export function ToolsPanel({ diff, error, focus, client, chatId, version, allowed }: PanelProps) {
-  const [tab, setTab] = useState<Tab>("diff");
-  const [pick, setPick] = useState<string | null>(null);
-  const [terminalOpen, setTerminalOpen] = useState(false);
-  useFocus(focus, diff !== null, setTab);
-  const omitted = diff?.omitted ?? 0;
-  const files = diff?.files ?? [];
-  const chat = client && chatId ? { client, chatId } : null;
-  // What the chat made that isn't among its changes (screenshots, builds), kept while you're on other tabs.
-  const made = useArtifacts(client, chatId, tab === "files", files);
-  const inChat = tab === "files" && made.length > 0;
-  const selectTab = (next: Tab) => {
-    if (next === "terminal") setTerminalOpen(true);
-    setTab(next);
-  };
-  const open = (path: string) => {
-    setPick(path);
-    setTab("preview");
-  };
-  return (
-    <aside className="tools" aria-label="Changes">
-      <Resizer name="--tools-w" label="Panel width" initial={400} min={300} max={760} edge="left" />
-      <Tabs tab={tab} onTab={selectTab} live={chat !== null} />
-      <div className="panel" hidden={tab === "terminal"}>
-        {error && <div className="changes-empty">{error}</div>}
-        <Allowed allowed={allowed} shown={tab === "files"} />
-        {inChat && <InChat made={made} onOpen={open} />}
-        <ChangeTabs
-          tab={tab}
-          files={files}
-          read={diff !== null && !error && !inChat}
-          onPick={chat ? open : undefined}
-        />
-        {chat && <ChatTabs tab={tab} {...chat} files={files} pick={pick} version={version} />}
-        {omitted > 0 && <div className="changes-empty">{omitted} more files not shown</div>}
-      </div>
-      <ChatTerminal chatId={chatId} started={terminalOpen} visible={tab === "terminal"} />
-    </aside>
   );
 }

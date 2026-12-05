@@ -1,0 +1,187 @@
+/* Workspace study in the Design Lab. */
+.worker-face {
+  width: 32px;
+  height: 32px;
+  display: block;
+  flex: none;
+}
+.worker-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.worker-head h3 {
+  margin: 0;
+  color: var(--muted);
+  font: 500 11.5px var(--body);
+}
+.worker-meta {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.worker-list {
+  padding: 14px;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.worker-result {
+  min-width: 0;
+}
+.worker-summary {
+  padding: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.worker-summary b,
+.worker-meta {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.worker-summary b {
+  font-size: 12.5px;
+}
+.worker-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.worker-state .lucide,
+.worker-state .spin {
+  width: 13px;
+  height: 13px;
+}
+.worker-done .lucide-circle-check {
+  color: var(--good);
+}
+.worker-failed .lucide-circle-x {
+  color: var(--bad);
+}
+.worker-conversation {
+  display: grid;
+  gap: 10px;
+  padding: 8px 4px 4px;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.worker-conversation p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.worker-conversation small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.worker-message {
+  justify-self: start;
+  min-width: 0;
+  max-width: 90%;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  border-end-start-radius: 4px;
+  background: var(--win);
+  padding: 7px 10px;
+}
+.worker-task {
+  justify-self: end;
+  border-end-start-radius: 14px;
+  border-end-end-radius: 4px;
+  background: var(--hover);
+}
+.worker-task b {
+  color: var(--muted);
+  font-size: 11px;
+}
+.worker-conversation .work {
+  margin-bottom: 0;
+}
+.worker-message .md > :last-child {
+  margin-bottom: 0;
+}
+.worker-strip {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.worker-avatars {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding: 4px;
+  isolation: isolate;
+}
+.worker-strip > .worker-avatars,
+.worker-head > .worker-avatars {
+  flex: 1;
+}
+.worker-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--win);
+  cursor: pointer;
+}
+.worker-avatar + .worker-avatar {
+  margin-inline-start: -6px;
+}
+.worker-avatar:hover,
+.worker-avatar:focus-visible,
+.worker-avatar[aria-pressed="true"] {
+  border-color: var(--accent);
+  z-index: 1;
+}
+.worker-avatar[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.worker-avatar .worker-face {
+  width: 24px;
+  height: 24px;
+}
+.worker-face[data-activity="starting"],
+.worker-face[data-activity="thinking"],
+.worker-face[data-activity="replying"] {
+  animation: worker-think 1.8s steps(3, end) infinite;
+}
+.worker-face[data-activity="working"] {
+  animation: worker-work 1s steps(2, end) infinite;
+}
+.worker-face[data-celebrate] {
+  animation: worker-done 480ms steps(3, end) 1;
+}
+@keyframes worker-think {
+  50% {
+    opacity: 0.6;
+  }
+}
+@keyframes worker-work {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes worker-done {
+  40% {
+    transform: translateY(-4px);
+  }
+  70% {
+    transform: translateY(1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .worker-avatar .worker-face {
+    animation: none;
+  }
+}

@@ -15,6 +15,7 @@ export {
   Trash2,
   Undo2,
   ArrowUp,
+  ArrowUpRight,
   Split,
   List,
   Orbit,

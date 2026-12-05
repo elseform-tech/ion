@@ -1,4 +1,4 @@
-import type { IonEvent } from "@ion/schema";
+import { EV, type IonEvent } from "@ion/schema";
 import { describe, expect, it } from "vitest";
 import { empty, reduce, type Timeline } from "./timeline.js";
 
@@ -13,6 +13,65 @@ const ev = (
 const play = (...events: IonEvent[]): Timeline => events.reduce(reduce, empty());
 
 describe("timeline", () => {
+  it("replays the matching outcome for two calls to one subagent", () => {
+    const started = { phase: "started", name: "Reviewer", harness: "opencode" };
+    const t = play(
+      ev(EV.subagentUpdated, { ...started, id: "s1", task: "Check totals" }),
+      ev(EV.subagentUpdated, { ...started, id: "s2", task: "Check refunds" }),
+      ev(EV.subagentUpdated, { id: "s2", phase: "model", model: "reported-model" }),
+      ev(EV.subagentUpdated, { id: "s2", phase: "finished", status: "done", findings: "One cent off" }),
+      ev(EV.subagentUpdated, { id: "s1", phase: "finished", status: "failed", reason: "Time limit" }),
+      ev(EV.runFinished, { status: "done" }),
+    );
+    expect(t.items.filter((i) => i.kind === "subagent").map((i) => i.id)).toEqual(["s1", "s2"]);
+    expect(t.subagents.s1).toMatchObject({ task: "Check totals", status: "failed", reason: "Time limit" });
+    expect(t.subagents.s2).toMatchObject({
+      task: "Check refunds",
+      status: "done",
+      findings: "One cent off",
+      model: "reported-model",
+    });
+  });
+
+  it("stops counting when the parent run ends without a subagent outcome", () => {
+    const ended = "2026-11-18T10:00:04.000Z";
+    const t = play(
+      ev(EV.subagentUpdated, {
+        phase: "started",
+        id: "s1",
+        name: "Reviewer",
+        harness: "opencode",
+        task: "Check totals",
+      }),
+      ev(EV.runFinished, { status: "interrupted" }, ended),
+    );
+    expect(t.subagents.s1).toMatchObject({ status: "interrupted", ended });
+  });
+
+  it("folds a raw tool row only when it carries the recorded result for that run", () => {
+    const responseId = "0123456789abcdef";
+    const t = play(
+      ev(EV.toolStarted, { toolId: "tool-1", name: "ion_subagent" }),
+      ev(EV.toolStarted, { toolId: "tool-2", name: "ion_subagent" }),
+      ev(EV.subagentUpdated, {
+        phase: "started",
+        id: "s1",
+        name: "Reviewer",
+        harness: "opencode",
+        task: "Check totals",
+      }),
+      ev(EV.subagentUpdated, { id: "s1", phase: "finished", status: "done", responseId }),
+      ev(EV.toolOutput, {
+        toolId: "tool-1",
+        text: `<ion-data id="${responseId}" source="subagent Reviewer">`,
+      }),
+      ev(EV.toolOutput, { toolId: "tool-2", text: "Other plugin output" }),
+    );
+    const work = t.items.find((i) => i.kind === "work");
+    expect(work?.steps[0]).toMatchObject({ folded: true });
+    expect(work?.steps[1]).not.toHaveProperty("folded");
+  });
+
   it("shows your message, then the agent's streamed text as one message", () => {
     const t = play(
       ev("message.sent", { text: "Fix the tests" }),
