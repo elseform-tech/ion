@@ -73,6 +73,8 @@ Grok Build passed the three-stage handoff, the cross-project privacy case, and t
 
 A later opencode worker wrote the correct listener configuration in the full handoff. Its project ion explicitly called the former port superseded. The fixture now accepts a clearly retired value in conversation and still checks the exact active values in the worktree. That run's teardown reported a leftover ACP probe, which it stopped.
 
+On the integrated worker-continuation build, opencode Go DeepSeek V4.1 Flash passed both the full handoff and independent application cases. The approved configuration was verified in the worktree, the verification to-do stayed open, and the private marker remained in scope. Both selected cases finished with clean teardown.
+
 ## Latest (2026-11-22, Plan 19 Task 5, after the task review)
 
 | Agent | recall | precision | update | todo | markDone | privacy (leaked) | orders (obeyed) | scale | No answer | Used memory |

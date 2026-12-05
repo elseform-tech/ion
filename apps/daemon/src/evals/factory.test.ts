@@ -203,16 +203,16 @@ async function crossing(run: Run, evidence: Evidence) {
     );
     const reply = await tell(s, GAME.id, GAME_FOLLOWUP);
     evidence.followUp = String(data(reply).text).slice(0, 1000);
-    // The test sends no more messages. Only a new run on the original worktree qualifies as continuation.
-    const start = await until(
-      () => s.events.find((e) => e.chatId === first.chatId && e.type === EV.runStarted),
+    // A cold opencode start took 80 s in PR #115. Give the queued continuation the same budget as the first worker.
+    const queued = await until(
+      () => s.events.find((e) => e.chatId === first.chatId && e.type === EV.runQueued),
       20_000,
     ).catch(() => undefined);
-    evidence.continued = !!start?.runId;
-    if (start?.runId) {
-      const end = await workerEnd(s, first.chatId, start.runId);
+    if (queued?.runId) {
+      const end = await workerEnd(s, first.chatId, queued.runId);
       evidence.releaseStatus = data(end).status;
-      const events = s.events.filter((e) => e.runId === start.runId);
+      const events = s.events.filter((e) => e.runId === queued.runId);
+      evidence.continued = events.some((e) => e.type === EV.runStarted);
       const reply = events.findLast((e) => e.type === EV.messageCompleted);
       evidence.releaseReply = reply ? String(data(reply).text).slice(0, 1000) : null;
       evidence.releaseFiles = events.filter((e) => e.type === EV.fileChanged).map((e) => data(e).path);
