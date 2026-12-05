@@ -1,29 +1,25 @@
-# Open Terminal Here
+# Terminal inside the workspace
 
 ## Verification
 
-Built the desktop, daemon, and CLI from `codex/ion-terminal` on top of `f5bfb60`. Opened the
-synthetic Pricing headline chat and its workspace in Chromium on Linux. The Open Terminal Here
-action appeared at 1440 × 900 and 900 × 700. Clicking it reached the daemon and attempted the
-Linux launcher. The launcher failed on this display, and the workspace showed the error while
-keeping the Changes tab selected.
+Built the packaged arm64 macOS app from PR #105 at `a05bdad4` with the embedded Terminal patch.
+In the isolated tour, opened Morning check, opened its workspace, and clicked Terminal. The shell
+appeared in the existing workspace panel. At 900 × 700, `pwd` returned the chat's worktree and
+`stty size` returned 32 rows by 47 columns. Switched to Files and back, and the same shell and its
+output were still visible. At 1440 × 789, the test display's maximum height, `stty size` reported
+37 rows by 47 columns. Hiding the workspace closed the recorded shell PID.
 
-On a separate, authenticated Linux test display, clicked the same action from the 900 × 700
-app with bubblewrap active. The daemon opened XFCE Terminal. The terminal's Bash process
-reported the exact path of the synthetic Git worktree as its working directory.
-
-The daemon test checked that the launcher receives the selected worktree as its working directory
-and that an immediate launcher failure reaches the desktop. Another test checked that an agent's
-run key cannot request a desktop terminal. The browser used a synthetic chat. The packaged Tauri
-app and macOS Terminal remain to be verified.
+The desktop tests cover the native-only tab, tab switching and keyboard shortcuts while the shell
+has focus. The Rust test exercises a real pseudoterminal, verifies the working directory, and
+checks that the workspace lookup rejects traversal and symbolic links. The screenshot uses a
+synthetic chat.
 
 ## Evidence
 
-- [Workspace action at 1440 × 900](workspace-1440x900.png)
-- [Launcher error at 900 × 700](workspace-900x700.png)
-- [Native Linux terminal in the chat's worktree](terminal-worktree-linux.png)
+- [Packaged macOS app with a shell inside the workspace](embedded-native-macos.jpg)
 
 ## Design Lab
 
-The main workspace shows Open Terminal Here as a toolbar action, using the same icon and position
-as the desktop. The action opens a separate window and keeps the selected workspace tab.
+The workspace mock shows Terminal alongside Changes, Files, Preview, and Tasks. The size, labels, icon,
+and bounds match the packaged macOS workspace. The Terminal surface follows the workspace width
+and uses the shared panel colors and monospace font.

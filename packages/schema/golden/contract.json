@@ -80,7 +80,6 @@
     "chat.takeBack",
     "task.stop",
     "chat.file",
-    "chat.openTerminal",
     "settings.set",
     "judge.check",
     "chat.create",

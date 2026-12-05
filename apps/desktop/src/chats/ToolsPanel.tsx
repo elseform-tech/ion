@@ -1,4 +1,5 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
+import { isTauri } from "@tauri-apps/api/core";
 import type { FileDiff } from "@ion/schema";
 import {
   Cpu,
@@ -12,11 +13,12 @@ import {
 import { Allowed, type AllowedLines } from "./Allowed.js";
 import { InChat, useArtifacts } from "./Artifacts.js";
 import { Preview, Tasks } from "./Preview.js";
-import { Fragment, memo, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, memo, Suspense, useEffect, useRef, useState } from "react";
 import { diffLines, fileMark, treeOf } from "./diffLines.js";
 import { Resizer } from "./Resizer.js";
 
 const SETTLE_MS = 500;
+const TerminalPanel = lazy(async () => ({ default: (await import("./TerminalPanel.js")).TerminalPanel }));
 
 /** A chat's changes as read: null until the first read. */
 export type Changes = {
@@ -93,7 +95,7 @@ function Tree({ files, onPick }: { files: FileDiff[]; onPick?: (path: string) =>
   );
 }
 
-type Tab = "diff" | "files" | "preview" | "tasks";
+type Tab = "diff" | "files" | "preview" | "tasks" | "terminal";
 
 /** The lab's .ttabs: Changes and Files; with a chat, also Preview and Tasks (what's running, with PIDs). */
 function Tabs({ tab, onTab, live }: { tab: Tab; onTab: (t: Tab) => void; live: boolean }) {
@@ -111,68 +113,13 @@ function Tabs({ tab, onTab, live }: { tab: Tab; onTab: (t: Tab) => void; live: b
     </button>
   );
   return (
-    <div className="workspace-tabs" role="tablist" aria-label="Panel">
+    <div className="ttabs" role="tablist" aria-label="Panel">
       {one("diff", "Changes", GitCompare)}
       {one("files", "Files", FolderTree)}
       {live && one("preview", "Preview", Eye)}
       {live && one("tasks", "Tasks", Cpu)}
+      {live && isTauri() && one("terminal", "Terminal", SquareTerminal)}
     </div>
-  );
-}
-
-type WorkspaceChat = { client: IonClient; chatId: string };
-
-function TerminalAction({ client, chatId, onError }: WorkspaceChat & { onError: (failed: boolean) => void }) {
-  const [opening, setOpening] = useState(false);
-  const launch = () => {
-    setOpening(true);
-    onError(false);
-    void client.call("chat.openTerminal", { chatId }).then(
-      () => setOpening(false),
-      () => {
-        setOpening(false);
-        onError(true);
-      },
-    );
-  };
-  return (
-    <button
-      type="button"
-      className="ib"
-      aria-label="Open Terminal Here"
-      title="Open Terminal Here"
-      disabled={opening}
-      onClick={launch}
-    >
-      <SquareTerminal />
-    </button>
-  );
-}
-
-function WorkspaceToolbar(p: {
-  tab: Tab;
-  onTab: (t: Tab) => void;
-  chat: WorkspaceChat | null;
-  onTerminalError: (failed: boolean) => void;
-}) {
-  return (
-    <div className="ttabs">
-      <Tabs tab={p.tab} onTab={p.onTab} live={p.chat !== null} />
-      {p.chat && <TerminalAction {...p.chat} onError={p.onTerminalError} />}
-    </div>
-  );
-}
-
-function WorkspaceErrors({ terminal, changes }: { terminal: boolean; changes: string | null }) {
-  return (
-    <>
-      {terminal && (
-        <div className="changes-empty" role="alert">
-          Couldn't open Terminal
-        </div>
-      )}
-      {changes && <div className="changes-empty">{changes}</div>}
-    </>
   );
 }
 
@@ -277,10 +224,21 @@ function ChangeTabs(p: {
   return null;
 }
 
+function ChatTerminal(p: { chatId: string | undefined; started: boolean; visible: boolean }) {
+  if (!p.chatId || !p.started) return null;
+  return (
+    <div className="panel terminal-panel" hidden={!p.visible}>
+      <Suspense fallback={<div role="status">Starting Terminal…</div>}>
+        <TerminalPanel key={p.chatId} chatId={p.chatId} />
+      </Suspense>
+    </div>
+  );
+}
+
 export function ToolsPanel({ diff, error, focus, client, chatId, version, allowed }: PanelProps) {
   const [tab, setTab] = useState<Tab>("diff");
   const [pick, setPick] = useState<string | null>(null);
-  const [terminalError, setTerminalError] = useState(false);
+  const [terminalOpen, setTerminalOpen] = useState(false);
   useFocus(focus, diff !== null, setTab);
   const omitted = diff?.omitted ?? 0;
   const files = diff?.files ?? [];
@@ -288,6 +246,10 @@ export function ToolsPanel({ diff, error, focus, client, chatId, version, allowe
   // What the chat made that isn't among its changes (screenshots, builds), kept while you're on other tabs.
   const made = useArtifacts(client, chatId, tab === "files", files);
   const inChat = tab === "files" && made.length > 0;
+  const selectTab = (next: Tab) => {
+    if (next === "terminal") setTerminalOpen(true);
+    setTab(next);
+  };
   const open = (path: string) => {
     setPick(path);
     setTab("preview");
@@ -295,9 +257,9 @@ export function ToolsPanel({ diff, error, focus, client, chatId, version, allowe
   return (
     <aside className="tools" aria-label="Changes">
       <Resizer name="--tools-w" label="Panel width" initial={400} min={300} max={760} edge="left" />
-      <WorkspaceToolbar tab={tab} onTab={setTab} chat={chat} onTerminalError={setTerminalError} />
-      <div className="panel">
-        <WorkspaceErrors terminal={terminalError} changes={error} />
+      <Tabs tab={tab} onTab={selectTab} live={chat !== null} />
+      <div className="panel" hidden={tab === "terminal"}>
+        {error && <div className="changes-empty">{error}</div>}
         <Allowed allowed={allowed} shown={tab === "files"} />
         {inChat && <InChat made={made} onOpen={open} />}
         <ChangeTabs
@@ -309,6 +271,7 @@ export function ToolsPanel({ diff, error, focus, client, chatId, version, allowe
         {chat && <ChatTabs tab={tab} {...chat} files={files} pick={pick} version={version} />}
         {omitted > 0 && <div className="changes-empty">{omitted} more files not shown</div>}
       </div>
+      <ChatTerminal chatId={chatId} started={terminalOpen} visible={tab === "terminal"} />
     </aside>
   );
 }

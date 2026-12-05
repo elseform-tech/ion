@@ -10,7 +10,3 @@ describe("a chat's agent and plugins", () => {
     for (const cmd of PLUGIN_COMMANDS) expect(runRefusal(cmd)).toBe("A chat's agent can't do that");
   });
 });
-
-it("keeps opening a desktop terminal out of the run-key API", () => {
-  expect(runRefusal("chat.openTerminal")).toBe("A chat's agent can't do that");
-});

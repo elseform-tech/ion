@@ -149,10 +149,36 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 /* tools */
 .tools{border-left:1px solid var(--line);display:grid;grid-template-rows:48px minmax(0,1fr);min-height:0}
 .ttabs{display:flex;align-items:center;gap:2px;padding:0 8px;border-bottom:1px solid var(--line)}
-.workspace-tabs{display:flex;align-items:center;gap:2px;flex:1}
 .ttabs .sp{flex:1}
 .panel{overflow:auto;min-height:0}
 .panel[hidden]{display:none}
+.terminal-panel {
+  overflow: hidden;
+}
+
+.worktree-terminal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  padding: 8px;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.worktree-terminal-screen {
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.worktree-terminal-message {
+  grid-row: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
 .fh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-family:var(--mono);font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--win);border-bottom:1px solid var(--line)}
 .fh .sp{flex:1}
 .fh .plus{color:var(--add-ink)} .fh .minus{color:var(--del-ink)}
@@ -1623,7 +1649,7 @@ export function sumLines(lines: Line[]) {
                     <button class="thumb" type="button" data-view="shot"><span data-mock="after"></span><span class="tl">After</span></button>
                     <button class="thumb rec" type="button" data-view="rec"><span data-mock="after"></span><span class="play"><i data-lucide="play"></i></span><span class="tl">0:32</span></button>
                   </div>
-                  <div class="proof"><i data-lucide="shield-check" class="ok"></i><span>14/14 tests</span><span>·</span><button type="button" data-view="shot">2 screenshots</button><span>·</span><button type="button" data-view="rec">Recording 0:32</button></div>
+                  <div class="proof"><i data-lucide="shield-check" class="ok"></i><button type="button" data-opentab="terminal">14/14 tests</button><span>·</span><button type="button" data-view="shot">2 screenshots</button><span>·</span><button type="button" data-view="rec">Recording 0:32</button></div>
                   <button class="worker-link" type="button" data-opentab="subagents" data-worker-result="edge-review"><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas>Edge-case review finished<i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
                 </div>
                 <div class="files"><div class="fsum"><span class="fct">15 files changed</span><span class="plus">+241</span><span class="minus">−55</span></div>
@@ -1664,18 +1690,21 @@ export function sumLines(lines: Line[]) {
             </div>
           </div>
             <aside class="tools" id="tools">
-              <div class="ttabs">
-                <div class="workspace-tabs" role="tablist" aria-label="Panel">
+              <div class="ttabs" role="tablist" aria-label="Panel">
                 <button class="ib" type="button" role="tab" data-tab="preview" title="Preview"><i data-lucide="globe"></i></button>
                 <button class="ib on" type="button" role="tab" data-tab="diff" title="Changes"><i data-lucide="git-compare"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="files" title="Files and media"><i data-lucide="folder-tree"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="tasks" title="Tasks"><i data-lucide="cpu"></i></button>
+                <button class="ib" type="button" role="tab" data-tab="terminal" aria-label="Terminal" title="Terminal"><i data-lucide="square-terminal"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="subagents" title="Subagents" aria-label="Subagents" aria-controls="worker-panel"><i data-lucide="bot"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="view" title="Viewer"><i data-lucide="eye"></i></button>
-                </div>
-                <button class="ib" type="button" aria-label="Open Terminal Here" title="Open Terminal Here" aria-disabled="true"><i data-lucide="square-terminal"></i></button>
               </div>
               <div class="panel" data-panel="view" hidden id="vPanel"></div>
+              <div class="panel terminal-panel" data-panel="terminal" hidden><div class="worktree-terminal"><pre class="worktree-terminal-screen">storefront % pnpm test totals
+
+✓ 14 tests passed
+
+storefront % ▋</pre></div></div>
               <div class="panel" data-panel="preview" hidden><div class="browser">
                 <div class="url"><i data-lucide="rotate-cw"></i>localhost:5173/checkout</div>
                 <div class="pv"><h5>Order summary</h5>
