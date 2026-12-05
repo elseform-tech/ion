@@ -54,7 +54,7 @@ const Routine = z.looseObject({
 const IonRoutine = z.object({
   id: z.string().min(1).max(64),
   owner: z.string().min(1),
-  does: z.literal("remind"),
+  does: z.enum(["remind", "report"]),
   text: z.string().trim().min(1).max(300),
   nextAt: z.iso.datetime(),
   repeat: z.string().regex(WHEN).optional(),

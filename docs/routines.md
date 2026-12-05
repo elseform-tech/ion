@@ -14,6 +14,16 @@ Quiet hours defer delivery. If ion was closed during several recurring slots, it
 the schedule. A project ion can see its own reminders. Ion chief can also see reminders from shared projects.
 Activity shows scheduled reminders under Upcoming and delivered reminders under Today or Yesterday. Pause all holds delivery. Existing work routines appear in the panel and are editable in project Settings.
 
+## Scheduled reports
+
+Ask ion chief or a project's ion to post a summary at a set time. For example, “Every weekday at 9, summarize
+the questions waiting on me.” Click Save on the card to confirm the topic and time. The report appears in that ion's chat. It reads the records that ion can see.
+Use the Routines panel to edit or stop the report. Activity shows when it is due and how its last run ended.
+Quiet hours defer the report. If ion was closed during several recurring slots, it processes the report once
+and resumes the schedule. A slot that's already started isn't repeated after shutdown. Later due reports stay
+scheduled. Rescheduling a report in chat also asks you to save the new time.
+[Walkthrough](design/evidence/scheduled-reports/walkthrough.md)
+
 ## Project work routines
 
 Ask a project ion to schedule work in its own project. For ion chief, choose a project in the

@@ -6,7 +6,7 @@ export const routineEventSchemas = {
    * or that you skipped a time slot. If several slots were missed, the latest slot runs once.
    */
   "routine.ran": z.object({
-    does: z.literal("remind").optional(),
+    does: z.enum(["remind", "report"]).optional(),
     projectId: z.string(),
     routineId: z.string(),
     name: z.string(),
