@@ -167,11 +167,11 @@ const ThinkRow = memo(function ThinkRow({ s }: { s: Extract<Step, { kind: "think
   const [full, setFull] = useState(false);
   const secs = Math.max(1, Math.round((Date.parse(s.to) - Date.parse(s.from)) / 1000));
   return (
-    <div className={`ws think${full ? " full" : ""}`} onClick={() => setFull(!full)}>
+    <div className={`ws think${full ? " full" : ""}`} onClick={s.text ? () => setFull(!full) : undefined}>
       <Brain />
       <div className="wl">
-        <b>Thought for {duration(secs)}</b>
-        <p>{stripControl(s.text)}</p>
+        <b>{s.pending ? "Thinking" : `Thought for ${duration(secs)}`}</b>
+        {s.text && <p>{stripControl(s.text)}</p>}
       </div>
       <span />
     </div>
@@ -193,9 +193,11 @@ const current = (w: Work) => {
 export const WorkBlock = memo(function WorkBlock({
   w,
   foldSubagents = false,
+  liveLabel,
 }: {
   w: Work;
   foldSubagents?: boolean;
+  liveLabel?: string | undefined;
 }) {
   const live = !w.ended;
   const [open, setOpen] = useState(false);
@@ -210,7 +212,7 @@ export const WorkBlock = memo(function WorkBlock({
         <ChevronRight className="cv" />
         {live ? (
           <>
-            <span className="now">{current({ ...w, steps })}</span>
+            <span className="now">{liveLabel ?? current({ ...w, steps })}</span>
             {/* Under a second, no time: "0s" says nothing. */}
             {workSeconds(w, now) > 0 && <span className="wn">· {duration(workSeconds(w, now))}</span>}
           </>

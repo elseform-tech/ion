@@ -200,6 +200,95 @@ describe("ion's subagent run", () => {
     );
   });
 
+  // December 5 security review: a subagent has its own gate key, outside the parent's event redactor.
+  it("keeps the subagent gate key out of its reply and stored telemetry", async () => {
+    let key = "";
+    const agent = fakeAgent((opts) => {
+      key = opts.gate!.url.split("/").at(-1)!;
+      return [
+        { type: EV.runStarted, data: { model: `model ${key}` } } as AdapterEvent,
+        said(`Finding ${key}`),
+      ];
+    });
+    const { subagents, scope, store } = await setup(agent);
+    const answer = await subagents.run(scope, "rk-reviewer", "Review a synthetic change");
+    expect(key).toHaveLength(64);
+    expect(answer.includes(key)).toBe(false);
+    expect(answer).toContain("Finding •••");
+    expect(JSON.stringify(store.read({ types: [EV.subagentUpdated] })).includes(key)).toBe(false);
+  });
+
+  // The user, December 5: each reviewer shows the task and tools it used, with no raw call payloads.
+  it("records safe tool summaries and statuses without raw inputs or the gate key", async () => {
+    let key = "";
+    const agent = fakeAgent((opts) => {
+      key = opts.gate!.url.split("/").at(-1)!;
+      return [
+        {
+          type: EV.toolStarted,
+          data: {
+            toolId: "read1",
+            name: "Read",
+            kind: "read",
+            summary: "refund.mjs",
+            input: "Raw private read input",
+          },
+        },
+        said("I read the notes. Next I’ll search the fixture."),
+        {
+          type: EV.toolStarted,
+          data: {
+            toolId: "grep1",
+            name: `Grep ${key}`,
+            kind: "read",
+            summary: `refundableCents ${key}`,
+            input: "Raw private search input",
+          },
+        },
+        {
+          type: EV.toolFinished,
+          data: { toolId: "grep1", ok: true, summary: "refundableCents in refund.mjs" },
+        },
+        said("A finished review"),
+      ] as AdapterEvent[];
+    });
+    const { subagents, scope, store } = await setup(agent);
+    await subagents.run(scope, "rk-reviewer", "Read the checkout notes.");
+    const updates = store.read({ types: [EV.subagentUpdated] }).map((e) => e.data);
+    expect(updates.filter((d) => ["tool", "reply"].includes((d as { phase: string }).phase))).toEqual([
+      expect.objectContaining({ phase: "tool", name: "Read", toolKind: "read", summary: "refund.mjs" }),
+      expect.objectContaining({ phase: "reply", text: "I read the notes. Next I’ll search the fixture." }),
+      expect.objectContaining({ phase: "tool", name: "Grep •••", summary: "refundableCents •••" }),
+      expect.objectContaining({ phase: "reply", text: "A finished review" }),
+    ]);
+    const visible = JSON.stringify(updates);
+    expect(visible).toContain("Read the checkout notes.");
+    expect(visible.includes(key)).toBe(false);
+    expect(visible).not.toContain("Raw private");
+    expect(updates).toContainEqual(
+      expect.objectContaining({
+        phase: "toolFinished",
+        toolId: "grep1",
+        summary: "refundableCents in refund.mjs",
+        ok: true,
+      }),
+    );
+  });
+
+  // The user, December 5: a reply-only run must not appear to be using a tool.
+  it("distinguishes thinking and replying without recording the thinking text", async () => {
+    const thinking = { type: EV.thinkingDelta, data: { text: "Private test reasoning" } } as AdapterEvent;
+    const agent = fakeAgent(() => [thinking, thinking, said("A finished review")]);
+    const { subagents, scope, store } = await setup(agent);
+    await subagents.run(scope, "rk-reviewer", "Review a synthetic change");
+    const updates = store.read({ types: [EV.subagentUpdated] }).map((e) => e.data);
+    expect(updates.filter((d) => (d as { phase: string }).phase === "activity")).toEqual([
+      expect.objectContaining({ activity: "thinking" }),
+      expect.objectContaining({ activity: "replying" }),
+    ]);
+    expect(JSON.stringify(updates)).not.toContain("Private test reasoning");
+  });
+
   it("refuses a subagent that's off, or a run that ended", async () => {
     const { subagents, scope, live } = await setup(fakeAgent(() => [said("x")]));
     await expect(subagents.run(scope, "rk-other", "x")).rejects.toThrow("No subagent named rk-other is on");

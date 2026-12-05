@@ -429,6 +429,10 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     summary: z.string().nullable(),
     /** The input, when the harness only gave it after the tool started. */
     input: z.string().max(9000).optional(),
+    /** A process's exit code from the agent, when it reported one. */
+    exitCode: z.number().int().optional(),
+    /** The command is still running after the tool returned. */
+    background: z.literal(true).optional(),
   }),
   "file.changed": z.object({
     path: z.string(),

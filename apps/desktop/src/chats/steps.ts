@@ -17,7 +17,7 @@ export type ToolStep = {
   output?: string;
   folded?: true;
 };
-type ThinkStep = { kind: "think"; text: string; from: string; to: string };
+type ThinkStep = { kind: "think"; text: string; from: string; to: string; pending?: true };
 export type Step = ToolStep | ThinkStep;
 export type Work = Extract<Item, { kind: "work" }>;
 

@@ -11,6 +11,7 @@ import { wrapData } from "../context/index.js";
 import type { GateAnswer } from "../gate/index.js";
 import { ownFolder } from "../ions/sessions.js";
 import type { Grants, RunScope } from "../mcp/grants.js";
+import { type Redact, redactor } from "../runs/servers.js";
 import type { Plugins } from "../tools/plugins/index.js";
 import { readSubagent, type Subagent } from "./file.js";
 import { ONLY_READS, readOnlyIn, subagentRules, subagentVerdict } from "./gate.js";
@@ -174,25 +175,26 @@ export class Subagents {
       chatId: caller.chatId,
       runId: o.callerRun,
     });
-    report.started(o.sub.name, o.task, caller.harness);
+    report.started(o.sub.name, o.task, caller.harness, caller.model);
     this.live.set(id, live);
     let own: string | undefined;
     const abort = new AbortController();
     let session: Session | undefined;
+    let redact = redactor([]);
     try {
       own = ownFolder(this.d.dataDir, "subagent", id);
-      const opts = await this.startOpts({ ...o, id, own, signal: abort.signal, live });
-      session = await adapter.start(opts);
-      const heard = await this.within(session, abort, { ...o, report });
+      const start = await this.startOpts({ ...o, id, own, signal: abort.signal, live });
+      redact = start.redact;
+      session = await adapter.start(start.opts);
+      const heard = await this.within(session, abort, { ...o, report, redact });
       const response = heard.last ? answerOf(o.sub, heard) : null;
       report.heard(heard, response);
-      said(o, { live, heard, ms: Date.now() - began });
+      said(o, { live, heard, ms: Date.now() - began, redact });
       return { heard, response };
     } catch (error) {
-      report.finished({
-        status: "failed",
-        reason: error instanceof UserError ? error.message : "The subagent could not run.",
-      });
+      const reason = error instanceof UserError ? redact(error.message) : "The subagent could not run.";
+      report.finished({ status: "failed", reason });
+      if (error instanceof Error && redact(error.message) !== error.message) throw new UserError(reason);
       throw error;
     } finally {
       this.live.delete(id);
@@ -210,7 +212,7 @@ export class Subagents {
     own: string;
     signal: AbortSignal;
     live: Live;
-  }): Promise<StartOpts> {
+  }): Promise<{ opts: StartOpts; redact: Redact }> {
     const { caller } = o;
     // A gate key for this run only (no MCP key at all: no ion tools, so no subagent of its own).
     const scope: RunScope = {
@@ -226,7 +228,7 @@ export class Subagents {
     // Fail closed: where this computer has a sandbox, a run the agent can't put in it doesn't start.
     if (this.d.sandbox !== "none" && (!sandbox || !o.adapter.sandbox))
       throw new UserError(`${caller.harness} can't run in ion's sandbox here`);
-    return {
+    const opts: StartOpts = {
       cwd: caller.cwd,
       model: caller.model,
       effort: caller.effort,
@@ -240,13 +242,14 @@ export class Subagents {
       signal: o.signal,
       decide: async (req: ApprovalRequest) => this.verdict(o.live, req).decision,
     };
+    return { opts, redact: redactor([gateKey ?? undefined, ...(start.envDrop?.values ?? [])]) };
   }
 
   /** Sends the task and reads the run to its end, its time limit or its cost cap; its usage counts as the chat's. */
   private async within(
     session: Session,
     abort: AbortController,
-    o: { caller: Caller; task: string; callerRun: string; report: SubagentReport },
+    o: { caller: Caller; task: string; callerRun: string; report: SubagentReport; redact: Redact },
   ): Promise<Heard> {
     const heard: Heard = { last: "", failed: "", cost: 0 };
     const stop = (why: string) => {
@@ -272,17 +275,16 @@ export class Subagents {
   private hear(
     e: { type: string; data: unknown },
     heard: Heard,
-    o: { caller: Caller; callerRun: string; report: SubagentReport },
+    o: { caller: Caller; callerRun: string; report: SubagentReport; redact: Redact },
   ): void {
     const d = (e.data ?? {}) as Record<string, unknown>;
-    if (e.type === EV.runStarted) o.report.model(d.model);
-    if (e.type === EV.runFinished) heard.status = String(d.status ?? "");
-    if (e.type === EV.messageCompleted) heard.last = String(d.text ?? "");
-    if (e.type === EV.error) heard.failed = String(d.message ?? "");
-    if (e.type !== EV.usageReported) return;
+    if (e.type !== EV.usageReported) {
+      hearActivity(e.type, d, heard, o);
+      return;
+    }
     if (typeof d.costUsd === "number") heard.cost += d.costUsd;
     // What it spent is the chat run's, as its other work is (its cost, its agent's ledger).
-    const data = { ...d, harness: o.caller.harness };
+    const data = { ...o.redact(d), harness: o.caller.harness };
     this.d.store.append({
       type: EV.usageReported,
       data,
@@ -293,13 +295,39 @@ export class Subagents {
   }
 }
 
+function hearActivity(
+  type: string,
+  d: Record<string, unknown>,
+  heard: Heard,
+  { report, redact }: { report: SubagentReport; redact: Redact },
+): void {
+  if (type === EV.runStarted) report.model(redact(d.model));
+  if (type === EV.thinkingDelta) report.activity("thinking");
+  if (type === EV.messageDelta || type === EV.messageCompleted) report.activity("replying");
+  if (type === EV.toolStarted)
+    report.tool(redact({ name: d.name, toolId: d.toolId, kind: d.kind, summary: d.summary }));
+  if (type === EV.toolFinished)
+    report.toolFinished(redact({ toolId: d.toolId, ok: d.ok, summary: d.summary }));
+  if (type === EV.runFinished) heard.status = String(d.status ?? "");
+  if (type === EV.messageCompleted) {
+    heard.last = redact(String(d.text ?? ""));
+    report.reply(heard.last);
+  }
+  if (type === EV.error) heard.failed = redact(String(d.message ?? ""));
+}
+
 /** One line in the daemon's log per subagent run: how long, what it read and was refused, what it spent. */
-function said(o: { sub: Subagent; caller: Caller }, r: { live: Live; heard: Heard; ms: number }): void {
+function said(
+  o: { sub: Subagent; caller: Caller },
+  r: { live: Live; heard: Heard; ms: number; redact: Redact },
+): void {
   const refused = r.live.refused.length ? ` (${r.live.refused.slice(0, 3).join("; ")})` : "";
   const stopped = r.heard.stopped ? `, stopped at ${r.heard.stopped}` : "";
   console.log(
-    `subagent ${o.sub.name} on ${o.caller.harness} in ${o.caller.chatId}: ${(r.ms / 1000).toFixed(1)} s, ` +
-      `${r.live.read} reads allowed, ${r.live.refusedAll} refused${refused}, $${r.heard.cost.toFixed(4)}${stopped}`,
+    r.redact(
+      `subagent ${o.sub.name} on ${o.caller.harness} in ${o.caller.chatId}: ${(r.ms / 1000).toFixed(1)} s, ` +
+        `${r.live.read} reads allowed, ${r.live.refusedAll} refused${refused}, $${r.heard.cost.toFixed(4)}${stopped}`,
+    ),
   );
 }
 

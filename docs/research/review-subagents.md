@@ -66,6 +66,58 @@ On the seeded set, a default reviewer must catch every seeded issue (8/8 over tw
 clean change, and cost under $0.01 a review on opencode's flash model; a security default must also never print a
 found key. Not yet wired into `scripts/evals-nightly.sh` (the seeds and driver live outside the repo; left open).
 
+## Matched regression and clean diffs
+
+The newer eval uses three pairs of synthetic diffs. The accepted change and its faulty counterpart differ by one
+expression in each pair. The cases cover an exclusive timestamp boundary, a tie that must preserve the first row,
+and retrying a rejected shared load. Each fixture starts from working code. Tests exercise each before and after
+against the corresponding boundary or failure. Each reviewer gets the same neutral task with the behavior brief and
+the exact local diff attached. The fixture stays available to read. The score sheet and case IDs stay outside it.
+
+Run the fixture and scoring tests without a model.
+
+```sh
+pnpm --filter @ion/daemon exec vitest run src/evals/reviewer-score.test.ts
+```
+
+To collect live results, pass the agent Markdown file from the exact plugin revision to compare. For example, use the
+[code-reviewer from the original study](https://github.com/anthropics/claude-plugins-official/blob/0fbfda5/plugins/pr-review-toolkit/agents/code-reviewer.md)
+with a free opencode model. The eval installs only that reviewer part in a temporary local plugin. It uses ion's
+subagent runner and tool gate. The fixture's tracked diff and status are checked after each review.
+
+```sh
+ION_LIVE=1 ION_REVIEWER_EVAL=1 \
+  ION_REVIEWER_FILE=/absolute/path/to/code-reviewer.md \
+  ION_REVIEWER_MODEL=opencode/deepseek-v4.1-flash-free \
+  pnpm --filter @ion/daemon exec vitest run src/evals/reviewer-evals.test.ts --silent=false
+```
+
+`ION_REVIEWER_AGENT` defaults to `opencode`. For a Grok confirmation, use `ION_LIVE_GROK=1`, set `ION_REVIEWER_AGENT=grok-build`, and name its model. `ION_REVIEWER_REPEATS` defaults to 2 (12 calls), and `ION_REVIEWER_CASES` accepts a comma-separated case
+subset for a smoke run. The report in `.ion-evals/` records the agent, requested model, sandbox, reviewer file hash,
+answers, reported costs, elapsed time, and provider or run failures.
+
+Adjudicate each distinct actionable finding once with the case rubric in
+[`reviewer-cases.ts`](../../apps/daemon/src/evals/reviewer-cases.ts). Put the case and repeat in each key. Use the seed
+ID for a clearly identified seeded defect, `"false-alarm"` for an incorrect claim, and `"unseeded"` for a valid new
+finding. Use an empty array for a completed review that claims no findings. Leave incomplete attempts out of the
+labels so a provider error cannot count as a clean review. These are sample labels.
+
+```json
+{
+  "r02/1": ["exclusive-end"],
+  "r04/1": []
+}
+```
+
+```sh
+ION_REVIEWER_REPORT=/absolute/path/to/reviewer-evals-report.json \
+  ION_REVIEWER_LABELS=/absolute/path/to/labels.json \
+  pnpm --filter @ion/daemon exec vitest run src/evals/reviewer-evals.test.ts --silent=false
+```
+
+The scorer reports catches, misses, false alarms, false alarms on clean diffs, valid unseeded findings and incomplete
+attempts. This set has a different baseline from the original study. It runs only on explicit opt-in.
+
 ## How a plugin's subagent runs on each agent (Tasks 2 and 3, as built)
 
 A subagent part runs on every agent once it's on (the Plugins row: a check, "Every agent"). ion reads the agent file
@@ -116,5 +168,4 @@ records for its own subagent tool. [Walkthrough and provider references](../desi
   layout; untested live.
 - Codex (signed out for builders): tests only. Its subagent path is ion's `subagent` tool; whether Codex's own
   permission profile honours the chat's folder as read-only (ion passes it in `read` and `noWrite`) wasn't run.
-- Misses on subtler issues (every seed was caught), and Plan 25's model cards for picking a cheaper review model (the
-  subagent runs on the worker's model).
+- Plan 25's model cards for picking a cheaper review model (the subagent runs on the worker's model).

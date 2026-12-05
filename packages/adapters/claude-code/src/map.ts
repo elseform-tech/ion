@@ -180,13 +180,20 @@ function mapAssistant(msg: Obj, s: MapState): AdapterEvent[] {
 }
 
 /** One tool's result: its output, its end, and the file it changed (a successful edit). */
-function toolResult(b: Obj & { tool_use_id: string }, s: MapState): AdapterEvent[] {
+function toolResult(b: Obj & { tool_use_id: string }, s: MapState, result: unknown): AdapterEvent[] {
   const out: AdapterEvent[] = [];
   const ok = b.is_error !== true;
   const text = toolText(blocksText(b.content), TOOL_OUTPUT_MAX);
   if (text) out.push({ type: EV.toolOutput, data: { toolId: b.tool_use_id, text } });
-  out.push({ type: EV.toolFinished, data: { toolId: b.tool_use_id, ok, summary: null } });
   const tool = s.tools.get(b.tool_use_id);
+  const raw = result as { backgroundTaskId?: unknown } | undefined;
+  const background =
+    tool?.name === "Bash" &&
+    (tool.input.run_in_background === true || typeof raw?.backgroundTaskId === "string");
+  out.push({
+    type: EV.toolFinished,
+    data: { toolId: b.tool_use_id, ok, summary: null, ...(background ? { background: true } : {}) },
+  });
   const change =
     ok && tool && toolKind(tool.name) === "edit" ? fileChange(tool.name, tool.input, s.roots) : null;
   if (change) out.push({ type: EV.fileChanged, data: change });
@@ -196,7 +203,7 @@ function toolResult(b: Obj & { tool_use_id: string }, s: MapState): AdapterEvent
 function mapToolResults(msg: Obj, s: MapState): AdapterEvent[] {
   return blocks(msg.message).flatMap((b) =>
     b.type === "tool_result" && typeof b.tool_use_id === "string"
-      ? toolResult(b as Obj & { tool_use_id: string }, s)
+      ? toolResult(b as Obj & { tool_use_id: string }, s, msg.tool_use_result)
       : [],
   );
 }

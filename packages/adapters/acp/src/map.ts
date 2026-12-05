@@ -19,6 +19,8 @@ type ToolInfo = {
   inputSent?: boolean;
   command?: string;
   commandSent?: boolean;
+  detail?: string;
+  detailSent?: string;
 };
 /** `exists`: whether a file is there (an edited file that wasn't, before its step ran, is added). */
 export type AcpState = {
@@ -65,6 +67,8 @@ function remember(u: Json, s: AcpState, toolId: string): ToolInfo | undefined {
   if (input && !t.inputSent) t.input = input;
   const command = commandOf(u);
   if (command) t.command = command;
+  const detail = toolDetail(u, t.kind, s.roots);
+  if (detail) t.detail = detail;
   return t;
 }
 
@@ -121,9 +125,16 @@ const textOf = (content: unknown) => {
   return c?.type === "text" && typeof c.text === "string" ? c.text : null;
 };
 
-/** A command only known after the step started is its summary now (tour, 2026-11-21: opencode showed "bash"). */
-const lateSummary = (t: ToolInfo): string | null =>
-  t.command && !t.commandSent && acpToolKind(t.kind) === "command" ? t.command : null;
+/** A command or target only known after the step started is its summary now. */
+function lateSummary(tool: ToolInfo): string | null {
+  if (tool.command && !tool.commandSent && acpToolKind(tool.kind) === "command") return tool.command;
+  return tool.detail && tool.detail !== tool.detailSent ? tool.detail : null;
+}
+
+function commandExit(kind: string, value: unknown): { exitCode?: number } {
+  if (acpToolKind(kind) !== "command" || typeof value !== "number" || !Number.isSafeInteger(value)) return {};
+  return { exitCode: value };
+}
 
 function toolUpdate(u: Json, s: AcpState): AdapterEvent[] {
   const toolId = String(u.toolCallId);
@@ -132,13 +143,16 @@ function toolUpdate(u: Json, s: AcpState): AdapterEvent[] {
   s.tools.delete(toolId);
   const ok = u.status === "completed";
   // Its output: the text the agent shows for it, else its raw output.
-  const raw = u.rawOutput as { output?: unknown } | undefined;
+  const raw = u.rawOutput as { output?: unknown; exitCode?: unknown } | undefined;
   const text = toolText(blocksText(u.content) ?? raw?.output ?? u.rawOutput, TOOL_OUTPUT_MAX);
   const late = tool.input && !tool.inputSent ? { input: tool.input } : {};
   const summary = lateSummary(tool);
   const out: AdapterEvent[] = [
     ...(text ? [{ type: EV.toolOutput, data: { toolId, text } }] : []),
-    { type: EV.toolFinished, data: { toolId, ok, summary, ...late } },
+    {
+      type: EV.toolFinished,
+      data: { toolId, ok, summary, ...late, ...commandExit(tool.kind, raw?.exitCode) },
+    },
   ];
   if (!ok) return out;
   const diffs = diffChanges(u, s, tool);
@@ -163,17 +177,18 @@ function toolCall(u: Json, s: AcpState): AdapterEvent {
   const command = acpToolKind(u.kind) === "command" ? commandOf(u) : "";
   const info: ToolInfo = { kind: String(u.kind ?? "other"), locations: [] };
   noteAbsent(info, locationsOf(u), s);
+  const found = webStep(u, s) ?? plainStep(u, s);
+  const summary = command || toolDetail(u, info.kind, s.roots) || found.summary.slice(0, 80);
   s.tools.set(toolId, {
     ...info,
     locations: locationsOf(u),
     inputSent: Boolean(input),
     commandSent: Boolean(command),
+    detailSent: summary,
   });
-  const found = webStep(u, s) ?? plainStep(u, s);
-  const step = command ? { ...found, summary: command } : found;
   return {
     type: EV.toolStarted,
-    data: { toolId, ...step, summary: step.summary.slice(0, 80), ...(input ? { input } : {}) },
+    data: { toolId, ...found, summary, ...(input ? { input } : {}) },
   };
 }
 
@@ -254,6 +269,15 @@ function withoutToolName(raw: unknown): unknown {
   return rest;
 }
 
+/** Read and search targets can arrive after the initial tool name. Use only its named target or location. */
+function toolDetail(u: Json, kind: string, roots: string[]): string {
+  const family = acpToolKind(kind);
+  if (family !== "read" && family !== "search") return "";
+  const location = locationsOf(u)[0];
+  const target = lookedFor(u.rawInput, roots) || (location ? shorten(location, roots) : "");
+  return stripControl(target).slice(0, 80);
+}
+
 /** What a tool looked for: its pattern, query, file, folder, tool or address (a path from the worktree). */
 function lookedFor(raw: unknown, roots: string[]): string {
   const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
@@ -262,6 +286,7 @@ function lookedFor(raw: unknown, roots: string[]): string {
     "query",
     "target_file",
     "file_path",
+    "filePath",
     "path",
     "target_directory",
     "tool_name",

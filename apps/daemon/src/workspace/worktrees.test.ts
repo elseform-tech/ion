@@ -8,10 +8,12 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { sandboxKind } from "@ion/adapter-kit";
 import { beforeEach, describe, expect, it } from "vitest";
 import { callBox } from "./git.js";
 import { chatDiff, createWorktree, removeWorktree, sandboxGit } from "./index.js";
@@ -40,6 +42,86 @@ describe("worktrees", () => {
     expect(wt.branch).toMatch(/^ion\/fix-checkout-rounding-[0-9a-f]{6}$/);
     expect(existsSync(join(wt.path, "README.md"))).toBe(true);
     expect(sh(wt.path, "rev-parse", "--abbrev-ref", "HEAD")).toBe(wt.branch);
+  });
+
+  // Cloud tour, 2026-12-04: bubblewrap skipped the bind of a worktree root that Git had yet to create.
+  it.runIf(sandboxKind() === "bwrap")("checks out a worktree through a real Linux sandbox", async () => {
+    const data = realpathSync(dataDir);
+    sandboxGit({ kind: "bwrap", dataDir: data, paths: { deny: [data], read: [], write: [], noWrite: [] } });
+    try {
+      const wt = await createWorktree(repo, data, "chat_linux", "Linux tour");
+      expect(readFileSync(join(wt.path, "README.md"), "utf8")).toBe("# repo\n");
+      expect(sh(wt.path, "rev-parse", "--abbrev-ref", "HEAD")).toBe(wt.branch);
+    } finally {
+      sandboxGit(undefined);
+    }
+  });
+
+  // Linux cloud tour, 2026-12-04: Git emptied the worktree but could not unlink its bind-mount root.
+  it.runIf(sandboxKind() === "bwrap")("removes a Linux worktree without changing its sibling", async () => {
+    const data = realpathSync(dataDir);
+    sandboxGit({ kind: "bwrap", dataDir: data, paths: { deny: [data], read: [], write: [], noWrite: [] } });
+    try {
+      const first = await createWorktree(repo, data, "chat_linux_first", "First");
+      const second = await createWorktree(repo, data, "chat_linux_second", "Second");
+      const owner = { dataDir: data, chatId: "chat_linux_first" };
+      await removeWorktree(repo, first.path, owner);
+      expect(existsSync(first.path)).toBe(false);
+      expect(sh(repo, "worktree", "list", "--porcelain")).toContain(second.path);
+      expect(readFileSync(join(second.path, "README.md"), "utf8")).toBe("# repo\n");
+      expect(sh(repo, "rev-parse", "--verify", first.branch)).toBeTruthy();
+
+      // A stop after Git deregistered the worktree can leave the empty root for a retry.
+      mkdirSync(first.path);
+      const note = join(first.path, "keep.txt");
+      writeFileSync(note, "Keep this");
+      await expect(removeWorktree(repo, first.path, owner)).rejects.toThrow(
+        "Couldn't remove the chat's worktree",
+      );
+      expect(readFileSync(note, "utf8")).toBe("Keep this");
+      unlinkSync(note);
+      await removeWorktree(repo, first.path, owner);
+      expect(existsSync(first.path)).toBe(false);
+    } finally {
+      sandboxGit(undefined);
+    }
+  });
+
+  // Linux cloud review: a rejected Git add left the new host directory reserved for an unstarted chat.
+  it("releases an empty reservation after a failed add and can retry the same chat", async () => {
+    const empty = mkdtempSync(join(tmpdir(), "ion-wt-empty-"));
+    sh(empty, "init", "-q", "-b", "main");
+    const path = join(dataDir, "worktrees", "chat_retry");
+    await expect(createWorktree(empty, dataDir, "chat_retry", "Retry")).rejects.toThrow(
+      "Couldn't create the chat's worktree",
+    );
+    expect(existsSync(path)).toBe(false);
+    sh(
+      empty,
+      "-c",
+      "user.email=test@example.com",
+      "-c",
+      "user.name=Test",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "init",
+    );
+    expect((await createWorktree(empty, dataDir, "chat_retry", "Retry")).path).toBe(
+      join(realpathSync(dataDir), "worktrees", "chat_retry"),
+    );
+  });
+
+  it("keeps a pre-existing directory on a failed add", async () => {
+    const path = join(dataDir, "worktrees", "chat_existing");
+    mkdirSync(path, { recursive: true });
+    const note = join(path, "notes.md");
+    writeFileSync(note, "Keep this");
+    await expect(createWorktree(repo, dataDir, "chat_existing", "Existing")).rejects.toThrow(
+      "Couldn't create the chat's worktree",
+    );
+    expect(readFileSync(note, "utf8")).toBe("Keep this");
   });
 
   it("returns the same worktree for the same chat", async () => {

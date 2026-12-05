@@ -1,28 +1,53 @@
-# Ion-launched subagents
+# Subagent conversations
 
 ## Verification
 
-The desktop UI ran in Chromium on Linux against the local tour daemon, from the branch under review based on
-`f5bfb60`. Both subagent outcomes were simulated. Expand the storefront chat list and open **Review checkout
-rounding**. Use **Open Refund review** and **Open Test trace** in the chat to switch between the result and the
-failure. The Subagents tab opens, the selected row receives focus, and its task and elapsed time are visible.
-Switch to **Pricing headline** and back to verify both outcomes are available again.
+On packaged arm64 macOS, select an avatar below a parent chat. The small Subagents label
+and the avatar strip share one row. The selected reviewer shows its reported model, the task
+sent by the parent, and its visible replies in chat bubbles. Expand the main chat's Work
+component inside the subagent conversation to see timed thinking, tool names, and the
+reported targets. Working starts when a tool is reported. Replying means visible text is
+being generated.
 
-The daemon test used two concurrent calls to the same reviewer. It verified that the two invocation IDs kept their
-own tasks, model report, and terminal outcomes. Desktop tests verified exact-row focus, reopening and a stopped
-parent. They also checked that the raw tool step folds only when the parent run has the matching receipt.
+Signed-in opencode DeepSeek V4.1 Flash Free and Grok 4.7 Fast each reviewed a seeded refund
+bug in a disposable worktree. Both found that `refundableCents(1000, 1200, 50)` returned
+−200 instead of 0. I ran the tests independently. One reproduced the failure and one
+passed. Applying the recommended clamp to a separate disposable copy made both pass.
 
-The Linux tour's shared config path failed with bubblewrap. The screenshot run used a disposable fake-agent tour
-without bubblewrap and started the web UI manually after the tour seeded its chats and reached a Linux keychain
-error. The review copy records the simulation. Native macOS and a live, signed-in provider remain to be checked.
+The final opencode rerun showed a search for `**/refund*.mjs` and reads of `refund.mjs` and
+`refund.test.mjs` inside one expanded Work block, alongside thinking durations and the
+reported model. The adapter regression covers opencode reporting its target after the tool
+name. In plain chat, a separate signed-in opencode run executed `node --test refund.test.mjs`.
+Expanding Worked showed that exact command, and the reply matched the independently
+observed one-pass, one-fail result.
+
+| Model | Parent start to delegation | Child launch to first tool | Child duration | Whole CLI turn |
+| --- | ---: | ---: | ---: | ---: |
+| opencode DeepSeek V4.1 Flash Free | 7.2 s | 4.3 s | 13.8 s | 24.8 s |
+| Grok 4.7 Fast | 19.7 s | 3.4 s | 24.1 s | 48.6 s |
+
+These are single observations for the same seeded review. The parent phase includes tool
+discovery and the decision to delegate. No provider latency baseline was measured.
+
+In a separate eight-reviewer fixture, Chromium at 1440 × 900 and 900 × 700 checked all
+eight bounds, exact selection, all three avatar animations, and reduced motion. The compact
+and wide macOS captures show the avatar layout before the final Work block update.
+Daemon tests check redaction of the child gate key, bounded storage, tool and reply order,
+and that raw tool inputs and reasoning text stay out of the conversation.
+
+Older Ion-launched runs can reopen their saved task and final reply. Provider-native child
+conversations depend on the events those providers expose.
 
 ## Evidence
 
-- [1440 × 900 with the refund findings open](subagents-1440x900.png)
-- [900 × 700 with the test trace failure open](subagents-900x700.png)
+- [Live refund reviewer with tool targets and thinking times](live-review-tool-targets-macos.jpg)
+- [Live plain-chat test command](plain-chat-command-macos.jpg)
+- [Earlier wide eight-avatar fixture](avatars-eight-macos.jpg)
+- [Earlier compact eight-avatar fixture](avatars-compact-macos.jpg)
 
 ## Design Lab
 
-The existing [workspace scenario](../../ion-design-lab.html#workspace-scenario) defines the Subagents tab, the chat
-shortcut, and the task, status, and result rows. Both sizes use those controls and the 16-pixel worker face from the
-[worker study](../../ion-design-lab.html#worker-avatar-study). The Lab keeps its existing sketch.
+The [workspace scenario](../../ion-design-lab.html#workspace-scenario) matches the avatar
+header, message bubbles and expandable Work block. The
+[avatar study](../../ion-design-lab.html#worker-avatar-study) shows eight silhouettes and lets
+the reader replay the completion animation.

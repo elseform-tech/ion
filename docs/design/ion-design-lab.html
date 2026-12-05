@@ -152,6 +152,33 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .ttabs .sp{flex:1}
 .panel{overflow:auto;min-height:0}
 .panel[hidden]{display:none}
+.terminal-panel {
+  overflow: hidden;
+}
+
+.worktree-terminal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  padding: 8px;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.worktree-terminal-screen {
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.worktree-terminal-message {
+  grid-row: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
 .fh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-family:var(--mono);font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--win);border-bottom:1px solid var(--line)}
 .fh .sp{flex:1}
 .fh .plus{color:var(--add-ink)} .fh .minus{color:var(--del-ink)}
@@ -724,6 +751,17 @@ button.arow:hover{background:var(--hover)}
 .task .te{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums}
 .task .ib{grid-row:1/span 2;grid-column:2}
 .task:has(.tw) .ib{grid-row:1/span 3}
+.task-heading{display:flex;justify-content:space-between;align-items:center;min-width:0;gap:8px}
+.task-state{display:flex;align-items:center;gap:5px;font-size:11.5px;white-space:nowrap;color:var(--muted)}
+.task-state .lucide{width:13px;height:13px}
+.task-state .ion-spinner{display:block;width:11px;height:11px}
+.task .tm{flex-wrap:wrap}
+.task-ended{display:block}
+.task-ended summary{cursor:pointer;list-style:none}
+.task-ended summary::-webkit-details-marker{display:none}
+.task-ended[open] .task-chevron{transform:rotate(180deg)}
+.task-ended .tm{margin-top:6px;color:var(--muted);font-size:12px}
+.task-output{max-height:180px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0 0;padding:8px;border-radius:6px;background:var(--code);color:var(--muted);font:12px/1.5 var(--mono)}
 /* pin evidence */
 .pev{grid-column:1/-1;display:grid;gap:6px;margin-top:4px;padding:10px;border-radius:10px;background:var(--code);box-shadow:0 0 0 1px var(--line)}
 .pev pre{margin:0;font-family:var(--mono);font-size:11.5px;line-height:1.6;color:var(--muted);white-space:pre-wrap}
@@ -805,10 +843,12 @@ button.arow:hover{background:var(--hover)}
 .ebars i:nth-child(1){height:4px}.ebars i:nth-child(2){height:6px}.ebars i:nth-child(3){height:8.5px}.ebars i:nth-child(4){height:11px}
 .ebars i.on{background:currentColor}
 .ebars i.a{background:var(--accent);opacity:.75}
-.bpop{position:absolute;z-index:6;width:640px;max-width:calc(100% - 16px);background:var(--win);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 24px 60px -16px rgba(0,0,0,.75);padding:8px;display:grid;gap:6px}
+.bpop{position:absolute;box-sizing:border-box;z-index:6;width:640px;max-width:calc(100% - 16px);background:var(--win);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 24px 60px -16px rgba(0,0,0,.75);padding:8px;display:grid;grid-template-rows:minmax(0,1fr) auto;height:min(300px,var(--bp-room,300px));gap:6px}
 .bpop[hidden]{display:none}
-.bp-cols{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:6px}
-.bp-col{display:grid;gap:1px;align-content:start;padding:2px}
+.bp-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);min-height:0;gap:6px}
+.bp-col{display:flex;flex-direction:column;min-height:0;min-width:0;gap:1px;padding:2px}
+.bp-col>:not(.bp-scroll){flex-shrink:0}
+.bp-scroll{overflow:auto;min-height:0;display:grid;gap:1px;align-content:start;scrollbar-width:thin}
 .bp-col+.bp-col{border-left:1px solid var(--line);padding-left:8px}
 .bp-h{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--faint);font-weight:500;padding:4px 6px 6px}
 .bp-h .nat{font-family:var(--mono);font-size:10.5px;font-weight:400;margin-left:auto;cursor:help}
@@ -1304,7 +1344,7 @@ details a{color:var(--accent)}
 .trow.at{background:var(--hover)}
 /* the question box (the user, 2026-11-30): a plain border and a soft shadow, an accent question mark, the question in
    plain sentences (who or what in bold, a path or a command in a tinted mono pill; never scrolled, never cut), numbered
-   options each with one muted line on its trade-off (the recommended one tinted, with a solid tag), and a "Type here…"
+   options each with a muted trade-off that wraps (the recommended one tinted, with a solid tag), and a "Type here…"
    field when it takes your words. Click, or press a number twice (once arms it); arrows and Enter; Esc folds it. While
    it waits the message box is dimmed and out of reach; Stop still works. The same box in ion chief's thread (.qcard). */
 .qbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;background:var(--win);box-shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px -12px rgba(30,40,120,.55);font-size:13px;min-width:0}
@@ -1321,13 +1361,16 @@ details a{color:var(--accent)}
 .qdetail{margin-left:26px;font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--code);border-radius:8px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 .qdetail.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .qopts{display:grid;gap:4px;list-style:none;margin:0;padding:0 0 0 26px}
+.foot .qopts{max-height:45vh;overflow-y:auto;scrollbar-width:thin}
+.foot .qopt:focus-visible{outline-offset:-2px}
 .qopt{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--win);font:inherit;font-size:13px;color:var(--ink);text-align:left}
 .qopt .n{grid-row:span 2;width:22px;height:22px;border-radius:999px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--hl-bg);color:var(--hl);font-variant-numeric:tabular-nums}
 .qopt .lab{font-weight:500;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;overflow-wrap:anywhere}
-.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
 .qopt .rec{font-size:11px;font-weight:600;color:var(--win);background:var(--accent);border-radius:999px;padding:0 7px}
 .qopt:hover{border-color:var(--accent)}
-.qopt.recd{background:var(--hl-bg);border-color:transparent}.qopt.recd:hover{border-color:var(--accent)}
+.qopts:not(:has(.armed,.chosen)) .qopt.recd{background:var(--hl-bg);border-color:transparent}.qopts:not(:has(.armed,.chosen)) .qopt.recd:hover{border-color:var(--accent)}
+.qopts:has(.armed,.chosen) .qopt:not(.armed,.chosen) .rec{background:transparent;color:var(--muted)}
 .qopt.armed{border-color:var(--accent);background:var(--accent-soft)}.qopt.armed .n{background:var(--accent);color:var(--win)}
 .qopt.chosen{border-color:var(--accent);background:var(--accent);color:var(--win)}.qopt.chosen .n{background:var(--win);color:var(--accent)}
 .qopt.chosen .why,.qopt.chosen .rec{color:var(--win);background:transparent}
@@ -1398,33 +1441,56 @@ details a{color:var(--accent)}
 .worker-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .worker-head h3{margin:0;font:600 14px var(--body)}
 .worker-head small,.worker-meta,.worker-info dt{color:var(--muted);font-size:11.5px}
+.worker-list>.worker-head{justify-content:flex-start;gap:6px;margin:0}
+.worker-list>.worker-head h3{color:var(--muted);font:500 11.5px var(--body)}
 .worker-list{padding:14px;display:grid;align-content:start;gap:8px}
-.worker-row{border-radius:8px;padding:0;background:var(--side);min-width:0}
-.worker-row[open]{border-color:var(--faint)}
-.worker-row summary{list-style:none;padding:9px;display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:8px}
-.worker-row summary::-webkit-details-marker{display:none}
-.worker-row summary:hover{background:var(--hover);border-radius:8px}
-.worker-row summary b,.worker-meta{display:block;overflow-wrap:anywhere}
-.worker-row summary b{font-size:12.5px}
-.worker-state{display:flex;align-items:center;gap:5px;font-size:11.5px;white-space:nowrap;color:var(--muted)}
-.worker-state .lucide{width:13px;height:13px}
-.worker-row summary .worker-state .lucide-chevron-down{width:12px}
-.worker-row[open] summary .lucide-chevron-down{transform:rotate(180deg)}
-.worker-info{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 10px;margin:0;padding:9px 11px 11px;border-top:1px solid var(--line);font-size:12px}
-.worker-info dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
-.worker-info dd:last-child{font-variant-numeric:tabular-nums}
 .worker-link{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--win);cursor:pointer;font-size:12px}
 .worker-link:hover{border-color:var(--accent)}
-.worker-link .worker-face{width:16px;height:16px}
+.worker-result{min-width: 0;}
+.worker-summary{padding: 4px;display: flex;justify-content: space-between;align-items: center;gap: 8px;}
+.worker-summary b,
+.worker-meta{display: block;overflow-wrap: anywhere;}
+.worker-summary b{font-size: 12.5px;}
+.worker-state{display: flex;align-items: center;gap: 5px;font-size: 11.5px;white-space: nowrap;color: var(--muted);}
+.worker-state .lucide,
+.worker-state .spin{width: 13px;height: 13px;}
+.worker-done .lucide-circle-check{color: var(--good);}
+.worker-failed .lucide-circle-x{color: var(--bad);}
+.worker-conversation{display: grid;gap: 10px;padding: 8px 4px 4px;overflow-wrap: anywhere;font-size: 12.5px;line-height: 1.45;}
+.worker-conversation p{margin: 0;white-space: pre-wrap;}
+.worker-conversation small{color: var(--muted);font-size: 11.5px;}
+.worker-message{justify-self: start;min-width: 0;max-width: 90%;border: 1px solid var(--line);border-radius: 14px;border-end-start-radius: 4px;background: var(--win);padding: 7px 10px;}
+.worker-task{justify-self: end;border-end-start-radius: 14px;border-end-end-radius: 4px;background: var(--hover);}
+.worker-task b{color: var(--muted);font-size: 11px;}
+.worker-conversation .work{margin-bottom: 0;}
+.worker-message .md > :last-child{margin-bottom: 0;}
+.worker-strip{min-width: 0;display: flex;align-items: center;gap: 8px;color: var(--muted);font-size: 12px;}
+.worker-avatars{display: flex;min-width: 0;flex-wrap: wrap;row-gap: 4px;padding: 4px;isolation: isolate;}
+.worker-strip > .worker-avatars,.worker-head > .worker-avatars{flex: 1;}
+.worker-avatar{display: grid;place-items: center;flex: 0 0 36px;height: 36px;padding: 0;border: 1px solid var(--line);border-radius: 50%;background: var(--win);cursor: pointer;}
+.worker-avatar + .worker-avatar{margin-inline-start: -6px;}
+.worker-avatar:hover,
+.worker-avatar:focus-visible,
+.worker-avatar[aria-pressed="true"]{border-color: var(--accent);z-index: 1;}
+.worker-avatar[aria-pressed="true"]{box-shadow: 0 0 0 1px var(--accent);}
+.worker-avatar .worker-face{width: 24px;height: 24px;}
+.worker-face[data-activity="starting"],
+.worker-face[data-activity="thinking"],
+.worker-face[data-activity="replying"]{animation: worker-think 1.8s steps(3, end) infinite;}
+.worker-face[data-activity="working"]{animation: worker-work 1s steps(2, end) infinite;}
+.worker-face[data-celebrate]{animation: worker-done 480ms steps(3, end) 1;}
+@keyframes worker-think{50%{opacity: 0.6;}}
+@keyframes worker-work{50%{transform: translateY(-2px);}}
+@keyframes worker-done{40%{transform: translateY(-4px);}70%{transform: translateY(1px);}}
+@media (prefers-reduced-motion: reduce){.worker-avatar .worker-face{animation: none;}}
+.worker-result[hidden]{display:none}
 #worker-avatar-study{width:min(100%,calc(100vw - 32px));scroll-margin-top:16px}
 .worker-study-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
 .worker-study-head p{margin:4px 0 0;color:var(--muted);font-size:13px}
-.worker-study-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px}
+.worker-study-grid{display:grid;min-width:0}
 .worker-study-grid figure{margin:0;border:1px solid var(--line);border-radius:12px;background:var(--win);padding:14px;display:grid;gap:8px;justify-items:start}
-.worker-study-grid figure .worker-face{width:64px;height:64px}
-.worker-study-grid figure .av{width:64px;height:64px}
+.worker-study-grid .worker-avatars{max-width:100%}
 .worker-study-grid figcaption{font-size:12.5px}
-.worker-study-grid figcaption small{display:block;color:var(--muted);font-size:11.5px}
 
 /* Workspace scenario: the same sample run at desktop and compact window sizes. */
 #workspace-scenario{width:min(100%,calc(100vw - 32px));min-width:0;scroll-margin-top:16px}
@@ -1458,10 +1524,6 @@ details a{color:var(--accent)}
 .scene-pane{overflow:auto;padding:12px}
 .scene-pane[hidden]{display:none}
 .scene-pane .worker-list{padding:0}
-.scene-task{margin-bottom:8px;padding:9px;border-radius:8px;background:var(--side)}
-.scene-task summary{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px}
-.scene-task p{font-size:12px;margin:6px 0 0}
-.scene-task pre{margin:8px 0 0;padding:8px;border-radius:6px;background:var(--code);white-space:pre-wrap;font:12px/1.5 var(--mono);color:var(--muted)}
 </style>
 
 <div class="wrap">
@@ -1617,8 +1679,8 @@ export function sumLines(lines: Line[]) {
                     <button class="thumb" type="button" data-view="shot"><span data-mock="after"></span><span class="tl">After</span></button>
                     <button class="thumb rec" type="button" data-view="rec"><span data-mock="after"></span><span class="play"><i data-lucide="play"></i></span><span class="tl">0:32</span></button>
                   </div>
-                  <div class="proof"><i data-lucide="shield-check" class="ok"></i><button type="button" data-opentab="term">14/14 tests</button><span>·</span><button type="button" data-view="shot">2 screenshots</button><span>·</span><button type="button" data-view="rec">Recording 0:32</button></div>
-                  <button class="worker-link" type="button" data-opentab="subagents" data-worker-result="edge-review"><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas>Edge-case review finished<i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+                  <div class="proof"><i data-lucide="shield-check" class="ok"></i><button type="button" data-opentab="terminal">14/14 tests</button><span>·</span><button type="button" data-view="shot">2 screenshots</button><span>·</span><button type="button" data-view="rec">Recording 0:32</button></div>
+                  <div class="worker-strip"><span>Subagents</span><div class="worker-avatars" role="group" aria-label="Subagents"><button class="worker-avatar" type="button" aria-label="Open Code review, Working" title="Code review" data-opentab="subagents" data-worker-select="code-review"><canvas class="worker-face" data-worker="0" data-activity="working" aria-hidden="true"></canvas></button><button class="worker-avatar" type="button" aria-label="Open Edge-case review, Done" title="Edge-case review" data-opentab="subagents" data-worker-select="edge-review"><canvas class="worker-face" data-worker="1" data-activity="done" aria-hidden="true"></canvas></button><button class="worker-avatar" type="button" aria-label="Open Test trace, Failed" title="Test trace" data-opentab="subagents" data-worker-select="test-trace"><canvas class="worker-face" data-worker="2" data-activity="failed" aria-hidden="true"></canvas></button></div></div>
                 </div>
                 <div class="files"><div class="fsum"><span class="fct">15 files changed</span><span class="plus">+241</span><span class="minus">−55</span></div>
                   <div class="flist">
@@ -1661,13 +1723,18 @@ export function sumLines(lines: Line[]) {
               <div class="ttabs" role="tablist" aria-label="Panel">
                 <button class="ib" type="button" role="tab" data-tab="preview" title="Preview"><i data-lucide="globe"></i></button>
                 <button class="ib on" type="button" role="tab" data-tab="diff" title="Changes"><i data-lucide="git-compare"></i></button>
-                <button class="ib" type="button" role="tab" data-tab="term" title="Terminal"><i data-lucide="square-terminal"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="files" title="Files and media"><i data-lucide="folder-tree"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="tasks" title="Tasks"><i data-lucide="cpu"></i></button>
+                <button class="ib" type="button" role="tab" data-tab="terminal" aria-label="Terminal" title="Terminal"><i data-lucide="square-terminal"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="subagents" title="Subagents" aria-label="Subagents" aria-controls="worker-panel"><i data-lucide="bot"></i></button>
                 <button class="ib" type="button" role="tab" data-tab="view" title="Viewer"><i data-lucide="eye"></i></button>
               </div>
               <div class="panel" data-panel="view" hidden id="vPanel"></div>
+              <div class="panel terminal-panel" data-panel="terminal" hidden><div class="worktree-terminal"><pre class="worktree-terminal-screen">storefront % pnpm test totals
+
+✓ 14 tests passed
+
+storefront % ▋</pre></div></div>
               <div class="panel" data-panel="preview" hidden><div class="browser">
                 <div class="url"><i data-lucide="rotate-cw"></i>localhost:5173/checkout</div>
                 <div class="pv"><h5>Order summary</h5>
@@ -1694,31 +1761,18 @@ export function sumLines(lines: Line[]) {
                 <div class="ln add"><span class="n">90</span><span class="s">+</span><span>    .toBe(18866);</span></div>
                 <div class="ln add"><span class="n">91</span><span class="s">+</span><span>});</span></div>
               </div></div>
-              <div class="panel" data-panel="term" hidden>
-<div class="term"><span class="dim">~/storefront</span> $ pnpm test totals
-
- <span class="ok">✓</span> src/cart/totals.test.ts (14)
-
- Tests  <span class="ok">14 passed</span> (14)
-  Time  <span class="dim">812ms</span>
-
-<span class="dim">~/storefront</span> $ ▍</div>
-              </div>
               <div class="panel" data-panel="tasks" hidden><div class="tasks"><div class="task"><div class="tc">pnpm vite --port 5173</div><div class="tm"><span class="chip mono">PID 48211</span><span class="chip mono">:5173</span><span class="te">12:04</span></div><button class="ib" type="button" title="Stop"><i data-lucide="square"></i></button></div><div class="task"><div class="tc">node e2e/server.js</div><div class="tw">~/storefront-e2e</div><div class="tm"><span class="chip mono">PID 48377</span><span class="chip mono">:4000</span><span class="te">03:41</span></div><button class="ib" type="button" title="Stop"><i data-lucide="square"></i></button></div></div></div>
               <div class="panel worker-list" id="worker-panel" role="tabpanel" aria-label="Subagents" data-panel="subagents" hidden>
-                <div class="worker-head"><h3>Subagents</h3><small>1 running</small></div>
-                <details class="worker-row" name="checkout-workers" open>
-                  <summary><canvas class="worker-face" data-worker="review" aria-hidden="true"></canvas><span><b>Code review</b><span class="worker-meta">Codex · GPT-6 Astra</span></span><span class="worker-state"><i class="spin" aria-hidden="true"></i>Running<i data-lucide="chevron-down" aria-hidden="true"></i></span></summary>
-                  <dl class="worker-info"><dt>Task</dt><dd>Review the checkout rounding change.</dd><dt>Started by</dt><dd>Fix checkout rounding</dd><dt>Elapsed</dt><dd>24s</dd></dl>
-                </details>
-                <details class="worker-row" name="checkout-workers" id="edge-review">
-                  <summary><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas><span><b>Edge-case review</b><span class="worker-meta">opencode · Big Pickle</span></span><span class="worker-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Done<i data-lucide="chevron-down" aria-hidden="true"></i></span></summary>
-                  <dl class="worker-info"><dt>Task</dt><dd>Check stacked discounts and refunds.</dd><dt>Finding</dt><dd>Two discounts can still shift the refund by one cent.</dd><dt>Elapsed</dt><dd>41s</dd></dl>
-                </details>
-                <details class="worker-row" name="checkout-workers">
-                  <summary><canvas class="worker-face" data-worker="trace" aria-hidden="true"></canvas><span><b>Test trace</b><span class="worker-meta">Grok Build · Model not reported</span></span><span class="worker-state"><i data-lucide="circle-x" class="no" aria-hidden="true"></i>Failed<i data-lucide="chevron-down" aria-hidden="true"></i></span></summary>
-                  <dl class="worker-info"><dt>Task</dt><dd>Find the refund fixture used by the checkout test.</dd><dt>Reason</dt><dd>Stopped at the time limit.</dd><dt>Elapsed</dt><dd>5m</dd></dl>
-                </details>
+                <div class="worker-head"><h3>Subagents</h3><div class="worker-avatars" data-worker-group="checkout-workers" role="group" aria-label="Subagents"><button aria-pressed="true" class="worker-avatar" type="button" aria-label="Open Code review, Working" title="Code review"  data-worker-select="code-review"><canvas class="worker-face" data-worker="0" data-activity="working" aria-hidden="true"></canvas></button><button aria-pressed="false" class="worker-avatar" type="button" aria-label="Open Edge-case review, Done" title="Edge-case review"  data-worker-select="edge-review"><canvas class="worker-face" data-worker="1" data-activity="done" aria-hidden="true"></canvas></button><button aria-pressed="false" class="worker-avatar" type="button" aria-label="Open Test trace, Failed" title="Test trace"  data-worker-select="test-trace"><canvas class="worker-face" data-worker="2" data-activity="failed" aria-hidden="true"></canvas></button></div></div>
+<section class="worker-result" id="code-review"><div class="worker-summary"><span><b>Code review</b><span class="worker-meta">Codex · GPT-6 Astra</span></span><span class="worker-state"><i class="spin" aria-hidden="true"></i>Working</span></div>
+                  <div class="worker-conversation" role="region" aria-label="Subagent conversation"><div class="worker-message worker-task"><b>Task</b><p>Review the checkout rounding change.</p></div><small>24s</small></div>
+                </section>
+<section class="worker-result" id="edge-review" hidden><div class="worker-summary"><span><b>Edge-case review</b><span class="worker-meta">opencode · Big Pickle</span></span><span class="worker-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Done</span></div>
+                  <div class="worker-conversation" role="region" aria-label="Subagent conversation"><div class="worker-message worker-task"><b>Task</b><p>Check stacked discounts and refunds.</p></div><div class="work"><button class="wh" type="button" aria-expanded="false" data-wtog="worker-checkout-refunds"><i class="cv" data-lucide="chevron-right" aria-hidden="true"></i><i data-lucide="wrench" aria-hidden="true"></i><span>Worked</span></button><div class="wb"><div class="ws"><i data-lucide="brain" aria-hidden="true"></i><div class="wl"><b>Thought for 2s</b></div></div><div class="ws"><i data-lucide="file-text" aria-hidden="true"></i><div class="wl"><b>Read</b> <code>src/checkout/refund.ts</code></div></div><div class="ws"><i data-lucide="search" aria-hidden="true"></i><div class="wl"><b>Grep</b> <code>refund fixture</code></div></div></div></div><div class="worker-message"><p>Two discounts can still shift the refund by one cent.</p></div><small>41s</small></div>
+                </section>
+<section class="worker-result" id="test-trace" hidden><div class="worker-summary"><span><b>Test trace</b><span class="worker-meta">Grok Build · Model not reported</span></span><span class="worker-state"><i data-lucide="circle-x" class="no" aria-hidden="true"></i>Failed</span></div>
+                  <div class="worker-conversation" role="region" aria-label="Subagent conversation"><div class="worker-message worker-task"><b>Task</b><p>Find the refund fixture used by the checkout test.</p></div><p class="worker-meta">Stopped at the time limit.</p><small>5m</small></div>
+                </section>
               </div>
               <div class="panel" data-panel="files" hidden><div class="allowed" id="allowed"></div><div class="inchat" id="inChat"></div><div class="tree">
                 <div class="lh2">Changed files</div>
@@ -1802,8 +1856,8 @@ export function sumLines(lines: Line[]) {
                 <div class="qbox" role="group" aria-label="Question" id="askBox" data-qbox>
                   <div class="qhead"><i data-lucide="circle-help"></i><p class="qtext">Should I keep your custom <code>xs</code> breakpoint when moving to <b>Tailwind 4</b>?</p><button type="button" class="ib" aria-label="Always for this project" title="Always for this project" aria-pressed="false" data-qkeep><i data-lucide="repeat"></i></button><button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button></div>
                   <ul class="qopts">
-                    <li><button type="button" class="qopt recd" title="Moves xs into the theme; nothing changes on screen." data-need="tw4" data-a="done"><span class="n">1</span><span class="lab">Keep xs by moving it into the theme<span class="rec">Recommended</span></span><span class="why">Moves xs into the theme; nothing changes on screen.</span></button></li>
-                    <li><button type="button" class="qopt" title="Drops xs; 9 components shift on small phones." data-need="tw4" data-a="done"><span class="n">2</span><span class="lab">Drop xs and use Tailwind's defaults</span><span class="why">Drops xs; 9 components shift on small phones.</span></button></li>
+                    <li><button type="button" class="qopt recd" data-need="tw4" data-a="done"><span class="n">1</span><span class="lab">Keep xs by moving it into the theme<span class="rec">Recommended</span></span><span class="why">Keeps the current layouts on small phones and preserves the existing snapshots, but the team must carry a custom breakpoint forward whenever it upgrades the theme.</span></button></li>
+                    <li><button type="button" class="qopt" data-need="tw4" data-a="done"><span class="n">2</span><span class="lab">Drop xs and use Tailwind's defaults</span><span class="why">Makes future upgrades simpler, but nine components need a visual review because their spacing changes on small phones.</span></button></li>
                     <li><button type="button" class="qopt" data-need="tw4" data-a="done"><span class="n">3</span><span class="lab">Map xs onto the sm breakpoint</span></button></li>
                   </ul>
                   <label class="qtype"><i data-lucide="pen-line"></i><input aria-label="Your own answer" placeholder="Type here…"><i data-lucide="corner-down-left" class="k"></i></label>
@@ -3095,14 +3149,20 @@ recordings_keep    = <span class="v">"30d"</span></pre>
 
   <section class="sec" id="worker-avatar-study" aria-labelledby="h-worker-avatar-study">
     <div class="worker-study-head">
-      <div><h2 id="h-worker-avatar-study">8-bit workers</h2><p>Workers keep the familiar ion shapes and eyes on a 16 × 16 grid. The face identifies the worker. Status stays beside its name.</p></div>
+      <div><h2 id="h-worker-avatar-study">8-bit workers</h2><p>A horizontal stack of 16 × 16 faces opens individual subagent details.</p></div>
       <button class="btn" type="button" data-worker-demo><i data-lucide="panel-right" aria-hidden="true"></i>Open workspace sketch</button>
     </div>
     <div class="worker-study-grid">
-      <figure><canvas class="av" data-ion="storefront" aria-hidden="true"></canvas><figcaption>Project ion<small>Storefront</small></figcaption></figure>
-      <figure><canvas class="worker-face" data-worker="review" aria-hidden="true"></canvas><figcaption>Code review<small>Checking a change</small></figcaption></figure>
-      <figure><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas><figcaption>Edge-case review<small>Looking for missed cases</small></figcaption></figure>
-      <figure><canvas class="worker-face" data-worker="trace" aria-hidden="true"></canvas><figcaption>Test trace<small>Following a failure</small></figcaption></figure>
+      <figure><div class="worker-avatars" role="group" aria-label="Eight subagent avatars">
+        <span class="worker-avatar"><canvas class="worker-face" data-worker="0" data-activity="thinking" aria-hidden="true"></canvas></span>
+        <span class="worker-avatar"><canvas class="worker-face" data-worker="1" data-activity="working" aria-hidden="true"></canvas></span>
+        <span class="worker-avatar"><canvas class="worker-face" data-worker="2" data-activity="done" data-celebrate aria-hidden="true"></canvas></span>
+        <span class="worker-avatar"><canvas class="worker-face" data-worker="3" data-activity="failed" aria-hidden="true"></canvas></span>
+        <span class="worker-avatar"><canvas class="worker-face" data-worker="4" data-activity="done" aria-hidden="true"></canvas></span>
+        <span class="worker-avatar"><canvas class="worker-face" data-worker="5" data-activity="done" aria-hidden="true"></canvas></span>
+        <span class="worker-avatar"><canvas class="worker-face" data-worker="6" data-activity="done" aria-hidden="true"></canvas></span>
+        <span class="worker-avatar"><canvas class="worker-face" data-worker="7" data-activity="done" aria-hidden="true"></canvas></span>
+      </div><figcaption>Thinking, working, done and failed</figcaption><button class="btn" type="button" data-replay-worker>Replay completion</button></figure>
     </div>
   </section>
 
@@ -3130,7 +3190,7 @@ recordings_keep    = <span class="v">"30d"</span></pre>
               <p class="scene-proof">14 tests passed · Dev server running on :5173</p>
             </div>
             <div class="scene-shortcuts">
-              <button class="worker-link" type="button" data-scene-open="subagents"><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas>Open refund review<i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+              <div class="worker-avatars" role="group" aria-label="Subagents"><button class="worker-avatar" type="button" aria-label="Open Refund review, Done" title="Refund review" data-scene-open="subagents" data-worker-select="scene-refund-review"><canvas class="worker-face" data-worker="1" data-activity="done" aria-hidden="true"></canvas></button><button class="worker-avatar" type="button" aria-label="Open Test trace, Failed" title="Test trace" data-scene-open="subagents" data-worker-select="scene-test-trace"><canvas class="worker-face" data-worker="2" data-activity="failed" aria-hidden="true"></canvas></button></div>
               <button class="worker-link" type="button" data-scene-open="tasks"><i data-lucide="cpu" aria-hidden="true"></i>Open background tasks<i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
             </div>
           </div>
@@ -3143,35 +3203,31 @@ recordings_keep    = <span class="v">"30d"</span></pre>
           </div>
           <div class="scene-pane" id="scene-subagents" role="tabpanel" aria-labelledby="scene-subagents-tab">
             <div class="worker-list">
-              <div class="worker-head"><h3>Subagents</h3></div>
-              <details class="worker-row" name="scenario-workers" id="scene-refund-review" open>
-                <summary><canvas class="worker-face" data-worker="edge" aria-hidden="true"></canvas><span><b>Refund review</b><span class="worker-meta">Codex · GPT-6 Astra</span></span><span class="worker-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Done<i data-lucide="chevron-down" aria-hidden="true"></i></span></summary>
-                <dl class="worker-info"><dt>Task</dt><dd>Check refunds with stacked discounts.</dd><dt>Finding</dt><dd>Two discounts can still shift the refund by one cent.</dd><dt>Elapsed</dt><dd>41s</dd></dl>
-              </details>
-              <details class="worker-row" name="scenario-workers">
-                <summary><canvas class="worker-face" data-worker="trace" aria-hidden="true"></canvas><span><b>Test trace</b><span class="worker-meta">Grok Build · Model not reported</span></span><span class="worker-state"><i data-lucide="circle-x" class="no" aria-hidden="true"></i>Failed<i data-lucide="chevron-down" aria-hidden="true"></i></span></summary>
-                <dl class="worker-info"><dt>Task</dt><dd>Find the refund fixture used by checkout.</dd><dt>Reason</dt><dd>Stopped at the time limit.</dd><dt>Elapsed</dt><dd>5m</dd></dl>
-              </details>
-              <details class="worker-row" name="scenario-workers">
-                <summary><canvas class="worker-face" data-worker="review" aria-hidden="true"></canvas><span><b>Documentation review</b><span class="worker-meta">Claude Code · Model not reported</span></span><span class="worker-state"><i data-lucide="circle-help" aria-hidden="true"></i>Unknown<i data-lucide="chevron-down" aria-hidden="true"></i></span></summary>
-                <dl class="worker-info"><dt>Task</dt><dd>Check the example for refunds.</dd><dt>Reason</dt><dd>The agent did not report how this subagent ended.</dd><dt>Observed for</dt><dd>18s</dd></dl>
-              </details>
+              <div class="worker-head"><h3>Subagents</h3><div class="worker-avatars" data-worker-group="scenario-workers" role="group" aria-label="Subagents"><button aria-pressed="true" class="worker-avatar" type="button" aria-label="Open Refund review, Done" title="Refund review"  data-worker-select="scene-refund-review"><canvas class="worker-face" data-worker="1" data-activity="done" aria-hidden="true"></canvas></button><button aria-pressed="false" class="worker-avatar" type="button" aria-label="Open Test trace, Failed" title="Test trace"  data-worker-select="scene-test-trace"><canvas class="worker-face" data-worker="2" data-activity="failed" aria-hidden="true"></canvas></button><button aria-pressed="false" class="worker-avatar" type="button" aria-label="Open Documentation review, Unknown" title="Documentation review" data-worker-select="scene-doc-review"><canvas class="worker-face" data-worker="3" data-activity="unknown" aria-hidden="true"></canvas></button></div></div>
+<section class="worker-result" id="scene-refund-review"><div class="worker-summary"><span><b>Refund review</b><span class="worker-meta">Codex · GPT-6 Astra</span></span><span class="worker-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Done</span></div>
+                <div class="worker-conversation" role="region" aria-label="Subagent conversation"><div class="worker-message worker-task"><b>Task</b><p>Check refunds with stacked discounts.</p></div><div class="work"><button class="wh" type="button" aria-expanded="false" data-wtog="worker-scenario-refunds"><i class="cv" data-lucide="chevron-right" aria-hidden="true"></i><i data-lucide="wrench" aria-hidden="true"></i><span>Worked</span></button><div class="wb"><div class="ws"><i data-lucide="brain" aria-hidden="true"></i><div class="wl"><b>Thought for 2s</b></div></div><div class="ws"><i data-lucide="file-text" aria-hidden="true"></i><div class="wl"><b>Read</b> <code>src/checkout/refund.ts</code></div></div><div class="ws"><i data-lucide="search" aria-hidden="true"></i><div class="wl"><b>Grep</b> <code>refund fixture</code></div></div></div></div><div class="worker-message"><p>Two discounts can still shift the refund by one cent.</p></div><small>41s</small></div>
+              </section>
+<section class="worker-result" id="scene-test-trace" hidden><div class="worker-summary"><span><b>Test trace</b><span class="worker-meta">Grok Build · Model not reported</span></span><span class="worker-state"><i data-lucide="circle-x" class="no" aria-hidden="true"></i>Failed</span></div>
+                <div class="worker-conversation" role="region" aria-label="Subagent conversation"><div class="worker-message worker-task"><b>Task</b><p>Find the refund fixture used by checkout.</p></div><p class="worker-meta">Stopped at the time limit.</p><small>5m</small></div>
+              </section>
+              <section class="worker-result" id="scene-doc-review" hidden><div class="worker-summary"><span><b>Documentation review</b><span class="worker-meta">Claude Code · Model not reported</span></span><span class="worker-state"><i data-lucide="circle-help" aria-hidden="true"></i>Unknown</span></div><div class="worker-conversation" role="region" aria-label="Subagent conversation"><div class="worker-message worker-task"><b>Task</b><p>Check the example for refunds.</p></div><p class="worker-meta">The agent did not report how this subagent ended.</p><small>Observed for 18s</small></div></section>
             </div>
           </div>
           <div class="scene-pane" id="scene-tasks" role="tabpanel" aria-labelledby="scene-tasks-tab" hidden>
             <div class="worker-head"><h3>Tasks</h3><small>1 running</small></div>
-            <details class="scene-task">
-              <summary><code>pnpm dev</code><span class="worker-state"><i class="spin" aria-hidden="true"></i>Running</span></summary>
-              <p>Port 5173 · 4m 12s elapsed</p>
-              <pre>Vite ready
-Local: http://localhost:5173/</pre>
-            </details>
-            <details class="scene-task" id="scene-finished-test" open>
-              <summary><code>pnpm test totals</code><span class="worker-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Finished</span></summary>
-              <p>Exit code 0 · 812ms</p>
-              <pre>src/cart/totals.test.ts
+            <div class="tasks">
+              <div class="task">
+                <div class="task-heading"><code class="tc">pnpm dev</code><span class="task-state"><i class="spin" aria-hidden="true"></i>Running</span></div>
+                <div class="tm"><span class="chip mono">PID 4242</span><span class="chip mono">:5173</span><span class="te">04:12</span></div>
+                <button class="ib" type="button" aria-label="Stop 4242" title="Stop"><i data-lucide="square" aria-hidden="true"></i></button>
+              </div>
+              <details class="task task-ended" id="scene-finished-test" open>
+                <summary class="task-heading"><code class="tc">pnpm test totals</code><span class="task-state"><i data-lucide="circle-check" class="ok" aria-hidden="true"></i>Finished<i data-lucide="chevron-down" class="task-chevron" aria-hidden="true"></i></span></summary>
+                <div class="tm"><span>Exit code 0</span><span class="te">812ms</span></div>
+                <pre class="task-output">src/cart/totals.test.ts
 14 passed</pre>
-            </details>
+              </details>
+            </div>
           </div>
         </aside>
       </div>
@@ -4543,8 +4599,7 @@ document.addEventListener('click',e=>{
   const ot=e.target.closest('[data-opentab]'); if(ot){
     if(tools.hidden) pt.click();
     document.querySelector(`.ttabs [data-tab="${ot.dataset.opentab}"]`).click();
-    const result=ot.dataset.workerResult && document.getElementById(ot.dataset.workerResult);
-    if(result){ result.open=true; result.querySelector('summary').focus(); }
+    if(ot.dataset.workerSelect) selectWorker(ot.dataset.workerSelect,true);
     return;
   }
   const ex=e.target.closest('[data-expand]'); if(ex){ const cb=document.getElementById(ex.dataset.expand); const o=cb.classList.toggle('open'); ex.lastChild.textContent=o?'Show less':'Show 9 more lines'; return; }
@@ -4571,19 +4626,20 @@ const HUSE=new Proxy({},{get:(_,h)=>{ const c=HCONN[h]; return !c?'':c.st==='on'
 const ebars=e=>`<span class="ebars" aria-hidden="true">${[1,2,3,4].map(n=>`<i class="${e==='auto'?'a':n<=(EFFN[e]||0)?'on':''}"></i>`).join('')}</span>`;
 const BRAIN={new:{h:'claude',m:'Opus 5.5',e:'medium',src:'storefront default'},code:{h:'claude',m:'Opus 5.5',e:'high',src:'storefront default',started:'claude'},chat:{h:'claude',m:'Sonnet 5.5',e:'auto',src:'your default',started:'claude'},routed:{h:'codex',m:'gpt-codex',e:'medium',src:'Pick by usage',started:'codex'}};
 const BDEF=JSON.parse(JSON.stringify(BRAIN));
-function brainPill(id){ if(id==='usage') return `<i data-lucide="gauge"></i><span>Automatic</span>${ebars('')}<i data-lucide="chevron-up" class="bchev"></i>`; const b=BRAIN[id]; return `<canvas class="av" data-bot="${b.h}" aria-hidden="true"></canvas><span>${esc(LIB[b.h].name)}</span><span class="bsep">·</span><span>${esc(b.m)}</span><span class="bsep">·</span>${ebars(b.e)}<span>${effLabel(b.e)}</span><i data-lucide="chevron-up" class="bchev"></i>`; }
+let newAuto=false;
+function brainPill(id){ if(id==='usage'||(id==='new'&&newAuto)) return `<i data-lucide="gauge"></i><span>Automatic</span>${ebars('')}<i data-lucide="chevron-up" class="bchev"></i>`; const b=BRAIN[id]; return `<canvas class="av" data-bot="${b.h}" aria-hidden="true"></canvas><span>${esc(LIB[b.h].name)}</span><span class="bsep">·</span><span>${esc(b.m)}</span><span class="bsep">·</span>${ebars(b.e)}<span>${effLabel(b.e)}</span><i data-lucide="chevron-up" class="bchev"></i>`; }
 function paintPills(){ document.querySelectorAll('[data-brain]').forEach(p=>{ p.innerHTML=brainPill(p.dataset.brain); hydrate(p); icons(p); }); }
 const bpop=document.createElement('div'); bpop.className='bpop'; bpop.hidden=true; bpop.setAttribute('role','dialog'); bpop.setAttribute('aria-label','Agent, model and effort'); document.getElementById('win').append(bpop);
 let bpFor=null;
 function renderBpop(){
-  const b=BRAIN[bpFor]||BRAIN.new, sup=ESUP[b.h];
+  const b=BRAIN[bpFor]||BRAIN.new, sup=ESUP[b.h], auto=bpFor==='new'&&newAuto;
   bpop.innerHTML=`<div class="bp-cols">
-    <div class="bp-col"><div class="bp-h">Agent</div>${HARNESSES.map(h=>`<button type="button" class="bp-row${h===b.h?' on':''}" data-bh="${h}"><canvas class="av" data-bot="${h}" aria-hidden="true"></canvas><span class="g">${esc(LIB[h].name)}<small class="${h==='grok'?'warn':''}">${esc(HUSE[h]||'')}</small></span></button>`).join('')}</div>
-    <div class="bp-col"><div class="bp-h">Model</div>${MODELS[b.h].map(([m,d])=>`<button type="button" class="bp-row${m===b.m?' on':''}" data-bm="${esc(m)}"><span class="g">${esc(m)}<small>${esc(d)}</small></span>${m===b.m?'<i data-lucide="check" class="ck"></i>':''}</button>`).join('')}</div>
-    <div class="bp-col"><div class="bp-h">Effort<span class="nat" title="What ${esc(LIB[b.h].name)} calls it">${esc(ENATIVE[b.h])}</span></div>${EFF.map(([id,l,hint])=>{ const ok=sup.includes(id); return `<button type="button" class="bp-row${id===b.e?' on':''}" data-be="${id}"${ok?'':' disabled title="Not supported by '+esc(LIB[b.h].name)+'"'}>${ebars(id)}<span class="g">${l}<small>${ok?hint:'Not supported'}</small></span></button>`; }).join('')}</div>
+    <div class="bp-col"><div class="bp-h">Agent</div>${bpFor==='new'?`<button type="button" class="bp-row${auto?' on':''}" data-bauto><i data-lucide="gauge"></i><span class="g">Automatic</span></button>`:''}<div class="bp-scroll">${HARNESSES.map(h=>`<button type="button" class="bp-row${h===b.h&&!auto?' on':''}" data-bh="${h}"><canvas class="av" data-bot="${h}" aria-hidden="true"></canvas><span class="g">${esc(LIB[h].name)}<small class="${h==='grok'?'warn':''}">${esc(HUSE[h]||'')}</small></span></button>`).join('')}</div></div>
+    <div class="bp-col"><div class="bp-h">Model</div><div class="bp-scroll">${MODELS[b.h].map(([m,d])=>`<button type="button" class="bp-row${m===b.m?' on':''}" data-bm="${esc(m)}"><span class="g">${esc(m)}<small>${esc(d)}</small></span>${m===b.m?'<i data-lucide="check" class="ck"></i>':''}</button>`).join('')}</div></div>
+    <div class="bp-col"><div class="bp-h">Effort<span class="nat" title="What ${esc(LIB[b.h].name)} calls it">${esc(ENATIVE[b.h])}</span></div><div class="bp-scroll">${EFF.map(([id,l,hint])=>{ const ok=sup.includes(id); return `<button type="button" class="bp-row${id===b.e?' on':''}" data-be="${id}"${ok?'':' disabled title="Not supported by '+esc(LIB[b.h].name)+'"'}>${ebars(id)}<span class="g">${l}<small>${ok?hint:'Not supported'}</small></span></button>`; }).join('')}</div></div>
   </div>
   ${b.started&&b.h!==b.started?`<div class="bp-warn"><i data-lucide="git-branch-plus"></i>Switching harness starts a new session. ion hands over a summary of this chat.</div>`:''}
-  <div class="bp-f"><i data-lucide="layers"></i><span>${effLabel(b.e)} · from <b>${esc(b.src)}</b></span>${b.src!==BDEF[bpFor].src?'<button type="button" class="link sm" data-breset>Reset</button>':''}<span class="sp"></span><kbd>⌘</kbd><kbd>.</kbd><span>cycles effort</span></div>`;
+  <div class="bp-f"><i data-lucide="layers"></i><span>${effLabel(b.e)} · from <b>${esc(b.src)}</b></span>${b.src!==(BDEF[bpFor]||BDEF.new).src?'<button type="button" class="link sm" data-breset>Reset</button>':''}<span class="sp"></span><kbd>⌘</kbd><kbd>.</kbd><span>cycles effort</span></div>`;
   hydrate(bpop); icons(bpop);
 }
 function openBpop(pill){
@@ -4591,13 +4647,16 @@ function openBpop(pill){
   const w=document.getElementById('win').getBoundingClientRect(), r=pill.getBoundingClientRect();
   const left=Math.min(Math.max(8,r.left-w.left-8), w.width-bpop.offsetWidth-8);
   bpop.style.left=left+'px'; bpop.style.bottom=(w.bottom-r.top+8)+'px';
+  const paneTop=pill.closest('.first,.empty,.convo')?.getBoundingClientRect().top??w.top;
+  bpop.style.setProperty('--bp-room',Math.max(0,r.top-Math.max(w.top,paneTop)-16)+'px');
 }
 document.addEventListener('click',e=>{
   const pill=e.target.closest('[data-brain]'); if(pill){ e.stopPropagation(); if(!bpop.hidden&&bpFor===pill.dataset.brain){ bpop.hidden=true; return; } openBpop(pill); return; }
   if(bpop.hidden) return;
   if(!e.target.closest('.bpop')){ bpop.hidden=true; return; }
-  const b=BRAIN[bpFor], t=e.target.closest('[data-bh],[data-bm],[data-be],[data-breset]'); if(!t) return;
-  if(t.dataset.bh){ b.h=t.dataset.bh; b.m=MODELS[b.h][0][0]; if(!ESUP[b.h].includes(b.e)) b.e='auto'; }
+  const b=BRAIN[bpFor]||BRAIN.new, t=e.target.closest('[data-bh],[data-bm],[data-be],[data-breset],[data-bauto]'); if(!t) return;
+  if('bauto' in t.dataset){ newAuto=true; renderBpop(); paintPills(); return; }
+  if(t.dataset.bh){ if(bpFor==='new') newAuto=false; b.h=t.dataset.bh; b.m=MODELS[b.h][0][0]; if(!ESUP[b.h].includes(b.e)) b.e='auto'; }
   if(t.dataset.bm) b.m=t.dataset.bm;
   if(t.dataset.be) b.e=t.dataset.be;
   if('breset' in t.dataset) Object.assign(b,JSON.parse(JSON.stringify(BDEF[bpFor])));
@@ -4824,23 +4883,54 @@ const hs=document.getElementById('hstrip');
 });
 
 
-/* 8-bit workers: rasterize the existing avatar shapes with a flat identity color and hard pixel edges. */
+/* 8-bit workers, matching the desktop silhouettes and palette. */
 readTheme();
-const workerLooks={review:['hexflower',PAL.Teal],edge:['drop',PAL.Purple],trace:['squircle',PAL.Blue]};
+const workerColors=[
+  "#885cf5",
+  "#3c82f6",
+  "#54b9a6",
+  "#eca164",
+  "#ec718d",
+  "#baac67",
+  "#75a4f6",
+  "#9ac66c",
+  "#cc8ada",
+];
+const workerShapes=[
+  [0, 2, 4, 6, 8, 10, 10, 12, 12, 12, 12, 10, 10, 6],
+  [0, 0, 8, 10, 12, 12, 12, 12, 12, 12, 12, 12, 10, 8],
+  [0, 0, 6, 8, 8, 10, 12, 12, 12, 12, 10, 8, 8, 6],
+  [0, 4, 8, 12, 14, 14, 14, 14, 12, 12, 10, 8, 6, 0],
+  [0, 2, 2, 6, 10, 12, 12, 12, 12, 12, 10, 10, 8, 4],
+  [0, 0, 4, 10, 10, 12, 14, 14, 14, 14, 12, 10, 6, 2],
+  [0, 8, 8, 8, 10, 10, 12, 12, 12, 10, 10, 8, 6, 4],
+  [0, 4, 6, 6, 8, 10, 12, 14, 14, 14, 14, 12, 10, 8],
+];
 document.querySelectorAll('canvas[data-worker]').forEach(cv=>{
-  const [shape,color]=workerLooks[cv.dataset.worker];
+  const i=Number(cv.dataset.worker);
   cv.width=cv.height=16;
   const ctx=cv.getContext('2d');
-  ctx.save();
-  ctx.translate(8,8);
-  ctx.scale(6.5,6.5);
-  ctx.fillStyle=color;
-  ctx.fill(shapePath(shape));
-  drawEyes(ctx,{lx:0,ly:0,turn:0,open:1,happy:0,h:1,tiltE:0},tok.bg);
-  ctx.restore();
-  const pixels=ctx.getImageData(0,0,16,16);
-  for(let i=3;i<pixels.data.length;i+=4) pixels.data[i]=pixels.data[i]>=128?255:0;
-  ctx.putImageData(pixels,0,0);
+  ctx.fillStyle=workerColors[i];
+  workerShapes[i].forEach((w,y)=>{if(w) ctx.fillRect(8-w/2,y,w,1);});
+  ctx.fillStyle=tok.bg;
+  ctx.fillRect(5,6,2,4);
+  ctx.fillRect(9,6,2,4);
+});
+function selectWorker(id,focus=false){
+  const result=document.getElementById(id);
+  const choices=result.parentElement.querySelector('[data-worker-group]');
+  choices.querySelectorAll('[data-worker-select]').forEach(button=>{
+    const selected=button.dataset.workerSelect===id;
+    button.setAttribute('aria-pressed',String(selected));
+    document.getElementById(button.dataset.workerSelect).hidden=!selected;
+    if(selected&&focus) button.focus();
+  });
+}
+document.querySelectorAll('[data-worker-group] button').forEach(button=>button.addEventListener('click',()=>selectWorker(button.dataset.workerSelect)));
+document.querySelector('[data-replay-worker]').addEventListener('click',()=>{
+  const face=document.querySelector('#worker-avatar-study [data-celebrate]');
+  face.removeAttribute('data-celebrate');
+  requestAnimationFrame(()=>requestAnimationFrame(()=>face.setAttribute('data-celebrate','')));
 });
 document.querySelector('[data-worker-demo]').addEventListener('click',()=>{
   go('code');
@@ -4889,7 +4979,8 @@ document.querySelector('[data-worker-demo]').addEventListener('click',()=>{
   scene.querySelectorAll('[data-scene-open]').forEach(b=>b.addEventListener('click',()=>{
     const name=b.dataset.sceneOpen;
     selectSceneTab(name);
-    const result=document.getElementById(name==='subagents'?'scene-refund-review':'scene-finished-test');
+    if(b.dataset.workerSelect) return selectWorker(b.dataset.workerSelect,true);
+    const result=document.getElementById('scene-finished-test');
     result.open=true;
     result.querySelector('summary').focus();
   }));

@@ -39,7 +39,7 @@ describe("Codex app-server notifications", () => {
     const done = { ...item, status: "completed", aggregatedOutput: "hello\n", exitCode: 0 };
     expect(map(s, "item/completed", completed(done))).toEqual([
       { type: "tool.output", data: { toolId: "c1", text: "hello\n" } },
-      { type: "tool.finished", data: { toolId: "c1", ok: true, summary: null } },
+      { type: "tool.finished", data: { toolId: "c1", ok: true, summary: null, exitCode: 0 } },
     ]);
   });
 
