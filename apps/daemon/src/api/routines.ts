@@ -7,7 +7,13 @@ import {
   type RoutinePatch,
   updateRoutine,
 } from "@ion/config";
-import { type EffortLevel, nextRun, oneTimeOf, type RoutinePatch as PatchArgs } from "@ion/schema";
+import {
+  type EffortLevel,
+  nextRun,
+  oneTimeOf,
+  type RoutinePatch as PatchArgs,
+  routineTriggerOf,
+} from "@ion/schema";
 import { activityOf } from "../scheduler/activity.js";
 import { listIonRoutines, saveIonRoutine, stopIonRoutine } from "../scheduler/ion-routines.js";
 import { Routines } from "../scheduler/routines.js";
@@ -52,6 +58,7 @@ function fieldsOf(a: PatchArgs, configFile: string): RoutinePatch {
       .config.projects.find((p) => p.id === projectId)
       ?.routines?.find((x) => x.id === routineId);
     if (!r) throw new UserError(`Unknown routine: ${routineId}`);
+    if (routineTriggerOf(a.when ?? r.when)) throw new UserError("Pause this routine to hold its events");
     fields.skip = (oneTimeOf(r.when) ?? nextRun(r.when, new Date())).toISOString();
   }
   return fields as RoutinePatch;
@@ -93,6 +100,7 @@ export const routineHandlers: Pick<
   },
   "routine.update": (a, ctx) => {
     const fields = fieldsOf(a, ctx.configFile);
+    if (a.on === true) ctx.routines.hold(a.projectId, a.routineId);
     changeConfig(ctx.configFile, (c) => updateRoutine(c, a.projectId, a.routineId, fields));
     // Turned on, or given a new time: no catching up on the slots before now.
     if (a.on !== undefined || a.when !== undefined) ctx.routines.hold(a.projectId, a.routineId);
@@ -117,9 +125,9 @@ export const routineHandlers: Pick<
   "routine.run": (a, ctx) => ctx.routines.run(String(a.projectId ?? ""), String(a.routineId ?? "")),
   "routines.pause": (a, ctx) => {
     const paused = a.paused === true;
-    changeConfig(ctx.configFile, (c) => ({ ...c, routines: { ...c.routines, paused } }));
     // Resumed: each routine waits for its next time.
     if (!paused) ctx.routines.hold();
+    changeConfig(ctx.configFile, (c) => ({ ...c, routines: { ...c.routines, paused } }));
     return { ok: true as const };
   },
   "activity.list": (_a, ctx) => activityOf(ctx, new Date()),

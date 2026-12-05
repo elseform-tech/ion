@@ -347,13 +347,13 @@ export class Ions {
   }
 
   /**
-   * A routine's time came (or you ran it now): its thread, titled by its name and briefed with its text (your own
+   * A routine's time or event came (or you ran it now): its thread, titled by its name and briefed with its text (your own
    * words, so the judge reads them as your request), at its effort. It starts directly: no turn, nothing to decide.
    */
   async routine(
     projectId: string,
     r: { name: string; text: string; request?: string; effort?: Effort },
-    by: "schedule" | "you",
+    by: "schedule" | "event" | "you",
   ): Promise<Thread | { why: string }> {
     const t = await this.thread(projectId, r.text, {
       request: r.request ?? r.text,
@@ -361,7 +361,10 @@ export class Ions {
       effort: r.effort,
     });
     if ("why" in t) this.say(projectId, `${r.name} didn't start: ${t.why}`);
-    else this.say(projectId, by === "you" ? "On it." : "On schedule.", threadsCard([t]));
+    else {
+      const line = { you: "On it.", schedule: "On schedule.", event: "Started after a chat ended." }[by];
+      this.say(projectId, line, threadsCard([t]));
+    }
     return t;
   }
 

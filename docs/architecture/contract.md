@@ -86,7 +86,9 @@ its chat archived). `queue.failed` says why it waits (`why`; `"Stopped"` after y
 `why: null` that it goes on.
 
 A `routine.ran` (chatId null) is one slot of a routine handled: the thread it started, why it couldn't, or that
-you skipped it; `by: "you"` with `due: null` is a run you started now.
+you skipped it. `by: "you"` with `due: null` is a run you started now. An event-triggered work routine has
+`sourceEventId` and no due time. Its daemon-only `routine.cursor` events record how far it read the chat outcomes
+and when it last claimed one, so the claim survives restart.
 
 An ion's chat is its events on `ion:<ionId>`: `ion.heard` (your message) and `ion.said` (its words, with an
 optional `card`). Each turn an ion thinks is an agent session: its `tool.started`, `tool.finished` and

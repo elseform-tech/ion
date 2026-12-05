@@ -323,8 +323,9 @@ describe("ion tools", () => {
       expect((await c.callTool({ name: "routine_add", arguments: input })).isError).not.toBe(true);
       const id = "shop/audit-fixture-rows";
       expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).toContain(id);
-      const moved = await c.callTool({ name: "routine_change", arguments: { id, when: "tue 11:30" } });
-      expect(text(moved)).toContain("Tuesdays 11:30");
+      const moved = await c.callTool({ name: "routine_change", arguments: { id, when: "on chat-failed" } });
+      expect(text(moved)).toContain("When a chat fails");
+      expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).toContain("When a chat fails");
       expect((await c.callTool({ name: "routine_stop", arguments: { id } })).isError).not.toBe(true);
       expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).not.toContain(id);
       expect(startThread).not.toHaveBeenCalled();

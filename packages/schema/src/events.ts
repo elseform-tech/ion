@@ -3,6 +3,7 @@ import { runQueued } from "./activity.js";
 import { IonCardSchema, PICKED } from "./ion-cards.js";
 import { memoryEventSchemas } from "./memory.js";
 import { hookEventSchemas } from "./hook-events.js";
+import { routineEventSchemas } from "./routine-events.js";
 import { usageEventSchemas } from "./usage-events.js";
 import { subagentUpdate } from "./subagents.js";
 import { notifyEventSchemas } from "./notify.js";
@@ -49,6 +50,7 @@ export const DAEMON_EVENT_TYPES = [
   "checks.finished",
   "routine.proposed",
   "routine.ran",
+  "routine.cursor",
   "briefing.written",
   "signal.raised",
   "proposal.made",
@@ -115,6 +117,7 @@ export const EV = {
   checksFinished: "checks.finished",
   routineProposed: "routine.proposed",
   routineRan: "routine.ran",
+  routineCursor: "routine.cursor",
   briefingWritten: "briefing.written",
   signalRaised: "signal.raised",
   proposalMade: "proposal.made",
@@ -339,21 +342,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
    * now, Edit or Remove in that queue, or a run there that goes well); `why` null: no longer held.
    */
   "queue.failed": z.object({ queueId: z.string().min(1), why: z.string().min(1).nullable() }),
-  /**
-   * A routine's time came (by "schedule", for the slot `due`) or you ran it now (by "you", due null): the thread it
-   * started, why it couldn't start, or that you skipped this one. One per slot: missed slots run once, as the last.
-   */
-  "routine.ran": z.object({
-    does: z.enum(["remind", "report"]).optional(),
-    projectId: z.string(),
-    routineId: z.string(),
-    name: z.string(),
-    due: z.iso.datetime().nullable(),
-    by: z.enum(["schedule", "you"]),
-    chatId: z.string().optional(),
-    why: z.string().optional(),
-    skipped: z.literal(true).optional(),
-  }),
+  ...routineEventSchemas,
   ...notifyEventSchemas,
   /** A connection (its name in mcp.json) signed in, signed out, or needs signing in again: never a token. */
   "tool.signedIn": z.strictObject({ id: z.string().min(1).max(40) }),

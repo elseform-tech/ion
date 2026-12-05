@@ -18,6 +18,7 @@ import { guard, ok } from "./result.js";
 
 const when = z.string().min(1).max(32);
 const id = z.string().min(1).max(192);
+const workTriggers = ' For project work requested on an event, use "on chat-failed" or "on chat-finished".';
 
 function registerList(server: McpServer, access: RoutineAccess) {
   server.registerTool(
@@ -59,7 +60,7 @@ function registerAdd(server: McpServer, access: RoutineAccess) {
   server.registerTool(
     "routine_add",
     {
-      description: `Schedule a reminder, project work or a read-only report. A report summarizes records in this ion's chat. The user saves the proposed report schedule on a card. For work supply a short name and a complete worker brief. Use only a project named by the user, their selected project, or this project ion's own project. A profile match is not a selection. Ask if unclear. Work starts in a worker's worktree when due. ${selected}${ROUTINE_WHEN}`,
+      description: `Schedule a reminder, project work or a read-only report. A report summarizes records in this ion's chat. The user saves the proposed report schedule on a card. For work supply a short name and a complete worker brief. Use only a project named by the user, their selected project, or this project ion's own project. A profile match is not a selection. Ask if unclear. Work starts in a worker's worktree when due. ${selected}${ROUTINE_WHEN}${workTriggers}`,
       inputSchema,
     },
     guard((input: z.infer<z.ZodObject<typeof inputSchema>>) => {
@@ -81,7 +82,7 @@ export function registerIonRoutines(server: McpServer, access: RoutineAccess): v
   server.registerTool(
     "routine_change",
     {
-      description: `Reschedule one existing routine by its ID from routine_list. Keep its recurrence unless the user asks to change it. Report changes require the user to save the proposed time. ${ROUTINE_WHEN}`,
+      description: `Reschedule one existing routine by its ID from routine_list. Keep its recurrence unless the user asks to change it. Report changes require the user to save the proposed time. ${ROUTINE_WHEN}${workTriggers}`,
       inputSchema: { id, when },
     },
     guard(({ id, when }: { id: string; when: string }) => {

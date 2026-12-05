@@ -13,6 +13,7 @@ import {
   nextRun,
   oneTimeOf,
   parseWhen,
+  routineTriggerOf,
   stripControl,
   whenLabel,
   whenText,
@@ -220,6 +221,7 @@ function projectForWork(access: RoutineAccess, explicit?: string): string {
 }
 
 const workWhen = (when: string) => {
+  if (routineTriggerOf(when)) return when;
   const next = schedule(when, new Date());
   return next.repeat ?? `once ${next.nextAt}`;
 };
