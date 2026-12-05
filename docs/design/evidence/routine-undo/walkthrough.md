@@ -15,7 +15,11 @@ synthetic prompts and a scripted MCP caller against the real daemon. No model tu
   next delivery advanced. The five focused suites passed 71 tests with the Linux sandbox and worktree fixes
   applied. [Automated checks](checks.txt)
 
-The native macOS walkthrough and authorized live-provider checks remain open.
+The packaged arm64 macOS app used the integrated Routine Undo candidate. Live opencode DeepSeek V4.1 Flash
+Go created a synthetic refund-ledger reminder from the chief chat. I clicked Undo. The card showed **Schedule
+removed**, Activity showed **No routines scheduled**, and the reminder stayed gone after restarting the daemon.
+In a separate live opencode API run, the project work routine also saved and was undone. Wrong-owner Undo was
+refused and repeating the correct Undo made no second schedule change.
 
 ## Design Lab
 
@@ -28,3 +32,6 @@ Undo updated the card at both window sizes.
 - [Ion chief reminder removed](chief-1440-after.png)
 - [Storefront work routine at 900 × 700](storefront-900-before.png)
 - [Storefront work routine removed](storefront-900-after.png)
+
+- [Native live chief reminder](chief-native-before.jpg)
+- [Native chief after Undo](chief-native-after.jpg)

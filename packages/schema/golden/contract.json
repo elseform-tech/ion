@@ -63,7 +63,8 @@
     "tool.added",
     "hook.ran",
     "hook.noted",
-    "chat.handoff"
+    "chat.handoff",
+    "subagent.updated"
   ],
   "commands": [
     "status",

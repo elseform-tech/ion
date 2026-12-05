@@ -140,6 +140,155 @@ describe("ion's subagent run", () => {
     expect(spent).toMatchObject([{ chatId: "c1", runId: "r1", data: { costUsd: 0.01, harness: "codex" } }]);
   });
 
+  it("records independent results for two calls to the same reviewer", async () => {
+    const report = { type: EV.runStarted, data: { model: "reported-model" } } as AdapterEvent;
+    const failure = { type: EV.error, data: { message: "Review could not finish" } } as AdapterEvent;
+    const agent = fakeAgent(() => [], { hang: true });
+    const first = agent.adapter.start;
+    let sent = 0;
+    let release!: () => void;
+    const together = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    agent.adapter.start = async (opts) => {
+      const session = await first(opts);
+      const send = session.send;
+      session.send = async (message) => {
+        await send(message);
+        if (++sent === 2) release();
+        await together;
+        const queue = session.events() as ReturnType<typeof createEventQueue<AdapterEvent>>;
+        if (message.text === "Check first") {
+          queue.push(report);
+          queue.push(said("First finding"));
+          queue.end();
+        } else {
+          queue.push(failure);
+          queue.end();
+        }
+      };
+      return session;
+    };
+    const { subagents, scope, store } = await setup(agent);
+    await Promise.allSettled([
+      subagents.run(scope, "rk-reviewer", "Check first"),
+      subagents.run(scope, "rk-reviewer", "Check second"),
+    ]);
+    const events = store.read({ chatId: "c1", types: [EV.subagentUpdated] });
+    const firstId = (
+      events.find((e) => (e.data as { task?: string }).task === "Check first")?.data as { id?: string }
+    )?.id;
+    const secondId = (
+      events.find((e) => (e.data as { task?: string }).task === "Check second")?.data as { id?: string }
+    )?.id;
+    expect(sent).toBe(2);
+    expect(firstId).toBeTruthy();
+    expect(secondId).toBeTruthy();
+    expect(firstId).not.toEqual(secondId);
+    expect(events.map((e) => e.data)).toEqual(
+      expect.arrayContaining([
+        { id: firstId, phase: "model", model: "reported-model" },
+        {
+          id: firstId,
+          phase: "finished",
+          status: "done",
+          findings: "First finding",
+          responseId: expect.stringMatching(/^[0-9a-f]{16}$/),
+        },
+        { id: secondId, phase: "finished", status: "failed", reason: "Review could not finish" },
+      ]),
+    );
+  });
+
+  // December 5 security review: a subagent has its own gate key, outside the parent's event redactor.
+  it("keeps the subagent gate key out of its reply and stored telemetry", async () => {
+    let key = "";
+    const agent = fakeAgent((opts) => {
+      key = opts.gate!.url.split("/").at(-1)!;
+      return [
+        { type: EV.runStarted, data: { model: `model ${key}` } } as AdapterEvent,
+        said(`Finding ${key}`),
+      ];
+    });
+    const { subagents, scope, store } = await setup(agent);
+    const answer = await subagents.run(scope, "rk-reviewer", "Review a synthetic change");
+    expect(key).toHaveLength(64);
+    expect(answer.includes(key)).toBe(false);
+    expect(answer).toContain("Finding •••");
+    expect(JSON.stringify(store.read({ types: [EV.subagentUpdated] })).includes(key)).toBe(false);
+  });
+
+  // The user, December 5: each reviewer shows the task and tools it used, with no raw call payloads.
+  it("records safe tool summaries and statuses without raw inputs or the gate key", async () => {
+    let key = "";
+    const agent = fakeAgent((opts) => {
+      key = opts.gate!.url.split("/").at(-1)!;
+      return [
+        {
+          type: EV.toolStarted,
+          data: {
+            toolId: "read1",
+            name: "Read",
+            kind: "read",
+            summary: "refund.mjs",
+            input: "Raw private read input",
+          },
+        },
+        said("I read the notes. Next I’ll search the fixture."),
+        {
+          type: EV.toolStarted,
+          data: {
+            toolId: "grep1",
+            name: `Grep ${key}`,
+            kind: "read",
+            summary: `refundableCents ${key}`,
+            input: "Raw private search input",
+          },
+        },
+        {
+          type: EV.toolFinished,
+          data: { toolId: "grep1", ok: true, summary: "refundableCents in refund.mjs" },
+        },
+        said("A finished review"),
+      ] as AdapterEvent[];
+    });
+    const { subagents, scope, store } = await setup(agent);
+    await subagents.run(scope, "rk-reviewer", "Read the checkout notes.");
+    const updates = store.read({ types: [EV.subagentUpdated] }).map((e) => e.data);
+    expect(updates.filter((d) => ["tool", "reply"].includes((d as { phase: string }).phase))).toEqual([
+      expect.objectContaining({ phase: "tool", name: "Read", toolKind: "read", summary: "refund.mjs" }),
+      expect.objectContaining({ phase: "reply", text: "I read the notes. Next I’ll search the fixture." }),
+      expect.objectContaining({ phase: "tool", name: "Grep •••", summary: "refundableCents •••" }),
+      expect.objectContaining({ phase: "reply", text: "A finished review" }),
+    ]);
+    const visible = JSON.stringify(updates);
+    expect(visible).toContain("Read the checkout notes.");
+    expect(visible.includes(key)).toBe(false);
+    expect(visible).not.toContain("Raw private");
+    expect(updates).toContainEqual(
+      expect.objectContaining({
+        phase: "toolFinished",
+        toolId: "grep1",
+        summary: "refundableCents in refund.mjs",
+        ok: true,
+      }),
+    );
+  });
+
+  // The user, December 5: a reply-only run must not appear to be using a tool.
+  it("distinguishes thinking and replying without recording the thinking text", async () => {
+    const thinking = { type: EV.thinkingDelta, data: { text: "Private test reasoning" } } as AdapterEvent;
+    const agent = fakeAgent(() => [thinking, thinking, said("A finished review")]);
+    const { subagents, scope, store } = await setup(agent);
+    await subagents.run(scope, "rk-reviewer", "Review a synthetic change");
+    const updates = store.read({ types: [EV.subagentUpdated] }).map((e) => e.data);
+    expect(updates.filter((d) => (d as { phase: string }).phase === "activity")).toEqual([
+      expect.objectContaining({ activity: "thinking" }),
+      expect.objectContaining({ activity: "replying" }),
+    ]);
+    expect(JSON.stringify(updates)).not.toContain("Private test reasoning");
+  });
+
   it("refuses a subagent that's off, or a run that ended", async () => {
     const { subagents, scope, live } = await setup(fakeAgent(() => [said("x")]));
     await expect(subagents.run(scope, "rk-other", "x")).rejects.toThrow("No subagent named rk-other is on");

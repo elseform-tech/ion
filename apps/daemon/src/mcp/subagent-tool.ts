@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Subagent, Subagents } from "../subagents/index.js";
 import type { RunScope } from "./grants.js";
-import { stripControl } from "@ion/schema";
+import { stripControl, SUBAGENT_TASK_MAX } from "@ion/schema";
 import { wrapData } from "../context/index.js";
 import { guard, ok } from "./result.js";
 
@@ -56,7 +56,7 @@ export function registerSubagentTool(
       description: subagentToolText(d.subs),
       inputSchema: {
         name: z.enum(d.subs.map((s) => s.name) as [string, ...string[]]),
-        task: z.string().min(1).max(20_000),
+        task: z.string().min(1).max(SUBAGENT_TASK_MAX),
       },
     },
     guard(async ({ name, task }: { name: string; task: string }) =>

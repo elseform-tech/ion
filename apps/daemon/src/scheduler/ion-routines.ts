@@ -127,31 +127,49 @@ function sameDue(
   return r.nextAt === dates.nextAt;
 }
 
+function matchingRoutine(all: IonRoutineEntry[], target: Omit<IonRoutineEntry, "id">, when: string) {
+  return all.find(
+    (r) =>
+      r.owner === target.owner &&
+      r.does === target.does &&
+      r.text === target.text &&
+      sameDue(r, target, when),
+  );
+}
+
+type ScheduleInput = { routineId?: string; text?: string; when: string };
+
+function routineDraft(
+  access: RoutineAccess,
+  input: ScheduleInput,
+  does: IonRoutineEntry["does"],
+  old?: IonRoutineEntry,
+): IonRoutineEntry {
+  return {
+    id: old?.id ?? `routine_${randomUUID().replaceAll("-", "")}`,
+    owner: old?.owner ?? access.owner,
+    does: old?.does ?? does,
+    text: reminderText(input.text ?? old?.text),
+    ...schedule(input.when, new Date()),
+  };
+}
+
 export function saveIonRoutine(
   access: RoutineAccess,
-  input: { routineId?: string; text?: string; when: string },
+  input: ScheduleInput,
   does: IonRoutineEntry["does"] = "remind",
 ): IonRoutineEntry {
   const state = routinesFor(access);
   const old = input.routineId ? state.find(input.routineId) : undefined;
-  const dates = schedule(input.when, new Date());
-  const text = reminderText(input.text ?? old?.text);
-  const owner = old?.owner ?? access.owner;
-  const kind = old?.does ?? does;
-  const created = kind === "remind" ? access.created : undefined;
-  if (!old) {
-    const duplicate = state.all.find(
-      (r) => r.owner === owner && r.does === kind && r.text === text && sameDue(r, dates, input.when),
-    );
-    if (duplicate) {
-      created?.({ does: "remind", owner, routine: duplicate });
-      return duplicate;
-    }
+  const reminder = routineDraft(access, input, does, old);
+  const { id, owner } = reminder;
+  const created = reminder.does === "remind" ? access.created : undefined;
+  const duplicate = old ? undefined : matchingRoutine(state.all, reminder, input.when);
+  if (duplicate) {
+    created?.({ does: "remind", owner, routine: duplicate });
+    return duplicate;
   }
-  const id = old?.id ?? `routine_${randomUUID().replaceAll("-", "")}`;
-  const reminder: IonRoutineEntry = { id, owner, text, does: kind, ...dates };
-  const r =
-    !old && created ? withUndo({ does: "remind", owner, routine: reminder }, access.owner) : reminder;
+  const r = !old && created ? withUndo({ does: "remind", owner, routine: reminder }, access.owner) : reminder;
   state.save(old ? state.all.map((entry) => (entry.id === id ? r : entry)) : [...state.all, r]);
   created?.({ does: "remind", owner, routine: r });
   return r;

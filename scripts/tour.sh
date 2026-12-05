@@ -165,6 +165,7 @@ ion ask "long-choices for the storefront theme upgrade" -p storefront --harness 
 ion ask "hello" --harness fake >/dev/null 2>&1 # a plain chat, in default
 # Task 5, 2026-11-22: memory a chat wrote names the chat by its title ("edit · now" read oddly): a real title.
 ion ask "Pricing headline" -p storefront --harness fake >/dev/null 2>&1
+ion ask "Review checkout rounding" -p storefront --harness fake >/dev/null 2>&1
 ion ask "edit the onboarding email copy so it reads warmer and mentions the free trial length up front" \
   -p payments-api --harness fake >/dev/null 2>&1
 # A question that ended without you: its run stopped before you answered (written below while ion is stopped).
@@ -241,7 +242,7 @@ const db = openDb(process.env.ION_HOME + "/data/ion.db");
 const store = new EventStore(db, allViews);
 const now = Date.now();
 const at = (min) => new Date(now + min * 60_000).toISOString();
-const { isDaemonOnly } = await import("./packages/schema/dist/index.js");
+const { EV, isDaemonOnly } = await import("./packages/schema/dist/index.js");
 const add = (chatId, runId, type, data, min) =>
   store.append({ chatId, runId, origin: isDaemonOnly(type) ? "daemon" : "adapter", type, data, ts: at(min) });
 const chat = (id, title, min, projectId = "storefront") => add(id, null, "chat.created", { title, projectId }, min);
@@ -261,6 +262,19 @@ const limit = (chatId, runId, who, resetsAt, min) => {
   add(chatId, runId, "error", { code: "usage_limit", retryable: false, message: `${who} usage limit reached`, limit: { resetsAt } }, min);
   add(chatId, runId, "run.finished", { status: "failed" }, min);
 };
+// Two ion-launched workers in one chat. Their persisted outcomes reopen from the workspace shortcuts.
+const checkout = store.read({ types: [EV.chatCreated] }).find((e) => e.data.title === "Review checkout rounding")?.chatId;
+if (checkout) {
+  const parent = "tour-subagents-1";
+  const update = (min, data) => add(checkout, parent, EV.subagentUpdated, data, min - 6);
+  run(checkout, parent, "opencode", "Check stacked discounts and trace the checkout fixture.", -6);
+  update(0.2, { id: "tour-refund", phase: "started", name: "Refund review", task: "Check refunds with stacked discounts.", harness: "opencode" });
+  update(0.3, { id: "tour-fixture", phase: "started", name: "Test trace", task: "Find the refund fixture used by checkout.", harness: "opencode" });
+  update(0.4, { id: "tour-refund", phase: "model", model: "Tour reviewer" });
+  update(0.88, { id: "tour-refund", phase: "finished", status: "done", findings: "Two discounts can still shift the refund by one cent." });
+  update(5.3, { id: "tour-fixture", phase: "finished", status: "failed", reason: "Stopped at its time limit." });
+  reply(checkout, parent, "The refund review found a one-cent difference with stacked discounts. The test trace reached its time limit.", 1400, -0.6);
+}
 // Asked, then Continue: Claude Code hit its limit 20 minutes ago (limited until its reset); Grok Build went on.
 const a = "chat_tour-handoff";
 chat(a, "Make the pricing table responsive", -25);

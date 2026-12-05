@@ -167,11 +167,11 @@ const ThinkRow = memo(function ThinkRow({ s }: { s: Extract<Step, { kind: "think
   const [full, setFull] = useState(false);
   const secs = Math.max(1, Math.round((Date.parse(s.to) - Date.parse(s.from)) / 1000));
   return (
-    <div className={`ws think${full ? " full" : ""}`} onClick={() => setFull(!full)}>
+    <div className={`ws think${full ? " full" : ""}`} onClick={s.text ? () => setFull(!full) : undefined}>
       <Brain />
       <div className="wl">
-        <b>Thought for {duration(secs)}</b>
-        <p>{stripControl(s.text)}</p>
+        <b>{s.pending ? "Thinking" : `Thought for ${duration(secs)}`}</b>
+        {s.text && <p>{stripControl(s.text)}</p>}
       </div>
       <span />
     </div>
@@ -190,11 +190,21 @@ const current = (w: Work) => {
  * One turn's work, as the lab's `.work`: "Worked for 2m 04s" (or "Thought for" with no tools), closed once done;
  * while live, a spinner, the current step and the time so far.
  */
-export const WorkBlock = memo(function WorkBlock({ w }: { w: Work }) {
+export const WorkBlock = memo(function WorkBlock({
+  w,
+  foldSubagents = false,
+  liveLabel,
+}: {
+  w: Work;
+  foldSubagents?: boolean;
+  liveLabel?: string | undefined;
+}) {
   const live = !w.ended;
   const [open, setOpen] = useState(false);
   const now = useNow(live);
-  const tools = w.steps.some((s) => s.kind === "tool");
+  const steps = foldSubagents ? w.steps.filter((s) => s.kind !== "tool" || !s.folded) : w.steps;
+  if (!steps.length) return null;
+  const tools = steps.some((s) => s.kind === "tool");
   const Head = tools ? Wrench : Sparkles;
   return (
     <div className={`work${open ? " open" : ""}`}>
@@ -202,7 +212,7 @@ export const WorkBlock = memo(function WorkBlock({ w }: { w: Work }) {
         <ChevronRight className="cv" />
         {live ? (
           <>
-            <span className="now">{current(w)}</span>
+            <span className="now">{liveLabel ?? current({ ...w, steps })}</span>
             {/* Under a second, no time: "0s" says nothing. */}
             {workSeconds(w, now) > 0 && <span className="wn">· {duration(workSeconds(w, now))}</span>}
           </>
@@ -215,7 +225,7 @@ export const WorkBlock = memo(function WorkBlock({ w }: { w: Work }) {
       </button>
       {open && (
         <div className="wb">
-          {w.steps.map((s, i) =>
+          {steps.map((s, i) =>
             s.kind === "tool" ? <ToolRow key={i} s={s} live={live} /> : <ThinkRow key={i} s={s} />,
           )}
         </div>
