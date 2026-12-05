@@ -352,6 +352,14 @@ describe("a subagent only reads", () => {
     expect(subagentVerdict(req("command", { command: "git diff" }), rules).decision).toBe("allow");
   });
 
+  // December 5 storefront stress test: a refused glob was reported as if it were a write.
+  it("tells a reviewer how to recover from an ambiguous search path", () => {
+    expect(subagentVerdict(req("search", { pattern: "**/*.mjs" }, "glob"), rules)).toEqual({
+      decision: "deny",
+      reason: "Read a named file or list a folder inside this worktree.",
+    });
+  });
+
   it("never writes, runs a writing command, uses MCP or the web, or reads outside", () => {
     for (const r of [
       req("edit", { file_path: "/w/chat/db.js", content: "x" }),

@@ -41,12 +41,17 @@ export function sandboxDecisions(
   d: { store: EventStore; db: Db; needs: NeedsService; sign: Sign; judge: Judge },
   opts: { dataDir: string; configFile: string },
   runs: { at?: (runId: string) => RunAt | null },
-): { asks: SandboxAsks; report?: SandboxReport; runAt: (runId: string) => RunAt | null } {
+): { asks: SandboxAsks; report?: SandboxReport; runAt: (runId: string) => RunAt | null; stop: () => void } {
   const where = itemsWhere(opts);
   const asks = SandboxAsks.at({ ...d, dataDir: opts.dataDir, where });
   const runAt = (runId: string) => runs.at?.(runId) ?? null;
   const denials = denialReader(machineSandbox());
-  return { asks, runAt, ...(denials ? { report: { denials, asks, where, at: runAt, store: d.store } } : {}) };
+  return {
+    asks,
+    runAt,
+    stop: () => denials?.stop(),
+    ...(denials ? { report: { denials, asks, where, at: runAt, store: d.store } } : {}),
+  };
 }
 
 /**

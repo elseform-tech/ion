@@ -885,6 +885,17 @@ describe("ions and skills", () => {
     expect(hidden).toMatchObject({ isError: true });
   });
 
+  it("start_thread passes the existing project chat on a worker follow-up", async () => {
+    const r = await (await shopIon()).callTool({
+      name: "start_thread",
+      arguments: { projectId: "shop", chatId: "t-shop", brief: "Continue the cart test" },
+    });
+    expect(text(r)).toBe("Continued t-shop");
+    expect(startThread).toHaveBeenLastCalledWith("shop", "Continue the cart test", "t2", {
+      chatId: "t-shop",
+    });
+  });
+
   it("start_thread passes skills to the thread", async () => {
     const r = await (await chief()).callTool({
       name: "start_thread",

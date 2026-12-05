@@ -51,7 +51,7 @@ const KEPT: ReadonlySet<string> = new Set([EV.toolStarted, EV.toolFinished, EV.t
 /** Skills and servers a thread starts with, by name ("/" and "@"; the user, 2026-11-21). */
 type Thread = { chatId: string; projectId: string };
 
-type Picks = { skills?: string[]; mentions?: string[] };
+type Picks = { chatId?: string; skills?: string[]; mentions?: string[] };
 type TurnRef = { ionId: string; turnId: string };
 type TurnRoutine = { routineProject?: string; request?: string | null };
 

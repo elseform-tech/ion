@@ -42,6 +42,7 @@ export type GiveUp = (listener: (why: string, sessionId?: string) => void) => ()
 export type ConnectOpts = {
   cwd: string;
   timeoutMs?: number;
+  signal?: AbortSignal;
   resume?: string | null;
   mcpServers?: StartOpts["mcpServers"];
   gate?: StartOpts["gate"];
@@ -102,14 +103,19 @@ export function spawnAgent(h: AcpHarness, bin: string, o: ConnectOpts, processCw
 /** `work`, or NotResponding once the start's time is up. */
 export async function inTime<T>(h: AcpHarness, o: ConnectOpts, work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let abort: (() => void) | undefined;
   const timeout = new Promise<never>((_, reject) => {
     const why = h.notResponding?.(o.ownTools) ?? `${h.label} didn't respond`;
     timer = setTimeout(() => reject(new NotResponding(why)), o.timeoutMs ?? 30_000);
+    abort = () => reject(o.signal?.reason);
+    if (o.signal?.aborted) abort();
+    else o.signal?.addEventListener("abort", abort, { once: true });
   });
   try {
     return await Promise.race([work, timeout]);
   } finally {
     clearTimeout(timer);
+    if (abort) o.signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -133,6 +139,7 @@ function stopChild(child: ChildProcess): Promise<void> {
 }
 
 async function open(h: AcpHarness, bin: string, o: ConnectOpts): Promise<Connection> {
+  o.signal?.throwIfAborted();
   const a = spawnAgent(h, bin, o);
   const close = () => stopChild(a.child);
   try {
@@ -260,13 +267,14 @@ function continueMethod(caps: AgentCaps): "session/resume" | "session/load" | nu
 export async function setUpOutside(
   h: AcpHarness,
   bin: string,
-  o: { ownTools?: boolean; timeoutMs?: number },
+  o: { ownTools?: boolean; timeoutMs?: number; signal?: AbortSignal },
 ) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "ion-setup-")));
   try {
     const c = await connect(h, bin, {
       cwd: dir,
       timeoutMs: o.timeoutMs,
+      signal: o.signal,
       ...(o.ownTools ? { ownTools: true } : {}),
     });
     await c.close?.();
@@ -292,7 +300,7 @@ function probeDirectory(root = tmpdir()): string {
   return realpathSync(mkdtempSync(join(root, "ion-probe-")));
 }
 
-type ProbeOpts = { timeoutMs?: number; place?: ProbePlace };
+type ProbeOpts = { timeoutMs?: number; place?: ProbePlace; signal?: AbortSignal };
 
 const GROK_PLANS = new Map([
   ["supergrok", "SuperGrok"],
@@ -375,8 +383,8 @@ async function probing<T>(h: AcpHarness, bin: string, o: ProbeOpts, use: (c: Con
   try {
     const sandbox = o.place?.sandbox?.(dir, h.id);
     // Not set up yet (opencode's plugin package): once outside the sandbox first, as a run's start does.
-    if (sandbox && h.prepare && !h.prepare()) await setUpOutside(h, bin, { timeoutMs: o.timeoutMs });
-    const at: ConnectOpts = { cwd: dir, timeoutMs: o.timeoutMs, ...(sandbox ? { sandbox } : {}) };
+    if (sandbox && h.prepare && !h.prepare()) await setUpOutside(h, bin, o);
+    const at: ConnectOpts = { cwd: dir, timeoutMs: o.timeoutMs, signal: o.signal, sandbox };
     const c = await connect(h, bin, at);
     await c.close?.();
     // Its session goes from the agent's history (final review, 2026-11-22: Grok kept every check's).

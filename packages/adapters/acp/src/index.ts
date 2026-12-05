@@ -177,7 +177,12 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
   if (!path) throw new Error(`${h.label} isn't installed`);
   // Not set up yet: once outside the sandbox first, where it can write ion's folder for it.
   if (opts.sandbox && h.prepare && !h.prepare(opts.ownTools))
-    await setUpOutside(h, path, { ownTools: !!opts.ownTools, timeoutMs: deps.startTimeoutMs });
+    await setUpOutside(h, path, {
+      ownTools: !!opts.ownTools,
+      timeoutMs: deps.startTimeoutMs,
+      signal: opts.signal,
+    });
+  opts.signal.throwIfAborted();
   // The chat's folder, session, MCP server, gate and env (ConnectOpts reads only those). ion's judge (bare): a
   // session of a warm agent with no tools, on the harness's fast model and low effort.
   const c = opts.bare
@@ -289,10 +294,14 @@ function bareOpts(h: AcpHarness, opts: StartOpts, timeoutMs?: number): ConnectOp
 /** The agent's models (from a session opened without a prompt), the last live list kept (`deps.saved`). */
 function acpCatalog(h: AcpHarness, binary: () => string | null, deps: AcpDeps) {
   return cachedCatalog(
-    async () => {
+    async (signal) => {
       const path = binary();
       if (!path) throw new Error(`${h.label} isn't installed`);
-      const read = await probeModels(h, path, { timeoutMs: deps.startTimeoutMs, place: deps.probes?.() });
+      const read = await probeModels(h, path, {
+        timeoutMs: deps.startTimeoutMs,
+        place: deps.probes?.(),
+        signal,
+      });
       return h.prices ? { ...read, models: await h.prices(path, read.models) } : read;
     },
     { fallback: { models: [], defaultModel: h.defaultModel }, ...(deps.saved ? { saved: deps.saved } : {}) },

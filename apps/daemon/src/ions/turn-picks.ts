@@ -1,4 +1,4 @@
-import type { ThreadPicks } from "../mcp/ion-tools.js";
+import type { ThreadPicks } from "../mcp/ion-start-thread.js";
 
 /** The skills and servers picked, only the ones there are (at most 10 each, short names). */
 export function picksOf(p: ThreadPicks): ThreadPicks {

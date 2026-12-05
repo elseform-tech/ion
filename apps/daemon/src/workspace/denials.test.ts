@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { EventEmitter } from "node:events";
 import { seededRandom } from "@ion/adapter-kit";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { DenialReader, parseDenial } from "./denials.js";
+import { denialReader, DenialReader, parseDenial } from "./denials.js";
 
 // The user, 2026-11-29: ion learns what its sandbox blocked from macOS's own log (the kernel's Sandbox entries, with
 // ion's tag from the deny rule), never from the blocked program's text, which an agent, hook or server can fake.
@@ -35,6 +35,14 @@ describe("a logged denial", () => {
 });
 
 describe("the reader", () => {
+  // December 5 orchestration eval: daemon restarts accumulated process exit listeners.
+  it.skipIf(process.platform !== "darwin")("releases the exit listener when the daemon stops", () => {
+    const before = process.listenerCount("exit");
+    const reader = denialReader("seatbelt");
+    reader?.stop();
+    expect(process.listenerCount("exit")).toBe(before);
+  });
+
   it("gives each tag's denials to whoever watches it, once ready", async () => {
     const lines = [
       "Filtering the log data using ...",

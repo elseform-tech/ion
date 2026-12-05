@@ -1,0 +1,93 @@
+import type { EffortLevel } from "@ion/schema";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { UserError } from "../api/errors.js";
+import { PER_TURN } from "../ions/turn.js";
+import type { Grants, IonScope } from "./grants.js";
+import { brainArgs } from "./ion-chats-tool.js";
+import { guard, ok } from "./result.js";
+
+/** Skills and servers a thread starts with, by name (the user, 2026-11-21: "/" and "@" for ions too). */
+/**
+ * What an ion passes with a thread: the skills and connections to use, and (only when you asked for this chat) the
+ * agent, model and effort it runs on (the user, 2026-11-24).
+ */
+export type ThreadPicks = {
+  chatId?: string;
+  skills?: string[];
+  mentions?: string[];
+  routineProject?: string;
+  harness?: string;
+  model?: string;
+  effort?: EffortLevel;
+};
+
+/** Starts a thread in a project for an ion's turn: its chat, or why it couldn't. */
+export type StartThread = (
+  projectId: string,
+  brief: string,
+  turnId: string,
+  picks?: ThreadPicks,
+) => Promise<{ chatId: string; reason?: string } | { why: string } | { asked: string }>;
+
+export function registerStartThread(
+  server: McpServer,
+  d: { scope: IonScope; grants: Grants; need: (projectId: string) => unknown; startThread?: StartThread },
+): void {
+  const { scope } = d;
+  server.registerTool(
+    "start_thread",
+    {
+      description: [
+        "Start work in a project, or continue an existing worker with its chatId on an explicit follow-up. Only its project ion can continue it.",
+        "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",
+        "For a new chat, pass skills and mentions when needed. Pass harness, model or effort only when the user named them. Include the returned choice and reason in your reply.",
+        `At most ${PER_TURN} per turn.`,
+      ].join(" "),
+      inputSchema: {
+        projectId: z.string().min(1),
+        brief: z.string().min(1).max(4000),
+        chatId: z.string().min(1).max(200).optional(),
+        skills: z.array(z.string().min(1).max(100)).max(10).optional(),
+        mentions: z.array(z.string().min(1).max(100)).max(10).optional(),
+        ...brainArgs(),
+      },
+    },
+    guard(async (a: { projectId: string; brief: string } & ThreadPicks) => {
+      const { projectId, brief } = a;
+      const picks = picksOf(a);
+      if (picks.chatId && Object.keys(picks).length > 1)
+        throw new UserError("To change the agent or tools, open the worker chat");
+
+      if (!d.startThread) throw new UserError("Not available here");
+      if (scope.report) throw new UserError("Not in a report");
+      d.need(projectId);
+      // A slot is taken before starting (two calls at once can't both take the 5th) and given back unless it started.
+      if (d.grants.noteThread(scope.turnId) > PER_TURN) {
+        d.grants.noteThread(scope.turnId, -1);
+        throw new UserError("That's enough chats for one turn");
+      }
+      const r = await d.startThread(projectId, brief, scope.turnId, picks).catch((e: unknown) => {
+        d.grants.noteThread(scope.turnId, -1);
+        throw e;
+      });
+      if (!("chatId" in r)) d.grants.noteThread(scope.turnId, -1);
+      if ("why" in r) throw new UserError(r.why);
+      // An agent you avoid: it starts only when you click Run (security scan, 2026-11-24).
+      if ("asked" in r) return ok(`Asked the user: ${r.asked}`);
+      return ok(
+        [`${picks.chatId ? "Continued" : "Started"} ${r.chatId}`, r.reason].filter(Boolean).join("\n"),
+      );
+    }),
+  );
+}
+
+/** The skills, mentions and asked-for agent, model and effort given, only the ones there are. */
+const picksOf = (a: ThreadPicks): ThreadPicks => ({
+  ...(a.chatId ? { chatId: a.chatId } : {}),
+  ...(a.skills?.length ? { skills: a.skills } : {}),
+  ...(a.mentions?.length ? { mentions: a.mentions } : {}),
+  ...(a.harness ? { harness: a.harness } : {}),
+  ...(a.model ? { model: a.model } : {}),
+  ...(a.effort ? { effort: a.effort } : {}),
+});

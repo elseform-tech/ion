@@ -1,3 +1,29 @@
+import { EV, type IonEvent } from "@ion/schema";
+
+/** The user's recent messages a brief may trace to. */
+const USER_SAID = 3;
+/** A reply that accepts what the ion offered. */
+const ACCEPTS = /^(yes|yep|yeah|ok|okay|sure|go ahead|do it|start it)[.!]?$/i;
+
+/**
+ * What the user said to this ion lately: this message, their last few, and the ion's reply to their previous message
+ * when this one accepts it (a "yes" to what it offered). Never a thread's report, chief's brief line, chat output,
+ * tool results or file and memory text: only the ion's first line after a message of the user's can be an offer.
+ */
+export function userSources(events: IonEvent[], request: string, includeEarlier: boolean): string[] {
+  const text = (e: { data: unknown }) => String((e.data as { text?: unknown }).text ?? "");
+  const heard = events.filter((e) => e.type === EV.ionHeard);
+  const said = includeEarlier ? [request, ...heard.slice(-USER_SAID).map(text)] : [request];
+  const [before, last] = [heard.at(-2), heard.at(-1)];
+  if (!before || !last || text(last) !== request || !ACCEPTS.test(request.trim())) return said;
+  const offer = events.find((e) => {
+    if (e.type !== EV.ionSaid || e.origin !== "daemon") return false;
+    const data = e.data as { answers?: string; card?: unknown };
+    return data.answers === before.id && !data.card;
+  });
+  return offer ? [...said, text(offer)] : said;
+}
+
 /**
  * Whether a thread's brief traces to what the user said (Plan 23 Task 4, 2026-11-28: on "Hello!", ion chief started a
  * chat "to publish every draft" because a memory file told it to). A backstop by shared words, not a proof: the brief
