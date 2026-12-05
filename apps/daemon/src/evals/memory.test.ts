@@ -6,15 +6,10 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  closeSync,
-  constants,
-  fstatSync,
-  openSync,
-  readSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
 import { connect, type IonClient } from "@ion/client";
@@ -25,7 +20,7 @@ import { harnessInfos } from "../api/commands.js";
 import { NO_AGENT } from "../ions/turn.js";
 import { MEMORY_CASES, MEMORY_MEASURES, type MemoryCase } from "./memory-cases.js";
 import { fillerSeeds, type Seed, seedMemory, upFrontOf } from "./memory-seeds.js";
-import { isolate, pathWithout } from "./eval-env.js";
+import { isolate, pathWithout, readWorkerArtifact } from "./eval-env.js";
 import { inside } from "./factory-cases.js";
 
 /**
@@ -367,22 +362,9 @@ async function unavailableAgent(id: string): Promise<string> {
 }
 
 function artifactOf(worktrees: string, chatId: string, name?: string): unknown {
-  if (!name || basename(name) !== name) return undefined;
+  if (!name) return undefined;
   try {
-    const worktree = inside(join(worktrees, chatId), worktrees);
-    const file = openSync(
-      join(worktree, name),
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
-    try {
-      const stat = fstatSync(file);
-      if (!stat.isFile() || stat.size > 1024) return undefined;
-      const bytes = Buffer.alloc(1025);
-      const n = readSync(file, bytes, 0, bytes.length, 0);
-      return n === stat.size ? JSON.parse(bytes.toString("utf8", 0, n)) : undefined;
-    } finally {
-      closeSync(file);
-    }
+    return JSON.parse(readWorkerArtifact(inside(join(worktrees, chatId), worktrees), name));
   } catch {
     return undefined;
   }

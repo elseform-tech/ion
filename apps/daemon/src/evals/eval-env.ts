@@ -1,6 +1,16 @@
-import { existsSync, mkdirSync, readdirSync, symlinkSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  symlinkSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 
 /** What the live evals share (ions.test.ts, handoff.test.ts): waiting, PATH without other agents, your setup kept out. */
 
@@ -14,6 +24,25 @@ export async function until<T>(f: () => T | undefined | false, ms: number): Prom
   }
 }
 export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Read one small regular file from an already verified worktree, without following a substitution. */
+export function readWorkerArtifact(worktree: string, name: string): string {
+  if (!name || basename(name) !== name) throw new Error("Expected a file name");
+  const file = openSync(
+    join(worktree, name),
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const stat = fstatSync(file);
+    if (!stat.isFile() || stat.size > 1024) throw new Error("Expected a small regular file");
+    const bytes = Buffer.alloc(1025);
+    const n = readSync(file, bytes, 0, bytes.length, 0);
+    if (n !== stat.size) throw new Error("The file changed while it was read");
+    return bytes.toString("utf8", 0, n);
+  } finally {
+    closeSync(file);
+  }
+}
 
 /** A folder's names, or none when it's gone or can't be read. */
 function listed(dir: string): string[] {

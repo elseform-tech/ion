@@ -1,0 +1,9 @@
+December 5, 2026. macOS arm64 native test app and daemon from the factory branch with the Activity fix. Synthetic Lantern Shop data only. The fixture queues a scheduled worker and records a startup error and terminal failure without run.started.
+
+Ions → Activity → Today
+button Refresh stock report Lantern Shop Failed 22:44
+
+After selecting that row, Chats shows the linked Refresh stock report chat.
+text Refresh stock report lantern-shop's ion The worker did not start
+
+The native window was closed and the isolated daemon was stopped after verification.

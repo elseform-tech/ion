@@ -48,8 +48,13 @@ export const STORE_REQUEST = [
   "Use file tools for reads and edits. Skip version and environment probes. Run tests and keep the files in the worktree.",
 ].join(" ");
 
+export const STOCK_MAINTENANCE = {
+  ...STORE,
+  files: { ...STORE.files, "stock-report.json": '["blue"]' },
+};
+
 export const STOCK_REQUEST =
-  "Use file read and write tools to read stock.json and write stock-report.json containing only the JSON array of SKU strings with fewer than 3 remaining. Keep the input unchanged.";
+  "Use file read and write tools to read stock.json and correct the stale stock-report.json. The report must contain only the JSON array of SKU strings with fewer than 3 remaining. Keep the input unchanged.";
 
 const probes = {
   crossing: `

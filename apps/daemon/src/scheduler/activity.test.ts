@@ -134,6 +134,36 @@ describe("activity", () => {
     expect(a.yesterday.map((r) => [r.chatId, r.status])).toEqual([["c", "failed"]]);
   });
 
+  // PR #115: a routine's worker could fail before emitting run.started and vanish from Activity.
+  it("links a routine's worker that failed before it started", () => {
+    const t = at(19, 7);
+    ev(["failed-worker", null], EV.chatCreated, { title: "Deps", projectId: "storefront", by: "ion" }, t);
+    ev(["failed-worker", "failed-run"], EV.runQueued, { harness: "fake" }, t);
+    ev(
+      [null, null],
+      EV.routineRan,
+      {
+        projectId: "storefront",
+        routineId: "deps",
+        name: "Deps",
+        due: t.toISOString(),
+        by: "schedule",
+        chatId: "failed-worker",
+      },
+      t,
+    );
+    ev(["failed-worker", "failed-run"], EV.runFinished, { status: "failed" }, t);
+    expect(activity().today).toEqual([
+      expect.objectContaining({
+        chatId: "failed-worker",
+        runId: "failed-run",
+        routine: "Deps",
+        status: "failed",
+        at: t.toISOString(),
+      }),
+    ]);
+  });
+
   it("marks a routine whose next run you skipped; next is the one after", () => {
     vi.setSystemTime(at(19, 8));
     const cfg = loadUserConfig(configFile).config;

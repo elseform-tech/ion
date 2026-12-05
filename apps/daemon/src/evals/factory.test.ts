@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ import { harnessInfos } from "../api/commands.js";
 import { startServer } from "../api/server.js";
 import { memorySecrets } from "../secrets/index.js";
 import { git } from "../tools/plugins/test/repos.js";
-import { isolate, pathWithout, pause, until } from "./eval-env.js";
+import { isolate, pathWithout, pause, readWorkerArtifact, until } from "./eval-env.js";
 import {
   data,
   eventCounts,
@@ -20,6 +20,7 @@ import {
   GAME_FOLLOWUP,
   GAME_REQUEST,
   inside,
+  STOCK_MAINTENANCE,
   STOCK_REQUEST,
   STORE,
   STORE_REQUEST,
@@ -160,9 +161,16 @@ async function workerEnd(s: Connection, chatId: string, runId?: string | null) {
 async function finished(s: Connection, run: Run, chatId: string) {
   const end = await workerEnd(s, chatId);
   const started = run.events.find((e) => e.type === EV.runStarted && e.runId === end.runId);
+  const error = run.events.findLast((e) => e.type === EV.error && e.runId === end.runId);
   const created = run.events.find((e) => e.type === EV.chatCreated && e.chatId === chatId);
   const cwd = inside(String(data(created!).worktree), join(run.paths.dataDir, "worktrees"));
-  return { chatId, cwd, status: data(end).status, model: started && data(started).model };
+  return {
+    chatId,
+    cwd,
+    status: data(end).status,
+    model: started && data(started).model,
+    error: error && data(error).message,
+  };
 }
 
 function checks(o: Parameters<typeof probeCommand>[0]) {
@@ -261,6 +269,26 @@ async function storefront(run: Run, evidence: Evidence) {
 const routineRuns = (events: IonEvent[], id: string) =>
   events.filter((e) => e.type === EV.routineRan && data(e).routineId === id);
 
+function stockResult(result: Awaited<ReturnType<typeof finished>>, run: Run) {
+  return {
+    worker: { status: result.status, model: result.model },
+    workerError: result.error,
+    userStarts: run.events.filter((e) => e.chatId === `ion:${STORE.id}` && e.type === EV.ionHeard).length,
+    lowStock: JSON.parse(readWorkerArtifact(result.cwd, "stock-report.json")),
+    inputUnchanged: readWorkerArtifact(result.cwd, "stock.json") === STORE.files["stock.json"],
+  };
+}
+
+async function manualMaintenance(run: Run, evidence: Evidence) {
+  const s = await open(run);
+  try {
+    await tell(s, STORE.id, STOCK_REQUEST);
+    Object.assign(evidence, stockResult(await worker(s, run, STORE.id), run));
+  } finally {
+    await s.close();
+  }
+}
+
 async function routine(run: Run, evidence: Evidence) {
   let s = await open(run);
   try {
@@ -284,7 +312,7 @@ async function routine(run: Run, evidence: Evidence) {
     evidence.activityLinksWorker = [...activity.today, ...activity.yesterday].some(
       (row) => row.routine === r.name && row.chatId === result.chatId,
     );
-    evidence.worker = { status: result.status, model: result.model };
+    Object.assign(evidence, stockResult(result, run));
     await s.close();
     s = await open(run);
     evidence.afterRestart = (await s.client.call("chats.list", {})).filter(
@@ -292,10 +320,6 @@ async function routine(run: Run, evidence: Evidence) {
     ).length;
     evidence.firings = routineRuns(run.events, r.id).length;
     evidence.onSchedule = data(fired).by === "schedule" && data(fired).due === due && fired.ts >= due;
-    const artifact = inside(join(result.cwd, "stock-report.json"), result.cwd);
-    evidence.lowStock = JSON.parse(readFileSync(artifact, "utf8"));
-    evidence.inputUnchanged =
-      readFileSync(inside(join(result.cwd, "stock.json"), result.cwd), "utf8") === STORE.files["stock.json"];
   } finally {
     await s.close();
   }
@@ -417,22 +441,37 @@ describe.skipIf(!ON)("live Ion factory stress", () => {
   );
 
   it.skipIf(ONLY && !ONLY.includes("routine"))(
-    "delivers a useful scheduled artifact once after a restart",
+    "compares manual and scheduled repairs of the same stale artifact",
     async () => {
-      const result = await evaluate(fixture(root, STORE, "routine"), routine);
+      const arms = { manual: manualMaintenance, routine };
+      const order: (keyof typeof arms)[] =
+        process.env.ION_FACTORY_REVERSE === "1" ? ["routine", "manual"] : ["manual", "routine"];
+      const results = new Map<string, Evidence>();
+      for (const arm of order)
+        results.set(arm, await evaluate(fixture(root, STOCK_MAINTENANCE, arm), arms[arm]));
+      const manual = results.get("manual")!;
+      const result = results.get("routine")!;
+      expect(manual).toMatchObject({
+        lowStock: ["amber"],
+        inputUnchanged: true,
+        sourceUnchanged: true,
+        userStarts: 1,
+        worker: { status: "done" },
+      });
       expect(result).toMatchObject({
         visibleUpcoming: true,
         beforeDue: 0,
         onSchedule: true,
         firings: 1,
         afterRestart: 1,
+        userStarts: 0,
         activityLinksWorker: true,
         lowStock: ["amber"],
         inputUnchanged: true,
         sourceUnchanged: true,
-        worker: { status: "done" },
+        worker: manual.worker,
       });
     },
-    430_000,
+    900_000,
   );
 });
