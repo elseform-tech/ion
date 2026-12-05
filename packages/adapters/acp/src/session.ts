@@ -245,9 +245,12 @@ type AcpRun = {
   costBefore?: number;
 };
 
+const createSessionMap = (cwd: string, harness: string, sessionId: string) =>
+  createAcpState(projectRoots(cwd), { source: { harness, sessionId } });
+
 export function startAcpSession(c: Connection, opts: StartOpts, run: AcpRun): Session {
   const events = createEventQueue<AdapterEvent>();
-  const state = createAcpState(projectRoots(opts.cwd));
+  const state = createSessionMap(opts.cwd, run.harness, c.sessionId);
   let finished = false;
   let interrupted = false;
   let closing: Promise<void> | undefined;
@@ -281,7 +284,7 @@ export function startAcpSession(c: Connection, opts: StartOpts, run: AcpRun): Se
 
   const quiet = silence(run.silent, c, (why, limited) => finish("failed", quietFailure(why, limited)));
   c.rpc.onNotification("session/update", (p) => {
-    const u = (p.update ?? {}) as Record<string, unknown>;
+    const u = (p.sessionId === c.sessionId ? (p.update ?? {}) : {}) as Record<string, unknown>;
     if (u.sessionUpdate === "tool_call" || u.sessionUpdate === "tool_call_update") trackTools(u, quiet);
     if (PROGRESS.has(String(u.sessionUpdate))) quiet.heard();
     for (const e of mapUpdate(u, state)) emit(e);

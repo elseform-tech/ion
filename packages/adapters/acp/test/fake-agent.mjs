@@ -144,12 +144,52 @@ function noProgress(sessionId, text) {
   setInterval(tick, 50);
 }
 
+function nativeRouting(id, sessionId) {
+  const toolCallId = "shared-id";
+  update(sessionId, {
+    sessionUpdate: "tool_call",
+    kind: "think",
+    toolCallId,
+    title: "task",
+    status: "in_progress",
+    rawInput: { description: "Refund review", subagent_type: "reviewer", prompt: "Check totals" },
+  });
+  const result = (outer, output) =>
+    update(outer, {
+      sessionUpdate: "tool_call_update",
+      toolCallId,
+      status: "completed",
+      rawOutput: {
+        output,
+        metadata: {
+          parentSessionId: sessionId,
+          sessionId: "child",
+          model: { providerID: "test", modelID: "review" },
+        },
+      },
+    });
+  result(
+    "foreign",
+    '<task id="child" state="completed">\n<task_result>\nForeign result.\n</task_result>\n</task>',
+  );
+  update("foreign", {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "Foreign message." },
+  });
+  result(
+    sessionId,
+    '<task id="child" state="completed">\n<task_result>\nLocal result.\n</task_result>\n</task>',
+  );
+  send({ id, result: { stopReason: "end_turn" } });
+}
+
 /** Prompts that go quiet, or take a while, on purpose. */
 const TIMED = {
   quota: (_id, sessionId) => noProgress(sessionId, "quota"),
   busy: (_id, sessionId) => noProgress(sessionId, "busy"),
   longtool: longTool,
   quietheld: quietThenSay,
+  "native-routing": nativeRouting,
 };
 
 /** A prompt that's timed on purpose, or `cat <file>`: handled here (true). */

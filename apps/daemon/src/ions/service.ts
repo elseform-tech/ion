@@ -7,13 +7,12 @@ import { UserError } from "../api/errors.js";
 import { agentOrder, byPreference } from "../adapters/registry.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
-import { needsView } from "../views/needs.js";
 import { queueView } from "../views/queue.js";
 import type { ChatsPick } from "./brain.js";
 import { Confirms } from "./confirms.js";
 import { pickLines, picksOf } from "./turn-picks.js";
 import { tracesTo } from "./trace.js";
-import { refusedPick, type RouteWorker, signedInPick, workerChoice } from "./project.js";
+import { refusedPick, type RouteWorker, signedInPick, workerAgent, workerChoice } from "./project.js";
 import { capReport, plainReport, reportPrompt, scheduledReportPrompt } from "./report-text.js";
 import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
 
@@ -270,7 +269,7 @@ export class Ions {
     if (!chatsView.isProjectWorker(this.d.db, chatId, projectId))
       return { why: "That worker chat is unavailable here" };
     if (!tracesTo(brief, [turn.request])) return { why: "Check with the user before continuing that work" };
-    const worker = this.workerAgent(chatId);
+    const worker = workerAgent(this.d, chatId);
     if ("why" in worker) return worker;
     try {
       await this.d.runs.ask(
@@ -282,17 +281,6 @@ export class Ions {
       if (error instanceof UserError) return { why: error.message };
       throw error;
     }
-  }
-
-  private workerAgent(chatId: string): { harness: string } | { why: string } {
-    if (needsView.open(this.d.db, chatId, true).length || queueView.waiting(this.d.db, { chatId }).length)
-      return { why: "This chat has a question or message waiting. Handle it there first." };
-    const started = this.d.store.read({ chatId, types: [EV.runStarted], newest: true, limit: 1 })[0];
-    const harness = (started?.data as { harness?: string } | undefined)?.harness;
-    if (!harness) return { why: "That worker hasn't started yet" };
-    if (loadUserConfig(this.d.configFile).config.agents?.[harness]?.avoid)
-      return { why: "The worker's agent is marked Avoid. Open its chat to choose an agent." };
-    return { harness };
   }
 
   checkRoutineBrief(ionId: string, projectId: string, request: string, brief: string): string | null {

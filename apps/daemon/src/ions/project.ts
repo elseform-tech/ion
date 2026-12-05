@@ -1,6 +1,9 @@
-import type { EffortLevel as Effort, HarnessInfo } from "@ion/schema";
+import { type EffortLevel as Effort, EV, type HarnessInfo } from "@ion/schema";
 import { loadUserConfig } from "@ion/config";
 import { agentOrder, byPreference, listedHarnessIds } from "../adapters/registry.js";
+import type { Db, EventStore } from "../store/index.js";
+import { needsView } from "../views/needs.js";
+import { queueView } from "../views/queue.js";
 import { type ChatsPick, chatsPick, projectAgent } from "./brain.js";
 
 /**
@@ -83,4 +86,19 @@ export async function workerChoice(
     },
     route,
   };
+}
+
+/** A follow-up keeps the worker’s agent and waits for existing user input. */
+export function workerAgent(
+  d: { db: Db; store: EventStore; configFile: string },
+  chatId: string,
+): { harness: string } | { why: string } {
+  if (needsView.open(d.db, chatId, true).length || queueView.waiting(d.db, { chatId }).length)
+    return { why: "This chat has a question or message waiting. Handle it there first." };
+  const started = d.store.read({ chatId, types: [EV.runStarted], newest: true, limit: 1 })[0];
+  const harness = (started?.data as { harness?: string } | undefined)?.harness;
+  if (!harness) return { why: "That worker hasn't started yet" };
+  if (loadUserConfig(d.configFile).config.agents?.[harness]?.avoid)
+    return { why: "The worker's agent is marked Avoid. Open its chat to choose an agent." };
+  return { harness };
 }
