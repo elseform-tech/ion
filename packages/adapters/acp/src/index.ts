@@ -177,7 +177,12 @@ async function startAcp(h: AcpHarness, path: string | null, deps: AcpDeps, opts:
   if (!path) throw new Error(`${h.label} isn't installed`);
   // Not set up yet: once outside the sandbox first, where it can write ion's folder for it.
   if (opts.sandbox && h.prepare && !h.prepare(opts.ownTools))
-    await setUpOutside(h, path, { ownTools: !!opts.ownTools, timeoutMs: deps.startTimeoutMs });
+    await setUpOutside(h, path, {
+      ownTools: !!opts.ownTools,
+      timeoutMs: deps.startTimeoutMs,
+      signal: opts.signal,
+    });
+  opts.signal.throwIfAborted();
   // The chat's folder, session, MCP server, gate and env (ConnectOpts reads only those). ion's judge (bare): a
   // session of a warm agent with no tools, on the harness's fast model and low effort.
   const c = opts.bare

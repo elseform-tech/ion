@@ -78,6 +78,36 @@ describe("acp adapter", () => {
     expect(() => process.kill(Number(readFileSync(record, "utf8")), 0)).toThrow(/ESRCH/);
   });
 
+  // PR #117: the opencode setup child outlived daemon shutdown after an ion turn was cancelled.
+  it("stops the ACP setup child when a turn is cancelled before its session opens", async () => {
+    const record = join(mkdtempSync(join(tmpdir(), "ion-acp-setup-")), "pid");
+    const js = `require("node:fs").writeFileSync(${JSON.stringify(record)}, String(process.pid)); setInterval(() => {}, 250)`;
+    const adapter = createAcpAdapter(
+      { ...fake, args: ["-e", js], prepare: () => false },
+      { which: () => process.execPath, startTimeoutMs: 2000 },
+    );
+    const stop = new AbortController();
+    const result = expect(
+      adapter.start({
+        cwd,
+        model: null,
+        effort: null,
+        signal: stop.signal,
+        decide: async () => "allow",
+        sandbox: { kind: "none", paths: { deny: [], read: [], write: [] }, dataDir: cwd },
+      }),
+    ).rejects.toThrow("Turn stopped");
+    try {
+      await vi.waitFor(() => expect(existsSync(record)).toBe(true));
+      const pid = Number(readFileSync(record, "utf8"));
+      stop.abort(new Error("Turn stopped"));
+      await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(/ESRCH/), { timeout: 750 });
+    } finally {
+      stop.abort(new Error("Turn stopped"));
+      await result;
+    }
+  });
+
   // PR #94 live eval: a completed Grok turn still owned an ACP child at teardown.
   it("waits for the ACP child to exit after a completed turn", async () => {
     const log = join(mkdtempSync(join(tmpdir(), "ion-acp-close-")), "record");
