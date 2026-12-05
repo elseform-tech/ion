@@ -31,6 +31,7 @@ import { IonAvatar } from "./IonAvatar.js";
 const ACTIVITY_CHANGE = new Set<string>([
   EV.routineRan,
   EV.routineUndone,
+  EV.suggestionAnswered,
   EV.chatCreated,
   EV.runStarted,
   EV.runFinished,
@@ -79,9 +80,9 @@ export function nextLine(a: ActivityInfo | null, configured = 0): string {
   const u = a.upcoming.find((x) => x.next);
   if (u?.next) return `Next: ${u.ion} · ${timeLabel(new Date(u.next), new Date())}`;
   if (a.upcoming.some((r) => r.on && routineTriggerOf(r.when))) return "Event routines on";
-  const today = routineRuns(a.today);
+  const today = a.routineExecutions?.today ?? routineRuns(a.today);
   if (today) return `${routineLabel(today)} ran today`;
-  const yesterday = routineRuns(a.yesterday);
+  const yesterday = a.routineExecutions?.yesterday ?? routineRuns(a.yesterday);
   if (yesterday) return `${routineLabel(yesterday)} ran yesterday`;
   return configured || a.upcoming.length ? "No upcoming runs" : "No routines scheduled";
 }
@@ -220,6 +221,11 @@ function Outcome({ status }: { status: string }) {
   );
 }
 
+function runCost(cost: number | null): string {
+  if (!cost) return "";
+  return cost < 0.005 ? "<$0.01" : `$${cost.toFixed(2)}`;
+}
+
 function RecentRow({ r, ion, onOpen }: { r: RecentRun; ion?: IonInfo; onOpen: () => void }) {
   const at = new Date(r.at);
   return (
@@ -233,7 +239,7 @@ function RecentRow({ r, ion, onOpen }: { r: RecentRun; ion?: IonInfo; onOpen: ()
       <span className="out">
         <Outcome status={r.status} />
       </span>
-      <span className="cost">{r.costUsd ? `$${r.costUsd.toFixed(2)}` : ""}</span>
+      <span className="cost">{runCost(r.costUsd)}</span>
       <span className="when">{`${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}`}</span>
     </button>
   );

@@ -106,7 +106,7 @@ export function IonHead(p: {
         type="button"
         className={`ib routines-toggle${p.routines.open ? " on" : ""}`}
         title="Routines"
-        aria-label="Routines"
+        aria-label={p.routines.count ? `Routines (${p.routines.count})` : "Routines"}
         aria-pressed={p.routines.open}
         onClick={p.routines.toggle}
       >

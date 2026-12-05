@@ -1,5 +1,12 @@
 import { DEFAULT_PROJECT, loadUserConfig, type ProjectEntry, type IonRoutineEntry } from "@ion/config";
-import { type ActivityInfo, EV, oneTimeOf, type RecentRun, type UpcomingRun } from "@ion/schema";
+import {
+  type ActivityInfo,
+  EV,
+  type IonEvent,
+  oneTimeOf,
+  type RecentRun,
+  type UpcomingRun,
+} from "@ion/schema";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { routinesView } from "../views/routines.js";
@@ -60,8 +67,8 @@ function upcomingReminders(
     }));
 }
 
-function delivered(store: EventStore, names: Map<string, string>, since: Date): RecentRun[] {
-  return store.read({ types: [EV.routineRan], since: since.toISOString() }).flatMap((e) => {
+function delivered(events: IonEvent[], names: Map<string, string>): RecentRun[] {
+  return events.flatMap((e) => {
     const { does, projectId, name, why } = e.data as {
       does?: "remind" | "report";
       projectId: string;
@@ -109,6 +116,15 @@ function recent(d: Deps, projects: ProjectEntry[], since: Date): RecentRun[] {
   });
 }
 
+function executionCounts(events: IonEvent[], names: Map<string, string>, today: string) {
+  const count = { today: 0, yesterday: 0 };
+  for (const e of events) {
+    const { projectId, skipped } = e.data as { projectId: string; skipped?: boolean };
+    if (!skipped && names.has(projectId)) count[e.ts >= today ? "today" : "yesterday"]++;
+  }
+  return count;
+}
+
 /** Activity, in the machine's local days: pause all, what's next, and ion threads' runs today and yesterday. */
 export function activityOf(d: Deps, now: Date): ActivityInfo {
   const { config } = loadUserConfig(d.configFile);
@@ -122,12 +138,14 @@ export function activityOf(d: Deps, now: Date): ActivityInfo {
   ];
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  const runs = [...recent(d, projects, yesterday), ...delivered(d.store, names, yesterday)].sort((a, b) =>
+  const events = d.store.read({ types: [EV.routineRan], since: yesterday.toISOString() });
+  const runs = [...recent(d, projects, yesterday), ...delivered(events, names)].sort((a, b) =>
     b.at.localeCompare(a.at),
   );
   return {
     paused,
     upcoming: upcomingRuns.sort((a, b) => nextAt(a) - nextAt(b)),
+    routineExecutions: executionCounts(events, names, today.toISOString()),
     today: runs.filter((r) => Date.parse(r.at) >= today.getTime()),
     yesterday: runs.filter((r) => Date.parse(r.at) < today.getTime()),
   };

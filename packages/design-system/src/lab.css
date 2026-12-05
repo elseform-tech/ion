@@ -344,7 +344,7 @@ kbd{font-family:var(--body);font-size:11px;color:var(--faint);border:1px solid v
 
 /* lab: activity: its row, upcoming and recent runs, pause all */
 /* activity */
-.actrow{margin:0 8px;width:calc(100% - 16px)}
+.actrow{margin:0 8px;width:calc(100% - 16px);grid-template-columns:34px minmax(0,1fr) auto}
 .routine-count,.actrow .routine-count{flex:none;margin-left:auto;padding:1px 5px;border-radius:6px;background:var(--hover);color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .aico{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--hover);color:var(--ink)}
 .aico.sm{width:24px;height:24px}
@@ -822,7 +822,7 @@ button.arow:hover{background:var(--hover)}
 .routine-row .muted,.routine-form label{font-size:12px;color:var(--muted)}
 .routine-form,.routine-form label{display:grid;gap:6px;min-width:0}
 .routine-form label[hidden]{display:none}
-.routine-form .fin{width:100%;min-width:0}
+.routine-form .fin{box-sizing:border-box;width:100%;min-width:0}
 .routine-form .acts{display:flex;gap:6px;justify-content:end}
 .ichat.peek .bcol{max-width:560px}
 .rin{margin-top:3px;font-size:12px;color:var(--faint);font-style:italic}

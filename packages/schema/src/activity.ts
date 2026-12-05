@@ -58,6 +58,8 @@ export type RecentRun = {
 export type ActivityInfo = {
   paused: boolean;
   upcoming: UpcomingRun[];
+  /** Scheduled occurrences, counted separately from retries and follow-up attempts. */
+  routineExecutions?: { today: number; yesterday: number };
   today: RecentRun[];
   yesterday: RecentRun[];
 };

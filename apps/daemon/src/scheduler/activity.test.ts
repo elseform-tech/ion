@@ -134,6 +134,27 @@ describe("activity", () => {
     expect(a.yesterday.map((r) => [r.chatId, r.status])).toEqual([["c", "failed"]]);
   });
 
+  // A routine's worker may run again on a different day. Count the routine when it launched.
+  it("counts a scheduled occurrence once across worker follow-ups and skips", () => {
+    const launch = at(18, 19);
+    thread("upkeep", launch, { by: "ion", status: "done" });
+    const data = { projectId: "storefront", routineId: "deps", name: "Deps", by: "schedule" };
+    ev([null, null], EV.routineRan, { ...data, due: launch.toISOString(), chatId: "upkeep" }, launch);
+    ev(
+      ["upkeep", "follow-up"],
+      EV.runStarted,
+      {
+        harness: "fake",
+        model: "m",
+        effort: null,
+        authMethod: null,
+      },
+      at(19, 7),
+    );
+    ev([null, null], EV.routineRan, { ...data, due: at(19, 6).toISOString(), skipped: true }, at(19, 6));
+    expect(activity()).toMatchObject({ routineExecutions: { today: 0, yesterday: 1 } });
+  });
+
   // PR #115: a routine's worker could fail before emitting run.started and vanish from Activity.
   it("links a routine's worker that failed before it started", () => {
     const t = at(19, 7);
@@ -179,6 +200,6 @@ describe("activity", () => {
 
   it("says when everything is paused", () => {
     saveUserConfig(configFile, { ...DEFAULT_CONFIG, routines: { paused: true } });
-    expect(activity()).toEqual({ paused: true, upcoming: [], today: [], yesterday: [] });
+    expect(activity()).toMatchObject({ paused: true, upcoming: [], today: [], yesterday: [] });
   });
 });

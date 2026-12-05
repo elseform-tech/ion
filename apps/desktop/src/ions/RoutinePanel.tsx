@@ -229,7 +229,7 @@ function useRoutines(client: IonClient, ionId: string) {
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const changed = useCallback((event: IonEvent) => {
-    if (event.type === EV.ionSaid || event.type === EV.routineUndone || event.type === EV.notify)
+    if ([EV.ionSaid, EV.routineUndone, EV.notify, EV.suggestionAnswered].some((type) => type === event.type))
       setRefresh((n) => n + 1);
   }, []);
   useEvents(client, changed);

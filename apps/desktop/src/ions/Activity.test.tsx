@@ -97,6 +97,9 @@ describe("nextLine", () => {
   // Dec 5: Activity looked empty immediately after a one-time routine ran.
   it("reports recent routine runs and distinguishes an empty schedule", () => {
     expect(nextLine(activity({ upcoming: [] }), 1)).toBe("1 routine ran today");
+    expect(nextLine(activity({ upcoming: [], routineExecutions: { today: 0, yesterday: 1 } }), 1)).toBe(
+      "1 routine ran yesterday",
+    );
     expect(nextLine(activity({ upcoming: [], today: [] }), 1)).toBe("1 routine ran yesterday");
     expect(nextLine(activity({ upcoming: [], today: [], yesterday: [] }), 1)).toBe("No upcoming runs");
   });
@@ -115,6 +118,12 @@ describe("Activity", () => {
   it("sits atop the Ions panel with what runs next", async () => {
     render(<Ions client={client(activity())} onOpenChat={() => {}} />);
     expect(await screen.findByText("Next: storefront · 23:59")).toBeTruthy();
+  });
+
+  // Dec 6 walkthrough: a nonzero cost rounding to zero looked like a free run.
+  it("shows a very small known cost without rounding it to zero", async () => {
+    await open(activity({ today: [ran({ costUsd: 0.0007 })] }));
+    expect(await screen.findByText("<$0.01")).toBeTruthy();
   });
 
   it("lists what's next, with run now, skip and pause on each", async () => {
