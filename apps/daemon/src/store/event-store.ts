@@ -64,6 +64,12 @@ export class EventStore {
     this.redactions.delete(runId);
   }
 
+  /** One event by its durable ID. */
+  get(id: string): IonEvent | null {
+    const row = this.db.prepare("SELECT * FROM events WHERE id = ?").get(id) as Row | undefined;
+    return row ? toEvent(row) : null;
+  }
+
   append(input0: NewEvent & { id?: string; ts?: string }): IonEvent {
     const redact = input0.runId ? this.redactions.get(input0.runId) : undefined;
     const input = redact
