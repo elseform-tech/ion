@@ -51,6 +51,19 @@
   height: 14px;
   flex-shrink: 0;
 }
+.denial > summary::-webkit-details-marker {
+  display: none;
+}
+.denial[open] > summary .cv {
+  transform: rotate(90deg);
+}
+.denial-detail {
+  padding: 3px 0 3px 21px;
+  color: var(--muted);
+  font: 12px / 1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 /* A tool step's input and output, in the lab's .wg code style. */
 .wg pre {
   margin: 4px 0 2px;

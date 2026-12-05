@@ -179,6 +179,14 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
   gap: 8px;
   color: var(--muted);
 }
+.diff-actions{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;align-items:center;height:32px;padding:0 8px;background:var(--win);box-shadow:inset 0 -1px var(--line)}
+.diff-file{scroll-margin-top:32px}
+.diff-file .fh{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);top:32px;cursor:pointer}
+.diff-file .fh:hover{color:var(--ink)}
+.diff-file .fh:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.diff-file .fh svg{width:14px;height:14px;flex:none}
+.diff-file .fh .sp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.diff-file .fh[aria-expanded="false"] svg{transform:rotate(-90deg)}
 .fh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-family:var(--mono);font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--win);border-bottom:1px solid var(--line)}
 .fh .sp{flex:1}
 .fh .plus{color:var(--add-ink)} .fh .minus{color:var(--del-ink)}
@@ -221,6 +229,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .ir span{font-size:12.5px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ichat{display:grid;grid-template-rows:56px minmax(0,1fr) auto;min-height:0;min-width:0}
 .ichat .head{gap:10px}
+.ichat .routines-toggle{display:inline-flex;align-items:center;width:auto;gap:6px;padding:0 8px;font:inherit;font-size:12px;white-space:nowrap}
 .ichat .head canvas{width:28px;height:28px}
 .ichat .head .role{color:var(--faint);font-size:12.5px}
 .bubbles{overflow:auto;padding:28px 0 12px}
@@ -381,6 +390,7 @@ kbd{font-family:var(--body);font-size:11px;color:var(--faint);border:1px solid v
 .spk rect.z{fill:var(--line)}
 /* activity */
 .actrow{margin:0 8px;width:calc(100% - 16px)}
+.routine-count,.actrow .routine-count{flex:none;margin-left:auto;padding:1px 5px;border-radius:6px;background:var(--hover);color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .aico{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--hover);color:var(--ink)}
 .aico.sm{width:24px;height:24px}
 .aico.sm .lucide{width:14px;height:14px}
@@ -1207,6 +1217,7 @@ button.arow:hover{background:var(--hover)}
 .routine-row>.lucide{width:16px;height:16px;flex:none;color:var(--muted);margin-top:3px}
 .routine-row .muted,.routine-form label{font-size:12px;color:var(--muted)}
 .routine-form,.routine-form label{display:grid;gap:6px;min-width:0}
+.routine-form label[hidden]{display:none}
 .routine-form .fin{width:100%;min-width:0}
 .routine-form .acts{display:flex;gap:6px;justify-content:end}
 .ichat.peek .bcol{max-width:560px}
@@ -1287,6 +1298,9 @@ details a{color:var(--accent)}
 @media (prefers-reduced-motion:reduce){.now{animation:none;color:var(--ink);background:none}}
 .quiet{font-size:13px;color:var(--faint);display:flex;align-items:center;gap:7px}
 .quiet .lucide{width:14px;height:14px;flex-shrink:0}
+.denial > summary::-webkit-details-marker{display:none}
+.denial[open] > summary .cv{transform:rotate(90deg)}
+.denial-detail{padding:3px 0 3px 21px;color:var(--muted);font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .pending.now{background-image:linear-gradient(90deg,color-mix(in srgb,var(--faint) calc((1 - var(--strength,.2)) * 100%),var(--muted)) 0%,color-mix(in srgb,var(--muted) calc((1 - var(--strength,.2)) * 100%),var(--ink)) 50%,color-mix(in srgb,var(--faint) calc((1 - var(--strength,.2)) * 100%),var(--muted)) 100%);width:fit-content}
 /* sidebar: project groups that fold, a star per project, a menu per row, "N more" */
 .r .tm{display:inline-flex;align-items:center;gap:4px}
@@ -1745,7 +1759,11 @@ storefront % ▋</pre></div></div>
                 </div>
               </div></div>
               <div class="panel" data-panel="diff"><div class="code">
-                <div class="fh"><span class="sp">src/cart/totals.ts</span><span class="plus">+18</span><span class="minus">−7</span></div>
+                <div class="diff-actions" role="group" aria-label="File diffs">
+                  <button class="ib" type="button" title="Expand all files" aria-label="Expand all files" onclick="toggleAllDiffs(this, true)"><i data-lucide="chevrons-up-down"></i></button>
+                  <button class="ib" type="button" title="Collapse all files" aria-label="Collapse all files" onclick="toggleAllDiffs(this, false)"><i data-lucide="chevrons-down-up"></i></button>
+                </div>
+                <section class="diff-file"><button class="fh" type="button" aria-expanded="true" aria-controls="lab-totals" onclick="toggleDiff(this)"><i data-lucide="chevron-down" aria-hidden="true"></i><span class="sp">src/cart/totals.ts</span><span class="plus">+18</span><span class="minus">−7</span></button><div id="lab-totals">
                 <div class="ln h"><span class="n"></span><span></span><span>@@ -21,9 +21,14 @@</span></div>
                 <div class="ln"><span class="n">22</span><span class="s"></span><span>): Money {</span></div>
                 <div class="ln del"><span class="n">23</span><span class="s">−</span><span>  const subtotal = lines.reduce(</span></div>
@@ -1755,11 +1773,13 @@ storefront % ▋</pre></div></div>
                 <div class="ln add"><span class="n">24</span><span class="s">+</span><span>    (s, l) =&gt; s + toCents(l.price) * l.qty, 0);</span></div>
                 <div class="ln add"><span class="n">25</span><span class="s">+</span><span>  return fromCents(cents - discountCents(cents, d));</span></div>
                 <div class="ln"><span class="n">26</span><span class="s"></span><span>}</span></div>
-                <div class="fh"><span class="sp">src/cart/totals.test.ts</span><span class="plus">+11</span></div>
+                </div></section>
+                <section class="diff-file"><button class="fh" type="button" aria-expanded="true" aria-controls="lab-totals-tests" onclick="toggleDiff(this)"><i data-lucide="chevron-down" aria-hidden="true"></i><span class="sp">src/cart/totals.test.ts</span><span class="plus">+11</span></button><div id="lab-totals-tests">
                 <div class="ln add"><span class="n">88</span><span class="s">+</span><span>it("handles 3+ discounted items", () =&gt; {</span></div>
                 <div class="ln add"><span class="n">89</span><span class="s">+</span><span>  expect(cartTotal(sample3, [pct(15)]).cents)</span></div>
                 <div class="ln add"><span class="n">90</span><span class="s">+</span><span>    .toBe(18866);</span></div>
                 <div class="ln add"><span class="n">91</span><span class="s">+</span><span>});</span></div>
+                </div></section>
               </div></div>
               <div class="panel" data-panel="tasks" hidden><div class="tasks"><div class="task"><div class="tc">pnpm vite --port 5173</div><div class="tm"><span class="chip mono">PID 48211</span><span class="chip mono">:5173</span><span class="te">12:04</span></div><button class="ib" type="button" title="Stop"><i data-lucide="square"></i></button></div><div class="task"><div class="tc">node e2e/server.js</div><div class="tw">~/storefront-e2e</div><div class="tm"><span class="chip mono">PID 48377</span><span class="chip mono">:4000</span><span class="te">03:41</span></div><button class="ib" type="button" title="Stop"><i data-lucide="square"></i></button></div></div></div>
               <div class="panel worker-list" id="worker-panel" role="tabpanel" aria-label="Subagents" data-panel="subagents" hidden>
@@ -1810,6 +1830,7 @@ storefront % ▋</pre></div></div>
                   <div class="spawn"><i data-lucide="corner-down-right"></i>Update pricing headline<i class="spin"></i></div>
                 </div>
                 <div class="qa"><button class="qq" type="button" aria-expanded="false" title="Should the old headline stay as the page title for search?" data-qa><i data-lucide="message-circle-question"></i>Should the old headline stay as the page title for search?</button><div class="quiet"><i data-lucide="square"></i>The chat stopped before you answered</div></div>
+                <details class="denial"><summary class="wh"><i data-lucide="chevron-right" class="cv" aria-hidden="true"></i><i data-lucide="shield-x" aria-hidden="true"></i>Denied by ion</summary><div class="denial-detail">Read private.txt — Outside the chat’s folder</div></details>
                 <div class="quiet"><i data-lucide="plug-zap"></i>github-mcp added, off<button class="lnk" type="button" title="Open in Settings" data-gotools="gh-mcp"><i data-lucide="blocks"></i>Tools</button></div>
                 <div class="quiet"><i data-lucide="list-todo"></i>Added to your to-dos: Check the headline on mobile<button class="lnk" type="button" title="Open in Settings" data-gotodos><i data-lucide="list-todo"></i>To-dos</button></div>
                 <!-- Task 5, 2026-11-22: a preference a chat saved waits for you; the chat says so, with a link to Memory (Keep is there). -->
@@ -2037,7 +2058,7 @@ storefront % ▋</pre></div></div>
       <div class="mode ions" data-mode="ions" hidden>
         <aside class="ipanel">
           <div class="ihead"><b class="brand ititle" aria-label="ions">i<i>o</i>ns</b><div class="pwrap"><button class="proj" type="button" data-pm="pmI" aria-haspopup="true" aria-expanded="false"><i data-lucide="folder"></i><span class="projLbl">All projects</span><i data-lucide="chevrons-up-down"></i></button><div class="pmenu" id="pmI" hidden></div></div><button class="ib" type="button" title="Search  ⌘K" data-pal="ions"><i data-lucide="search"></i></button><button class="ib" type="button" title="New ion" id="newIon"><i data-lucide="plus"></i></button></div>
-          <button class="ir actrow" type="button" id="actBtn"><span class="aico"><i data-lucide="activity"></i></span><span><b>Activity</b><span id="actSub">Upcoming and recent runs</span></span></button>
+          <button class="ir actrow" type="button" id="actBtn"><span class="aico"><i data-lucide="activity"></i></span><span><b>Activity</b><span id="actSub">Upcoming and recent runs</span></span><span class="routine-count" id="actCount" hidden></span></button>
           <div class="tiles" id="tiles"></div>
           <div class="ilist" id="ilist"></div>
         </aside>
@@ -4070,7 +4091,7 @@ function labRoutineButton(icon,label,attr){
   return `<button class="ib" type="button" title="${label}" aria-label="${label}" ${attr}><i data-lucide="${icon}"></i></button>`;
 }
 function labRoutines(){
-  const rows=IONS[curIon].routines.map((r,i)=>`<div class="routine-row"><i data-lucide="${r.report?'notebook-text':r.remind?'bell':'calendar-clock'}"></i><div><b>${esc(r.n)}</b><div class="muted">${r.report?'Report · ':''}${esc(r.w)}${r.remind||r.report?' · Next '+esc(r.nx):''}</div></div>${r.remind||r.report?labRoutineButton('pencil',r.report?'Edit report':'Edit reminder',`data-lab-reminder="${i}"`)+labRoutineButton('square',r.report?'Stop report':'Stop reminder',`data-lab-stop="${i}"`):''}</div>`).join('');
+  const rows=IONS[curIon].routines.map((r,i)=>`<div class="routine-row"><i data-lucide="${r.report?'notebook-text':r.remind?'bell':'calendar-clock'}"></i><div><b>${esc(r.n)}</b><div class="muted">${r.report?'Report · ':''}${esc(r.w)}${r.remind||r.report?' · Next '+esc(r.nx):''}</div></div>${labRoutineButton('pencil','Edit '+esc(r.n),`data-lab-reminder="${i}"`)}${r.remind||r.report?labRoutineButton('square',r.report?'Stop report':'Stop reminder',`data-lab-stop="${i}"`):''}</div>`).join('');
   return `<aside class="tpeek routine-pane" aria-label="Routines"><header class="head"><span class="title">Routines</span><span class="sp"></span>${labRoutineButton('plus','Add reminder','data-lab-reminder="new"')}${labRoutineButton('x','Close routines','data-lab-routines')}</header><div class="routine-content">${rows||'<p class="quiet">No routines</p>'}</div></aside>`;
 }
 document.addEventListener('click',e=>{
@@ -4094,9 +4115,11 @@ document.addEventListener('click',e=>{
   const r=IONS[curIon].routines[Number(action.dataset.labReminder)];
   const area=chatEl.querySelector('.routine-content');
   area.querySelector('.routine-form')?.remove();
+  const work=r&&!r.remind&&!r.report;
   const labels=['Once','Daily','Weekdays','Every Sunday','Every Monday','Every Tuesday','Every Wednesday','Every Thursday','Every Friday','Every Saturday','Hourly'];
-  const repeat=r?.repeat||'Once';
-  area.insertAdjacentHTML('afterbegin',`<form class="routine-form" data-lab-routine-form="${action.dataset.labReminder}"><label>Prompt<textarea class="fin" rows="3" name="prompt" required>${esc(r?.n||'')}</textarea></label><label>Repeat<select class="fin" name="repeat">${labels.map(label=>`<option${repeat===label?' selected':''}>${label}</option>`).join('')}</select></label><label><span data-lab-when></span><input class="fin" name="when" required></label><div class="acts"><button class="btn" type="reset">Cancel</button><button class="btn pri" type="submit">Save</button></div></form>`);
+  if(work) labels.push('Event');
+  const repeat=r?.repeat||(r?.event?'Event':work?'Daily':'Once');
+  area.insertAdjacentHTML('afterbegin',`<form class="routine-form" data-lab-routine-form="${action.dataset.labReminder}">${work?`<label>Name<input class="fin" name="name" value="${esc(r.n)}" required></label>`:''}<label>Prompt<textarea class="fin" rows="3" name="prompt" required>${esc(r?.instr||r?.n||'')}</textarea></label><label>Repeat<select class="fin" name="repeat">${labels.map(label=>`<option${repeat===label?' selected':''}>${label}</option>`).join('')}</select></label><label><span data-lab-when></span><input class="fin" name="when" required></label><label data-lab-event hidden>Event<select class="fin" name="event"><option>When a chat fails</option><option>When a chat succeeds</option></select></label><div class="acts"><button class="btn" type="reset">Cancel</button><button class="btn pri" type="submit">Save</button></div></form>`);
   const form=area.querySelector('form');
   labRoutineFields(form);
   if(r) form.elements.when.value=r.at||'09:15';
@@ -4108,6 +4131,10 @@ function refreshLabRoutines(){
 }
 function labRoutineFields(form){
   const repeat=form.elements.repeat.value;
+  const event=repeat==='Event';
+  form.elements.when.closest('label').hidden=event;
+  form.elements.when.required=!event;
+  form.querySelector('[data-lab-event]').hidden=!event;
   form.elements.when.type=repeat==='Once'?'datetime-local':repeat==='Hourly'?'number':'time';
   form.querySelector('[data-lab-when]').textContent=repeat==='Once'?'Date and time':repeat==='Hourly'?'Every (hours)':'Time';
   form.elements.when.min=repeat==='Hourly'?'1':'';
@@ -4120,10 +4147,11 @@ chatEl.addEventListener('submit',e=>{
   e.preventDefault();
   const data=new FormData(e.target), prompt=data.get('prompt').trim(), repeat=data.get('repeat'), at=data.get('when');
   if(!prompt) return;
-  const when=repeat==='Hourly'?`Every ${at} hours`:repeat==='Once'?at.replace('T',' '):`${repeat} ${at}`;
+  const when=repeat==='Event'?data.get('event'):repeat==='Hourly'?`Every ${at} hours`:repeat==='Once'?at.replace('T',' '):`${repeat} ${at}`;
   const list=IONS[curIon].routines, slot=e.target.dataset.labRoutineForm;
   const report=slot!=='new'&&list[Number(slot)].report===true;
-  const r=RT(prompt,when,when,{report,remind:!report,repeat,at});
+  const name=data.get('name');
+  const r=RT(name||prompt,when,when,{report,remind:!report&&!name,repeat,at,event:repeat==='Event',instr:prompt});
   if(slot==='new') list.push(r); else list[Number(slot)]=r;
   refreshLabRoutines();
 });
@@ -4141,7 +4169,7 @@ function renderIon(k,ph){
   curIon=k; const v=IONS[k]; actBtn.classList.remove('on'); chatEl.classList.remove('peek'); delete chatEl.dataset.peeked;
   document.querySelectorAll('[data-ionsel]').forEach(b=>b.classList.toggle('on',b.dataset.ionsel===k));
   let h=`<div class="head"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>${k==='lead'?'<span class="title brand hname" aria-label="ion">i<i>o</i>n</span>':`<span class="title">${esc(v.name)}</span>`}<span class="sp"></span>
-    ${k==='lead'&&openTodos().length?`<button class="ib todos" type="button" title="${openTodos().length} open to-dos" aria-label="${openTodos().length} open to-dos" data-gotodos><i data-lucide="list-todo"></i><span class="ct">${openTodos().length}</span></button>`:''}<button class="ib" type="button" title="Chats started by ${esc(v.name)}"><i data-lucide="list"></i></button><button class="ib" type="button" title="Routines" aria-label="Routines" aria-pressed="false" data-lab-routines><i data-lucide="calendar-clock"></i></button><button class="ib" type="button" title="Ion settings" data-ionedit="${esc(k)}"><i data-lucide="sliders-horizontal"></i></button></div>
+    ${k==='lead'&&openTodos().length?`<button class="ib todos" type="button" title="${openTodos().length} open to-dos" aria-label="${openTodos().length} open to-dos" data-gotodos><i data-lucide="list-todo"></i><span class="ct">${openTodos().length}</span></button>`:''}<button class="ib" type="button" title="Chats started by ${esc(v.name)}"><i data-lucide="list"></i></button><button class="ib routines-toggle" type="button" title="Routines" aria-label="Routines" aria-pressed="false" data-lab-routines><i data-lucide="calendar-clock"></i><span>Routines</span>${v.routines.length?`<span class="routine-count" aria-hidden="true">${v.routines.length}</span>`:}</button><button class="ib" type="button" title="Ion settings" data-ionedit="${esc(k)}"><i data-lucide="sliders-horizontal"></i></button></div>
     <div class="bubbles">${k==='lead'?pinStrip():''}<div class="bcol">`;
   v.msgs.forEach((m,i)=>{
     const isI=x=>x&&(x.f==='i'||x.newIon||x.route||x.fanout||x.routineAdded||x.sugg||x.confirm);
@@ -4363,7 +4391,7 @@ function waitsHTML(){
   return h+`</div>`;
 }
 function upcoming(){ const o=x=>{ const i=ORD.indexOf(x.r.nx); return i<0?1.5:i; }; return live().flatMap(([k,v])=>v.routines.map((r,i)=>({k,v,r,i}))).filter(x=>inProj(x.k)&&!WAITS.some(w=>w.k===x.k&&w.ri===x.i)).sort((a,b)=>o(a)-o(b)); }
-function nextLine(){ const active=upcoming().filter(x=>x.r.on), u=active.filter(x=>!x.r.event), w=WAITS.length; return pausedAll?'All routines paused':w?`${w} waiting · `+(u.length?`next: ${u[0].v.name} · ${u[0].r.nx}`:'nothing scheduled'):u.length?`Next: ${u[0].v.name} · ${u[0].r.nx}`:active.length?'Event routines on':'No routines scheduled'; }
+function nextLine(){ const count=IONS && Object.values(IONS).reduce((total, ion)=>total+ion.routines.length,0), badge=document.getElementById('actCount'); badge.hidden=!count; badge.textContent=count; badge.setAttribute('aria-label',count===1?'1 routine':`${count} routines`); const active=upcoming().filter(x=>x.r.on), u=active.filter(x=>!x.r.event), w=WAITS.length; return pausedAll?'All routines paused':w?`${w} waiting · `+(u.length?`next: ${u[0].v.name} · ${u[0].r.nx}`:'nothing scheduled'):u.length?`Next: ${u[0].v.name} · ${u[0].r.nx}`:active.length?'Event routines on':count?'No upcoming runs':'No routines scheduled'; }
 function renderActivity(){
   curIon=null; document.querySelectorAll('[data-ionsel]').forEach(b=>b.classList.remove('on')); actBtn.classList.add('on');
   const up=upcoming();
@@ -5195,4 +5223,14 @@ if(reduce){ document.addEventListener('click',()=>requestAnimationFrame(frame));
       document.getElementById(button.getAttribute("aria-controls")).hidden = !active;
     }
   });
+</script>
+
+<script>
+function toggleDiff(button, open = button.getAttribute("aria-expanded") !== "true") {
+  button.setAttribute("aria-expanded", String(open));
+  document.getElementById(button.getAttribute("aria-controls")).hidden = !open;
+}
+function toggleAllDiffs(button, open) {
+  button.closest(".code").querySelectorAll(".diff-file .fh").forEach(file => toggleDiff(file, open));
+}
 </script>

@@ -34,6 +34,30 @@ describe("ChangesPanel", () => {
     expect(call).toHaveBeenCalledWith("chat.diff", { chatId: "c1" });
   });
 
+  // Dec 5: long changes in plain chat need individual and bulk file controls.
+  it("collapses and expands file diffs individually and together", () => {
+    const files = ["a.ts", "b.ts"].map((path) => ({ path, added: 1, removed: 1, patch }));
+    const { container, rerender } = render(<ToolsPanel diff={{ files }} error={null} chatId="c1" />);
+    const a = screen.getByRole("button", { name: /^a\.ts/ });
+    const b = screen.getByRole("button", { name: /^b\.ts/ });
+    const collapse = screen.getByRole("button", { name: "Collapse all files" });
+    const expand = screen.getByRole("button", { name: "Expand all files" });
+    fireEvent.click(collapse);
+    expect(a.getAttribute("aria-expanded")).toBe("false");
+    expect(b.getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector(".ln")).toBeNull();
+
+    fireEvent.click(a);
+    expect(a.getAttribute("aria-expanded")).toBe("true");
+    expect(b.getAttribute("aria-expanded")).toBe("false");
+    rerender(<ToolsPanel diff={{ files }} error={null} chatId="c1" focus={{ path: "b.ts", n: 1 }} />);
+    expect(b.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(a);
+    fireEvent.click(expand);
+    expect(a.getAttribute("aria-expanded")).toBe("true");
+    expect(b.getAttribute("aria-expanded")).toBe("true");
+  });
+
   // Final review I5: no "No changes yet"; an empty panel is empty, as the lab's.
   it("reads the changes again when the chat changes something, and says when there are none", async () => {
     const call = vi.fn(async () => ({ files: [] }));

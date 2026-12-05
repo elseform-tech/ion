@@ -64,6 +64,7 @@ type CardProps = {
   client: IonClient;
   onOpenChat: (chatId: string) => void;
   onRoutinesChanged?: () => void;
+  routineCount?: number;
   routineProject?: string | null;
   /** The thread open beside the chat, if any; `onPeek` opens one there. */
   peek: string | null;
@@ -348,7 +349,7 @@ export function IonChat(p: Omit<CardProps, "card" | "peek" | "onPeek">) {
         ion={p.ion}
         chats={p.chats}
         onOpenChat={p.onOpenChat}
-        routines={{ open: routines, toggle: toggleRoutines }}
+        routines={{ open: routines, toggle: toggleRoutines, count: p.routineCount ?? 0 }}
         {...(panel ? { panel } : {})}
       />
       <Bubbles items={items} {...p} peek={open ? peek : null} onPeek={toggle} />

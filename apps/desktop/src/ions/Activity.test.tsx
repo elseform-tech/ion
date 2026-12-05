@@ -91,8 +91,14 @@ const activity = (o: Partial<ActivityInfo> = {}): ActivityInfo => ({
 describe("nextLine", () => {
   it("says what runs next, or that nothing is scheduled, or that all are paused", () => {
     expect(nextLine(activity())).toBe("Next: storefront · 23:59");
-    expect(nextLine(activity({ upcoming: [] }))).toBe("No routines scheduled");
+    expect(nextLine(activity({ upcoming: [], today: [], yesterday: [] }))).toBe("No routines scheduled");
     expect(nextLine(activity({ paused: true }))).toBe("All routines paused");
+  });
+  // Dec 5: Activity looked empty immediately after a one-time routine ran.
+  it("reports recent routine runs and distinguishes an empty schedule", () => {
+    expect(nextLine(activity({ upcoming: [] }), 1)).toBe("1 routine ran today");
+    expect(nextLine(activity({ upcoming: [], today: [] }), 1)).toBe("1 routine ran yesterday");
+    expect(nextLine(activity({ upcoming: [], today: [], yesterday: [] }), 1)).toBe("No upcoming runs");
   });
 });
 

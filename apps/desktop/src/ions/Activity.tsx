@@ -67,18 +67,32 @@ export function useActivity(client: IonClient): [ActivityInfo | null, () => void
   return [a, read];
 }
 
-/** The Activity row's line, as the lab's nextLine(): what runs next, or why nothing does. */
-export function nextLine(a: ActivityInfo | null): string {
-  if (a?.paused) return "All routines paused";
-  const u = a?.upcoming.find((x) => x.next);
+const routineRuns = (runs: RecentRun[]) =>
+  runs.filter((r) => r.routine || r.chatId.startsWith("ion:")).length;
+
+const routineLabel = (n: number) => `${n} routine${n === 1 ? "" : "s"}`;
+
+/** The next run or recent routine activity in the sidebar. */
+export function nextLine(a: ActivityInfo | null, configured = 0): string {
+  if (!a) return "";
+  if (a.paused) return "All routines paused";
+  const u = a.upcoming.find((x) => x.next);
   if (u?.next) return `Next: ${u.ion} · ${timeLabel(new Date(u.next), new Date())}`;
-  return a?.upcoming.some((r) => r.on && routineTriggerOf(r.when))
-    ? "Event routines on"
-    : "No routines scheduled";
+  if (a.upcoming.some((r) => r.on && routineTriggerOf(r.when))) return "Event routines on";
+  const today = routineRuns(a.today);
+  if (today) return `${routineLabel(today)} ran today`;
+  const yesterday = routineRuns(a.yesterday);
+  if (yesterday) return `${routineLabel(yesterday)} ran yesterday`;
+  return configured || a.upcoming.length ? "No upcoming runs" : "No routines scheduled";
 }
 
 /** The lab's Activity row, atop the Ions panel. */
-export function ActivityRow(p: { activity: ActivityInfo | null; on: boolean; onOpen: () => void }) {
+export function ActivityRow(p: {
+  activity: ActivityInfo | null;
+  configured: number;
+  on: boolean;
+  onOpen: () => void;
+}) {
   return (
     <button className={`ir actrow${p.on ? " on" : ""}`} type="button" onClick={p.onOpen}>
       <span className="aico">
@@ -86,8 +100,17 @@ export function ActivityRow(p: { activity: ActivityInfo | null; on: boolean; onO
       </span>
       <span>
         <b>Activity</b>
-        <span>{nextLine(p.activity)}</span>
+        <span>{nextLine(p.activity, p.configured)}</span>
       </span>
+      {p.configured > 0 && (
+        <span
+          className="routine-count"
+          title={routineLabel(p.configured)}
+          aria-label={routineLabel(p.configured)}
+        >
+          {p.configured}
+        </span>
+      )}
     </button>
   );
 }
@@ -219,6 +242,7 @@ function RecentRow({ r, ion, onOpen }: { r: RecentRun; ion?: IonInfo; onOpen: ()
 type PageProps = {
   client: IonClient;
   activity: ActivityInfo | null;
+  configured: number;
   ions: IonInfo[];
   reload: () => void;
   onOpenChat: (chatId: string) => void;
@@ -256,9 +280,9 @@ function Upcoming(p: PageProps & { paused: boolean; run: Run }) {
             );
           return <UpcomingRow key={key} u={u} ion={ion} paused={p.paused} act={act} />;
         })}
-        {!list.length && (
+        {p.activity && !list.length && (
           <div className="srow">
-            <div className="g s">No routines yet</div>
+            <div className="g s">{p.configured ? "No upcoming runs" : "No routines yet"}</div>
           </div>
         )}
       </div>

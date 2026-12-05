@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { IonClient } from "@ion/client/browser";
-import { type ChatInfo, EV, type IonEvent, type IonInfo } from "@ion/schema";
+import { type ChatInfo, EV, type IonEvent, type IonInfo, type IonRoutineInfo } from "@ion/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ionTimeline } from "./ionTimeline.js";
@@ -81,7 +81,7 @@ function client(events: IonEvent[] = [], thinking = false) {
     if (cmd === "chats.list") return [thread];
     if (cmd === "memory.list") return [{ memoryId: "you/a.md" }, { memoryId: "you/b.md" }];
     if (cmd === "activity.list") return { paused: false, upcoming: [], today: [], yesterday: [] };
-    if (cmd === "routine.list") return { paused: false, routines: [] };
+    if (cmd === "routine.list") return { paused: false, routines: [] as IonRoutineInfo[] };
     if (cmd === "needs.list")
       return [
         {
@@ -172,6 +172,46 @@ describe("Ions", () => {
     fireEvent.click(screen.getByRole("button", { name: /^storefront/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Routines" }));
     await waitFor(() => expect(c.call).toHaveBeenCalledWith("routine.list", { ionId: "storefront" }));
+  });
+
+  // Dec 5: project work routines were visible in the panel without a way to edit them.
+  it("opens a project routine and updates only the fields edited", async () => {
+    const c = client();
+    const previous = c.call.getMockImplementation()!;
+    c.call.mockImplementation(async (cmd) =>
+      cmd === "routine.list"
+        ? {
+            paused: false,
+            routines: [
+              {
+                id: "storefront/catalog",
+                owner: "storefront",
+                does: "work",
+                name: "Catalog upkeep",
+                text: "Check stock",
+                repeat: "on chat-finished",
+                on: true,
+              },
+            ],
+          }
+        : previous(cmd),
+    );
+    render(<Ions client={c} onOpenChat={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^storefront/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Routines" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Catalog upkeep" }));
+    expect((screen.getByLabelText("Event") as HTMLSelectElement).value).toBe("chat-finished");
+    const prompt = screen.getByLabelText("Prompt");
+    expect((prompt as HTMLTextAreaElement).value).toBe("Check stock");
+    fireEvent.change(prompt, { target: { value: "Check stock and missing images" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(c.call).toHaveBeenCalledWith("routine.update", {
+        projectId: "storefront",
+        routineId: "catalog",
+        text: "Check stock and missing images",
+      }),
+    );
   });
 
   it("lists ion chief first, then each project's ion, with needs and work", async () => {

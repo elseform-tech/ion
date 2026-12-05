@@ -1,6 +1,6 @@
 import { PickedText } from "./PickChips.js";
 import type { IonClient } from "@ion/client/browser";
-import { CircleAlert, Info, RotateCw, ShieldX, Square } from "@ion/design-system";
+import { ChevronRight, CircleAlert, Info, RotateCw, ShieldX, Square } from "@ion/design-system";
 import type { IonEvent } from "@ion/schema";
 import {
   type CSSProperties,
@@ -90,6 +90,20 @@ type OpenLinks = {
   onSubagent?: ((id: string) => void) | undefined;
 };
 
+function Denial({ text }: { text: string }) {
+  const end = text.indexOf(": ");
+  return (
+    <details className="denial">
+      <summary className="wh">
+        <ChevronRight className="cv" aria-hidden="true" />
+        <ShieldX aria-hidden="true" />
+        {end === -1 ? "Denied by ion" : text.slice(0, end)}
+      </summary>
+      <div className="denial-detail">{end === -1 ? text : text.slice(end + 2)}</div>
+    </details>
+  );
+}
+
 function show(item: Exclude<Item, { kind: "subagent" | "work" }>, onFile: OpenLinks["onFile"]): ReactNode {
   if (isLinked(item)) return <Linked item={item} />;
   switch (item.kind) {
@@ -102,7 +116,7 @@ function show(item: Exclude<Item, { kind: "subagent" | "work" }>, onFile: OpenLi
         </div>
       );
     case "ion":
-      return <Quiet text={item.text} icon={item.tone === "deny" ? ShieldX : Info} />;
+      return item.tone === "deny" ? <Denial text={item.text} /> : <Quiet text={item.text} icon={Info} />;
     case "question":
       // Open ones are in the box above the message box; once closed, each shows here, where it was asked.
       return item.resolved ? <Answered q={item} /> : null;
