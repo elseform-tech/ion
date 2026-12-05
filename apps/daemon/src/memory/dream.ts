@@ -333,7 +333,7 @@ export function tidied(store: EventStore, memory: MemoryFiles, now = new Date())
 
 /**
  * The briefing's lines for the dreams since `since`: "Tidied memory: merged 2, updated 1, forgot 1 — undo in Memory."
- * and the last one's notes; none when they changed nothing and said nothing.
+ * Only counts enter chief's model. Notes stay in Memory, where the user can read them.
  */
 export function dreamLines(store: EventStore, since: string): string[] {
   const all = store
@@ -345,8 +345,7 @@ export function dreamLines(store: EventStore, since: string): string[] {
   const parts = (["merged", "updated", "forgot", "moved"] as const)
     .filter((k) => sum(k) > 0)
     .map((k) => `${k} ${sum(k)}`);
-  const tidiedLine = parts.length ? [`Tidied memory: ${parts.join(", ")} — undo in Memory.`] : [];
-  return [...tidiedLine, ...all.at(-1)!.notes];
+  return parts.length ? [`Tidied memory: ${parts.join(", ")} — undo in Memory.`] : [];
 }
 
 /** The scope and slug a memory path names. */

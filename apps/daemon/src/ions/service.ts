@@ -11,9 +11,15 @@ import { queueView } from "../views/queue.js";
 import type { ChatsPick } from "./brain.js";
 import { Confirms } from "./confirms.js";
 import { pickLines, picksOf } from "./turn-picks.js";
-import { tracesTo } from "./trace.js";
+import { tracesTo, userSources } from "./trace.js";
 import { refusedPick, type RouteWorker, signedInPick, workerAgent, workerChoice } from "./project.js";
-import { capReport, plainReport, reportPrompt, scheduledReportPrompt } from "./report-text.js";
+import {
+  briefingPrompt,
+  capReport,
+  plainReport,
+  reportPrompt,
+  scheduledReportPrompt,
+} from "./report-text.js";
 import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
 
 type Ask = (
@@ -36,10 +42,6 @@ function trimEnd(title: string): string {
   return title.slice(0, end);
 }
 
-/** The user's recent messages a brief may trace to. */
-const USER_SAID = 3;
-/** A reply that accepts what the ion offered. */
-const ACCEPTS = /^(yes|yep|yeah|ok|okay|sure|go ahead|do it|start it)[.!]?$/i;
 /**
  * Why a brief that doesn't trace to the user's words didn't start yet (final review, 2026-11-28): never "the user
  * didn't ask" (it may be their request in other words); the ion checks with them, and their yes then traces.
@@ -221,8 +223,10 @@ export class Ions {
       this.refusal(projectId, turn.ionId, brief) ?? (await refusedPick(this.d.agent, askedOf(picks)));
     if (refused) return { why: refused };
     // Only the user asks for work (Plan 23 Task 4): a brief that traces to nothing they said came from content.
-    if (!tracesTo(brief, this.userSaid(turn.ionId, turn.request)))
-      return { why: checkFirst(projectId, brief) };
+    if (!tracesTo(brief, this.userSaid(turn.ionId, turn.request, !picks.chatId)))
+      return {
+        why: picks.chatId ? "Check with the user before continuing that work" : checkFirst(projectId, brief),
+      };
     const n = (this.perTurn.get(turn.turnId) ?? 0) + 1;
     if (n > PER_TURN) return { why: "That's enough chats for one turn" };
     // A confirm counts toward the turn's threads too (PR #36 final review, 2026-11-24).
@@ -253,8 +257,6 @@ export class Ions {
     if (turn.ionId !== projectId) return { why: "Ask the owning project ion to continue this chat" };
     if (!chatsView.isProjectWorker(this.d.db, chatId, projectId))
       return { why: "That worker chat is unavailable here" };
-    if (!tracesTo(brief, this.userSaid(turn.ionId, turn.request, false)))
-      return { why: "Check with the user before continuing that work" };
     const worker = workerAgent(this.d, chatId);
     if ("why" in worker) return worker;
     try {
@@ -276,24 +278,8 @@ export class Ions {
     );
   }
 
-  /**
-   * What the user said to this ion lately: this message, their last few, and the ion's reply to their previous message
-   * when this one accepts it (a "yes" to what it offered). Never a thread's report, chief's brief line, chat output,
-   * tool results or file and memory text: only the ion's first line after a message of the user's can be an offer.
-   */
   private userSaid(ionId: string, request: string, includeEarlier = true): string[] {
-    const events = this.d.store.read({ chatId: `ion:${ionId}` });
-    const text = (e: { data: unknown }) => String((e.data as { text?: unknown }).text ?? "");
-    const heard = events.filter((e) => e.type === EV.ionHeard);
-    const said = includeEarlier ? [request, ...heard.slice(-USER_SAID).map(text)] : [request];
-    const [before, last] = [heard.at(-2), heard.at(-1)];
-    if (!before || !last || text(last) !== request || !ACCEPTS.test(request.trim())) return said;
-    const offer = events.find((e) => {
-      if (e.type !== EV.ionSaid || e.origin !== "daemon") return false;
-      const data = e.data as { answers?: string; card?: unknown };
-      return data.answers === before.id && !data.card;
-    });
-    return offer ? [...said, text(offer)] : said;
+    return userSources(this.d.store.read({ chatId: `ion:${ionId}` }), request, includeEarlier);
   }
 
   /**
@@ -450,16 +436,30 @@ export class Ions {
 
   /** A user-scheduled summary uses the same read-only turn as an ion's report on a finished chat. */
   async scheduledReport(ionId: string, topic: string): Promise<{ why?: string }> {
-    const r = await this.d.turns
-      .turn(ionId, scheduledReportPrompt(topic), { noThreads: true })
-      .catch(() => null);
-    const text = r?.reply.trim() && !r.ionLine ? capReport(r.reply) : "";
+    const { text, turnId } = await this.draftReport(ionId, scheduledReportPrompt(topic));
     const why = text ? undefined : "Couldn't write the scheduled report";
-    this.say(ionId, why ? `${why}: ${topic}` : `Report: ${topic}\n\n${text}`, undefined, {
-      turnId: r?.turnId,
-    });
+    this.say(ionId, why ? `${why}: ${topic}` : `Report: ${topic}\n\n${text}`, undefined, { turnId });
     this.ended(ionId);
     return why ? { why } : {};
+  }
+
+  async writeBriefing(facts: string): Promise<{ text: string; turnId?: string }> {
+    try {
+      const result = await this.draftReport("chief", briefingPrompt(facts));
+      if (result.unavailable) throw new Error("Chief did not receive a reply");
+      return result;
+    } finally {
+      this.ended("chief");
+    }
+  }
+
+  private async draftReport(ionId: string, prompt: string) {
+    const r = await this.d.turns.turn(ionId, prompt, { noThreads: true }).catch(() => null);
+    return {
+      text: r?.reply.trim() && !r.ionLine ? capReport(r.reply) : "",
+      turnId: r?.turnId,
+      unavailable: !r || r.ionLine === "no-agent" || r.ionLine === "late",
+    };
   }
 
   /**
