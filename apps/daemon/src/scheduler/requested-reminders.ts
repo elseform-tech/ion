@@ -53,7 +53,7 @@ export function deliverReminders(store: EventStore, config: UserConfig, now: Dat
   const owners = new Set(config.projects.filter((p) => p.id !== DEFAULT_PROJECT).map((p) => p.id));
   owners.add("chief");
   const pending = reminders.flatMap((r) => {
-    if (!owners.has(r.owner) || Date.parse(r.nextAt) > now.getTime()) return [r];
+    if (r.does !== "remind" || !owners.has(r.owner) || Date.parse(r.nextAt) > now.getTime()) return [r];
     deliver(store, r);
     return r.repeat ? [{ ...r, nextAt: nextRun(r.repeat, now).toISOString() }] : [];
   });

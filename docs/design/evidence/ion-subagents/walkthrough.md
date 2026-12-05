@@ -32,8 +32,8 @@ discovery and the decision to delegate. No provider latency baseline was measure
 In a separate eight-reviewer fixture, Chromium at 1440 × 900 and 900 × 700 checked all
 eight bounds, exact selection, all three avatar animations, and reduced motion. The compact
 and wide macOS captures show the avatar layout before the final Work block update.
-Daemon tests check redaction of the child gate key, bounded storage, tool and reply order,
-and that raw tool inputs and reasoning text stay out of the conversation.
+Daemon tests check redaction of the child gate key, tool and reply order, and that raw tool
+inputs and reasoning text stay out of the conversation. The recorder bounds transcript size.
 
 Older Ion-launched runs can reopen their saved task and final reply. Provider-native child
 conversations depend on the events those providers expose.
