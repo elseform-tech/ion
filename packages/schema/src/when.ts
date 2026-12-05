@@ -43,7 +43,16 @@ export function oneTimeOf(when: string): Date | null {
   return Number.isFinite(at.getTime()) ? at : null;
 }
 
+/** A project chat event that can start a routine. */
+export function routineTriggerOf(when: string): "failed" | "done" | null {
+  if (when === "on chat-failed") return "failed";
+  if (when === "on chat-finished") return "done";
+  return null;
+}
+
 export function whenLabel(text: string): string {
+  const trigger = routineTriggerOf(text);
+  if (trigger) return trigger === "failed" ? "When a chat fails" : "When a chat succeeds";
   const once = oneTimeOf(text);
   if (once) return timeLabel(once, new Date());
   const w = parseWhen(text);

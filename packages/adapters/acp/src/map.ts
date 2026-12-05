@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import { type AdapterEvent, blocksText, TOOL_INPUT_MAX, TOOL_OUTPUT_MAX, toolText } from "@ion/adapter-kit";
 import { EV, stripControl, type ToolKind } from "@ion/schema";
+import { AcpNativeSubagents, type AcpSubagentSource } from "./native-subagent.js";
 
 type Json = Record<string, unknown>;
 
@@ -27,11 +28,17 @@ export type AcpState = {
   costUsd: number | null;
   tools: Map<string, ToolInfo>;
   exists: (path: string) => boolean;
+  subagents?: AcpNativeSubagents;
 };
-export const createAcpState = (
-  roots: string[],
-  exists: (path: string) => boolean = existsSync,
-): AcpState => ({ ...{ roots, costUsd: null, tools: new Map() }, exists });
+type AcpStateOpts = { exists?: (path: string) => boolean; source?: AcpSubagentSource };
+
+export const createAcpState = (roots: string[], opts: AcpStateOpts = {}): AcpState => ({
+  roots,
+  costUsd: null,
+  tools: new Map(),
+  exists: opts.exists ?? existsSync,
+  ...(opts.source ? { subagents: new AcpNativeSubagents(opts.source) } : {}),
+});
 
 /** The files not there yet, as ion first hears of a step's files (before it ran, for agents that say so then). */
 function noteAbsent(t: ToolInfo, locs: string[], s: AcpState): void {
@@ -302,9 +309,9 @@ export function mapUpdate(u: Json, s: AcpState): AdapterEvent[] {
       return text ? [{ type: EV.thinkingDelta, data: { text } }] : [];
     }
     case "tool_call":
-      return [toolCall(u, s)];
+      return [toolCall(u, s), ...(s.subagents?.update(u) ?? [])];
     case "tool_call_update":
-      return toolUpdate(u, s);
+      return [...toolUpdate(u, s), ...(s.subagents?.update(u) ?? [])];
     case "usage_update": {
       const cost = u.cost as { amount?: unknown } | undefined;
       if (typeof cost?.amount === "number") s.costUsd = cost.amount;

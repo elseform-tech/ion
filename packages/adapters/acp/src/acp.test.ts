@@ -18,6 +18,7 @@ import {
   type StartOpts,
 } from "@ion/adapter-kit";
 import { describeAdapterContract } from "@ion/adapter-kit/contract";
+import { EV } from "@ion/schema";
 import { describe, expect, it } from "vitest";
 import { promptOf } from "./session.js";
 import { type AcpHarness, createAcpAdapter, OPENCODE } from "./index.js";
@@ -108,6 +109,27 @@ describe("acp adapter", () => {
     ]);
     expect(events.find((e) => e.type === "usage.reported")?.data).toMatchObject({ costUsd: 0.002 });
     expect(events.at(-1)).toEqual({ type: "run.finished", data: { status: "done" } });
+  });
+
+  // PR review for native telemetry: a foreign ACP session reused a call ID and completed the local row.
+  it("only maps updates addressed to the active ACP session", async () => {
+    const adapter = createAcpAdapter({ ...fake, id: "opencode" }, { which: () => process.execPath });
+    const s = await adapter.start({
+      cwd,
+      model: null,
+      effort: null,
+      signal: new AbortController().signal,
+      decide: async () => "allow",
+    });
+    try {
+      await s.send({ text: "native-routing" });
+      const events = await Array.fromAsync(s.events());
+      const child = events.filter((e) => e.type === EV.subagentUpdated);
+      expect(child.at(-1)?.data).toMatchObject({ status: "done", findings: "Local result." });
+      expect(JSON.stringify(events)).not.toContain("Foreign");
+    } finally {
+      await s.close();
+    }
   });
 
   it("reports not installed when the binary is missing", async () => {

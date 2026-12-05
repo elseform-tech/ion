@@ -1,6 +1,14 @@
 import { EV, type IonEvent, type SandboxWants, type SubagentUpdate, type ToolType } from "@ion/schema";
-import { type Step, thinking, toolFinished, toolOutput, toolStarted, workEnded } from "./steps.js";
-import { interruptSubagents, subagentRun, type SubagentRun } from "./subagent-runs.js";
+import {
+  foldNativeTool,
+  type Step,
+  thinking,
+  toolFinished,
+  toolOutput,
+  toolStarted,
+  workEnded,
+} from "./steps.js";
+import { hasNativeOutcome, interruptSubagents, subagentRun, type SubagentRun } from "./subagent-runs.js";
 
 type Choice = { label: string; consequence: string; recommended?: boolean };
 
@@ -394,7 +402,11 @@ function subagentUpdated(t: Timeline, _d: D, e: IonEvent): Timeline {
   const before = Object.hasOwn(t.subagents, update.id) ? t.subagents[update.id] : undefined;
   const run = subagentRun(before, update, e, before?.avatar ?? Object.keys(t.subagents).length);
   if (!run || run === before) return t;
-  const next = { ...t, subagents: { ...t.subagents, [run.id]: run } };
+  const withFolded =
+    run.toolId && update.phase === "finished" && hasNativeOutcome(run)
+      ? foldNativeTool(t, run.toolId, e.runId)
+      : t;
+  const next = { ...withFolded, subagents: { ...t.subagents, [run.id]: run } };
   return before
     ? next
     : {
@@ -448,11 +460,14 @@ const HANDLERS: Record<string, Handler> = {
     typeof d.costUsd === "number" ? { ...t, cost: { ...t.cost, [e.runId ?? ""]: d.costUsd } } : t,
   // A retry counts down to when it starts; it's gone once it has.
   [EV.runRetrying]: (t, d, e) =>
-    push(t, {
-      kind: "retry",
-      until: new Date(Date.parse(e.ts) + (Number(d.delayS) || 0) * 1000).toISOString(),
-      done: false,
-    }),
+    push(
+      { ...t, subagents: interruptSubagents(t.subagents, e, true) },
+      {
+        kind: "retry",
+        until: new Date(Date.parse(e.ts) + (Number(d.delayS) || 0) * 1000).toISOString(),
+        done: false,
+      },
+    ),
   [EV.runFinished]: finished,
   [EV.error]: error,
   // A run went without one of your MCP servers: ion says why, once per chat.

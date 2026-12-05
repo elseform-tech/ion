@@ -28,6 +28,7 @@ const WHEN =
 export const RoutineSchedule = z.union([
   z.string().regex(WHEN, "must be like daily 09:00, weekdays 09:00, mon 09:00 or every 4h"),
   z.templateLiteral(["once ", z.iso.datetime()]),
+  z.enum(["on chat-failed", "on chat-finished"]),
 ]);
 
 /** Something a project's ion does on a schedule: a thread titled `name`, briefed with `text`. */

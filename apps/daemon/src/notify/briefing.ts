@@ -1,5 +1,5 @@
 import { DEFAULT_PROJECT, type ProjectEntry, type UserConfig } from "@ion/config";
-import { EV, nextRun, plainText, stripControl, timeLabel } from "@ion/schema";
+import { EV, nextRun, oneTimeOf, plainText, routineTriggerOf, stripControl, timeLabel } from "@ion/schema";
 import { dreamLines } from "../memory/dream.js";
 import type { MemoryFiles } from "../memory/index.js";
 import { chiefSuggestions, chiefTodos, dayLabel, sharedIds } from "../memory/todos.js";
@@ -81,9 +81,9 @@ function routinesToday(c: UserConfig, projects: Map<string, ProjectEntry>, now: 
   const today = dayOf(now);
   const slots = [...projects.values()].flatMap((p) =>
     (p.routines ?? [])
-      .filter((r) => r.on)
-      .map((r) => ({ r, at: nextRun(r.when, now), where: inProject(projects, p.id) }))
-      .filter(({ r, at }) => dayOf(at) === today && r.skip !== at.toISOString()),
+      .filter((r) => r.on && !routineTriggerOf(r.when))
+      .map((r) => ({ r, at: oneTimeOf(r.when) ?? nextRun(r.when, now), where: inProject(projects, p.id) }))
+      .filter(({ r, at }) => at > now && dayOf(at) === today && r.skip !== at.toISOString()),
   );
   if (slots.length === 0) return [];
   slots.sort((a, b) => a.at.getTime() - b.at.getTime());
