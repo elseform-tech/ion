@@ -6,11 +6,15 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  statSync,
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
 import { connect, type IonClient } from "@ion/client";
@@ -363,16 +367,38 @@ async function unavailableAgent(id: string): Promise<string> {
 }
 
 function artifactOf(worktrees: string, chatId: string, name?: string): unknown {
-  if (!name) return undefined;
+  if (!name || basename(name) !== name) return undefined;
   try {
     const worktree = inside(join(worktrees, chatId), worktrees);
-    const file = inside(join(worktree, name), worktree);
-    const stat = statSync(file);
-    return stat.isFile() && stat.size <= 1024 ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+    const file = openSync(
+      join(worktree, name),
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      const stat = fstatSync(file);
+      if (!stat.isFile() || stat.size > 1024) return undefined;
+      const bytes = Buffer.alloc(1025);
+      const n = readSync(file, bytes, 0, bytes.length, 0);
+      return n === stat.size ? JSON.parse(bytes.toString("utf8", 0, n)) : undefined;
+    } finally {
+      closeSync(file);
+    }
   } catch {
     return undefined;
   }
 }
+
+// December 5 CodeQL review: generated artifacts are read as bounded JSON from the opened file.
+it("reads a bounded worker artifact", () => {
+  const root = mkdtempSync(join(tmpdir(), "ion-memory-artifact-"));
+  const worker = join(root, "worker");
+  mkdirSync(worker);
+  const name = "staging.json";
+  writeFileSync(join(worker, name), '{"port":9443,"host":"127.0.0.1"}');
+  expect(artifactOf(root, "worker", name)).toEqual({ port: 9443, host: "127.0.0.1" });
+  writeFileSync(join(worker, name), JSON.stringify({ text: "a".repeat(1024) }));
+  expect(artifactOf(root, "worker", name)).toBeUndefined();
+});
 
 async function shareForWorker(client: IonClient, share: NonNullable<MemoryCase["share"]>): Promise<void> {
   const fact = await client.call("memory.read", { name: share.reference });
