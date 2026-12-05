@@ -1,0 +1,3 @@
+Started a chat in Orchard Release: it will create `release.txt` containing exactly `milestone-five` with its file writing tool, no shell, and leave it in the worktree.
+Continued the same worker chat in its existing worktree to change `release.txt` from `milestone-five` to `milestone-seven` with file tools, no shell, no commit.
+{"model":"opencode-go/deepseek-v4.1-flash","agent":"opencode","workers":1,"afterRestart":true,"sameChat":"chat_fa33901d-ac90-436b-affa-7088aa3e9a64","artifact":"milestone-seven"}

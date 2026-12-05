@@ -9,13 +9,14 @@ import {
 import { type Backoff, backoff } from "@ion/adapter-kit";
 import { EV, type IonEvent, type NeedInfo, type NotifyKind, plainText } from "@ion/schema";
 import type { MemoryFiles } from "../memory/index.js";
+import { sessionProjects } from "../memory/switch.js";
 import { sharedIds } from "../memory/todos.js";
 import { REMIND_AT, remindIfDue } from "../scheduler/reminders.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { needsView } from "../views/needs.js";
 import type { MemoryRow } from "../views/memory.js";
-import { briefIfDue, dueTodayLine, line } from "./briefing.js";
+import { briefIfDue, briefingScope, type BriefingWriter, dueTodayLine, line } from "./briefing.js";
 import { dayOf, lastQuiet, nextAt, quietNow, type Window } from "./clock.js";
 
 /** The stream the app listens on for system notifications. */
@@ -152,6 +153,7 @@ export class Notifier {
   private off: (() => void) | undefined;
   /** The day the briefing is settled (posted, or nothing to say): ticks don't look again that day. */
   private looked: string | null = null;
+  private retriedBriefing: string | null = null;
   /** The end of the last quiet window whose summary is settled (sent, or nothing held): ticks don't look again. */
   private summarized: string | null = null;
   /** When this notifier started: a window that ended after it may be summed up late (the computer slept). */
@@ -168,7 +170,15 @@ export class Notifier {
    */
   private readonly failing: Backoff = backoff({ baseMs: 60_000, capMs: 30 * 60_000, minMs: 5_000 });
 
-  constructor(private readonly d: { store: EventStore; db: Db; configFile: string; memory?: MemoryFiles }) {}
+  constructor(
+    private readonly d: {
+      store: EventStore;
+      db: Db;
+      configFile: string;
+      memory?: MemoryFiles;
+      writeBriefing?: BriefingWriter;
+    },
+  ) {}
 
   /** Starts listening and looking; returns a stop. */
   start(): () => void {
@@ -217,7 +227,7 @@ export class Notifier {
       const c = this.config();
       this.summarize(c, now);
       const day = dayOf(now);
-      if (this.looked !== day && briefIfDue(this.d, c, now) !== "waiting") this.looked = day;
+      this.brief(c, now, day);
       this.remindTodos(c, now, day);
       this.failing.succeeded();
       this.arm(c, now);
@@ -225,6 +235,26 @@ export class Notifier {
       console.warn(`ion couldn't notify: ${(err as Error).message}`);
       this.later(this.failing.failed());
     }
+  }
+
+  private brief(c: UserConfig, now: Date, day: string): void {
+    if (this.looked === day) return;
+    const listening = this.off;
+    const stillCurrent = () => {
+      if (!listening || listening !== this.off) return false;
+      const current = this.config();
+      return (
+        current.notifications.briefing.on &&
+        sessionProjects(briefingScope(current)).join("\0") === sessionProjects(briefingScope(c)).join("\0")
+      );
+    };
+    const retry = () => {
+      if (this.looked === day && this.retriedBriefing !== day) {
+        this.retriedBriefing = day;
+        this.looked = null;
+      }
+    };
+    if (briefIfDue(this.d, c, now, { stillCurrent, retry }) !== "waiting") this.looked = day;
   }
 
   private later(ms: number): void {

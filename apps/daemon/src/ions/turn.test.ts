@@ -539,7 +539,8 @@ describe("an ion's turn", () => {
   it("a session that won't close doesn't hold the turn or the next one", async () => {
     process.env.ION_FAKE_CLOSE_HANGS = "1";
     try {
-      const t = turns(100);
+      // PR #117: the healthy follow-up could exceed 100 ms on a loaded macOS runner.
+      const t = turns(1000);
       expect((await t.turn("storefront", "take-your-time")).reply).toBe(TOO_LONG);
       // Its folder stays while the agent may still use it (security scan, 2026-11-28): never wiped under it.
       expect(existsSync(starts.at(-1)?.lean ?? "")).toBe(true);

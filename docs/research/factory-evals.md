@@ -39,3 +39,5 @@ December 5, 2026. macOS Seatbelt. The runs used synthetic repos and opencode Go 
 The harness uses an in-memory consent store in its disposable daemon. When a shell command requires approval, it chooses Don’t allow and records the question. A need for a business decision still blocks acceptance. With a local checkout of the exact official plugin commit, set `ION_FACTORY_PLUGIN_REPO` to use the normal local-install flow.
 
 A retest clarified that the order owner must receive the same public `{ id, totalCents }` object. Both arms passed all ten checkout checks, but the enabled arm produced no completed reviewer event, so the pair cannot measure the plugin's effect. The baseline took 124 seconds ($0.0118) and the enabled arm took 82 seconds ($0.0097). The runner stopped a leftover opencode process during teardown.
+
+On the integrated worker-continuation build, the game passed every first-playable probe and resumed the same worker after restart. The resumed worker timed out before releasing the seven-lane change. The run recorded 36 tool calls and no approval questions over 466 seconds. Teardown reported no leftover ACP process.

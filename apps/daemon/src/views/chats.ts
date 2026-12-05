@@ -7,6 +7,7 @@ type D = Record<string, unknown>;
 export const chatsView: View & {
   list(db: Db): ChatInfo[];
   isRememberedUserChat(db: Db, chatId: string, projectId: string): boolean;
+  isProjectWorker(db: Db, chatId: string, projectId: string): boolean;
   worktree(db: Db, chatId: string): string | null;
   /** The chat's session, and the memory it started with ("all" for one from before memory could be off). */
   session(db: Db, chatId: string): { harness: string; sessionId: string; memory: string } | null;
@@ -79,6 +80,13 @@ export const chatsView: View & {
     return !!db
       .prepare(
         "SELECT 1 FROM view_chats WHERE chat_id = ? AND project_id = ? AND coalesce(by, '') = '' AND not_remembered = 0",
+      )
+      .get(chatId, projectId);
+  },
+  isProjectWorker(db, chatId, projectId) {
+    return !!db
+      .prepare(
+        "SELECT 1 FROM view_chats WHERE chat_id = ? AND project_id = ? AND by = 'ion' AND archived = 0",
       )
       .get(chatId, projectId);
   },

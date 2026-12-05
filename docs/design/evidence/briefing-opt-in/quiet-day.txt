@@ -1,0 +1,5 @@
+December 5, 2026. macOS packaged test UI connected to the current briefing daemon.
+The briefing was enabled in an isolated Ion data folder with no project work.
+Ions → ion chief showed a single message: Nothing needs your attention today.
+The daemon recorded one briefing.posted event and one ion.said event. It started no worker.
+The test window was quit and the isolated daemon stopped.

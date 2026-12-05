@@ -29,14 +29,14 @@ describe("Settings → Notifications", () => {
     for (const [kind, what] of [
       ["Urgent", "Notify and pin"],
       ["Needs you", "Pin"],
-      ["Updates", "Briefing"],
+      ["Updates", "Per project"],
     ] as const)
       expect(screen.getByText(kind).closest(".srow")?.textContent).toContain(what);
     const set = (patch: object) => expect(c.call).toHaveBeenCalledWith("settings.set", { patch });
     type("Briefing time", "07:15");
     set({ notifications: { briefing: { at: "07:15" } } });
     fireEvent.click(screen.getByRole("switch", { name: "Daily briefing" }));
-    set({ notifications: { briefing: { on: false } } });
+    set({ notifications: { briefing: { on: true } } });
     type("Quiet from", "23:00");
     set({ notifications: { quiet: { from: "23:00" } } });
     type("Quiet until", "07:00");

@@ -117,9 +117,9 @@ const subagentsOf = (ctx: Ctx, gateUrl: () => string): Subagents | undefined =>
     : undefined;
 
 function backgroundLoops(ctx: Ctx, opts: ServerOpts & { home: string }, connected: () => boolean) {
-  const { db, store, memory } = ctx;
+  const { db, memory } = ctx;
   const unwatch = memory.watch();
-  const notifier = new Notifier({ store, db, configFile: opts.configFile, memory });
+  const notifier = new Notifier({ ...ctx, writeBriefing: (facts) => ctx.ions.writeBriefing(facts) });
   const stopNotifier = notifier.start();
   ctx.runs.closeUnfinishedRuns(runsView.rows(db));
   const stops = [ctx.routines.start(), ctx.suggestions.start(), ctx.dreams!.start(), stopNotifier, unwatch];
@@ -133,7 +133,7 @@ export async function startServer(
   const opts = withAgentsHome(given);
   let port = 0;
   const base = () => `http://127.0.0.1:${port}`;
-  const { ctx, turns } = openState(opts, base);
+  const { ctx, turns, stopSandbox } = openState(opts, base);
   recoverRoutineChanges(ctx);
   const auth = createAuth();
   const who = wsAccess(auth, ctx.grants);
@@ -175,7 +175,7 @@ export async function startServer(
     grants: ctx.grants,
     close: async () => {
       for (const stop of stops) stop();
-      await stopWork(ctx, turns);
+      await stopWork(ctx, turns).finally(stopSandbox);
       for (const c of wss.clients) c.terminate();
       await new Promise<void>((r) => wss.close(() => r()));
       http.closeAllConnections();
@@ -328,8 +328,7 @@ function startIons(
   // A message ion stopped before answering is answered now, so no ion chat shows "Thinking" forever.
   ions.answerUnanswered();
   // ion's dream: it tidies memory overnight, as one of ion's turns (Settings → Memory).
-  const dreams = new Dreams({ ...d, memory, think: dreamThink(turns) });
-  return { ions, turns, dreams };
+  return { ions, turns, dreams: new Dreams({ ...d, memory, think: dreamThink(turns) }) };
 }
 
 /**
@@ -432,10 +431,11 @@ function sandboxWiring(
 ) {
   const outside = Outside.at({ ...d, dataDir: opts.dataDir });
   const runs: { at?: (runId: string) => RunAt | null } = {};
-  const { asks, report, runAt } = sandboxDecisions(d, opts, runs);
+  const { asks, report, runAt, stop } = sandboxDecisions(d, opts, runs);
   const reported = report ? { report } : {};
   return {
     runs,
+    stop,
     forCtx: { outside, asks },
     forHooks: { outside, runAt, ...reported },
     forRuns: { outside, ...reported },
@@ -452,7 +452,7 @@ function noteUnsure(unsure: UnsureLog, c: GateCall): void {
 function openState(
   opts: { dataDir: string; configFile: string; secrets?: Secrets; net?: Net; home?: string },
   base: () => string,
-): { ctx: Ctx; turns: IonTurns } {
+): { ctx: Ctx; turns: IonTurns; stopSandbox: () => void } {
   const { db, store, memory, record } = openStore(opts.dataDir);
   // Made after the run manager it needs; the judge, the gate and runs' questions reach it through this holder.
   const late: { decisions?: Decisions } = {};
@@ -505,5 +505,5 @@ function openState(
   };
   const shared = { store, db, needs, decisions, grants, runs, ions, routines, suggestions, ...base0, ...cli };
   const ctx = { ...shared, hooks, skills, queue: promptQueue({ ...shared, hooks, skills }) };
-  return { ctx, turns };
+  return { ctx, turns, stopSandbox: sb.stop };
 }

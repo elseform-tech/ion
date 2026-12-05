@@ -28,6 +28,30 @@ let turn: ReturnType<
 >;
 let n = 0;
 
+function seedWorker(projectId: string, byIon: boolean) {
+  store.append({
+    chatId: "worker",
+    runId: null,
+    type: EV.chatCreated,
+    origin: "daemon",
+    data: { projectId, title: "Checkout worker", ...(byIon ? { by: "ion" } : {}) },
+  });
+  store.append({
+    chatId: "worker",
+    runId: "worker_run",
+    type: EV.runStarted,
+    origin: "adapter",
+    data: { harness: "fake", model: "fake", effort: null, authMethod: null },
+  });
+  store.append({
+    chatId: "worker",
+    runId: "worker_run",
+    type: EV.runFinished,
+    origin: "adapter",
+    data: { status: "done" },
+  });
+}
+
 beforeEach(() => {
   db = openDb(":memory:");
   store = new EventStore(db, allViews);
@@ -43,7 +67,8 @@ beforeEach(() => {
   });
   n = 0;
   // A thread starts like a real ask: its chat (by ion), then the run.
-  ask = vi.fn(async (a: { projectId: string; text: string }) => {
+  ask = vi.fn(async (a: { chatId?: string; projectId?: string; text: string }) => {
+    if (a.chatId) return { chatId: a.chatId, runId: `r${++n}` };
     const chatId = `t${++n}`;
     store.append({
       chatId,
@@ -376,6 +401,112 @@ describe("a thread an ion starts", () => {
   ])("refuses %s", async (_what, ionId, projectId) => {
     const t = await ions().startThread(projectId, "x", { ionId, request: "x", turnId: "turn_1" });
     expect(t).toHaveProperty("why");
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  // December 5 stress run: a project ion could find an existing worker but had no way to continue it.
+  it("continues the same project-owned worker in Auto with the user's follow-up", async () => {
+    seedWorker("storefront", true);
+    const brief = "Adjust checkout shipping to four dollars";
+    const turn = {
+      ionId: "storefront",
+      request: `Continue the checkout worker. ${brief}`,
+      turnId: "turn_follow",
+    };
+    expect(await ions().startThread("storefront", brief, turn, { chatId: "worker" })).toEqual({
+      chatId: "worker",
+    });
+    expect(ask).toHaveBeenCalledOnce();
+    expect(ask).toHaveBeenCalledWith(
+      { chatId: "worker", harness: "fake", text: brief, access: "auto" },
+      { by: "ion", request: turn.request },
+    );
+  });
+
+  it.each([
+    ["payments-api", true, "storefront"],
+    ["storefront", false, "storefront"],
+    ["storefront", true, "chief"],
+  ] as const)(
+    "refuses worker continuation outside its project owner's scope (%s, %s, %s)",
+    async (project, byIon, who) => {
+      seedWorker(project, byIon);
+      const brief = "Adjust checkout shipping to four dollars";
+      const turn = { ionId: who, request: `Continue the checkout worker. ${brief}`, turnId: "turn_follow" };
+      expect(await ions().startThread("storefront", brief, turn, { chatId: "worker" })).toHaveProperty("why");
+      expect(ask).not.toHaveBeenCalled();
+    },
+  );
+
+  // December 5 review of #117: accepting a specific offer must authorize the same continuation.
+  it("continues after the user accepts a saved project ion offer", async () => {
+    seedWorker("storefront", true);
+    const i = ions();
+    const brief = "Adjust checkout shipping to four dollars";
+    turn.mockResolvedValueOnce({
+      reply: `Shall I continue the worker to ${brief}?`,
+      threads: [],
+      turnId: "offer",
+    });
+    await i.message("storefront", "What's next?");
+    heard("storefront", "yes");
+    expect(
+      await ions().startThread(
+        "storefront",
+        brief,
+        {
+          ionId: "storefront",
+          request: "yes",
+          turnId: "followup",
+        },
+        { chatId: "worker" },
+      ),
+    ).toEqual({ chatId: "worker" });
+    expect(ask).toHaveBeenCalledWith(
+      { chatId: "worker", harness: "fake", text: brief, access: "auto" },
+      { by: "ion", request: "yes" },
+    );
+  });
+
+  it("does not take an older request as authority to continue a worker", async () => {
+    seedWorker("storefront", true);
+    const brief = "Adjust checkout shipping to four dollars";
+    heard("storefront", brief);
+    heard("storefront", "What's the status?");
+    expect(
+      await ions().startThread(
+        "storefront",
+        brief,
+        {
+          ionId: "storefront",
+          request: "What's the status?",
+          turnId: "followup",
+        },
+        { chatId: "worker" },
+      ),
+    ).toHaveProperty("why");
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("does not continue a worker with an unanswered question", async () => {
+    seedWorker("storefront", true);
+    store.append({
+      chatId: "worker",
+      runId: "worker_run",
+      type: EV.needRaised,
+      origin: "daemon",
+      data: {
+        needId: "need",
+        requestId: "ask",
+        kind: "ask",
+        summary: "Pick the shipping rule",
+        detail: null,
+        dedupeKey: "shipping",
+      },
+    });
+    const text = "Continue the checkout worker";
+    const turn = { ionId: "storefront", request: text, turnId: "turn_follow" };
+    expect(await ions().startThread("storefront", text, turn, { chatId: "worker" })).toHaveProperty("why");
     expect(ask).not.toHaveBeenCalled();
   });
 

@@ -42,6 +42,17 @@ describe("daemon api", () => {
     await srv.close();
   });
 
+  // December 5 restart evals: closing an embedded daemon left each macOS log reader registered.
+  it.runIf(sandboxKind() === "seatbelt")("releases the sandbox reader when the daemon closes", async () => {
+    const before = process.listenerCount("exit");
+    const next = await startServer({
+      dataDir: join(home, "second-data"),
+      configFile: join(home, "second.toml"),
+    });
+    await next.close();
+    expect(process.listenerCount("exit")).toBe(before);
+  });
+
   // Linux cloud review: a missing mcp.json was created as a directory by bubblewrap's mount.
   it.runIf(sandboxKind() === "bwrap")(
     "keeps the MCP file usable in a shared Linux config folder",

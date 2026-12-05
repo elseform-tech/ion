@@ -10,7 +10,7 @@ projects = "~/ion/projects"
 max_runs = "auto"
 
 [notifications.briefing]
-on = true
+on = false
 at = "08:30"
 
 [notifications.quiet]
