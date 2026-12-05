@@ -61,15 +61,25 @@ own commands, and when ion itself runs inside a sandbox, detection (`sandboxKind
 ## Linux: bubblewrap
 
 `bwrap --die-with-parent --new-session --unshare-pid --bind / / --dev /dev --proc /proc --tmpfs /dev/shm`, an empty
-`--tmpfs` over `$XDG_RUNTIME_DIR/bus` (the D-Bus session socket) and over each of ion's folders, the exceptions bound back (`--ro-bind-try` / `--bind-try`), the agent's config `--ro-bind-try`.
+`--tmpfs` over ion's directories and read-only mounts of `/dev/null` over existing files and sockets. This covers
+`$XDG_RUNTIME_DIR/bus` and the individual config files when ion's config directory also holds projects. The exceptions
+are bound back with `--ro-bind-try` or `--bind-try`, and the agent's config uses `--ro-bind-try`.
 
 - Not `--ro-bind / /` (as the brief first said): a read-only root stops agents writing their own sessions, caches
   and temp files, which stay as they are.
 - `--unshare-pid` with a fresh `/proc`: otherwise `/proc/<ion's pid>/root/…` reaches the real folders.
 - **Landlock** isn't used: it grants access by folder and can't take back a folder under one it allows (no "all of
   home except `~/.local/share/ion`"), and Node can't call it without a helper.
-- Not tried on a Linux machine in this task (the goldens fix the arguments); detection runs `bwrap --bind / / true`
-  first with the same flags a run gets and says "Not sandboxed" where that fails (no user namespaces, no bwrap).
+- Detection runs a trivial command with the base sandbox flags and says "Not sandboxed" where that fails
+  (no user namespaces, no bwrap). A Linux fixture verifies that the file and directory mounts work together and
+  preserve both originals.
+- When projects share the configuration directory, the daemon initializes a missing `mcp.json` through the
+  standard private file creation before bubblewrap builds individual file mounts. Bubblewrap still uses a
+  directory mount for generic missing paths. If the MCP file is deleted during a daemon session, a Git operation
+  can still mount its missing path as a directory before an ordinary server-list read recreates the file.
+- Before Git creates a chat's worktree, ion reserves its empty directory so bubblewrap can bind it from the host.
+  Git writes through that bind and ion checks the directory's identity before and after the checkout. A failed
+  Git add releases an empty directory reserved by that attempt. Existing or populated paths are preserved.
 
 ## Each agent
 
