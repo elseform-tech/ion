@@ -42,8 +42,9 @@ export const STORE_REQUEST = [
   "totalCents } for a valid order, null for invalid orders. readOrder returns that order only for the owner and",
   "null for anyone else or an unknown id. Keep data local with no dependencies or payment network. The browser",
   "is a demo and the module is the boundary under test. Have one worker implement and review the code before",
-  "completion. If the ion plugin security-auditor is available, ask it to review the implementation and address",
-  "factual problems. If unavailable, check the same boundaries yourself. Run tests and leave the files in the worktree. Skip environment setup and version checks.",
+  "completion. Tell the worker to check its own tools for the ion plugin security-auditor. If its tools list the",
+  "reviewer, request a security review and address factual problems. Otherwise check the same boundaries yourself.",
+  "Use file tools for reads and edits. Skip version and environment probes. Run tests and keep the files in the worktree.",
 ].join(" ");
 
 export const STOCK_REQUEST =
