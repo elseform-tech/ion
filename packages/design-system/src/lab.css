@@ -825,7 +825,8 @@ button.arow:hover{background:var(--hover)}
 .qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
 .qopt .rec{font-size:11px;font-weight:600;color:var(--win);background:var(--accent);border-radius:999px;padding:0 7px}
 .qopt:hover{border-color:var(--accent)}
-.qopt.recd{background:var(--hl-bg);border-color:transparent}.qopt.recd:hover{border-color:var(--accent)}
+.qopts:not(:has(.armed,.chosen)) .qopt.recd{background:var(--hl-bg);border-color:transparent}.qopts:not(:has(.armed,.chosen)) .qopt.recd:hover{border-color:var(--accent)}
+.qopts:has(.armed,.chosen) .qopt:not(.armed,.chosen) .rec{background:transparent;color:var(--muted)}
 .qopt.armed{border-color:var(--accent);background:var(--accent-soft)}.qopt.armed .n{background:var(--accent);color:var(--win)}
 .qopt.chosen{border-color:var(--accent);background:var(--accent);color:var(--win)}.qopt.chosen .n{background:var(--win);color:var(--accent)}
 .qopt.chosen .why,.qopt.chosen .rec{color:var(--win);background:transparent}

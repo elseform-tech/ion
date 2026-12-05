@@ -218,8 +218,8 @@ export function QuestionBox(p: Props) {
   useWindowKeys(p.keys === "window", k, box);
   const shown = p.error ? null : chosen;
   const stateOf = (i: number) => {
-    if (shown === i) return "chosen";
-    return arm.armed === i ? "armed" : "";
+    if (i !== (shown ?? arm.armed)) return "";
+    return shown === null ? "armed" : "chosen";
   };
   return (
     <div
