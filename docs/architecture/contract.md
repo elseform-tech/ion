@@ -87,7 +87,9 @@ its chat archived). `queue.failed` says why it waits (`why`; `"Stopped"` after y
 `why: null` that it goes on.
 
 A `routine.ran` (chatId null) is one slot of a routine handled: the thread it started, why it couldn't, or that
-you skipped it; `by: "you"` with `due: null` is a run you started now.
+you skipped it. `by: "you"` with `due: null` is a run you started now. An event-triggered work routine has
+`sourceEventId` and no due time. Its daemon-only `routine.cursor` events record how far it read the chat outcomes
+and when it last claimed one, so the claim survives restart.
 
 An ion's chat is its events on `ion:<ionId>`: `ion.heard` (your message) and `ion.said` (its words, with an
 optional `card`). Each turn an ion thinks is an agent session: its `tool.started`, `tool.finished` and
@@ -107,6 +109,11 @@ A subagent launched through ion reports `subagent.updated` on its parent chat ru
 The start records its name, task, and agent. A model update comes from the child agent's start report. The finish
 records its status and any findings or reason, with an optional receipt to fold the matching tool output into the
 chat's Subagents shortcut. Replay marks a child whose outcome is missing when the parent ends as stopped.
+
+Adapters also emit `subagent.updated` for native subagents where the agent supplies a recognizable lifecycle.
+The start can carry its native tool call ID. The chat folds only the matching tool step in the same parent run.
+A native subagent with no terminal frame is shown as unknown when its parent ends. The model comes from
+the child's reported metadata when available.
 
 
 ## Adapter interface
