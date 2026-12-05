@@ -96,6 +96,7 @@ export function updateRoutine(c: UserConfig, projectId: string, id: string, patc
   const next = list.map((r) => {
     if (r.id !== id) return r;
     const out: Record<string, unknown> = { ...r };
+    delete out.ionUndo;
     for (const [k, v] of Object.entries(fields)) {
       if (v === null) delete out[k];
       else if (v !== undefined) out[k] = v;

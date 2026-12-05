@@ -1,0 +1,11 @@
+
+ RUN  v5.1.2 /workspace/ion-routine-undo
+
+
+ Test Files  5 passed (5)
+      Tests  71 passed (71)
+   Start at  00:25:44
+   Duration  14.38s (tests 44%, import 31%, transform 17%, environment 7%, setup 1%)
+
+    Isolate  5 workers spawned · ~346ms startup each (spawn + environment, per file)
+             at least ~1.39s faster with isolate: false — reuses workers across files instead of one per file

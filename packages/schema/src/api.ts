@@ -337,6 +337,7 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
     result: Extract<IonRoutineInfo, { nextAt: string }>;
   };
   "routine.stop": { args: { ionId: string; routineId: string }; result: { ok: true } };
+  "routine.undo": { args: { ionId: string; undoId: string }; result: { ok: true } };
   /** Runs it now, whatever its schedule: the thread it started. */
   "routine.run": { args: { projectId: string; routineId: string }; result: { chatId: string } };
   /** Pause all: no routine runs until you resume. */
@@ -520,6 +521,7 @@ export const COMMANDS = [
   "routine.list",
   "routine.save",
   "routine.stop",
+  "routine.undo",
   "routine.run",
   "routines.pause",
   "activity.list",

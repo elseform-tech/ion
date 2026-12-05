@@ -5,8 +5,10 @@ import {
   loadUserConfig,
   type IonRoutineEntry,
   removeRoutine,
+  type RoutineEntry,
   saveUserConfig,
   updateRoutine,
+  type UserConfig,
 } from "@ion/config";
 import {
   type IonRoutineInfo,
@@ -21,10 +23,10 @@ import {
 import { changeConfig } from "../api/settings.js";
 import { UserError } from "../api/errors.js";
 import type { Confirm } from "../ions/confirms.js";
-import { whenOf } from "../mcp/when.js";
-import { withIonRoutines } from "./requested-reminders.js";
+import { localTime, reminderLabel, withIonRoutines } from "./requested-reminders.js";
+import { type SavedSchedule, withUndo } from "./routine-undo.js";
 
-export const localTime = (date: Date) => whenOf(date.toISOString(), date).slice(0, 16);
+export { localTime, reminderLabel } from "./requested-reminders.js";
 export const ROUTINE_WHEN =
   "Use local YYYY-MM-DD HH:MM, in Nm (minutes), daily HH:MM, weekdays HH:MM, mon HH:MM through sun HH:MM, or every Nh.";
 
@@ -45,9 +47,6 @@ function schedule(when: string, now: Date): Pick<IonRoutineEntry, "nextAt" | "re
   throw new UserError(`Pick a time in the future. ${ROUTINE_WHEN}`);
 }
 
-export const reminderLabel = (r: Pick<IonRoutineEntry, "nextAt" | "repeat">) =>
-  r.repeat ? whenLabel(r.repeat) : localTime(new Date(r.nextAt));
-
 export type RoutineAccess = {
   owner: string;
   configFile: string;
@@ -56,6 +55,7 @@ export type RoutineAccess = {
   request?: string;
   hold?: (projectId: string, id: string) => void;
   authorize?: (projectId: string, request: string, brief: string) => string | null;
+  created?: (schedule: SavedSchedule) => void;
   confirmReport?: (proposal: Confirm) => void;
 };
 
@@ -128,26 +128,51 @@ function sameDue(
   return r.nextAt === dates.nextAt;
 }
 
+function matchingRoutine(all: IonRoutineEntry[], target: Omit<IonRoutineEntry, "id">, when: string) {
+  return all.find(
+    (r) =>
+      r.owner === target.owner &&
+      r.does === target.does &&
+      r.text === target.text &&
+      sameDue(r, target, when),
+  );
+}
+
+type ScheduleInput = { routineId?: string; text?: string; when: string };
+
+function routineDraft(
+  access: RoutineAccess,
+  input: ScheduleInput,
+  does: IonRoutineEntry["does"],
+  old?: IonRoutineEntry,
+): IonRoutineEntry {
+  return {
+    id: old?.id ?? `routine_${randomUUID().replaceAll("-", "")}`,
+    owner: old?.owner ?? access.owner,
+    does: old?.does ?? does,
+    text: reminderText(input.text ?? old?.text),
+    ...schedule(input.when, new Date()),
+  };
+}
+
 export function saveIonRoutine(
   access: RoutineAccess,
-  input: { routineId?: string; text?: string; when: string },
+  input: ScheduleInput,
   does: IonRoutineEntry["does"] = "remind",
 ): IonRoutineEntry {
   const state = routinesFor(access);
   const old = input.routineId ? state.find(input.routineId) : undefined;
-  const dates = schedule(input.when, new Date());
-  const text = reminderText(input.text ?? old?.text);
-  const owner = old?.owner ?? access.owner;
-  const kind = old?.does ?? does;
-  if (!old) {
-    const duplicate = state.all.find(
-      (r) => r.owner === owner && r.does === kind && r.text === text && sameDue(r, dates, input.when),
-    );
-    if (duplicate) return duplicate;
+  const reminder = routineDraft(access, input, does, old);
+  const { id, owner } = reminder;
+  const created = reminder.does === "remind" ? access.created : undefined;
+  const duplicate = old ? undefined : matchingRoutine(state.all, reminder, input.when);
+  if (duplicate) {
+    created?.({ does: "remind", owner, routine: duplicate });
+    return duplicate;
   }
-  const id = old?.id ?? `routine_${randomUUID().replaceAll("-", "")}`;
-  const r = { id, owner, text, does: kind, ...dates };
+  const r = !old && created ? withUndo({ does: "remind", owner, routine: reminder }, access.owner) : reminder;
   state.save(old ? state.all.map((entry) => (entry.id === id ? r : entry)) : [...state.all, r]);
+  created?.({ does: "remind", owner, routine: r });
   return r;
 }
 
@@ -235,7 +260,8 @@ export function addWorkRoutine(
   const refusal = access.authorize?.(owner, access.request, input.text);
   if (refusal) throw new UserError(refusal);
   const when = workWhen(input.when);
-  let id = "";
+  let scheduled: RoutineEntry | undefined;
+  let created = false;
   changeConfig(access.configFile, (config) => {
     const list = config.projects.find((p) => p.id === owner)?.routines ?? [];
     const at = oneTimeOf(when);
@@ -245,13 +271,27 @@ export function addWorkRoutine(
     const existing = list.find(
       (r) => r.on && r.name === input.name.trim() && r.text === input.text.trim() && sameWhen(r.when),
     );
-    if (existing) return config;
+    if (existing) {
+      scheduled = existing;
+      return config;
+    }
     const added = addRoutine(config, owner, { ...input, when, request: access.request });
-    id = added.routine.id;
-    return added.config;
+    created = true;
+    scheduled = access.created
+      ? withUndo({ does: "work", owner, routine: added.routine }, access.owner)
+      : added.routine;
+    return scheduled.ionUndo ? withWorkReceipt(added.config, owner, [...list, scheduled]) : added.config;
   });
-  if (id) access.hold?.(owner, id);
+  if (scheduled && created) access.hold?.(owner, scheduled.id);
+  if (scheduled?.ionUndo) access.created?.({ does: "work", owner, routine: scheduled });
   return `${owner} · ${whenLabel(when)} · ${input.name}`;
+}
+
+function withWorkReceipt(config: UserConfig, owner: string, routines: RoutineEntry[]) {
+  return {
+    ...config,
+    projects: config.projects.map((p) => (p.id === owner ? { ...p, routines } : p)),
+  };
 }
 
 export function changeWorkRoutine(access: RoutineAccess, id: string, when?: string): string {

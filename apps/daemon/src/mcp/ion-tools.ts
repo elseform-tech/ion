@@ -35,6 +35,7 @@ import { ionCaller, ionMemory, leastIonMemory } from "../memory/switch.js";
 import { type Deps, needsData, SEARCH_MAX, searchData } from "./tools.js";
 import { registerStartThread, type StartThread } from "./ion-start-thread.js";
 import { registerIonRoutines } from "./ion-routines.js";
+import { noteRoutineSaved } from "../scheduler/routine-undo.js";
 
 export type IonDeps = Deps & {
   configFile: string;
@@ -142,6 +143,7 @@ function routineTools(server: McpServer, ion: Ion): void {
     hold: d.holdRoutine,
     authorize: (projectId, request, brief) =>
       d.checkRoutineBrief?.(scope.ionId, projectId, request, brief) ?? null,
+    created: (schedule) => noteRoutineSaved(d.store, schedule),
     ...(confirm ? { confirmReport: (proposal) => confirm(scope.ionId, proposal) } : {}),
   });
 }

@@ -133,6 +133,23 @@ describe("ionTimeline", () => {
 });
 
 describe("Ions", () => {
+  it("undoes the schedule from its chat and replays its saved outcome", async () => {
+    const undoId = "15bd5e65-5a00-4308-a149-c09e34981d09";
+    const card = { kind: "routineSaved", undoId, when: "Mondays 9:00", title: "Check the refund ledger" };
+    const saved = ev("ion:chief", EV.ionSaid, { text: "", card });
+    const c = client([saved]);
+    const view = render(<Ions client={c} onOpenChat={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(c.call).toHaveBeenCalledWith("routine.undo", { ionId: "chief", undoId }));
+    expect(await screen.findByText("Schedule removed")).toBeTruthy();
+    view.unmount();
+
+    const undone = ev("ion:chief", EV.routineUndone, { undoId });
+    render(<Ions client={client([saved, undone])} onOpenChat={() => {}} />);
+    expect(await screen.findByText("Schedule removed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
   it("opens manual routine controls from the right of either ion chat", async () => {
     const c = client();
     render(<Ions client={c} onOpenChat={() => {}} />);

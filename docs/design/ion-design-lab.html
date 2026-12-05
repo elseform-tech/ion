@@ -2204,7 +2204,7 @@ storefront % ▋</pre></div></div>
         <div class="fh"><span class="aico sm"><i data-lucide="calendar-clock"></i></span><b>Add a routine</b><span class="fine">by asking</span><span class="sp"></span><button class="btn" type="button" data-demo="chat">Show</button></div>
         <ol class="steps">
           <li><span class="n">1</span><span><b>Ask ion or the project’s ion</b><span class="d">“Every Monday, update storefront’s dependencies.”</span></span></li>
-          <li><span class="n">2</span><span><b>A routine card appears</b><span class="d">Trigger, harness, effort and instructions, picked for you. Keep, Change or Undo.</span></span></li>
+          <li><span class="n">2</span><span><b>A routine card appears</b><span class="d">See what was scheduled and when. Undo removes the schedule.</span></span></li>
           <li><span class="n">3</span><span><b>It runs on schedule</b><span class="d">Upcoming runs show in Activity; anything that needs you is pinned.</span></span></li>
           <li><span class="n">4</span><span><b>Same job elsewhere?</b><span class="d">“Do the same on payments-api” copies the routine. Each project keeps its own memory.</span></span></li>
         </ol>
@@ -4147,11 +4147,10 @@ function renderIon(k,ph){
     const isI=x=>x&&(x.f==='i'||x.newIon||x.route||x.fanout||x.routineAdded||x.sugg||x.confirm);
     const next=v.msgs[i+1], showAv=isI(m)&&!isI(next);
     if(m.fanout){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div>${m.work?workHTML(m.work):''}<div class="tls">${m.fanout.map(r=>tlHTML(...r)).join('')}</div></div></div>`; return; }
-    if(m.routineAdded){ const {k:rk,ri}=m.routineAdded, rv=IONS[rk], r=rv&&rv.routines[ri];
-      const body=!r?`<div class="note">Removed. ${esc(rk)} keeps its other routines.</div>`
-        :`<div class="ncard"><canvas class="av" data-ion="${esc(rk)}" aria-hidden="true"></canvas><div><b>${esc(r.n)}</b>${r.isNew?'<span class="tag">New routine</span>':''}<div class="s">Added to ${esc(rk)}</div>
-          <div class="meta"><span><i data-lucide="calendar-clock"></i>${esc(r.w)}</span><span>${hAv(r.h||rv.harness)}${esc(LIB[r.h||rv.harness].name)}</span><span>${effLabel(r.effort||'medium')}</span></div></div>
-          ${r.isNew?`<div class="acts"><button class="btn" type="button" data-rtadd="undo" data-k="${esc(rk)}" data-i="${ri}">Undo</button><button class="btn" type="button" data-ionedit="${esc(rk)}">Change</button><span class="sp"></span><button class="btn pri" type="button" data-rtadd="keep" data-k="${esc(rk)}" data-i="${ri}">Keep</button></div>`:`<div class="done"><i data-lucide="check"></i>Kept</div>`}</div>`;
+    if(m.routineAdded){ const {k:rk,ri,removed}=m.routineAdded, r=removed||IONS[rk].routines[ri];
+      if(!r) return;
+      const body=`<div class="ncard"><span class="aico sm"><i data-lucide="calendar-clock"></i></span><div><b>${esc(r.n)}</b><div class="s">${esc(rk)} · ${esc(r.w)}</div></div>
+        ${removed?`<div class="done"><i data-lucide="check"></i>Schedule removed</div>`:`<div class="acts"><button class="btn" type="button" data-rtadd="undo" data-k="${esc(rk)}" data-i="${ri}">Undo</button></div>`}</div>`;
       h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div>${body}</div></div>`; return; }
     if(m.route){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div><div class="tls">${tlHTML(m.route.k,'run','Delegating')}</div></div></div>`; return; }
     if(m.newIon){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div>${newIonCard(m.newIon)}</div></div>`; return; }
@@ -4486,7 +4485,12 @@ document.addEventListener('click',e=>{
   if(d.star){ STARRED.has(d.star)?STARRED.delete(d.star):STARRED.add(d.star); buildIonNav(); renderChatRows(); return; }
   if(d.nlevel){ PINFO[d.p].notif=d.nlevel; renderNotif(); return; }
   if('addproject' in d){ openSheet(); return; }
-  if(d.rtadd){ const v=IONS[d.k], i=+d.i; if(d.rtadd==='keep') delete v.routines[i].isNew; else { v.routines.splice(i,1); v.role=`${v.routines.length} routine${v.routines.length===1?'':'s'}`; } rerenderRight(); return; }
+  if(d.rtadd){ const v=IONS[d.k], i=+d.i, [removed]=v.routines.splice(i,1);
+    for(const ion of Object.values(IONS)) for(const m of ion.msgs){
+      const card=m.routineAdded; if(!card||card.k!==d.k||card.removed) continue;
+      if(card.ri===i) card.removed=removed; else if(card.ri>i) card.ri--;
+    }
+    v.role=`${v.routines.length} routine${v.routines.length===1?'':'s'}`; rerenderRight(); return; }
   if(d.psugg){ const I=PINFO[d.psugg]; if(d.ok) I.profile=I.sugg; delete I.sugg; openIonSettings(d.psugg); return; }
   if(d.pmerge){ PINFO[d.pmerge].merge=PINFO[d.pmerge].merge?0:1; openIonSettings(d.pmerge); return; }
   if('pauseall' in d){ pausedAll=!pausedAll; renderActivity(); return; }
