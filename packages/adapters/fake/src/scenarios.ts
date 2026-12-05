@@ -383,6 +383,33 @@ export const SCENARIOS: Record<string, (s: Script) => Promise<"done" | "failed" 
     return "done";
   },
   /** Asks the user through ion's MCP server (tool "ask"), then ends its turn, as told. */
+  async "long-choices"(s) {
+    const server = ionServer(s);
+    if (!server) return "failed";
+    await callIon(server, "ask", {
+      question: "Which breakpoint should the storefront use after the theme upgrade?",
+      choices: [
+        {
+          label: "Keep the storefront breakpoint",
+          consequence:
+            "Keeps layouts stable on small screens and preserves the existing snapshots, but the team must carry a custom breakpoint forward whenever it upgrades the theme.",
+          recommended: true,
+        },
+        {
+          label: "Adopt the new default",
+          consequence:
+            "Simplifies future theme upgrades and removes the local override, but nine components need a visual review because their spacing changes on small screens.",
+        },
+        {
+          label: "Keep both breakpoints for this release",
+          consequence:
+            "Lets each screen's owner choose when to move, but the team must remove the temporary breakpoint after all the screens migrate.",
+        },
+      ],
+    });
+    say(s, "I asked which breakpoint to keep.");
+    return "done";
+  },
   async asks(s) {
     const server = ionServer(s);
     if (!server) return "failed";

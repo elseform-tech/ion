@@ -4,7 +4,7 @@ import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 
 import { hit } from "../hotkeys.js";
 import { Rich } from "./Rich.js";
 
-/** One option: its label, one line on its trade-off (none when the agent gave none), and the one recommended. */
+/** One option: its label, its trade-off if given, and whether it is recommended. */
 export type QOption = { label: string; consequence?: string; recommended?: boolean };
 export type QPick = { choice: number } | { text: string };
 
@@ -137,7 +137,7 @@ function Detail({ text }: { text: string }) {
   );
 }
 
-/** One numbered option: its label (Recommended where ion or the agent said so) and its one line. */
+/** One numbered option with a label, a trade-off, and the recommendation. */
 function Option(p: {
   o: QOption;
   i: number;
@@ -149,14 +149,7 @@ function Option(p: {
   const cls = ["qopt", p.o.recommended ? "recd" : "", p.state].filter(Boolean).join(" ");
   return (
     <li>
-      <button
-        ref={p.set}
-        type="button"
-        className={cls}
-        disabled={p.busy}
-        onClick={() => p.pick(p.i)}
-        title={p.o.consequence || undefined}
-      >
+      <button ref={p.set} type="button" className={cls} disabled={p.busy} onClick={() => p.pick(p.i)}>
         <span className="n">{p.i + 1}</span>
         <span className="lab">
           {p.o.label}
@@ -205,7 +198,7 @@ function Head(p: Props & { open: boolean; setOpen: (v: boolean) => void }) {
 
 /**
  * A question waiting on you (the user, 2026-11-30), the same in a chat and in ion chief's thread: a question mark,
- * the question in plain sentences with its highlights, numbered options each with one line on its trade-off, and a
+ * the question in plain sentences with its highlights, numbered options with their trade-offs, and a
  * "Type here…" field when it takes your own words. Click an option, or press its number twice; arrows and Enter;
  * Esc folds the chat's box to one line.
  */
@@ -225,8 +218,8 @@ export function QuestionBox(p: Props) {
   useWindowKeys(p.keys === "window", k, box);
   const shown = p.error ? null : chosen;
   const stateOf = (i: number) => {
-    if (shown === i) return "chosen";
-    return arm.armed === i ? "armed" : "";
+    if (i !== (shown ?? arm.armed)) return "";
+    return shown === null ? "armed" : "chosen";
   };
   return (
     <div

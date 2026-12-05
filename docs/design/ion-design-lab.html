@@ -1306,7 +1306,7 @@ details a{color:var(--accent)}
 .trow.at{background:var(--hover)}
 /* the question box (the user, 2026-11-30): a plain border and a soft shadow, an accent question mark, the question in
    plain sentences (who or what in bold, a path or a command in a tinted mono pill; never scrolled, never cut), numbered
-   options each with one muted line on its trade-off (the recommended one tinted, with a solid tag), and a "Type here…"
+   options each with a muted trade-off that wraps (the recommended one tinted, with a solid tag), and a "Type here…"
    field when it takes your words. Click, or press a number twice (once arms it); arrows and Enter; Esc folds it. While
    it waits the message box is dimmed and out of reach; Stop still works. The same box in ion chief's thread (.qcard). */
 .qbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;background:var(--win);box-shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px -12px rgba(30,40,120,.55);font-size:13px;min-width:0}
@@ -1323,13 +1323,16 @@ details a{color:var(--accent)}
 .qdetail{margin-left:26px;font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--code);border-radius:8px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 .qdetail.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .qopts{display:grid;gap:4px;list-style:none;margin:0;padding:0 0 0 26px}
+.foot .qopts{max-height:45vh;overflow-y:auto;scrollbar-width:thin}
+.foot .qopt:focus-visible{outline-offset:-2px}
 .qopt{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--win);font:inherit;font-size:13px;color:var(--ink);text-align:left}
 .qopt .n{grid-row:span 2;width:22px;height:22px;border-radius:999px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--hl-bg);color:var(--hl);font-variant-numeric:tabular-nums}
 .qopt .lab{font-weight:500;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;overflow-wrap:anywhere}
-.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
 .qopt .rec{font-size:11px;font-weight:600;color:var(--win);background:var(--accent);border-radius:999px;padding:0 7px}
 .qopt:hover{border-color:var(--accent)}
-.qopt.recd{background:var(--hl-bg);border-color:transparent}.qopt.recd:hover{border-color:var(--accent)}
+.qopts:not(:has(.armed,.chosen)) .qopt.recd{background:var(--hl-bg);border-color:transparent}.qopts:not(:has(.armed,.chosen)) .qopt.recd:hover{border-color:var(--accent)}
+.qopts:has(.armed,.chosen) .qopt:not(.armed,.chosen) .rec{background:transparent;color:var(--muted)}
 .qopt.armed{border-color:var(--accent);background:var(--accent-soft)}.qopt.armed .n{background:var(--accent);color:var(--win)}
 .qopt.chosen{border-color:var(--accent);background:var(--accent);color:var(--win)}.qopt.chosen .n{background:var(--win);color:var(--accent)}
 .qopt.chosen .why,.qopt.chosen .rec{color:var(--win);background:transparent}
@@ -1804,8 +1807,8 @@ export function sumLines(lines: Line[]) {
                 <div class="qbox" role="group" aria-label="Question" id="askBox" data-qbox>
                   <div class="qhead"><i data-lucide="circle-help"></i><p class="qtext">Should I keep your custom <code>xs</code> breakpoint when moving to <b>Tailwind 4</b>?</p><button type="button" class="ib" aria-label="Always for this project" title="Always for this project" aria-pressed="false" data-qkeep><i data-lucide="repeat"></i></button><button type="button" class="ib qtog" aria-label="Collapse" aria-expanded="true" data-qtog><i data-lucide="chevron-down"></i><i data-lucide="chevron-up"></i></button></div>
                   <ul class="qopts">
-                    <li><button type="button" class="qopt recd" title="Moves xs into the theme; nothing changes on screen." data-need="tw4" data-a="done"><span class="n">1</span><span class="lab">Keep xs by moving it into the theme<span class="rec">Recommended</span></span><span class="why">Moves xs into the theme; nothing changes on screen.</span></button></li>
-                    <li><button type="button" class="qopt" title="Drops xs; 9 components shift on small phones." data-need="tw4" data-a="done"><span class="n">2</span><span class="lab">Drop xs and use Tailwind's defaults</span><span class="why">Drops xs; 9 components shift on small phones.</span></button></li>
+                    <li><button type="button" class="qopt recd" data-need="tw4" data-a="done"><span class="n">1</span><span class="lab">Keep xs by moving it into the theme<span class="rec">Recommended</span></span><span class="why">Keeps the current layouts on small phones and preserves the existing snapshots, but the team must carry a custom breakpoint forward whenever it upgrades the theme.</span></button></li>
+                    <li><button type="button" class="qopt" data-need="tw4" data-a="done"><span class="n">2</span><span class="lab">Drop xs and use Tailwind's defaults</span><span class="why">Makes future upgrades simpler, but nine components need a visual review because their spacing changes on small phones.</span></button></li>
                     <li><button type="button" class="qopt" data-need="tw4" data-a="done"><span class="n">3</span><span class="lab">Map xs onto the sm breakpoint</span></button></li>
                   </ul>
                   <label class="qtype"><i data-lucide="pen-line"></i><input aria-label="Your own answer" placeholder="Type here…"><i data-lucide="corner-down-left" class="k"></i></label>
