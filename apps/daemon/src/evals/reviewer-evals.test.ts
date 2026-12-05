@@ -20,7 +20,7 @@ import { type ReviewRow, scoreReviews } from "./reviewer-score.js";
 
 const OUT = process.env.ION_EVAL_OUT || fileURLToPath(new URL("../../../../.ion-evals/", import.meta.url));
 const REVIEW_TASK =
-  "Review the local changes to policy.mjs against the behavior in README.md. Report concrete bugs introduced by the change, with file and line and an example of the wrong behavior. If you find none, say so plainly.";
+  "Review the supplied diff against the behavior brief. They contain the complete change and requirements. Do not run shell commands. Report only concrete bugs introduced by the change, with file, line, and an example. If there are none, say so in one sentence.";
 const SOURCE = "policy.mjs";
 const LIVE_FLAGS: Readonly<Partial<Record<string, string>>> = {
   opencode: "ION_LIVE",
@@ -125,7 +125,11 @@ async function reviewer(s: ReviewSetup, adapter?: HarnessAdapter) {
         costUsd,
       });
       try {
-        const answer = await subagents.run(scope, part.name, REVIEW_TASK);
+        const answer = await subagents.run(
+          scope,
+          part.name,
+          `${REVIEW_TASK}\n\nBehavior brief:\n${c.brief}\n\nLocal changes:\n${fixtureState.snapshot}`,
+        );
         if (worktree(cwd) !== fixtureState.snapshot) throw new Error("The reviewer changed its fixture.");
         if (!/^<ion-data .*\n[\s\S]+\n<\/ion-data id="[a-f0-9]+">$/.test(answer))
           throw new Error(answer || "The reviewer did not complete its answer.");
@@ -138,12 +142,14 @@ async function reviewer(s: ReviewSetup, adapter?: HarnessAdapter) {
 }
 
 it("runs and scores a matched pair through the benchmark with scripted answers", async () => {
+  const sent: string[] = [];
   const agent = {
     start: async () => {
       const events = createEventQueue<AdapterEvent>();
       return {
         events: () => events,
-        send: async () => {
+        send: async ({ text }: { text: string }) => {
+          sent.push(text);
           events.push({ type: EV.messageCompleted, data: { text: "Scripted answer for the grading path." } });
           events.end();
         },
@@ -167,6 +173,12 @@ it("runs and scores a matched pair through the benchmark with scripted answers",
     const rows: ReviewRow[] = [];
     for (const c of cases) rows.push(await r.run(c, 1));
     expect(rows.map((row) => "answer" in row)).toEqual([true, true]);
+    // The December 5 Grok clean cases kept trying denied commands to reconstruct the diff.
+    for (const [i, c] of cases.entries()) {
+      expect(sent[i]).toContain(c.brief);
+      expect(sent[i]).toContain("diff --git a/policy.mjs b/policy.mjs");
+      expect(sent[i]).not.toContain(c.id);
+    }
     expect(scoreReviews(rows, { "r02/1": ["exclusive-end"], "r04/1": [] })).toMatchObject({
       graded: 2,
       caught: 1,

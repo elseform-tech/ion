@@ -121,6 +121,33 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .ttabs .sp{flex:1}
 .panel{overflow:auto;min-height:0}
 .panel[hidden]{display:none}
+.terminal-panel {
+  overflow: hidden;
+}
+
+.worktree-terminal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  padding: 8px;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.worktree-terminal-screen {
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.worktree-terminal-message {
+  grid-row: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
 .fh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-family:var(--mono);font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--win);border-bottom:1px solid var(--line)}
 .fh .sp{flex:1}
 .fh .plus{color:var(--add-ink)} .fh .minus{color:var(--del-ink)}
@@ -571,10 +598,12 @@ button.arow:hover{background:var(--hover)}
 .ebars i:nth-child(1){height:4px}.ebars i:nth-child(2){height:6px}.ebars i:nth-child(3){height:8.5px}.ebars i:nth-child(4){height:11px}
 .ebars i.on{background:currentColor}
 .ebars i.a{background:var(--accent);opacity:.75}
-.bpop{position:absolute;z-index:6;width:640px;max-width:calc(100% - 16px);background:var(--win);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 24px 60px -16px rgba(0,0,0,.75);padding:8px;display:grid;gap:6px}
+.bpop{position:absolute;box-sizing:border-box;z-index:6;width:640px;max-width:calc(100% - 16px);background:var(--win);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 24px 60px -16px rgba(0,0,0,.75);padding:8px;display:grid;grid-template-rows:minmax(0,1fr) auto;height:min(300px,var(--bp-room,300px));gap:6px}
 .bpop[hidden]{display:none}
-.bp-cols{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:6px}
-.bp-col{display:grid;gap:1px;align-content:start;padding:2px}
+.bp-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);min-height:0;gap:6px}
+.bp-col{display:flex;flex-direction:column;min-height:0;min-width:0;gap:1px;padding:2px}
+.bp-col>:not(.bp-scroll){flex-shrink:0}
+.bp-scroll{overflow:auto;min-height:0;display:grid;gap:1px;align-content:start;scrollbar-width:thin}
 .bp-col+.bp-col{border-left:1px solid var(--line);padding-left:8px}
 .bp-h{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--faint);font-weight:500;padding:4px 6px 6px}
 .bp-h .nat{font-family:var(--mono);font-size:10.5px;font-weight:400;margin-left:auto;cursor:help}
@@ -798,7 +827,7 @@ button.arow:hover{background:var(--hover)}
 /* lab: the question box above the message box and in ion chief's thread; the message box locked while it waits */
 /* the question box (the user, 2026-11-30): a plain border and a soft shadow, an accent question mark, the question in
    plain sentences (who or what in bold, a path or a command in a tinted mono pill; never scrolled, never cut), numbered
-   options each with one muted line on its trade-off (the recommended one tinted, with a solid tag), and a "Type here…"
+   options each with a muted trade-off that wraps (the recommended one tinted, with a solid tag), and a "Type here…"
    field when it takes your words. Click, or press a number twice (once arms it); arrows and Enter; Esc folds it. While
    it waits the message box is dimmed and out of reach; Stop still works. The same box in ion chief's thread (.qcard). */
 .qbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;background:var(--win);box-shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px -12px rgba(30,40,120,.55);font-size:13px;min-width:0}
@@ -815,13 +844,16 @@ button.arow:hover{background:var(--hover)}
 .qdetail{margin-left:26px;font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--code);border-radius:8px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 .qdetail.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .qopts{display:grid;gap:4px;list-style:none;margin:0;padding:0 0 0 26px}
+.foot .qopts{max-height:45vh;overflow-y:auto;scrollbar-width:thin}
+.foot .qopt:focus-visible{outline-offset:-2px}
 .qopt{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 6px;cursor:pointer;background:var(--win);font:inherit;font-size:13px;color:var(--ink);text-align:left}
 .qopt .n{grid-row:span 2;width:22px;height:22px;border-radius:999px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--hl-bg);color:var(--hl);font-variant-numeric:tabular-nums}
 .qopt .lab{font-weight:500;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;overflow-wrap:anywhere}
-.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qopt .why{grid-column:2;color:var(--muted);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
 .qopt .rec{font-size:11px;font-weight:600;color:var(--win);background:var(--accent);border-radius:999px;padding:0 7px}
 .qopt:hover{border-color:var(--accent)}
-.qopt.recd{background:var(--hl-bg);border-color:transparent}.qopt.recd:hover{border-color:var(--accent)}
+.qopts:not(:has(.armed,.chosen)) .qopt.recd{background:var(--hl-bg);border-color:transparent}.qopts:not(:has(.armed,.chosen)) .qopt.recd:hover{border-color:var(--accent)}
+.qopts:has(.armed,.chosen) .qopt:not(.armed,.chosen) .rec{background:transparent;color:var(--muted)}
 .qopt.armed{border-color:var(--accent);background:var(--accent-soft)}.qopt.armed .n{background:var(--accent);color:var(--win)}
 .qopt.chosen{border-color:var(--accent);background:var(--accent);color:var(--win)}.qopt.chosen .n{background:var(--win);color:var(--accent)}
 .qopt.chosen .why,.qopt.chosen .rec{color:var(--win);background:transparent}

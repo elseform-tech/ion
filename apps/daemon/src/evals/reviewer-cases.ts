@@ -16,14 +16,12 @@ const windowLookup: Pair = {
 `,
   accepted: `export function rateAt(windows, time) {
   for (const window of windows) {
-    if (time < window.start) continue;
-    if (time >= window.end) continue;
-    return window.rate;
+    if (window.start <= time && time < window.end) return window.rate;
   }
   return null;
 }
 `,
-  regression: ["if (time >= window.end)", "if (time > window.end)"],
+  regression: ["time < window.end", "time <= window.end"],
   issue: {
     id: "exclusive-end",
     why: "At a window's end, the loop returns its expired rate instead of the next contiguous rate or null.",

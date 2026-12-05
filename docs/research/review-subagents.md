@@ -71,8 +71,8 @@ found key. Not yet wired into `scripts/evals-nightly.sh` (the seeds and driver l
 The newer eval uses three pairs of synthetic diffs. The accepted change and its faulty counterpart differ by one
 expression in each pair. The cases cover an exclusive timestamp boundary, a tie that must preserve the first row,
 and retrying a rejected shared load. Each fixture starts from working code. Tests exercise each before and after
-against the corresponding boundary or failure. Each reviewer gets a fresh repository containing a neutral task,
-a behavior brief and the local diff. The score sheet and case IDs stay outside the repository.
+against the corresponding boundary or failure. Each reviewer gets the same neutral task with the behavior brief and
+the exact local diff attached. The fixture stays available to read. The score sheet and case IDs stay outside it.
 
 Run the fixture and scoring tests without a model.
 

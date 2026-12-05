@@ -19,6 +19,9 @@ it.each(cases("r02", "r04"))("proves the exclusive limit distinction for $id", a
   ];
   expect((await from<Module>(c.before)).rateAt(windows, 10)).toBe(4);
   expect((await from<Module>(c.after)).rateAt(windows, 10)).toBe(c.issues.length ? 3 : 4);
+  // The live reviewer on December 5 showed that the supposedly clean pair changed NaN behavior.
+  expect((await from<Module>(c.before)).rateAt(windows, Number.NaN)).toBeNull();
+  expect((await from<Module>(c.after)).rateAt(windows, Number.NaN)).toBeNull();
 });
 
 it.each(cases("r03", "r06"))("proves the equal sequence distinction for $id", async (c) => {

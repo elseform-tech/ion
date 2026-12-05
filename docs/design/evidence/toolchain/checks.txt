@@ -1,0 +1,47 @@
+Linux worktree codex/ion-toolchain from f5bfb60
+
+$ node --version
+v24.22.3
+$ pnpm --version
+10.34.9
+$ pnpm install --frozen-lockfile --offline
+Scope: all 17 workspace projects
+Lockfile is up to date, resolution step is skipped
+$ pnpm exec tsc --version
+Version 6.0.3
+$ pnpm exec eslint --version
+v10.16.0
+$ node -p "require('./node_modules/@types/node/package.json').version"
+24.19.4
+$ node -p "require('./node_modules/typescript-eslint/package.json').peerDependencies.typescript"
+>=4.8.4 <6.1.0
+
+$ pnpm exec turbo run build --filter=@ion/cli --filter=@ion/desktop --concurrency=2
+Tasks: 13 successful, 13 total
+$ pnpm --filter @ion/lint-rules test
+Test Files  2 passed (2)
+Tests       66 passed (66)
+$ pnpm --filter @ion/desktop typecheck
+Exit 0
+$ pnpm exec eslint apps/desktop/src/chats/QuestionBox.tsx apps/daemon/src/scheduler/routines.ts apps/cli/src/index.ts tools/lint-rules/src/index.js tools/health/src/measure.js
+Exit 0
+$ pnpm --filter @ion/health test
+Test Files  2 passed (2)
+Tests       13 passed (13)
+$ pnpm audit --audit-level high
+No known vulnerabilities found
+
+Built CLI and daemon, synthetic storefront project, fake agent
+
+$ node apps/cli/dist/index.js daemon start
+Started
+$ node apps/cli/dist/index.js ask "finish check checkout totals" -p storefront --agent fake
+Fake · Fake · fake
+Done · 0.0s
+$ node apps/cli/dist/index.js status
+ion is running · 1 project
+Fake · No usage info
+$ node apps/cli/dist/index.js questions
+Nothing needs you
+$ node apps/cli/dist/index.js daemon stop
+Stopped

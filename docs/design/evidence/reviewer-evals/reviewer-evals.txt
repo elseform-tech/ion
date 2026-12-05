@@ -62,3 +62,15 @@ Saved report scoring with empty labels (Nemotron report)
   "unseeded": 0,
   "cleanFalseAlarms": 0
 }
+
+December 5 retest with the corrected timestamp fixture and identical attached briefs and diffs
+Host: macOS arm64, Seatbelt; source: ion subagent runner
+Reviewer: pr-review-toolkit/code-reviewer at 0fbfda5
+Reviewer SHA-256: 019395c3ce457460115cc703e2f4a86fed4bbe560dc58355051c4d877155d366
+
+Model                                 Graded  Caught  Missed  Clean false alarms  Incomplete  Cost
+opencode/deepseek-v4.1-flash-free       6       3       0       0                   0           $0.0000
+grok-4.7-build-fast                    6       3       0       0                   0           $0.6267
+
+Both reports were independently adjudicated against the three fixture contracts and scored. The catch IDs
+were exclusive-end, retry-rejected-load, and first-row-wins. All three clean cases had empty finding lists.
