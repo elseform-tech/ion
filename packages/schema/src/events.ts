@@ -4,6 +4,8 @@ import { IonCardSchema, PICKED } from "./ion-cards.js";
 import { memoryEventSchemas } from "./memory.js";
 import { hookEventSchemas } from "./hook-events.js";
 import { usageEventSchemas } from "./usage-events.js";
+import { subagentUpdate } from "./subagents.js";
+import { notifyEventSchemas } from "./notify.js";
 
 export const SCHEMA_VERSION = 1;
 
@@ -72,6 +74,7 @@ export const DAEMON_EVENT_TYPES = [
   "hook.ran",
   "hook.noted",
   "chat.handoff",
+  "subagent.updated",
 ] as const;
 
 export const EVENT_TYPES = [...ADAPTER_EVENT_TYPES, ...DAEMON_EVENT_TYPES] as const;
@@ -137,6 +140,7 @@ export const EV = {
   hookRan: "hook.ran",
   hookNoted: "hook.noted",
   chatHandoff: "chat.handoff",
+  subagentUpdated: "subagent.updated",
 } as const satisfies Record<string, EventType>;
 
 export type AdapterEventType = (typeof ADAPTER_EVENT_TYPES)[number];
@@ -166,10 +170,6 @@ export type HandoffLimit = z.infer<typeof HandoffLimitSchema>;
 
 export const RUN_END_STATUSES = ["done", "failed", "interrupted", "capped"] as const;
 export type RunEndStatus = (typeof RUN_END_STATUSES)[number];
-
-/** How loud a notification is: Urgent and Needs you as they come, Updates by the project's level, Summary after quiet hours. */
-export const NOTIFY_KINDS = ["urgent", "needs", "update", "summary"] as const;
-export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 
 /** Data schemas for types whose payload the daemon relies on. Other types accept any object. */
 export const TOOL_KINDS = ["read", "edit", "command", "search", "web", "mcp", "other"] as const;
@@ -354,23 +354,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     why: z.string().optional(),
     skipped: z.literal(true).optional(),
   }),
-  /**
-   * A system notification (on the "notify" stream): the project's name (or "ion"), what it's about in a line, and
-   * the chat it opens. Held through quiet hours; then one "summary" for what was held.
-   */
-  notify: z.object({
-    title: z.string().min(1).max(200),
-    body: z.string().min(1).max(400),
-    chatId: z.string().min(1).optional(),
-    kind: z.enum(NOTIFY_KINDS),
-  }),
-  /** ion chief's daily briefing went out for this local day (YYYY-MM-DD): never twice, also across a restart. */
-  "briefing.posted": z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
-  /** A to-do's one reminder on its due morning (in ion chief's briefing or its own line): never twice. */
-  "todo.reminded": z.strictObject({
-    path: z.string().min(1).max(200),
-    due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  }),
+  ...notifyEventSchemas,
   /** A connection (its name in mcp.json) signed in, signed out, or needs signing in again: never a token. */
   "tool.signedIn": z.strictObject({ id: z.string().min(1).max(40) }),
   "tool.signedOut": z.strictObject({ id: z.string().min(1).max(40) }),
@@ -425,6 +409,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     /** The memory the session started with (ion adds it): it's resumed only with the same (review of #34). */
     memory: z.enum(["all", "project", "none"]).optional(),
   }),
+  "subagent.updated": subagentUpdate,
   "message.delta": text,
   "message.completed": text,
   "thinking.delta": text,

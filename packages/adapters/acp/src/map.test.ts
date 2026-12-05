@@ -218,6 +218,21 @@ describe("a command step", () => {
   });
 });
 
+// The user, December 5: opencode showed only "read" or "search" in the subagent's work.
+it("fills in an opencode read path and search pattern when their input arrives late", () => {
+  const st = s();
+  for (const [kind, title, rawInput, summary] of [
+    ["read", "read", { filePath: "/repo/refund.mjs" }, "refund.mjs"],
+    ["search", "grep", { pattern: "refundableCents" }, "refundableCents"],
+  ] as const) {
+    const toolCallId = kind;
+    mapUpdate({ sessionUpdate: "tool_call", toolCallId, kind, title }, st);
+    mapUpdate({ sessionUpdate: "tool_call_update", toolCallId, status: "in_progress", rawInput }, st);
+    const done = mapUpdate({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" }, st);
+    expect(done.at(-1)?.data).toMatchObject({ toolId: toolCallId, summary });
+  }
+});
+
 // Real run on Grok, 2026-11-19: a grep showed as "other grep" (ACP's kind, then the title). A tool of no known kind
 // is named by its title (Grok's own in plain words), with what it looked for.
 describe("a tool of no known kind", () => {

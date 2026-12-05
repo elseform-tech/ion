@@ -16,6 +16,8 @@ import { Answered, isLinked, Linked, Quiet, Reply } from "./Asked.js";
 import { Markdown } from "./Message.js";
 import { empty, type FileChange, type Item, reduce, type Timeline } from "./timeline.js";
 import { WorkBlock } from "./Work.js";
+import { SubagentAvatars } from "./Subagents.js";
+import type { SubagentRun } from "./subagent-runs.js";
 
 const step = (t: Timeline, a: IonEvent | "reset"): Timeline => (a === "reset" ? empty() : reduce(t, a));
 
@@ -83,7 +85,12 @@ function yours(item: Extract<Item, { kind: "you" }>): ReactNode {
   );
 }
 
-function show(item: Item, onFile?: (path: string) => void): ReactNode {
+type OpenLinks = {
+  onFile?: ((path: string) => void) | undefined;
+  onSubagent?: ((id: string) => void) | undefined;
+};
+
+function show(item: Exclude<Item, { kind: "subagent" | "work" }>, onFile: OpenLinks["onFile"]): ReactNode {
   if (isLinked(item)) return <Linked item={item} />;
   switch (item.kind) {
     case "you":
@@ -94,8 +101,6 @@ function show(item: Item, onFile?: (path: string) => void): ReactNode {
           <Markdown text={item.text} />
         </div>
       );
-    case "work":
-      return <WorkBlock w={item} />;
     case "ion":
       return <Quiet text={item.text} icon={item.tone === "deny" ? ShieldX : Info} />;
     case "question":
@@ -177,9 +182,25 @@ function Files({ files, onFile }: { files: FileChange[]; onFile?: (path: string)
 }
 
 /** One item. Unchanged items keep their identity, so a new event re-renders only what changed. */
-const Row = memo(function Row({ item, onFile }: { item: Item; onFile?: (path: string) => void }) {
+const Row = memo(function Row({
+  item,
+  onFile,
+  onSubagent,
+}: { item: Exclude<Item, { kind: "subagent" }> } & OpenLinks) {
+  if (item.kind === "work") return <WorkBlock w={item} foldSubagents={Boolean(onSubagent)} />;
   return <>{show(item, onFile)}</>;
 });
+
+function subagentGroup(timeline: Timeline, start: number): SubagentRun[] {
+  const workers: SubagentRun[] = [];
+  for (let i = start; i < timeline.items.length; i++) {
+    const item = timeline.items[i];
+    if (item?.kind !== "subagent") break;
+    const run = timeline.subagents[item.id];
+    if (run) workers.push(run);
+  }
+  return workers;
+}
 
 /** Keeps the newest at the bottom in view, unless you've scrolled up to read. */
 function useFollow(count: number | null) {
@@ -211,12 +232,9 @@ function useFollow(count: number | null) {
 export function ChatView({
   timeline,
   onFile,
+  onSubagent,
   followLayout = false,
-}: {
-  timeline: Timeline;
-  onFile?: (path: string) => void;
-  followLayout?: boolean;
-}) {
+}: { timeline: Timeline; followLayout?: boolean } & OpenLinks) {
   const last = timeline.items.at(-1);
   // Follow new items, and a streaming message as it grows.
   const count = timeline.items.length * 1e6 + (last?.kind === "agent" ? last.text.length : 0);
@@ -224,9 +242,21 @@ export function ChatView({
   return (
     <div className="msgs" role="log" aria-live="polite" ref={follow.ref} onScroll={follow.onScroll}>
       <div className="col">
-        {timeline.items.map((item, i) => (
-          <Row key={i} item={item} onFile={onFile} />
-        ))}
+        {timeline.items.map((item, i) => {
+          if (item.kind !== "subagent")
+            return <Row key={i} item={item} onFile={onFile} onSubagent={onSubagent} />;
+          if (!onSubagent || timeline.items[i - 1]?.kind === "subagent") return null;
+          return (
+            <div className="worker-strip" key={item.id}>
+              <span aria-hidden="true">Subagents</span>
+              <SubagentAvatars
+                workers={subagentGroup(timeline, i)}
+                label="Subagents in this run"
+                onOpen={onSubagent}
+              />
+            </div>
+          );
+        })}
         {timeline.running &&
           last?.kind === "you" &&
           // A chat ion started, waiting for one of ion's slots, says so (the user, 2026-11-22).
