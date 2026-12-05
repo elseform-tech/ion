@@ -1,6 +1,7 @@
-import type { SubagentUpdate } from "@ion/schema";
+import { SUBAGENT_TRANSCRIPT_MAX, type SubagentUpdate } from "@ion/schema";
 
 type Start = Extract<SubagentUpdate, { phase: "started" }>;
+type TranscriptEntry = Extract<SubagentUpdate, { phase: "tool" | "reply" }>;
 type Finish = Extract<SubagentUpdate, { phase: "finished" }>;
 
 export type SubagentRun = Omit<Start, "phase"> &
@@ -8,6 +9,10 @@ export type SubagentRun = Omit<Start, "phase"> &
     runId: string | null;
     started: string;
     model?: string;
+    activity?: "thinking" | "working";
+    avatar: number;
+    transcript?: readonly TranscriptEntry[];
+    transcriptCapped?: boolean;
     status: "running" | Finish["status"];
     ended?: string;
   };
@@ -16,6 +21,7 @@ export function subagentRun(
   before: SubagentRun | undefined,
   update: SubagentUpdate,
   at: { runId: string | null; ts: string },
+  avatar: number,
 ): SubagentRun | undefined {
   if (update.phase === "started") {
     return (
@@ -24,22 +30,34 @@ export function subagentRun(
         name: update.name,
         task: update.task,
         harness: update.harness,
+        requestedModel: update.requestedModel,
         runId: at.runId,
         started: at.ts,
+        avatar,
         status: "running",
       }
     );
   }
-  if (!before || before.runId !== at.runId) return before;
-  if (update.phase === "model") return { ...before, model: update.model };
-  return {
-    ...before,
-    status: update.status,
-    ended: at.ts,
-    ...(update.reason ? { reason: update.reason } : {}),
-    ...(update.findings ? { findings: update.findings } : {}),
-    ...(update.responseId ? { responseId: update.responseId } : {}),
-  };
+  if (!before || before.runId !== at.runId || before.status !== "running") return before;
+  switch (update.phase) {
+    case "model":
+      return { ...before, model: update.model };
+    case "activity":
+      return { ...before, activity: update.activity };
+    case "tool":
+    case "reply": {
+      const transcript = before.transcript ?? [];
+      return transcript.length < SUBAGENT_TRANSCRIPT_MAX
+        ? { ...before, transcript: [...transcript, update] }
+        : before;
+    }
+    case "transcriptCapped":
+      return { ...before, transcriptCapped: true };
+    case "finished": {
+      const { status, reason, findings, responseId } = update;
+      return { ...before, status, reason, findings, responseId, ended: at.ts };
+    }
+  }
 }
 
 /** A parent can end without a subagent result if ion was restarted while the child was running. */

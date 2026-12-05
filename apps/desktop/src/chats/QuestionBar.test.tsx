@@ -87,6 +87,21 @@ describe("the question box", () => {
     expect(rows(container)[0]!.classList.contains("chosen")).toBe(true);
   });
 
+  // The user, 2026-12-05: the recommendation must yield to the answer they actually select.
+  it("keeps only the clicked answer selected after a different option was armed", async () => {
+    const { call, container } = bar();
+    const [recommended, answer] = rows(container);
+    key("1");
+    expect(recommended!.classList.contains("armed")).toBe(true);
+    fireEvent.click(answer!);
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith("need.answer", { needId: "n1", choice: 2, scope: "chat" }),
+    );
+    expect(container.querySelectorAll(".qopt.armed, .qopt.chosen")).toHaveLength(1);
+    expect(answer!.classList.contains("chosen")).toBe(true);
+    expect(recommended!.querySelector(".rec")?.textContent).toBe("Recommended");
+  });
+
   it("ignores a number past the last option", () => {
     const { call, container } = bar();
     key("7");

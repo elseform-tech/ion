@@ -161,6 +161,7 @@ const { config } = c.loadUserConfig(f);
 c.saveUserConfig(f, { ...config, projects: config.projects.map((p) => ({ ...p, harness: "fake" })) });'
 # One chat per state: an edit, a question, a failure, a retry that works, one that gives up, a gated call.
 for s in edit asks fail flaky overloaded gated; do ion ask "$s" -p storefront --harness fake >/dev/null 2>&1 || true; done
+ion ask "long-choices for the storefront theme upgrade" -p storefront --harness fake >/dev/null 2>&1
 ion ask "hello" --harness fake >/dev/null 2>&1 # a plain chat, in default
 # Task 5, 2026-11-22: memory a chat wrote names the chat by its title ("edit · now" read oddly): a real title.
 ion ask "Pricing headline" -p storefront --harness fake >/dev/null 2>&1

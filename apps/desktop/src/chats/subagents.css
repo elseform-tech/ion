@@ -17,8 +17,7 @@
   font: 600 14px var(--body);
 }
 .worker-head small,
-.worker-meta,
-.worker-info dt {
+.worker-meta {
   color: var(--muted);
   font-size: 11.5px;
 }
@@ -28,33 +27,22 @@
   align-content: start;
   gap: 8px;
 }
-.worker-row {
-  border-radius: 8px;
-  background: var(--side);
+.worker-result {
   min-width: 0;
 }
-.worker-row summary {
-  list-style: none;
-  padding: 9px;
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+.worker-summary {
+  padding: 4px;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
 }
-.worker-row summary::-webkit-details-marker {
-  display: none;
-}
-.worker-row summary:hover {
-  background: var(--hover);
-  border-radius: 8px;
-}
-.worker-row summary b,
+.worker-summary b,
 .worker-meta {
   display: block;
   overflow-wrap: anywhere;
 }
-.worker-row summary b {
+.worker-summary b {
   font-size: 12.5px;
 }
 .worker-state {
@@ -70,58 +58,131 @@
   width: 13px;
   height: 13px;
 }
-.worker-state .lucide-chevron-down {
-  width: 12px;
-}
-.worker-row[open] .lucide-chevron-down {
-  transform: rotate(180deg);
-}
 .worker-done .lucide-circle-check {
   color: var(--good);
 }
 .worker-failed .lucide-circle-x {
   color: var(--bad);
 }
-.worker-info {
+.worker-conversation {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 5px 10px;
-  margin: 0;
-  padding: 9px 11px 11px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-}
-.worker-info dd {
-  margin: 0;
-  color: var(--ink);
+  gap: 10px;
+  padding: 8px 4px 4px;
   overflow-wrap: anywhere;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.worker-conversation p {
+  margin: 0;
   white-space: pre-wrap;
 }
-.worker-info dd:last-child {
-  font-variant-numeric: tabular-nums;
+.worker-conversation small,
+.worker-tool {
+  color: var(--muted);
+  font-size: 11.5px;
 }
-.worker-link {
-  display: inline-flex;
-  align-items: center;
+.worker-message {
   justify-self: start;
-  max-width: 100%;
-  gap: 6px;
-  padding: 5px 8px;
+  min-width: 0;
+  max-width: 90%;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 14px;
+  border-end-start-radius: 4px;
   background: var(--win);
-  color: var(--ink);
-  cursor: pointer;
+  padding: 7px 10px;
+}
+.worker-task {
+  justify-self: end;
+  border-end-start-radius: 14px;
+  border-end-end-radius: 4px;
+  background: var(--hover);
+}
+.worker-task b {
+  color: var(--muted);
+  font-size: 11px;
+}
+.worker-tool {
+  padding-inline: 4px;
+}
+.worker-message .md > :last-child {
+  margin-bottom: 0;
+}
+.worker-strip {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
   font-size: 12px;
-  text-align: left;
 }
-.worker-link:hover {
+.worker-avatars {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding: 4px;
+  isolation: isolate;
+}
+.worker-strip > .worker-avatars {
+  flex: 1;
+}
+.worker-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--win);
+  cursor: pointer;
+}
+.worker-avatar + .worker-avatar {
+  margin-inline-start: -6px;
+}
+.worker-avatar:hover,
+.worker-avatar:focus-visible,
+.worker-avatar[aria-pressed="true"] {
   border-color: var(--accent);
+  z-index: 1;
 }
-.worker-link span {
-  overflow-wrap: anywhere;
+.worker-avatar[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--accent);
 }
-.worker-link .worker-face {
-  width: 16px;
-  height: 16px;
+.worker-avatar .worker-face {
+  width: 24px;
+  height: 24px;
+}
+.worker-face[data-activity="starting"],
+.worker-face[data-activity="thinking"] {
+  animation: worker-think 1.8s steps(3, end) infinite;
+}
+.worker-face[data-activity="working"] {
+  animation: worker-work 1s steps(2, end) infinite;
+}
+.worker-face[data-celebrate] {
+  animation: worker-done 480ms steps(3, end) 1;
+}
+@keyframes worker-think {
+  50% {
+    opacity: 0.6;
+  }
+}
+@keyframes worker-work {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes worker-done {
+  40% {
+    transform: translateY(-4px);
+  }
+  70% {
+    transform: translateY(1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .worker-avatar .worker-face {
+    animation: none;
+  }
 }

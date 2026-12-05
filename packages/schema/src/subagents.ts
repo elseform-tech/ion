@@ -3,6 +3,7 @@ import { z } from "zod";
 export const SUBAGENT_TASK_MAX = 20_000;
 export const SUBAGENT_FINDINGS_MAX = 20_000;
 export const SUBAGENT_REASON_MAX = 2_000;
+export const SUBAGENT_TRANSCRIPT_MAX = 100;
 
 const id = z.string().min(1);
 
@@ -13,8 +14,13 @@ export const subagentUpdate = z.discriminatedUnion("phase", [
     name: z.string().min(1),
     task: z.string().min(1).max(SUBAGENT_TASK_MAX),
     harness: z.string().min(1),
+    requestedModel: z.string().min(1).max(200).optional(),
   }),
   z.strictObject({ id, phase: z.literal("model"), model: z.string().min(1) }),
+  z.strictObject({ id, phase: z.literal("tool"), name: z.string().min(1).max(120) }),
+  z.strictObject({ id, phase: z.literal("reply"), text: z.string().min(1).max(SUBAGENT_FINDINGS_MAX) }),
+  z.strictObject({ id, phase: z.literal("transcriptCapped") }),
+  z.strictObject({ id, phase: z.literal("activity"), activity: z.enum(["thinking", "working"]) }),
   z.strictObject({
     id,
     phase: z.literal("finished"),

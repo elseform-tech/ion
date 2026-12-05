@@ -392,7 +392,7 @@ function errorsGone(t: Timeline, runId: string): { t: Timeline; last: string | n
 function subagentUpdated(t: Timeline, _d: D, e: IonEvent): Timeline {
   const update = e.data as SubagentUpdate;
   const before = Object.hasOwn(t.subagents, update.id) ? t.subagents[update.id] : undefined;
-  const run = subagentRun(before, update, e);
+  const run = subagentRun(before, update, e, before?.avatar ?? Object.keys(t.subagents).length);
   if (!run || run === before) return t;
   const next = { ...t, subagents: { ...t.subagents, [run.id]: run } };
   return before

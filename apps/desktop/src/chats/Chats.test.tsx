@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { IonClient } from "@ion/client/browser";
 import { EV, type ChatInfo, type IonEvent } from "@ion/schema";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chats } from "./Chats.js";
 
@@ -65,14 +65,23 @@ describe("Chats", () => {
     expect(screen.queryByRole("complementary", { name: "Changes" })).toBeNull();
   });
 
-  it("opens the exact subagent result from chat and restores both after reopening", async () => {
+  // December 5: reviewers share one avatar strip and keep individual activity and results.
+  it("groups eight distinct avatars and opens the exact subagent result after reopening", async () => {
     const c = client([chat("a", "storefront"), chat("b", "storefront")]);
     const start = { phase: "started", name: "Reviewer", harness: "opencode" };
     const events = [
-      { ...start, id: "s1", task: "Review totals" },
-      { ...start, id: "s2", task: "Review refunds" },
+      { ...start, id: "s1", task: "Review totals", requestedModel: "configured-model" },
+      { ...start, id: "s2", task: "Review refunds", requestedModel: "old-model" },
+      { id: "s2", phase: "model", model: "reported-model" },
+      ...Array.from({ length: 6 }, (_, i) => ({ ...start, id: `s${i + 3}`, task: `Check case ${i + 3}` })),
+      { id: "s1", phase: "tool", name: "Grep" },
+      { id: "s2", phase: "tool", name: "Read" },
+      { id: "s2", phase: "reply", text: "I found the fixture." },
+      { id: "s2", phase: "reply", text: "A cent off" },
       { id: "s2", phase: "finished", status: "done", findings: "A cent off" },
       { id: "s1", phase: "finished", status: "failed", reason: "Time limit" },
+      { id: "s3", phase: "activity", activity: "thinking" },
+      { id: "s4", phase: "activity", activity: "working" },
     ];
     vi.mocked(c.subscribe).mockImplementation(async (filter, onEvent) => {
       if (filter.chatId === "a") {
@@ -94,20 +103,40 @@ describe("Chats", () => {
     });
     const load = (id: string) => <Chats client={c} openId={id} setOpenId={() => {}} />;
     const { rerender } = render(load("a"));
-    const links = await screen.findAllByRole("button", { name: "Open Reviewer" });
+    const strip = await screen.findByRole("group", { name: "Subagents in this run" });
+    const links = within(strip).getAllByRole("button", { name: /^Open Reviewer/ });
+    expect(links).toHaveLength(8);
+    expect(new Set(links.map((b) => b.querySelector("rect")?.getAttribute("fill"))).size).toBe(8);
+    expect(
+      new Set(links.map((b) => [...b.querySelectorAll("rect")].map((r) => r.getAttribute("width")).join(",")))
+        .size,
+    ).toBe(8);
+    expect(links[1]?.querySelector("svg")?.getAttribute("data-activity")).toBe("done");
+    expect(links[2]?.querySelector("svg")?.getAttribute("data-activity")).toBe("thinking");
+    expect(links[3]?.querySelector("svg")?.getAttribute("data-activity")).toBe("working");
     fireEvent.click(links[1]!);
     expect(screen.getByRole("tab", { name: "Subagents" }).getAttribute("aria-selected")).toBe("true");
-    const result = screen.getByText("A cent off").closest("details");
-    expect(result?.open).toBe(true);
-    expect(result?.querySelector("summary")).toBe(document.activeElement);
-    expect(screen.getByText("Time limit").closest("details")?.open).toBe(false);
+    const panel = screen.getByRole("tabpanel", { name: "Subagents" });
+    const avatars = within(panel).getByRole("group", { name: "Choose subagent" });
+    const selected = within(avatars).getByRole("button", { pressed: true });
+    expect(selected).toBe(document.activeElement);
+    expect(within(panel).getByText("A cent off")).toBeTruthy();
+    expect(within(panel).getByText("Review refunds")).toBeTruthy();
+    expect(within(panel).getByText(/reported-model/)).toBeTruthy();
+    expect(within(panel).queryByText(/old-model/)).toBeNull();
+    expect(within(panel).getByText("Tool · Read")).toBeTruthy();
+    expect(within(panel).getByText("I found the fixture.")).toBeTruthy();
+    expect(within(panel).queryByText("Tool · Grep")).toBeNull();
+    expect(within(panel).queryByText("Time limit")).toBeNull();
 
     rerender(load("b"));
     await waitFor(() => expect(screen.queryByText("A cent off")).toBeNull());
     rerender(load("a"));
-    fireEvent.click((await screen.findAllByRole("button", { name: "Open Reviewer" }))[0]!);
-    expect(screen.getByText("Time limit").closest("details")?.open).toBe(true);
-    expect(screen.getByText("A cent off").closest("details")?.open).toBe(false);
+    const reopened = await screen.findByRole("group", { name: "Subagents in this run" });
+    fireEvent.click(within(reopened).getAllByRole("button", { name: /^Open Reviewer/ })[0]!);
+    expect(screen.getByText("Time limit")).toBeTruthy();
+    expect(screen.getByText(/Requested configured-model/)).toBeTruthy();
+    expect(screen.queryByText("A cent off")).toBeNull();
   });
 
   // Commit review, 2026-11-29: a project's Always can be taken back from any chat in it, a new one with no worktree

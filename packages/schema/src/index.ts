@@ -19,5 +19,6 @@ export {
   SUBAGENT_TASK_MAX,
   SUBAGENT_FINDINGS_MAX,
   SUBAGENT_REASON_MAX,
+  SUBAGENT_TRANSCRIPT_MAX,
   type SubagentUpdate,
 } from "./subagents.js";

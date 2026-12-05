@@ -1,15 +1,26 @@
 import { ApiCallError, type IonClient } from "@ion/client/browser";
+import { isTauri } from "@tauri-apps/api/core";
 import type { FileDiff } from "@ion/schema";
-import { Bot, Cpu, Eye, File as FileIcon, FolderOpen, FolderTree, GitCompare } from "@ion/design-system";
+import {
+  Bot,
+  Cpu,
+  Eye,
+  File as FileIcon,
+  FolderOpen,
+  FolderTree,
+  GitCompare,
+  SquareTerminal,
+} from "@ion/design-system";
 import { Allowed, type AllowedLines } from "./Allowed.js";
 import { InChat, useArtifacts } from "./Artifacts.js";
 import { Preview, Tasks } from "./Preview.js";
-import { Fragment, memo, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, memo, Suspense, useEffect, useRef, useState } from "react";
 import { diffLines, fileMark, treeOf } from "./diffLines.js";
 import { Resizer } from "./Resizer.js";
 import { Subagents, type SubagentPanel } from "./Subagents.js";
 
 const SETTLE_MS = 500;
+const TerminalPanel = lazy(async () => ({ default: (await import("./TerminalPanel.js")).TerminalPanel }));
 
 /** A chat's changes as read: null until the first read. */
 export type Changes = {
@@ -86,7 +97,7 @@ function Tree({ files, onPick }: { files: FileDiff[]; onPick?: (path: string) =>
   );
 }
 
-type Tab = "diff" | "files" | "preview" | "tasks" | "subagents";
+type Tab = "diff" | "files" | "preview" | "tasks" | "subagents" | "terminal";
 
 /** The lab's .ttabs: Changes and Files; with a chat, also Preview and Tasks (what's running, with PIDs). */
 function Tabs(p: { tab: Tab; onTab: (t: Tab) => void; live: boolean; subagents: boolean }) {
@@ -111,6 +122,7 @@ function Tabs(p: { tab: Tab; onTab: (t: Tab) => void; live: boolean; subagents: 
       {live && one("preview", "Preview", Eye)}
       {live && one("tasks", "Tasks", Cpu)}
       {subagents && one("subagents", "Subagents", Bot)}
+      {live && isTauri() && one("terminal", "Terminal", SquareTerminal)}
     </div>
   );
 }
@@ -252,6 +264,7 @@ export function ToolsPanel({ focus, subagents, ...props }: PanelProps) {
   const startsAtSubagents = subagentFocus || (subagents?.workers.length && !props.client);
   const [tab, setTab] = useState<Tab>(() => (startsAtSubagents ? "subagents" : "diff"));
   const [pick, setPick] = useState<string | null>(null);
+  const [terminalOpen, setTerminalOpen] = useState(false);
   useFocus(focus, props.diff !== null, setTab);
   useEffect(() => {
     if (subagentFocus) setTab("subagents");
@@ -260,19 +273,35 @@ export function ToolsPanel({ focus, subagents, ...props }: PanelProps) {
     setPick(path);
     setTab("preview");
   };
+  const selectTab = (next: Tab) => {
+    if (next === "terminal") setTerminalOpen(true);
+    setTab(next);
+  };
   return (
     <aside className="tools" aria-label="Changes">
       <Resizer name="--tools-w" label="Panel width" initial={400} min={300} max={760} edge="left" />
       <Tabs
         tab={tab}
-        onTab={setTab}
+        onTab={selectTab}
         live={Boolean(props.client && props.chatId)}
         subagents={Boolean(subagents)}
       />
-      <div className="panel">
+      <div className="panel" hidden={tab === "terminal"}>
         <PanelBody {...props} tab={tab} pick={pick} onPick={open} />
         {subagents && tab === "subagents" && <Subagents {...subagents} />}
       </div>
+      <ChatTerminal chatId={props.chatId} started={terminalOpen} visible={tab === "terminal"} />
     </aside>
+  );
+}
+
+function ChatTerminal(p: { chatId: string | undefined; started: boolean; visible: boolean }) {
+  if (!p.chatId || !p.started) return null;
+  return (
+    <div className="panel terminal-panel" hidden={!p.visible}>
+      <Suspense fallback={<div role="status">Starting Terminal…</div>}>
+        <TerminalPanel key={p.chatId} chatId={p.chatId} />
+      </Suspense>
+    </div>
   );
 }
