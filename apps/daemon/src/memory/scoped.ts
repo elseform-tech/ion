@@ -43,7 +43,8 @@ const NONE = "No such memory";
 const CHAT_WRITES = "A chat writes this project's files and your preferences only";
 const ONLY_YOU_CLOSE = "Only you close a to-do";
 const ONLY_YOU_SHARE = "Only the user shares a file with chats";
-const SUGGEST_IT = "That file is shared with chats; suggest the change instead";
+const SUGGEST_IT =
+  "The shared memory is unchanged. Save a separate suggestion for the user to review and keep.";
 type TodoFields = { type: MemoryType; status?: "open" | "done"; due?: string };
 const NEW_NEEDS = "A new memory needs a name, a description, a type and a text";
 const YOURS_OFF = "The user's own memory is off";

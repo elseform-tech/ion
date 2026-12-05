@@ -80,8 +80,8 @@ const DAY_MS = 86_400_000;
 export const runsView: View & {
   rows(db: Db): RunRow[];
   stats(db: Db, chatIds: string[], now: Date): RunStats;
-  /** Some chats' runs that started at or after `since` (ISO), newest first. */
-  since(db: Db, chatIds: string[], since: string): RunSince[];
+  /** Some chats' recent runs, newest first. Activity also shows attempts that ended before startup. */
+  since(db: Db, chatIds: string[], since: string, includeUnstarted?: boolean): RunSince[];
 } = {
   name: "runs",
   // 3: each run's last error (Plan 26 Task 3: a failure's reason reaches ions).
@@ -121,13 +121,14 @@ export const runsView: View & {
       perDay,
     };
   },
-  since(db, chatIds, since) {
+  since(db, chatIds, since, includeUnstarted = false) {
     if (!chatIds.length) return [];
     const marks = chatIds.map(() => "?").join(",");
+    const at = includeUnstarted ? "coalesce(started_at, finished_at)" : "started_at";
     return db
       .prepare(
-        `SELECT run_id AS runId, chat_id AS chatId, status, cost, started_at AS startedAt FROM view_runs
-         WHERE chat_id IN (${marks}) AND started_at >= ? ORDER BY started_at DESC, rowid DESC`,
+        `SELECT run_id AS runId, chat_id AS chatId, status, cost, ${at} AS startedAt FROM view_runs
+         WHERE chat_id IN (${marks}) AND ${at} >= ? ORDER BY startedAt DESC, rowid DESC`,
       )
       .all(...chatIds, since) as RunSince[];
   },

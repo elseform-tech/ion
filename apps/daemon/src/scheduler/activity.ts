@@ -92,7 +92,7 @@ function recent(d: Deps, projects: ProjectEntry[], since: Date): RecentRun[] {
   const chats = new Map(threads.map((c) => [c.chatId, c]));
   const byRoutine = routinesView.threads(d.db);
   const names = new Map(projects.map((p) => [p.id, ionName(p)]));
-  return runsView.since(d.db, [...chats.keys()], since.toISOString()).map((r) => {
+  return runsView.since(d.db, [...chats.keys()], since.toISOString(), true).map((r) => {
     const chat = chats.get(r.chatId)!;
     const projectId = chat.projectId ?? "";
     return {

@@ -540,7 +540,11 @@ describe("memory tools", () => {
   it("an ion suggests a change to a file chats see, and never makes it", async () => {
     const SHARED = {
       isError: true,
-      content: [{ text: "That file is shared with chats; suggest the change instead" }],
+      content: [
+        {
+          text: "The shared memory is unchanged. Save a separate suggestion for the user to review and keep.",
+        },
+      ],
     };
     for (const id of ["shop", "chief"]) {
       const s = await ion(id);
@@ -584,7 +588,11 @@ describe("memory tools", () => {
   it("an ion can't forget a file chats see, only its suggestions and ions-only files", async () => {
     const SHARED = {
       isError: true,
-      content: [{ text: "That file is shared with chats; suggest the change instead" }],
+      content: [
+        {
+          text: "The shared memory is unchanged. Save a separate suggestion for the user to review and keep.",
+        },
+      ],
     };
     const s = await ion("shop");
     const forget = async (name: string) =>
