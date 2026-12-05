@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, realpathSync, type Stats } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync, rmdirSync, type Stats } from "node:fs";
 import { dirname, join } from "node:path";
 import { UserError } from "../api/errors.js";
-import { git } from "./git.js";
+import { git, gitUsesBubblewrap } from "./git.js";
 import { NOT_OURS, readAt } from "./trusted.js";
 
 export type Worktree = { path: string; branch: string };
@@ -62,10 +62,15 @@ async function makeWorktree(repo: string, path: string, branch: string): Promise
   const args = (await branchExists(repo, branch))
     ? ["worktree", "add", "--no-checkout", path, branch]
     : ["worktree", "add", "--no-checkout", "-b", branch, path, "HEAD"];
-  const r = await git(args, repo, { writes: path });
-  if (r.code !== 0) throw new Error(`Couldn't create the chat's worktree: ${firstLine(r.stderr)}`);
-  const made = statOf(path);
-  if (!made || !ownRoot(path, made)) throw new UserError(NOT_OURS);
+  const { stat, created } = reserveRoot(path);
+  try {
+    const r = await git(args, repo, { writes: path });
+    if (r.code !== 0) throw new Error(`Couldn't create the chat's worktree: ${firstLine(r.stderr)}`);
+  } catch (error) {
+    if (created) releaseRoot(path, stat);
+    throw error;
+  }
+  unchanged(path, stat);
   const read = await readAt(repo, path);
   const env = {
     ...{ GIT_DIR: read.gitDir, GIT_COMMON_DIR: read.commonDir, GIT_WORK_TREE: read.workTree },
@@ -77,7 +82,30 @@ async function makeWorktree(repo: string, path: string, branch: string): Promise
     env,
   });
   if (out.code !== 0) throw new Error(`Couldn't create the chat's worktree: ${firstLine(out.stderr)}`);
-  unchanged(path, made);
+  unchanged(path, stat);
+}
+
+/** Bubblewrap must bind an existing host directory before Git can write the new worktree into it. */
+function reserveRoot(path: string): { stat: Stats; created: boolean } {
+  const parent = dirname(path);
+  if (!ownRoot(parent, lstatSync(parent))) throw new UserError(NOT_OURS);
+  const created = !lstatSync(path, { throwIfNoEntry: false });
+  if (created) mkdirSync(path, { mode: 0o700 });
+  const stat = lstatSync(path);
+  if (!ownRoot(path, stat)) throw new UserError(NOT_OURS);
+  return { stat, created };
+}
+
+/** A failed add may clean up itself or leave files. Only remove our empty reservation. */
+function releaseRoot(path: string, stat: Stats): boolean {
+  try {
+    unchanged(path, stat);
+    rmdirSync(path);
+    return true;
+  } catch {
+    // Preserve the Git failure and leave any populated or replaced directory alone.
+    return false;
+  }
 }
 
 /**
@@ -103,10 +131,15 @@ async function rootFor(dataDir: string, chatId: string): Promise<string> {
  * real path, given back. Refused otherwise.
  */
 export function stillOurs(dataDir: string, chatId: string, path: string): string {
+  ownedRoot(dataDir, chatId, path);
+  return path;
+}
+
+function ownedRoot(dataDir: string, chatId: string, path: string): Stats {
   const st = statOf(path);
   const want = join(realpathSync.native(join(dataDir, "worktrees")), chatId);
   if (!st || path !== want || !ownRoot(path, st)) throw new UserError(NOT_OURS);
-  return path;
+  return st;
 }
 
 /** A real folder at its own real path: never a link. */
@@ -134,18 +167,33 @@ function statOf(path: string): Stats | null {
   }
 }
 
+/**
+ * Bubblewrap's writable bind cannot delete its own root. When Git left an unregistered, empty root, remove
+ * only the same directory entry we checked, without asking Git to write its parent. Also works on retry.
+ */
+async function removeEmptyMountRoot(repo: string, path: string, stat: Stats): Promise<boolean> {
+  const list = await git(["worktree", "list", "--porcelain", "-z"], repo, { sees: dirname(path) });
+  return list.code === 0 && !list.stdout.split("\0").includes(`worktree ${path}`) && releaseRoot(path, stat);
+}
+
 /** Removes the worktree folder; the branch (and its commits) stay. Already gone is fine; failing is an error. */
-export async function removeWorktree(repo: string, path: string): Promise<void> {
+export async function removeWorktree(
+  repo: string,
+  path: string,
+  owner?: { dataDir: string; chatId: string },
+): Promise<void> {
   const sees = dirname(path);
   if (!existsSync(path)) {
     await git(["worktree", "prune"], repo, { sees });
     return;
   }
+  const stat = gitUsesBubblewrap() && owner ? ownedRoot(owner.dataDir, owner.chatId, path) : null;
   const r = await git([...NO_SUBMODULES, "worktree", "remove", "--force", path], repo, {
     writes: path,
     sees,
   });
+  const removed = r.code === 0 || (stat && (await removeEmptyMountRoot(repo, path, stat)));
   await git(["worktree", "prune"], repo, { sees });
-  if (r.code !== 0 || existsSync(path))
-    throw new Error(`Couldn't remove the chat's worktree: ${r.stderr.trim().split("\n")[0] || path}`);
+  if (!removed || existsSync(path))
+    throw new Error(`Couldn't remove the chat's worktree: ${firstLine(r.stderr) || path}`);
 }
