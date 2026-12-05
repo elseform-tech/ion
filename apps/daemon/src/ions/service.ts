@@ -81,11 +81,6 @@ export class Ions {
   private chiefAnswering: Promise<void> = Promise.resolve();
   /** Threads each turn started (or is starting), for PER_TURN. */
   private readonly perTurn = new Map<string, number>();
-  /**
-   * Each message of yours, by its event id, with the ion's own reply to it (the reply's event id): the only line that
-   * can be an offer you accept (security review, 2026-11-28: by position, a report could stand in for it).
-   */
-  private readonly replies = new Map<string, string>();
   /** Outcomes already reported ("<chat>:<run>"): each is reported once. */
   private readonly reported = new Set<string>();
   /** ion is stopping: nothing more is said. */
@@ -170,21 +165,12 @@ export class Ions {
   async message(ionId: string, text: string, picks: ThreadPicks = {}): Promise<void> {
     if (!this.knows(ionId)) throw new UserError(`Unknown ion: ${ionId}`);
     const heardId = this.heard(ionId, text, picks);
-    const answering = this.answer(ionId, text, heardId, picks).then((replyId) =>
-      this.replied(heardId, replyId),
-    );
+    const answering = this.answer(ionId, text, heardId, picks);
     if (ionId === "chief") this.chiefAnswering = answering;
     await answering;
   }
 
-  /** The ion's line answering your message, by your message (only the latest are kept: an offer is answered soon). */
-  private replied(heardId: string, replyId: string | null): void {
-    if (!replyId) return;
-    this.replies.set(heardId, replyId);
-    if (this.replies.size > 200) this.replies.delete(this.replies.keys().next().value!);
-  }
-
-  /** Your message to an ion, answered: the ion's reply line (its event id), or null when it said none of its own. */
+  /** Your message to an ion, answered and tied to the original message in the event store. */
   private async answer(ionId: string, text: string, heardId: string, picks: ThreadPicks = {}) {
     try {
       // What you picked is said to the ion in ion's words; the judge reads only yours.
@@ -195,10 +181,9 @@ export class Ions {
           ? await this.d.turns.turn(ionId, message, { request: text, routineProject: picks.routineProject })
           : await this.d.turns.turn(ionId, message);
       // It records the message it answers: ion's summary tells its replies from its other lines (Task 4 scan).
-      return this.say(ionId, reply, threadsCard(threads), { turnId, answers: heardId });
+      this.say(ionId, reply, threadsCard(threads), { turnId, answers: heardId });
     } catch (e) {
       this.say(ionId, e instanceof UserError ? e.message : NO_AGENT);
-      return null;
     } finally {
       this.ended(ionId);
     }
@@ -268,7 +253,8 @@ export class Ions {
     if (turn.ionId !== projectId) return { why: "Ask the owning project ion to continue this chat" };
     if (!chatsView.isProjectWorker(this.d.db, chatId, projectId))
       return { why: "That worker chat is unavailable here" };
-    if (!tracesTo(brief, [turn.request])) return { why: "Check with the user before continuing that work" };
+    if (!tracesTo(brief, this.userSaid(turn.ionId, turn.request, false)))
+      return { why: "Check with the user before continuing that work" };
     const worker = workerAgent(this.d, chatId);
     if ("why" in worker) return worker;
     try {
@@ -295,15 +281,18 @@ export class Ions {
    * when this one accepts it (a "yes" to what it offered). Never a thread's report, chief's brief line, chat output,
    * tool results or file and memory text: only the ion's first line after a message of the user's can be an offer.
    */
-  private userSaid(ionId: string, request: string): string[] {
+  private userSaid(ionId: string, request: string, includeEarlier = true): string[] {
     const events = this.d.store.read({ chatId: `ion:${ionId}` });
     const text = (e: { data: unknown }) => String((e.data as { text?: unknown }).text ?? "");
     const heard = events.filter((e) => e.type === EV.ionHeard);
-    const said = [request, ...heard.slice(-USER_SAID).map(text)];
+    const said = includeEarlier ? [request, ...heard.slice(-USER_SAID).map(text)] : [request];
     const [before, last] = [heard.at(-2), heard.at(-1)];
     if (!before || !last || text(last) !== request || !ACCEPTS.test(request.trim())) return said;
-    const offerId = this.replies.get(before.id);
-    const offer = events.find((e) => e.id === offerId && !(e.data as { card?: unknown }).card);
+    const offer = events.find((e) => {
+      if (e.type !== EV.ionSaid || e.origin !== "daemon") return false;
+      const data = e.data as { answers?: string; card?: unknown };
+      return data.answers === before.id && !data.card;
+    });
     return offer ? [...said, text(offer)] : said;
   }
 

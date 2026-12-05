@@ -438,6 +438,56 @@ describe("a thread an ion starts", () => {
     },
   );
 
+  // December 5 review of #117: accepting a specific offer must authorize the same continuation.
+  it("continues after the user accepts a saved project ion offer", async () => {
+    seedWorker("storefront", true);
+    const i = ions();
+    const brief = "Adjust checkout shipping to four dollars";
+    turn.mockResolvedValueOnce({
+      reply: `Shall I continue the worker to ${brief}?`,
+      threads: [],
+      turnId: "offer",
+    });
+    await i.message("storefront", "What's next?");
+    heard("storefront", "yes");
+    expect(
+      await ions().startThread(
+        "storefront",
+        brief,
+        {
+          ionId: "storefront",
+          request: "yes",
+          turnId: "followup",
+        },
+        { chatId: "worker" },
+      ),
+    ).toEqual({ chatId: "worker" });
+    expect(ask).toHaveBeenCalledWith(
+      { chatId: "worker", harness: "fake", text: brief, access: "auto" },
+      { by: "ion", request: "yes" },
+    );
+  });
+
+  it("does not take an older request as authority to continue a worker", async () => {
+    seedWorker("storefront", true);
+    const brief = "Adjust checkout shipping to four dollars";
+    heard("storefront", brief);
+    heard("storefront", "What's the status?");
+    expect(
+      await ions().startThread(
+        "storefront",
+        brief,
+        {
+          ionId: "storefront",
+          request: "What's the status?",
+          turnId: "followup",
+        },
+        { chatId: "worker" },
+      ),
+    ).toHaveProperty("why");
+    expect(ask).not.toHaveBeenCalled();
+  });
+
   it("does not continue a worker with an unanswered question", async () => {
     seedWorker("storefront", true);
     store.append({
