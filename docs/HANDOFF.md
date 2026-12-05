@@ -1,7 +1,7 @@
 # ion cloud handoff
 
-Read [AGENTS.md](../AGENTS.md) first. This branch starts from `main` at `422d405f` (PR #95) and adds the
-workspace sketches and backlog. Pick up the first item under [Workspace backlog](#workspace-backlog).
+Read [AGENTS.md](../AGENTS.md) first. Start from the latest `main` and check open PRs before picking up an
+item from the [workspace backlog](#workspace-backlog). Each PR records its build, evidence and remaining checks.
 
 - [Walkthrough index](design/walkthrough.md) points to checked-in screenshots, verification notes, and the scripted tour.
 - [Design Lab index](design/README.md) points to the runnable lab and its key screens, including the workspace scenario.
@@ -9,10 +9,16 @@ workspace sketches and backlog. Pick up the first item under [Workspace backlog]
 
 ## State of main
 
-Merged since Plan 24 (newest first):
+Selected changes merged since Plan 24:
 
 | PR | What |
 |---|---|
+| #105 | Native terminal inside the chat workspace. |
+| #112, #113, #114 | Update indicator, model picker positioning, and startup retry test. |
+| #100 | Long question trade-offs and distinct recommended and selected states. |
+| #104 | Live quota routing and restart-safe approval scope acceptance. |
+| #99, #109 | Plugin command checks and toolchain verification. |
+| #97 | Workspace sketches for subagents and background tasks. |
 | #95 | Packaged desktop app, signed update flow, startup retry, and daemon handoff during updates. |
 | #94 | Timed reminders and scheduled project work for ion chief and project ions. |
 | #92 | Walkthrough and Design Lab evidence checked in CI. |
@@ -52,22 +58,15 @@ Docs that describe what's built: `docs/research/` (`sandbox-denials.md`, `ion-ev
 2. **Background task status.** Extend the existing Tasks tab to show which worktree processes are running and
    which have exited. Keep the port and Stop controls for running processes. Show exit codes and recent output
    when ion captures them. Verify with a dev server and a one-off test command running side by side.
-3. **Workspace terminal.** Start with Open Terminal Here from the workspace. It opens the chat's worktree.
-   Add an embedded shell as a follow-up if it is useful to keep it beside the chat. Define what opening,
-   closing, and stopping a shell session does before building that follow-up.
 
 ### Other open work
 
-- **Plan 25 · Live usage.** Quota reads and model-aware delegation shipped in #89. Model retirement recovery
-  followed in #90. Verify stale and exhausted quota behavior, measure controlled quota changes, and check
-  that an approved edit keeps its scope through Auto and a daemon restart. See the [acceptance notes](research/live-usage.md#native-acceptance-check).
+- **Plan 25 · Live usage.** See the [acceptance notes](research/live-usage.md#native-acceptance-check) and
+  [verification from #104](design/evidence/plan-25-quota-acceptance/walkthrough.md) for results and remaining checks.
 - **Plan 28 · Routines.** Reminders and scheduled project work shipped in #94. Undo, event triggers, and
   scheduled reports remain. See [Routines](routines.md).
 - **Plan 27 · Reviewer evals.** Add subtler seeded cases and clean diffs so the benchmark can measure misses
   as well as false alarms. See [Reviewer evals](research/review-subagents.md).
-- **Question choices.** Verify that long trade-offs stay readable in a 900 × 700 window.
-- **Plugin commands.** Run a small fixture to check which plugin commands reach worker chats on each harness.
-- **Toolchain.** Major TypeScript, ESLint, and Node type upgrades remain separate maintenance work.
 
 ## How the user works (standing rules)
 

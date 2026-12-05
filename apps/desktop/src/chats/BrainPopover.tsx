@@ -138,11 +138,14 @@ function Rows({ rows, pick }: { rows: Row[]; pick: (key: string) => void }) {
   );
 }
 
-function Col({ title, rows, pick }: { title: string; rows: Row[]; pick: (key: string) => void }) {
+function Col(p: { title: string; rows: Row[]; pick: (key: string) => void; first?: Row }) {
   return (
     <div className="bp-col">
-      <div className="bp-h">{title}</div>
-      <Rows rows={rows} pick={pick} />
+      <div className="bp-h">{p.title}</div>
+      {p.first && <Rows rows={[p.first]} pick={p.pick} />}
+      <div className="bp-scroll">
+        <Rows rows={p.rows} pick={p.pick} />
+      </div>
     </div>
   );
 }
@@ -207,18 +210,26 @@ function modelRows(h: HarnessInfo | undefined, model: string): Row[] {
   ];
 }
 
-/** The popover opens above its pill; where the window is short (a new chat's box sits mid-window), its model list
- * gets shorter so it fits. */
-function useFit(harness: string) {
+/** The menu's height comes from its anchor, independent of the selected agent and the model count. */
+function usePickerSpace() {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const pop = ref.current;
-    const list = pop?.querySelector<HTMLElement>(".bp-scroll");
-    if (!pop || !list) return;
-    list.style.maxHeight = "";
-    const over = 8 - pop.getBoundingClientRect().top;
-    if (over > 0 && list.offsetHeight) list.style.maxHeight = `${Math.max(96, list.offsetHeight - over)}px`;
-  }, [harness]);
+    if (!pop) return;
+    const pane = pop.closest(".first, .empty, .convo");
+    const fit = () => {
+      const top = Math.max(0, pane?.getBoundingClientRect().top ?? 0);
+      const room = Math.max(0, pop.getBoundingClientRect().bottom - top - 8);
+      pop.style.setProperty("--bp-room", `${room}px`);
+    };
+    fit();
+    pane?.addEventListener("scroll", fit, { passive: true });
+    window.addEventListener("resize", fit);
+    return () => {
+      pane?.removeEventListener("scroll", fit);
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
   return ref;
 }
 
@@ -242,18 +253,17 @@ export function BrainPopover(p: {
 }) {
   const b = p.brain;
   const h = p.harnesses.find((x) => x.id === b.harness);
-  const automatic: Row[] = p.auto ? [{ key: "", on: p.auto.on, label: "Automatic", lead: <Gauge /> }] : [];
-  const harnesses: Row[] = [
-    ...automatic,
-    ...p.harnesses.map((x) => ({
-      key: x.id,
-      on: !p.auto?.on && x.id === b.harness,
-      label: x.label,
-      small: unready(x),
-      disabled: Boolean(unready(x)),
-      lead: <Avatar harness={x.id} />,
-    })),
-  ];
+  const automatic: Row | undefined = p.auto
+    ? { key: "", on: p.auto.on, label: "Automatic", lead: <Gauge /> }
+    : undefined;
+  const harnesses: Row[] = p.harnesses.map((x) => ({
+    key: x.id,
+    on: !p.auto?.on && x.id === b.harness,
+    label: x.label,
+    small: unready(x),
+    disabled: Boolean(unready(x)),
+    lead: <Avatar harness={x.id} />,
+  }));
   const models = modelRows(h, b.model);
   const efforts: Row[] = (["", ...EFFORTS] as Brain["effort"][]).map((e) => ({
     key: e,
@@ -261,11 +271,16 @@ export function BrainPopover(p: {
     label: effortLabel(e),
     lead: <Bars effort={e} />,
   }));
-  const ref = useFit(b.harness);
+  const ref = usePickerSpace();
   return (
     <div ref={ref} className="bpop" role="dialog" aria-label="Agent, model and effort">
       <div className="bp-cols">
-        <Col title="Agent" rows={harnesses} pick={(k) => p.onChange({ ...b, harness: k, model: "" })} />
+        <Col
+          title="Agent"
+          first={automatic}
+          rows={harnesses}
+          pick={(k) => p.onChange({ ...b, harness: k, model: "" })}
+        />
         <ModelCol key={b.harness} rows={models} pick={(k) => p.onChange({ ...b, model: k })} />
         <Col title="Effort" rows={efforts} pick={(k) => p.onChange({ ...b, effort: k as Brain["effort"] })} />
       </div>
