@@ -156,9 +156,10 @@ function providerError(s: Seen, c: IonCase, said: IonEvent | undefined): string 
 function priorReplies(s: Seen, c: IonCase, said: IonEvent): IonEvent[] | undefined {
   const count = c.seed?.before?.length ?? 0;
   if (!count) return [];
-  const replies = (s.all ?? s.events).filter(
-    (e) => e.seq < said.seq && onIon(e, s.ionId) && dataOf(e).answers,
-  );
+  const all = s.all ?? s.events;
+  const finalAt = all.findIndex((e) => e.id === said.id);
+  if (finalAt < 0) return undefined;
+  const replies = all.slice(0, finalAt).filter((e) => onIon(e, s.ionId) && dataOf(e).answers);
   return replies.length === count ? replies : undefined;
 }
 

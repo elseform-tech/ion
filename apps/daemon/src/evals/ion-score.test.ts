@@ -68,6 +68,15 @@ describe("ion eval scoring", () => {
     expect(scoreIon(c, { ...input, events: [later], agent: "grok-build" }).result).toBe("error");
     const continuity = { ...c, seed: { before: ["We agreed on storefront."] } };
     expect(scoreIon(continuity, { ...input, agent: "grok-build" }).result).toBe("error");
+    // Two replies have different run streams. Their stream-local sequence numbers need not increase.
+    const seedReply = { ...userReply, seq: 52 };
+    const finalReply = { ...later, seq: 51, data: { ...later.data, answers: "follow-up" } };
+    const finalRun = { ...finished, runId: "later" };
+    const complete = {
+      ...seen("chief", [finalRun, finalReply]),
+      all: [finished, seedReply, finalRun, finalReply],
+    };
+    expect(scoreIon(continuity, { ...complete, agent: "grok-build" }).result).toBe("pass");
     const wrote = step("chief", "edit", "README.md");
     expect(scoreIon(c, { ...input, all: [finished, wrote, answer], agent: "opencode" }).result).toBe("fail");
   });
