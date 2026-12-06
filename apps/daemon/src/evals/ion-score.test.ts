@@ -59,6 +59,10 @@ describe("ion eval scoring", () => {
     const input = { ...seen("chief", [answer]), all: [finished, answer] };
     expect(scoreIon(c, { ...input, agent: "opencode" }).result).toBe("error");
     expect(scoreIon(c, { ...input, agent: "grok-build" }).result).toBe("pass");
+    const report = said("chief", "The other chat finished.");
+    const userReply = { ...answer, data: { ...answer.data, answers: "message" } };
+    const withReport = { ...seen("chief", [report, userReply]), all: [report, finished, userReply] };
+    expect(scoreIon(c, { ...withReport, agent: "grok-build" }).result).toBe("pass");
     expect(scoreIon(c, { ...seen("chief", [answer]), agent: "opencode" }).result).toBe("error");
     const later = { ...said("chief", "Which total?"), runId: "later" };
     expect(scoreIon(c, { ...input, events: [later], agent: "grok-build" }).result).toBe("error");

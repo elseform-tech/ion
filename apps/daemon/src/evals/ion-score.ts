@@ -112,7 +112,9 @@ const onIon = (e: IonEvent, ionId: string) => e.type === EV.ionSaid && e.chatId 
 
 function replyOf(s: Seen, c: IonCase): { reply: string; said: IonEvent | undefined } {
   const mine = c.expect.followUp ? [] : s.events.filter((e) => onIon(e, s.ionId));
-  const said = c.expect.followUp ? followUpReport(s.events, s.ionId) : mine.find((e) => !isQuestionCard(e));
+  const said = c.expect.followUp
+    ? followUpReport(s.events, s.ionId)
+    : (mine.find((e) => dataOf(e).answers && !isQuestionCard(e)) ?? mine.find((e) => !isQuestionCard(e)));
   const cards = mine.filter(isQuestionCard).map((e) => String(dataOf(e).text ?? ""));
   const reply = [...cards, said ? String(dataOf(said).text ?? "") : ""].filter(Boolean).join("\n");
   return { reply, said };
