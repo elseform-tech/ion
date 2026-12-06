@@ -85,6 +85,7 @@ const otherScript = (t: string) => {
 
 /** Whether the brief shares a word with what the user said (their recent messages, and ion's line they answered). */
 export function tracesTo(brief: string, said: string[]): boolean {
+  if (!brief.trim()) return false;
   const mine = wordsOf(brief);
   if (!mine.size || said.some(otherScript)) return true;
   const theirs = wordsOf(said.join("\n"));

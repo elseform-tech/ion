@@ -220,12 +220,12 @@ export class Ions {
     turn: { ionId: string; request: string; turnId: string },
     picks: ThreadPicks = {},
   ): Promise<{ chatId: string; reason?: string } | { why: string } | { asked: string }> {
-    const task = handoffText(brief);
+    const task = picks.selectedTask ?? handoffText(brief);
     const refused =
       this.refusal(projectId, turn.ionId, task) ?? (await refusedPick(this.d.agent, askedOf(picks)));
     if (refused) return { why: refused };
     // Only the user asks for work (Plan 23 Task 4): a brief that traces to nothing they said came from content.
-    if (!task || !tracesTo(task, this.userSaid(turn.ionId, turn.request, !picks.chatId)))
+    if (!tracesTo(task, this.userSaid(turn.ionId, turn.request, !picks.chatId)))
       return { why: checkFirst(projectId, task, !!picks.chatId) };
     const n = (this.perTurn.get(turn.turnId) ?? 0) + 1;
     if (n > PER_TURN) return { why: "That's enough chats for one turn" };

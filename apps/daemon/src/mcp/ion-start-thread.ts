@@ -21,6 +21,8 @@ export type ThreadPicks = {
   harness?: string;
   model?: string;
   effort?: EffortLevel;
+  /** The daemon's excerpt of the user's task, without worker guidance or surrounding context. */
+  selectedTask?: string;
 };
 
 /** Starts a thread in a project for an ion's turn: its chat, or why it couldn't. */
@@ -38,7 +40,7 @@ const workerBrief = z
   .max(MAX_BRIEF)
   .optional()
   .describe(
-    "Only for a task split across chats on one line or approved earlier work. For a complete direct task, use requestLines instead. Quote thresholds, comparisons, and limits verbatim. Give one observable check and leave test and file discovery to the worker. Keep the brief to the assigned task, known constraints, and prerequisites. Leave API design and unspecified checks to the worker.",
+    "For earlier approved work or when the exact task cannot be selected. Use requestPart for tasks on one line and requestLines for complete lines. Quote thresholds, comparisons, and limits verbatim. Give one observable check and leave test and file discovery to the worker. Keep the brief to the assigned task, known constraints, and prerequisites. Leave API design and unspecified checks to the worker.",
   );
 
 const requestLines = z
@@ -50,7 +52,15 @@ const requestLines = z
     'For direct work, use "all" to copy the current request or select whole lines ("2" or "2-4"). Start counting at 1.',
   );
 
-type Task = { brief?: string; requestLines?: string };
+const requestPart = z
+  .string()
+  .regex(/^[1-9]$/)
+  .optional()
+  .describe(
+    "For a single-line request with multiple tasks, select this worker's exact task by number, starting at 1.",
+  );
+
+type Task = { brief?: string; requestLines?: string; requestPart?: string };
 
 const MULTIPLE_CHATS =
   /^(?:please[ ,]+)?(?:(?:start|open|create) )?(?:(?:two|three|four|five|[2-9]) (?:separate )?|multiple |separate )chats\b/im;
@@ -60,14 +70,30 @@ const DELEGATION_START = new RegExp(`^${DELEGATION}`, "i");
 const APPROVAL = /^(?:approved|yes|okay|go ahead)(?=$|[.,!:])/i;
 const approval = (request: string) => acceptsOffer(request) || APPROVAL.test(request);
 // ponytail: recognize common joined commands. If more forms are missed, use explicit spans of the user’s request.
-const TASK_JOIN = /\band\s+|;\s*/i;
+const TASK_JOIN = /\band\s+|;\s*/gi;
+const TASK_BOUNDARY = /,\s+and\s+|;\s*/gi;
 const TASK_START =
   /^(?:also\s+)?(?:add|build|change|create|document|fix|implement|remove|update|write)\s+(?:an?|the|it|its|this|that)\b/i;
-const hasJoinedTasks = (request: string) =>
+const hasJoinedTasks = (request: string, separator = TASK_JOIN) =>
   request
-    .split(TASK_JOIN)
+    .split(separator)
     .slice(1)
     .some((part) => TASK_START.test(part));
+function taskParts(request: string): string[] {
+  const text = request.trim();
+  if (text.includes("\n") || !TASK_START.test(text.replace(/^please[ ,]+/i, ""))) return [];
+  const parts: string[] = [];
+  let from = 0;
+  for (const join of text.matchAll(TASK_BOUNDARY)) {
+    const next = join.index + join[0].length;
+    if (!TASK_START.test(text.slice(next))) continue;
+    parts.push(text.slice(from, join.index).trim().replace(/,$/, ""));
+    from = next;
+  }
+  parts.push(text.slice(from));
+  return parts;
+}
+
 const APPROVAL_PREFIX = /^(?:yes|okay|go ahead)(?:,)? and /i;
 const PRIOR_TASK =
   /^(?:do|start|run|delegate) (?:only )?(?:item|step) (?:#?\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
@@ -93,7 +119,9 @@ function namedProjects(request: string, projects: string[]): number {
 
 /** A project ion, or one explicitly scoped project, can send joined actions to one worker. */
 function mayNeedSplit(request: string, projects: string[]): boolean {
-  if (projects.length < 2 || !hasJoinedTasks(request)) return false;
+  // Keep quoted, grouped, or colon-introduced examples intact.
+  if (/["`“”‘’()\[\]{}:]|(?:^|\s)'/u.test(request)) return false;
+  if (projects.length < 2 || !hasJoinedTasks(request, TASK_BOUNDARY)) return false;
   const local = /^in ([\p{L}\p{N}-]+),/iu.exec(request.trim())?.[1]?.toLowerCase();
   return !projects.some((project) => project.toLowerCase() === local) || namedProjects(request, projects) > 1;
 }
@@ -102,7 +130,8 @@ function mayNeedSplit(request: string, projects: string[]): boolean {
 function needsBrief(request: string, projects: string[]): boolean {
   if (request.length + WORKER_CHECK.length > MAX_BRIEF) return true;
   const clean = request.trim();
-  if (MULTIPLE_CHATS.test(clean) || QUESTION_THEN_DELEGATION.test(clean)) return true;
+  if (MULTIPLE_CHATS.test(clean) || QUESTION_THEN_DELEGATION.test(clean) || hasJoinedTasks(clean))
+    return true;
   if (approval(clean) || refersToStep(clean) || EARLIER_TASK.test(clean) || RESUMING.test(clean)) return true;
   return namedProjects(clean, projects) > 1;
 }
@@ -131,6 +160,24 @@ function workerText(scope: IonScope, a: Task): string {
   return directWorkerText(request, a.requestLines ?? "all", scope.projects);
 }
 
+const PART_CONTEXT =
+  "\n\nOnly perform the assigned task above. Use the full request below for context and limits. Report the verified result for any worker who depends on it.\n\n";
+
+function workerAssignment(scope: IonScope, a: Task): { brief: string; selectedTask?: string } {
+  const request = scope.request ?? "";
+  const parts = mayNeedSplit(request, scope.projects) ? taskParts(request) : [];
+  const overhead = request.length + PART_CONTEXT.length + WORKER_DEPENDENCY.length;
+  if (parts.length < 2 || parts.some((part) => part.length + overhead > MAX_BRIEF)) {
+    if (a.requestPart)
+      throw new UserError("Use whole lines or a scoped brief when the tasks cannot be copied separately");
+    return { brief: workerText(scope, a) };
+  }
+  const selectedTask = a.requestPart && parts[Number(a.requestPart) - 1];
+  if (!selectedTask || a.requestLines)
+    throw new UserError("Pick this worker's task with requestPart, counting the tasks from 1");
+  return { selectedTask, brief: `${selectedTask}${PART_CONTEXT}${request}${WORKER_DEPENDENCY}` };
+}
+
 function overviewOnly(scope: IonScope, projectId: string): boolean {
   const request = scope.request?.trim() ?? "";
   const question = PROJECT_OVERVIEW.exec(request);
@@ -154,8 +201,8 @@ function checkOverview(scope: IonScope, projectId: string, profile?: string): vo
 
 const description = [
   "Start work in a project. A project ion can continue its worker with chatId on an explicit follow-up.",
-  "For a single direct task, use requestLines 'all' and omit brief. Use whole line ranges when tasks are on separate lines. Use a distinct brief per chat only for several tasks on one line or work based on earlier context.",
-  "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Leave implementation details workers can resolve to them. Tell dependent workers to verify the actual result before acting and report the blocker if they cannot. Never use a guessed result, even as an assumption. Start a dependent worker for preparation and verification rather than promising to start it later.",
+  "For a single direct task, use requestLines 'all' and omit brief. Use whole line ranges for tasks on separate lines and requestPart for tasks on one line. Use a brief when a task depends on earlier conversation.",
+  "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Leave implementation details workers can resolve to them. Tell dependent workers to verify the actual result before acting and report the blocker if they cannot. Never use a guessed result, even as an assumption. If the user allows a dependent project to start now, start its worker for preparation and verification.",
   "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",
   "For a new chat, pass skills and mentions when needed. Pass harness, model or effort only when the user named them. Include the returned choice and reason in your reply.",
   `At most ${PER_TURN} per turn.`,
@@ -168,6 +215,16 @@ type StartThreadTools = {
   startThread?: StartThread;
 };
 
+function reserveWorker(d: StartThreadTools, key: string): () => void {
+  const { turnId } = d.scope;
+  const release = d.grants.reserveThreadTask(turnId, key);
+  if (!release) throw new UserError("This task is already underway in that project or chat.");
+  if (d.grants.noteThread(turnId) <= PER_TURN) return release;
+  release();
+  d.grants.noteThread(turnId, -1);
+  throw new UserError("That's enough chats for one turn");
+}
+
 export function registerStartThread(server: McpServer, d: StartThreadTools): void {
   const { scope } = d;
   server.registerTool(
@@ -177,6 +234,7 @@ export function registerStartThread(server: McpServer, d: StartThreadTools): voi
       inputSchema: {
         projectId: z.string().min(1),
         requestLines,
+        requestPart,
         brief: workerBrief,
         chatId: z.string().min(1).max(200).optional(),
         skills: z.array(z.string().min(1).max(100)).max(10).optional(),
@@ -193,21 +251,17 @@ export function registerStartThread(server: McpServer, d: StartThreadTools): voi
       if (!d.startThread) throw new UserError("Not available here");
       if (scope.report) throw new UserError("Not in a report");
       checkOverview(scope, projectId, d.need(projectId)?.profile);
-      const brief = workerText(scope, a);
+      const { brief, selectedTask } = workerAssignment(scope, a);
       // Reserve before starting so overlapping calls cannot start or confirm the same task twice.
-      const key = JSON.stringify([projectId, picks.chatId ?? null, brief.trim()]);
-      const release = d.grants.reserveThreadTask(scope.turnId, key);
-      if (!release) throw new UserError("This task is already underway in that project or chat.");
-      if (d.grants.noteThread(scope.turnId) > PER_TURN) {
-        release();
-        d.grants.noteThread(scope.turnId, -1);
-        throw new UserError("That's enough chats for one turn");
-      }
-      const r = await d.startThread(projectId, brief, scope.turnId, picks).catch((e: unknown) => {
-        release();
-        d.grants.noteThread(scope.turnId, -1);
-        throw e;
-      });
+      const key = JSON.stringify([projectId, picks.chatId ?? null, selectedTask ?? brief.trim()]);
+      const release = reserveWorker(d, key);
+      const r = await d
+        .startThread(projectId, brief, scope.turnId, { ...picks, ...(selectedTask ? { selectedTask } : {}) })
+        .catch((e: unknown) => {
+          release();
+          d.grants.noteThread(scope.turnId, -1);
+          throw e;
+        });
       if (!("chatId" in r)) d.grants.noteThread(scope.turnId, -1);
       if ("why" in r) {
         release();
