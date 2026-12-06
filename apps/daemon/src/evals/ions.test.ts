@@ -229,10 +229,13 @@ function homeFor(root: string, a: Agent, c: IonCase, run: number): string {
     git(dir, "-c", "user.email=e@example.com", "-c", "user.name=E", "commit", "-q", "-m", "init");
   }
   const agent = a.model ? `${a.id}:${a.model}` : a.id;
-  writeFileSync(
-    join(home, "config.toml"),
-    ionConfig({ agent, root: projects, projects: order, threadsOn: "fake", ...onLimitOf(c) }),
-  );
+  // Follow-up cases test the report after a worker stops. Recovery itself is covered in handoff.test.ts.
+  // Explicit [ion] quick still selects the provider under test, but the scripted worker cannot hand off to it.
+  const workerLimits = c.expect.followUp
+    ? Object.keys(BINARIES).map((id) => `[agents.${id}]\navoid = true`)
+    : [];
+  const config = ionConfig({ agent, root: projects, projects: order, threadsOn: "fake", ...onLimitOf(c) });
+  writeFileSync(join(home, "config.toml"), [config, ...workerLimits].join("\n\n"));
   // A project's ion would think on its project's agent (the fake one): it goes on the agent under test instead.
   if (a.id !== "fake") fakeLimited(join(home, "data"), !!c.seed);
   if (c.seed?.memory) seedMemory(join(home, "data"), c.seed.memory);

@@ -117,6 +117,18 @@ function reportsAfter(events: IonEvent[], ionId: string): IonEvent[] {
 export const followUpReport = (events: IonEvent[], ionId: string): IonEvent | undefined =>
   reportsAfter(events, ionId)[0];
 
+/** A short report may relay the finished worker's reply without starting an ion turn. */
+export function isWorkerRelay(events: IonEvent[], report: IonEvent): boolean {
+  if (report.runId) return false;
+  const { at, chatId } = endOf(events);
+  if (at < 0 || dataOf(events[at]!).status !== "done") return false;
+  const reply = events
+    .slice(0, at)
+    .findLast((e) => e.chatId === chatId && e.type === EV.messageCompleted && e.origin === "adapter");
+  const text = reply && String(dataOf(reply).text ?? "").trim();
+  return !!text && text === dataOf(report).text;
+}
+
 export const followUpReply = (events: IonEvent[], ionId: string): string => {
   const report = followUpReport(events, ionId);
   return report ? String(dataOf(report).text ?? "") : "";

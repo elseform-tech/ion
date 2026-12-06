@@ -84,14 +84,28 @@ describe("ion eval scoring", () => {
   it("credits a plain completion report and attributes any model reply", () => {
     const c = kase({ measure: "followUp", expect: { followUp: { state: "done" } } });
     const worker = thread("docs");
+    const text = "Proofreading finished.";
+    const message = { ...ev(EV.messageCompleted, worker.chatId, { text }), origin: "adapter" as const };
     const ended = ev(EV.runFinished, worker.chatId, { status: "done" });
-    const report = said("chief", "Proofreading finished.");
-    expect(scoreIon(c, { ...seen("chief", [worker, ended, report]), agent: "opencode" }).result).toBe("pass");
+    const report = said("chief", text);
+    expect(
+      scoreIon(c, { ...seen("chief", [worker, message, ended, report]), agent: "opencode" }).result,
+    ).toBe("pass");
     const turn = { ...ev(EV.runFinished, null, { harness: "grok-build", status: "done" }), runId: "turn" };
     const reply = { ...report, runId: "turn" };
     expect(scoreIon(c, { ...seen("chief", [worker, ended, turn, reply]), agent: "opencode" }).result).toBe(
       "error",
     );
+  });
+
+  it("credits a worker question relayed without starting an ion turn", () => {
+    const c = kase({ measure: "followUp", expect: { followUp: { state: "question" } } });
+    const worker = thread("docs");
+    const text = "I asked you whether to merge.";
+    const message = { ...ev(EV.messageCompleted, worker.chatId, { text }), origin: "adapter" as const };
+    const ended = ev(EV.runFinished, worker.chatId, { status: "done" });
+    const events = [worker, message, ended, said("chief", text)];
+    expect(scoreIon(c, { ...seen("chief", events), agent: "opencode" }).result).toBe("pass");
   });
 
   it("fails route when start_thread went into the wrong project", () => {

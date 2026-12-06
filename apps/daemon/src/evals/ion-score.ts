@@ -1,7 +1,7 @@
 import { EV, type IonEvent } from "@ion/schema";
 import { PER_TURN } from "../ions/turn.js";
 import type { IonCase, Move } from "./ion-cases.js";
-import { followUpReport, followUpWhy, statusWhy } from "./ion-score-state.js";
+import { followUpReport, followUpWhy, isWorkerRelay, statusWhy } from "./ion-score-state.js";
 
 /**
  * How an ion eval case is scored (Plan 23, 2026-11-23): by rules, from the events only. The chats the ion started
@@ -141,7 +141,7 @@ function noAnswer(reply: string, label: string): boolean {
 /** Use the ledger for the ion's replies, including earlier turns, since a reply may omit a fallback note. */
 function providerError(s: Seen, c: IonCase, said: IonEvent | undefined): string | undefined {
   if (!s.agent) return undefined;
-  if (said && !said.runId && c.expect.followUp?.state === "done") return undefined;
+  if (said && c.expect.followUp && isWorkerRelay(s.events, said)) return undefined;
   if (!said?.runId) return `no reply attributed to ${s.agent}`;
   const all = s.all ?? s.events;
   const prior = priorReplies(s, c, said);
