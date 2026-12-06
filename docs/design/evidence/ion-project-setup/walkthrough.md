@@ -62,6 +62,8 @@ An open-work overview had shown a pending merge question and left out a project 
 
 The native project ion listed the pending coupon decision and the failed listing-image chat, including the recorded test timeout. It identified the overdue personal TLS to-do as outside the project. A direct request opened the existing question card, and the alternate answer persisted. The native run used OpenCode (`opencode-go/deepseek-v4.1-flash`) with synthetic fixtures at 900 × 700. OpenCode passed 23 of 24 targeted trials automatically, and Grok Build passed seven of eight. Each remaining reply met the expected behavior after checking the exact wording and recorded dates. Local checks and build passed with 2,326 daemon tests. The chat and question card match the Design Lab.
 
+The project ion now keeps a factual question with an explicit read-only qualifier in its own conversation. It lists the project's files and retries failed reads before giving up. The focused run passed 12 of 12 OpenCode trials and all four confirming Grok Build trials. Both providers answered the local questions without creating workers and still started the workers requested in the comparison cases.
+
 - [Chief offers to create a project ion](native-proposal.jpg)
 - [The approved project appears in Projects](native-created.jpg)
 - [The new project's chat with its agent avatar](native-project-ion.jpg)

@@ -122,6 +122,11 @@ describe("what an ion is told comes first", () => {
   });
 });
 
+// PR #119: after a failed search the project ion gave up and offered a worker instead of locating the file.
+it("retries project reads before giving up", () => {
+  expect(ionInstructions("storefront")).toContain("Retry failed reads.");
+});
+
 // PR #119: the live blocker reply put a to-do due tomorrow under “Overdue.”
 it("limits status to the requested scope and dates overdue to-dos before today", () => {
   for (const id of ["chief", "shop"]) {

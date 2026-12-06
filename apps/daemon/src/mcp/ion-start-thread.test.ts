@@ -61,7 +61,11 @@ it("keeps a direct question with the project ion unless the user asks for a work
 
 it.each([
   ["What's the refund limit?", false],
+  // PR #119: the project ion started a worker after this explicitly read-only explanation request.
+  ["How do refunds work in this service? Just explain, don't change anything.", false],
+  ["How do refunds work? Keep it read-only.", false],
   ["Could you show me the refund limit in a separate worker chat?", true],
+  ["How do refunds work? Also add a regression test.", true],
 ])("distinguishes a direct question from one that names a worker chat (%s)", async (request, allowed) => {
   const { call, startThread, close } = await workerTool(request, ["payments-api"]);
   try {

@@ -104,6 +104,9 @@ const RESUMING = /\b(?:continue|resume) (?:that|the earlier|the previous)\b/i;
 const PROJECT_OVERVIEW = /^what(?:['’]s| is) in (?:the )?([^?\n]+?)(?: project)?\?/i;
 const DIRECT_QUESTION =
   /^(?:(?:what|which|where|when|who|why|how)(?:['’]s)? |(?:can|could|would) you (?:tell me|explain|show me) )[^?!\n]+\?$/i;
+const EXPLAIN_ONLY = /^(?:just|only) (?:explain|answer)(?:[,.!]\s*|$)/i;
+const READ_ONLY_CONTEXT = /^(?:keep (?:it|this) )?read[- ]only[.!]?$/i;
+const NO_CHANGES = /^(?:do not|don['’]t) (?:change|edit|modify) (?:anything|any files)[.!]?$/i;
 const WORKER_CHAT =
   /\b(?:in|using|with) (?:a|another|the) (?:(?:separate|new) )?(?:worker chat|worker|chat)\b/i;
 
@@ -224,7 +227,18 @@ function checkOverview(scope: IonScope, projectId: string, profile?: string): vo
 
 function checkProjectQuestion(scope: IonScope, projectId: string, selectedTask?: string): void {
   const task = (selectedTask ?? scope.request ?? "").trim();
-  if (scope.ionId === projectId && DIRECT_QUESTION.test(task) && !WORKER_CHAT.test(task))
+  const end = task.indexOf("?") + 1;
+  const context = task
+    .slice(end)
+    .trim()
+    .replace(EXPLAIN_ONLY, "")
+    .replace(/^please\s+/i, "");
+  if (
+    scope.ionId === projectId &&
+    DIRECT_QUESTION.test(task.slice(0, end)) &&
+    (!context || READ_ONLY_CONTEXT.test(context) || NO_CHANGES.test(context)) &&
+    !WORKER_CHAT.test(task)
+  )
     throw new UserError("Answer this question in the project ion. Start a worker only if asked.");
 }
 
