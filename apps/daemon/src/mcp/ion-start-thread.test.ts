@@ -9,7 +9,8 @@ import { registerStartThread } from "./ion-start-thread.js";
 // PR #119: even with a verbatim quote in the brief, the model restated the threshold incorrectly.
 it("forwards only the selected words of the user's project task", async () => {
   const task = "Refunds over $1000 should need three approvers. Keep the $500 two-approver rule.";
-  const request = `${task}\nApp project: review the navigation separately.\n    Keep the navigation order.`;
+  const twoChats = "Two separate chats please: add alt text to the listing, and add a checkout spinner.";
+  const request = `${task}\nApp project: review the navigation separately.\n    Keep the navigation order.\n${twoChats}`;
   const startThread = vi.fn(async () => ({ chatId: "t-shop" }));
   const c = new Client({ name: "test", version: "0" });
   const server = new McpServer({ name: "ion", version: "0" });
@@ -41,6 +42,8 @@ it("forwards only the selected words of the user's project task", async () => {
       isError: true,
       content: [{ text: "Not allowed" }],
     });
+    // PR #119: the entire two-chat request reached two workers before Ion split it.
+    expect(await call({ projectId: "shop", userTask: twoChats })).toMatchObject({ isError: true });
     expect(startThread).not.toHaveBeenCalled();
     // A real provider sent both fields, then fell back to a rewritten brief after rejection.
     expect(

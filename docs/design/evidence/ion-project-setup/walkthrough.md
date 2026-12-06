@@ -28,6 +28,10 @@ A synthetic refund-task probe recorded two tool calls that supplied both the exa
 
 The live eval also caught an ACP session deletion process still running at shutdown. Adapter tests reproduce a slow deletion and overlapping unsandboxed daemon owners. The CLI test confirms a slow graceful shutdown can finish within the extended deadline.
 
+For the mixed-reminder review, the same signed-in opencode model received a request to submit invoices every three days and renew a domain on Friday. The first implementation let the model save a weekly renewal. With the timing check, all three trials saved one one-time domain reminder at 9:00 on the requested Friday and left the unsupported invoice schedule unset. The test read the saved configuration after the turn. Unit tests also cover the same action on two schedules, a reminder with one verb and two times, declined times, compact AM/PM, noon, midnight, and relative time.
+
+The full opencode run found that asking for two separate chats in one line could start four. The start-chat tool now rejects the entire multi-chat request as a single worker task and asks Ion to send each chat its own brief. The regression test reproduces the extra start without that check.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)

@@ -1,0 +1,145 @@
+import { parseWhen, WEEKDAYS } from "@ion/schema";
+import { UserError } from "../api/errors.js";
+import { tracesTo } from "../ions/trace.js";
+import { localTime } from "./requested-reminders.js";
+
+const DAY_NAMES = "sunday|monday|tuesday|wednesday|thursday|friday|saturday";
+const DAY_REPEAT = /\bevery (\w+) days?\b/i;
+const NUMBER_WORDS = "one two three four five six seven eight nine ten".split(" ");
+const numberOf = (text: string) => {
+  const index = NUMBER_WORDS.indexOf(text.toLowerCase());
+  return index < 0 ? Number(text) : index + 1;
+};
+const DAILY_FALLBACK =
+  /[,;]\s*(?:but|otherwise)\s+(?:daily|every day) at (\d{1,2})(?::(\d{2}))? (?:is fine|works for me|is okay)(?=$|[.!?;])/i;
+
+const REMINDER_REQUEST = /^(?:please[ ,]+)?(?:remind me\b|every\b)/i;
+const NEXT_REMINDER = new RegExp(
+  `(?:[.!?;\\n,]|\\b(?:and|also)\\b) ?(?:(?:also|and) )?(?=(?:please[ ,] ?)?remind me\\b|(?:on|this|next|every) (?:${DAY_NAMES})\\b|today\\b|tomorrow\\b|in \\w+ (?:minutes?|hours?)\\b)`,
+  "i",
+);
+const NAMED_DAY = new RegExp(`\\b(on|this|next|every) (${DAY_NAMES})\\b`, "i");
+const AT_CLOCK = /\bat (\d{1,2})(?::(\d{2}))?(?: ?([ap])\.?m\b\.?)?(?![\w:])/i;
+const WHEN_LATER = /\bin (\w+) (minutes?|hours?)\b/i;
+const RELATIVE_DAY = /\b(today|tomorrow)\b/i;
+
+type Choice = { when: string; text: string; nextAt: string; repeat?: string };
+
+const action = (text: string) =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `;
+
+function matchingParts(parts: string[], task: string): string[] {
+  if (parts.length === 1) return parts;
+  const target = action(task);
+  const exact = parts.filter((part) => action(part).includes(target));
+  return exact.length ? exact : parts.filter((part) => tracesTo(task, [part]));
+}
+
+function unsupportedTail(part: string): string | null {
+  const match = DAY_REPEAT.exec(part);
+  const count = match?.[1]?.toLowerCase();
+  return match && count && (numberOf(count) >= 2 || count === "other")
+    ? part.slice(match.index + match[0].length)
+    : null;
+}
+
+function dailyFallbackMatches(choice: Choice, tail: string): boolean {
+  const fallback = DAILY_FALLBACK.exec(tail);
+  const timing = parseWhen(choice.when);
+  return (
+    !!fallback &&
+    timing?.kind === "daily" &&
+    timing.hour === Number(fallback[1]) &&
+    timing.minute === Number(fallback[2] ?? 0)
+  );
+}
+
+function namedClockMatches(part: string, next: Date): boolean {
+  const name = /\b(?:at )?(noon|midnight)\b/i.exec(part)?.[1]?.toLowerCase();
+  if (name) return next.getHours() === (name === "noon" ? 12 : 0) && next.getMinutes() === 0;
+  return !/\bat \d/i.test(part);
+}
+
+function clockMatches(part: string, next: Date): boolean {
+  const time = AT_CLOCK.exec(part);
+  if (!time) return namedClockMatches(part, next);
+  const hour = Number(time[1]);
+  if (time[3] && (hour < 1 || hour > 12)) return false;
+  const afternoon = time[3]?.toLowerCase() === "p" ? 12 : 0;
+  const clock = time[3] ? (hour % 12) + afternoon : hour;
+  return next.getHours() === clock && next.getMinutes() === Number(time[2] ?? 0);
+}
+
+function weekdayMatches(part: string, choice: Choice, match: RegExpExecArray): boolean {
+  const day = WEEKDAYS.findIndex((key) => match[2]!.toLowerCase().startsWith(key));
+  const next = new Date(choice.nextAt);
+  if (next.getDay() !== day || !clockMatches(part, next)) return false;
+  if (match[1]!.toLowerCase() === "every") return parseWhen(choice.repeat ?? "")?.kind === "weekly";
+  if (choice.repeat) return false;
+  const now = new Date();
+  const nearest = new Date(now);
+  nearest.setHours(next.getHours(), next.getMinutes(), 0, 0);
+  const days = (day - now.getDay() + 7) % 7;
+  const nextWeek = match[1]!.toLowerCase() === "next" || nearest <= now;
+  const sameWeekdayOffset = nextWeek ? 7 : 0;
+  nearest.setDate(nearest.getDate() + (days || sameWeekdayOffset));
+  return localTime(next) === localTime(nearest);
+}
+
+function delayMatches(delay: RegExpExecArray, choice: Choice, elapsedMs: number): boolean {
+  const minutes = numberOf(delay[1]!) * (delay[2]!.toLowerCase().startsWith("hour") ? 60 : 1);
+  if (minutes <= 0 || !Number.isFinite(minutes)) return false;
+  const relative = /^in (\d+)m$/.exec(choice.when);
+  if (relative) return Number(relative[1]) === minutes;
+  return Math.abs(elapsedMs - minutes * 60_000) < 60_000;
+}
+
+function relativeTimingMatches(part: string, choice: Choice): boolean {
+  if (choice.repeat) return false;
+  const next = new Date(choice.nextAt);
+  const now = new Date();
+  const delay = WHEN_LATER.exec(part);
+  if (delay) return delayMatches(delay, choice, next.getTime() - now.getTime());
+  const day = RELATIVE_DAY.exec(part)?.[1]?.toLowerCase();
+  if (!day) return false;
+  if (day === "tomorrow") now.setDate(now.getDate() + 1);
+  return now.toDateString() === next.toDateString() && clockMatches(part, next);
+}
+
+function supportedTimingMatches(part: string, choice: Choice): boolean {
+  if (
+    /\b(?:not|never) (?:on|at|every|in|today|tomorrow)\b|\b(?:do not|don['’]t|never) (?:schedule|remind)\b/i.test(
+      part,
+    )
+  )
+    return false;
+  const day = NAMED_DAY.exec(part);
+  if (day) return weekdayMatches(part, choice, day);
+  if (RELATIVE_DAY.test(part) || WHEN_LATER.test(part)) return relativeTimingMatches(part, choice);
+  // A schedule stated in the same form as the tool can be checked without guessing the user's timing.
+  return action(part).includes(action(choice.when));
+}
+
+/** Mixed supported and unsupported requests can save only the cadence stated for the selected action. */
+export function checkReminderRepeat(request: string | undefined, choice: Choice): void {
+  const text = request?.trim().replace(/[^\S\r\n]+/g, " ") ?? "";
+  if (!REMINDER_REQUEST.test(text)) return;
+  const parts = text.split(NEXT_REMINDER);
+  if (parts.every((part) => unsupportedTail(part) === null)) return;
+  const matching = matchingParts(parts, choice.text);
+  const permitted = matching.some((part) => {
+    const tail = unsupportedTail(part);
+    return tail === null ? supportedTimingMatches(part, choice) : dailyFallbackMatches(choice, tail);
+  });
+  if (!permitted && matching.some((part) => unsupportedTail(part) === null))
+    throw new UserError(
+      "Use the requested time for this reminder. Ask the user if the date or time is unclear.",
+    );
+  if (!permitted)
+    throw new UserError(
+      "I can't repeat reminders every few days. Ask the user before choosing a different schedule.",
+    );
+}

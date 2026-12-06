@@ -23,6 +23,8 @@ import {
 import { changeConfig } from "../api/settings.js";
 import { UserError } from "../api/errors.js";
 import type { Confirm } from "../ions/confirms.js";
+
+import { checkReminderRepeat } from "./reminder-cadence.js";
 import { localTime, reminderLabel, withIonRoutines } from "./requested-reminders.js";
 import { type SavedSchedule, withUndo } from "./routine-undo.js";
 
@@ -140,48 +142,6 @@ function matchingRoutine(all: IonRoutineEntry[], target: Omit<IonRoutineEntry, "
 
 type ScheduleInput = { routineId?: string; text?: string; when: string };
 
-const REMINDER_REQUEST = /^(?:please[\s,]+)?(?:remind me\b|every\b)/i;
-const DAY_REPEAT = /\bevery\s+(\w+)\s+days?\b/i;
-const DAILY_FALLBACK =
-  /[,;]\s*(?:but|otherwise)\s+(?:daily|every day) at (\d{1,2})(?::(\d{2}))? (?:is fine|works for me|is okay)(?=$|[.!?;])/i;
-const MULTI_DAY_WORDS = new Set([
-  "other",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-]);
-
-/** An explicit multi-day repeat is unsupported. An alternative needs authorization in the request. */
-function checkReminderRepeat(when: string, request = ""): void {
-  const text = request.trim();
-  if (!REMINDER_REQUEST.test(text)) return;
-  const repeat = DAY_REPEAT.exec(text);
-  if (!repeat) return;
-  const count = repeat[1]?.toLowerCase();
-  if (!count || !(Number(count) >= 2 || MULTI_DAY_WORDS.has(count))) return;
-  if (!acceptsDailyFallback(when, text.slice(repeat.index + repeat[0].length)))
-    throw new UserError(
-      "I can't repeat reminders every few days. Ask the user before choosing a different schedule.",
-    );
-}
-
-function acceptsDailyFallback(when: string, text: string): boolean {
-  const fallback = DAILY_FALLBACK.exec(text);
-  const chosen = parseWhen(when);
-  return (
-    !!fallback &&
-    chosen?.kind === "daily" &&
-    chosen.hour === Number(fallback[1]) &&
-    chosen.minute === Number(fallback[2] ?? 0)
-  );
-}
-
 function routineDraft(
   access: RoutineAccess,
   input: ScheduleInput,
@@ -202,10 +162,10 @@ export function saveIonRoutine(
   input: ScheduleInput,
   does: IonRoutineEntry["does"] = "remind",
 ): IonRoutineEntry {
-  if (!input.routineId && does === "remind") checkReminderRepeat(input.when, access.request);
   const state = routinesFor(access);
   const old = input.routineId ? state.find(input.routineId) : undefined;
   const reminder = routineDraft(access, input, does, old);
+  if (!old && does === "remind") checkReminderRepeat(access.request, { ...reminder, when: input.when });
   const { id, owner } = reminder;
   const created = reminder.does === "remind" ? access.created : undefined;
   const duplicate = old ? undefined : matchingRoutine(state.all, reminder, input.when);

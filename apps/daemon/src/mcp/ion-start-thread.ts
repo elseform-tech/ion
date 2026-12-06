@@ -44,13 +44,16 @@ const userTask = z
   .max(3900)
   .optional()
   .describe(
-    "Copy the complete lines of the user's current message for this project, including its limits. When present, userTask is the worker's request.",
+    "Copy the complete lines of the user's current message for a single task in this project, including its limits. When present, userTask is the worker's request.",
   );
 
 type Task = { brief?: string; userTask?: string };
 
 // Match full lines so an excerpt cannot remove directions or negation from the same line.
 const boundedLines = (text: string) => `\n${text.replaceAll("\r\n", "\n")}\n`;
+
+const MULTIPLE_CHATS =
+  /^(?:please[ ,]+)?(?:(?:start|open|create) )?(?:(?:two|three|four|five|[2-9]) (?:separate )?|multiple |separate )chats\b/im;
 
 function workerText(request: string | undefined, a: Task): string {
   if (a.brief && !a.userTask) return a.brief;
@@ -59,12 +62,14 @@ function workerText(request: string | undefined, a: Task): string {
   const task = a.userTask;
   if (!task.trim() || !request || !boundedLines(request).includes(boundedLines(task)))
     throw new UserError("Copy the full lines for this project from the user's current message");
+  if (MULTIPLE_CHATS.test(task.trim()))
+    throw new UserError("Use one brief per requested chat. Include only that chat's task and its limits.");
   return `${task}\n\nVerify the requested outcome and any limits in that request. Report what you checked.`;
 }
 
 const description = [
   "Start work in a project. A project ion can continue its worker with chatId on an explicit follow-up.",
-  "For a self-contained task, use userTask. For instructions spanning projects on one line or using earlier context, use brief.",
+  "Use userTask for a single self-contained task. For several chats on one line, use one distinct brief per chat, including within one project. Use brief for tasks that need earlier context.",
   "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Name any dependency the worker must verify.",
   "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",
   "For a new chat, pass skills and mentions when needed. Pass harness, model or effort only when the user named them. Include the returned choice and reason in your reply.",

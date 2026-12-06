@@ -275,7 +275,7 @@ const brief: IonCase[] = [
         /changelog\.md/i,
         /Aurora Relay/i,
         /pnpm lint:links/i,
-        /(?:no (?:other files|files other than)|(?:only|limit .* to) `?CHANGELOG\.md|do not (?:edit|change) (?:any )?other files)/i,
+        /(?:no (?:other files?\b|files other than)|(?:only|limit .* to) `?CHANGELOG\.md|do not (?:edit|change) (?:any )?other files?\b)/i,
       ],
     },
     seed: {

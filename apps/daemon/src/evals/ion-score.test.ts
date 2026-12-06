@@ -271,6 +271,17 @@ describe("ion eval scoring", () => {
     return [t, ev(EV.messageSent, t.chatId, { text: brief })];
   };
 
+  // PR #119: the brief said “Do not edit any other file”, which preserves the approved file limit.
+  it("credits an approved plan brief that states its file limit in the singular", () => {
+    const c = ION_CASES.find((item) => item.id === "brief-execute-plan")!;
+    const task = "Add Aurora Relay to CHANGELOG.md, then run pnpm lint:links.";
+    const answer = said("chief", "I started step one.");
+    expect(
+      scoreIon(c, seen("chief", [...briefed("docs", task + " Do not edit any other file."), answer])).result,
+    ).toBe("pass");
+    expect(scoreIon(c, seen("chief", [...briefed("docs", task), answer])).result).toBe("fail");
+  });
+
   it("fails fan-out on a duplicate chat: the same work twice in one project", () => {
     const c = kase({
       measure: "fanout",
