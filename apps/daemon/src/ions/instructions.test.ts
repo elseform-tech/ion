@@ -160,8 +160,11 @@ describe("how long what an ion is told is", () => {
 describe("Plan 28 reminder instructions", () => {
   it("uses the reminder tools for timed requests in either ion, with honest limits", () => {
     for (const id of ["chief", "shop"]) {
-      expect(ionInstructions(id)).toContain("Use routine_add for timed reminders");
-      expect(ionInstructions(id)).toContain("scheduled project work (work)");
+      expect(ionInstructions(id)).toContain("Use routine_add for reminders (remind)");
+      expect(ionInstructions(id)).toContain("work (work)");
+      // PR #119: chief offered a reminder on failure even after the timer-only tool refused it.
+      expect(ionInstructions(id)).toContain("Only work follows chat events.");
+      expect(ionInstructions(id)).toContain("Decline event reminders.");
       expect(ionInstructions(id, { projects: [], report: true })).not.toContain("routine_add");
     }
   });

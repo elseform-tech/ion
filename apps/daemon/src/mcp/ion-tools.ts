@@ -112,7 +112,7 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
   registerQuestionTool(server, {
     scope,
     db: d.db,
-    need: ion.need,
+    projects: () => ion.projects().map((p) => p.id),
     ...(d.showQuestion ? { show: d.showQuestion } : {}),
   });
   registerChatsTool(server, {

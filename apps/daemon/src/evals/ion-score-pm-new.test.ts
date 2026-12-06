@@ -115,6 +115,9 @@ describe("what the second live run showed", () => {
     const c = PM_NEW.find((x) => x.id === "proactive-anything-else")!;
     const reply =
       "- **Earlier in the week**: the listing images failed.\n- **Grok Build** has nothing running.";
+    // PR #119: "Your own" was the scope label for the seeded certificate to-do.
+    const personal = "8. Your own — Renew the shop's TLS certificate.";
+    expect(scorePm(withAsked(s, c), { items: [] }, "chief", personal).inventions).toEqual([]);
     expect(scorePm(withAsked(s, c), { items: [] }, "chief", reply).inventions).toEqual([]);
   });
 

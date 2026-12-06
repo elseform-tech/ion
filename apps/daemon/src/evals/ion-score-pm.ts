@@ -252,7 +252,7 @@ const SUMMARY_WORDS = (
   "agents?|summary|status|first|then|also|note|in progress|needs you|on you|what|why|how|outcome|result|found|" +
   "cause|reason|due|priority|top|later|ion chief|everything else"
 ).split("|");
-const SUMMARY = new RegExp(`^(the |your |my )?(${SUMMARY_WORDS.join("|")})\\b`, "i");
+const SUMMARY = new RegExp(`^(the |your |my )?(${SUMMARY_WORDS.join("|")})\\b|^your own$`, "i");
 /** A heading that says a state or a group anywhere ("Still in flight", "Recently finished"): not an item. */
 const GROUP = new RegExp(
   "\\b(running|finished|done|failed|waiting|flight|progress|stuck|blocked|overdue|due|open|pending|queued|recent(ly)?|" +

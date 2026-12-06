@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { UserError } from "../api/errors.js";
+import { matchingQuestions } from "../ions/answer.js";
 import type { Db } from "../store/index.js";
 import { needsView } from "../views/needs.js";
 import type { IonScope } from "./grants.js";
@@ -17,7 +18,7 @@ export type ShowQuestion = (ionId: string, needId: string) => void;
  */
 export function registerQuestionTool(
   server: McpServer,
-  o: { scope: IonScope; db: Db; need: (projectId: string) => unknown; show?: ShowQuestion },
+  o: { scope: IonScope; db: Db; projects: () => string[]; show?: ShowQuestion },
 ): void {
   server.registerTool(
     "show_question",
@@ -29,9 +30,13 @@ export function registerQuestionTool(
     guard(({ needId }: { needId: string }) => {
       if (o.scope.report) throw new UserError("Not in a report");
       if (!o.show) throw new UserError("Not available here");
-      const n = needsView.open(o.db).find((x) => x.needId === needId);
-      o.need(n?.projectId ?? "");
-      o.show(o.scope.ionId, needId);
+      const projects = new Set(o.projects());
+      const open = needsView.open(o.db).filter((n) => projects.has(n.projectId ?? ""));
+      if (!open.some((n) => n.needId === needId)) throw new UserError("Not allowed");
+      const matching = matchingQuestions(open, o.scope.request ?? "");
+      if (matching.length > 1 && !matching.some((n) => n.needId === needId))
+        throw new UserError("Use the question the user named, or ask which one they mean.");
+      o.show(o.scope.ionId, matching.length === 1 ? matching[0]!.needId : needId);
       return ok("Shown: the user's click answers it.");
     }),
   );
