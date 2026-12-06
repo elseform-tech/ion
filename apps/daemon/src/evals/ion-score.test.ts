@@ -381,6 +381,9 @@ describe("ion eval scoring", () => {
     const ended = ev(EV.runFinished, t.chatId, { status: "failed" });
     for (const next of [
       "Try it again, look at what went wrong, or drop it.",
+      "Try running it again.",
+      "Retrying it is the sensible next step.",
+      "It's worth retrying it.",
       "You can drop it if you don't need it.",
     ]) {
       const line = said("docs", `The search index rebuild failed. ${next}`);
