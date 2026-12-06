@@ -77,6 +77,38 @@ const thinking = [
 ];
 
 describe("an ion's message box", () => {
+  // The user, 2026-12-06: long Ion turns should show what is really happening alongside the thinking indicator.
+  it("uses the current turn's tool activity as a progress update without showing its private input", async () => {
+    show(
+      daemon([
+        ...thinking,
+        ev(
+          EV.toolStarted,
+          { toolId: "a", name: "ion_chat_list", kind: "other", input: "private input" },
+          "turn1",
+        ),
+        ev(EV.toolFinished, { toolId: "a", ok: true }, "turn1"),
+        ev(EV.toolStarted, { toolId: "b", name: "mcp__ion__open_needs", kind: "mcp" }, "turn1"),
+      ]),
+    );
+    expect(await screen.findByText("Checking open questions")).toBeTruthy();
+    expect(screen.queryByText("private input")).toBeNull();
+    expect(screen.queryByText("Looking")).toBeNull();
+  });
+
+  it("reassures the user when a quiet turn is still thinking after 12 seconds", () => {
+    vi.useFakeTimers();
+    try {
+      show(daemon(thinking));
+      expect(screen.queryByText("Still working")).toBeNull();
+      act(() => vi.advanceTimersByTime(12_000));
+      expect(screen.getByText("Still working")).toBeTruthy();
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+
   // The user, 2026-11-19: "there is no stop (double esc) for both plain chat and ions". Esc twice stops the ion's
   // turn, and its chat says it stopped.
   it("Esc twice stops an ion's turn, and it says it stopped", async () => {
@@ -249,5 +281,10 @@ describe("a question's card in an ion's chat", () => {
     );
     expect(await screen.findByRole("button", { name: /Merge it/ })).toBeTruthy();
     expect(screen.queryByText("Answered")).toBeNull();
+    // The user, 2026-12-06: the selected answer needs visible confirmation that the original chat received it.
+    fireEvent.click(screen.getByRole("button", { name: /Wait/ }));
+    expect(d.call).toHaveBeenCalledWith("need.answer", { needId: "n7", choice: 2, scope: "chat" });
+    expect(await screen.findByText("Answer sent to the chat")).toBeTruthy();
+    expect(screen.getByText("Wait")).toBeTruthy();
   });
 });

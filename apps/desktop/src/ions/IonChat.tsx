@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from "react";
 import { IonAvatar } from "./IonAvatar.js";
 import { IonHead } from "./IonHead.js";
+import { IonProgress } from "./IonProgress.js";
 import { type IonItem, ionTimeline, latestThread, type UndoOutcome } from "./ionTimeline.js";
 import { Markdown } from "../chats/Message.js";
 import { PickedText } from "../chats/PickChips.js";
@@ -289,6 +290,8 @@ function IonLine({ m, last, ...p }: LineProps) {
 
 /** The bubbles: yours on the right; the ion's on the left, its avatar on the last of a run of its lines. */
 function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
+  const work = p.items.findLast((item) => item.kind === "work");
+  const lastMessage = p.items.findLastIndex((item) => item.kind === "you");
   return (
     <div className="bubbles">
       {p.ion.ionId === "chief" && <Pins needs={p.needs} onOpenChat={p.onOpenChat} />}
@@ -302,16 +305,7 @@ function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
             );
           return <IonLine key={i} {...p} m={m} last={!ions(p.items[i + 1])} />;
         })}
-        {p.ion.thinking && (
-          <div className="bm">
-            <IonAvatar ion={p.ion} state="working" />
-            <span className="typing" role="status" aria-label="Thinking">
-              <i aria-hidden="true" />
-              <i aria-hidden="true" />
-              <i aria-hidden="true" />
-            </span>
-          </div>
-        )}
+        {p.ion.thinking && <IonProgress key={lastMessage} ion={p.ion} work={work?.work} />}
       </div>
     </div>
   );

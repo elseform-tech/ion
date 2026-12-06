@@ -64,9 +64,12 @@ export function QuestionCard(p: { card: Question; ion: IonInfo; needs: NeedInfo[
           <p className="qtext">
             <Rich text={question} />
           </p>
-          <div className="qdone">
+          <div className="qdone" role={picked === null ? undefined : "status"}>
             <Check />
-            {picked ?? "Answered"}
+            <div>
+              <div>{picked ?? "Answered"}</div>
+              {picked !== null && <div>Answer sent to the chat</div>}
+            </div>
           </div>
         </div>
       )}
