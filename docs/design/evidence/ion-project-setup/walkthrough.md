@@ -94,3 +94,5 @@ In a native macOS build based on `5047254a` with the project qualifier fix, Clau
 
 - [Chief created a Storefront routine at 900 × 700](native-event-routine-create.jpg)
 - [The Storefront ion updated the trigger at 1440 × 787](native-event-routine-retime.jpg)
+
+The weekly scheduling hint now shows one precise input, `mon 09:00` for Mondays. Before this change, one OpenCode turn treated the weekday examples as a range and stalled. Afterward, OpenCode passed all nine scheduling trials. It proposed the Monday report, moved the existing routine to Tuesday, and declined the unsupported three-day repeat. Codex GPT‑6 Luna made the same three decisions. The scorer missed Luna’s refusal wording, so the saved reply and empty reminder records were checked directly. The existing report confirmation card still matches the Design Lab.

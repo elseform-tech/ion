@@ -32,7 +32,7 @@ import { type SavedSchedule, withUndo } from "./routine-undo.js";
 
 export { localTime, reminderLabel } from "./requested-reminders.js";
 export const ROUTINE_WHEN =
-  "Use local YYYY-MM-DD HH:MM, in Nm (minutes), daily HH:MM, weekdays HH:MM, weekly (mon HH:MM through sun HH:MM), or every Nh (1–23 hours).";
+  "For a weekly schedule, use one three-letter day and time such as mon 09:00 for Mondays. Other options are local YYYY-MM-DD HH:MM, in Nm (minutes), daily HH:MM, weekdays HH:MM, and every Nh (1–23 hours).";
 
 function schedule(when: string, now: Date): Pick<IonRoutineEntry, "nextAt" | "repeat"> {
   const parsed = parseWhen(when);

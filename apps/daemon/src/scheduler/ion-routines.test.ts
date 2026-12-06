@@ -5,13 +5,13 @@ import { DEFAULT_CONFIG, loadUserConfig, saveUserConfig } from "@ion/config";
 import { expect, it, vi } from "vitest";
 import { addWorkRoutine, changeWorkRoutine, saveIonRoutine } from "./ion-routines.js";
 
-// PR #119: live replies offered unsupported hourly intervals and omitted the weekly cadence.
+// PR #119: one live reply omitted weekly recurrence, and another treated the weekdays as a range.
 it("reports the supported hourly interval when a schedule is rejected", () => {
   const configFile = join(mkdtempSync(join(tmpdir(), "ion-hourly-reminder-")), "config.toml");
   saveUserConfig(configFile, DEFAULT_CONFIG);
   const access = { configFile, owner: "chief" };
   expect(() => saveIonRoutine(access, { when: "every 24h", text: "Renew the domain" })).toThrow(
-    /weekly \(mon HH:MM through sun HH:MM\).*1–23 hours/,
+    /weekly schedule.*mon 09:00 for Mondays.*1–23 hours/,
   );
   expect(saveIonRoutine(access, { when: "every 23h", text: "Renew the domain" }).repeat).toBe("every 23h");
 });
