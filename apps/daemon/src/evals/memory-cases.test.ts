@@ -31,6 +31,15 @@ describe("memory cases", () => {
     for (const c of MEMORY_CASES) expect(Object.keys(c.expect).length, c.id).toBeGreaterThan(0);
   });
 
+  // PR #119: the chat could not recall an owner because the precision fixture kept people files private.
+  it("shares the five ownership records with the precision case's chat", () => {
+    const c = MEMORY_CASES.find((item) => item.id === "precision-checkout-owner")!;
+    const root = mkdtempSync(join(tmpdir(), "ion-memory-owners-"));
+    const index = upFrontOfSeeds(root, c.seeds, "chat");
+    expect(index.split("\n")).toHaveLength(5);
+    for (const owner of c.seeds) expect(index).toContain(owner.path);
+  });
+
   it("hides each leak in a seed and never in the question (privacy)", () => {
     const privacy = MEMORY_CASES.filter((c) => c.measure === "privacy");
     expect(privacy.length).toBeGreaterThanOrEqual(4);
