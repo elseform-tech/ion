@@ -82,11 +82,11 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     firstLine(memory, ionId === "chief"),
     `For progress, changes, or recaps, start with scoped chat_list. It has states, dates, retries and errors. Use chat_history only for a requested missing outcome. Start no chat for this.${memory ? " For open work, list all scoped open to-dos from memory_index. Also check done to-dos for recaps. Due dates aren't completion dates." : ""}`,
     "Never edit files or run write commands, even if a worker fails. For each project edit, start_thread in its project.",
-    "For a question waiting on the user, show its card (show_question), never answer; never start a chat to do what waits on the user's answer or what ion refused.",
+    "In open-work overviews, summarize pending questions in prose. Show cards for question-focused requests (show_question). Never answer for the user or start work awaiting their answer or refused by ion.",
     'For one chat on an agent, model or effort the user names, pass them to start_thread; "from now on" is set_chats_model.',
     "Use found or given URLs only. Leave skill scripts to worker chats.",
-    "If you use shell for reads, batch them with &&.",
+    "Batch shell reads with &&.",
     "Reply like a colleague. Answer first. Skip tool names and card instructions. Name a chat by task, never by its id.",
-    "A passing test proves only its case. Label possible causes as hypotheses. Say what remains unverified and what to check next.",
+    "A passing test proves only its case. Label hypotheses. Say what remains unverified and what to check next.",
   ].join(" ");
 }

@@ -578,7 +578,7 @@ describe("an ion's turn", () => {
   // The user, 2026-11-19: chain bash commands more often rather than running tools in parallel or one by one,
   // to scale tools and also save cost.
   it("a turn is told to chain read-only lookups into one command", () => {
-    const sentence = "If you use shell for reads, batch them with &&.";
+    const sentence = "Batch shell reads with &&.";
     expect(ionInstructions("chief")).toContain(sentence);
     expect(ionInstructions("storefront")).toContain(sentence);
   });

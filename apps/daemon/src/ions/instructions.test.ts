@@ -148,6 +148,16 @@ it("checks all open to-dos in scope when asked what is open", () => {
   }
 });
 
+// PR #119: "What's still open here?" showed the merge card and omitted an open project to-do.
+it("summarizes open work in prose and keeps cards for question-focused requests", () => {
+  for (const id of ["chief", "shop"]) {
+    const told = ionInstructions(id);
+    expect(told).toContain("In open-work overviews, summarize pending questions in prose.");
+    expect(told).toContain("For open work, list all scoped open to-dos from memory_index.");
+    expect(told).toContain("Show cards for question-focused requests");
+  }
+});
+
 // PR #119: asked what to do here, a project ion suggested an unrelated personal to-do.
 it("keeps a project's next-step advice scoped to that project", () => {
   expect(ionInstructions("payments-api")).toContain(
@@ -224,7 +234,7 @@ describe("what an ion is told about what waits on the user", () => {
   it("answers it where it waits, never by starting a chat", () => {
     for (const id of ["chief", "shop"])
       expect(ionInstructions(id)).toContain(
-        "never start a chat to do what waits on the user's answer or what ion refused",
+        "Never answer for the user or start work awaiting their answer or refused by ion.",
       );
   });
 });

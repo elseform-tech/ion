@@ -58,6 +58,8 @@ The earlier run showed a pending question without listing the other open to-dos.
 
 The orchestration follow-up passed `pnpm check && pnpm build`, including 2,322 daemon tests. OpenCode (`opencode-go/deepseek-v4.1-flash`) passed all 33 targeted trials. Grok Build (`grok-4.7`) passed 10 of 11 automatically. The saved reply and empty reminder state confirm that it declined the unsupported three-day cadence and asked which supported cadence to use. The scorer missed that phrasing. Both providers answered the factual project question without starting a worker and included finished chats in the weekly recap. Pagination tests cover active chats beyond the first page and 201 scoped to-dos. These changes use the existing chat and question card in the Design Lab.
 
+An open-work overview had shown a pending merge question and left out a project to-do. The live replay included the to-do in all three OpenCode trials and in Grok Build. Requests about pending questions still showed the existing card. OpenCode passed 22 of 24 trials automatically; two broad status replies passed review of the saved text, which named the running carousel and the refund chat's usage limit. Grok Build passed all eight targeted trials. Local checks and the build passed with 2,323 daemon tests.
+
 - [Chief offers to create a project ion](native-proposal.jpg)
 - [The approved project appears in Projects](native-created.jpg)
 - [The new project's chat with its agent avatar](native-project-ion.jpg)
