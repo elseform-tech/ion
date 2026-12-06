@@ -89,6 +89,7 @@ beforeEach(async () => {
   configFile = join(root, "config.toml");
   saveUserConfig(configFile, {
     ...DEFAULT_CONFIG,
+    folders: { ...DEFAULT_CONFIG.folders, projects: join(root, "projects") },
     projects: [
       { id: "app", path: "/p/app", starred: false, profile: "The mobile app" },
       { id: "shop", path: root, starred: false },
@@ -138,6 +139,38 @@ const NOT_ALLOWED = { isError: true, content: [{ text: "Not allowed" }] };
 
 // The user, 2026-11-19: ion chief and project ions get real tools, each only over what it may see.
 describe("ion tools", () => {
+  // December 6 live check: chief reported an untracked project without offering to add it.
+  it("lets only chief propose a project and creates it only on confirmation", async () => {
+    const c = await client(
+      grants.create({
+        kind: "ion",
+        ionId: "chief",
+        projects: ALL,
+        turnId: "new-project",
+        request: "What do we have in Ion for Juniper Press?",
+      }),
+    );
+    const shop = await shopIon();
+    const args = { name: "Juniper Press" };
+    const call = (connection: Client) => connection.callTool({ name: "propose_project", arguments: args });
+    const read = () => loadUserConfig(configFile).config.projects;
+    try {
+      expect((await shop.listTools()).tools.map((tool) => tool.name)).not.toContain("propose_project");
+      expect((await call(c)).isError).not.toBe(true);
+      expect(read().some((project) => project.id === "juniper-press")).toBe(false);
+      expect(confirm).toHaveBeenCalledOnce();
+      const [owner, card] = confirm.mock.calls[0]!;
+      expect(owner).toBe("chief");
+      expect(card.question).toContain(args.name);
+      await card.act();
+      expect(read()).toContainEqual(expect.objectContaining({ id: "juniper-press", name: args.name }));
+      expect(startThread).not.toHaveBeenCalled();
+    } finally {
+      await c.close();
+      await shop.close();
+    }
+  });
+
   // December 5 PR review: the model could save a different time from the one requested.
   it("waits for the user's click on the exact report schedule", async () => {
     const args = { does: "report", text: "Summarize refund exceptions", when: "daily 10:00" };

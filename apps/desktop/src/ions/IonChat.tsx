@@ -192,7 +192,7 @@ function Suggest({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "s
 }
 
 /** What a confirm's button did, said once you clicked it. */
-const DONE: Record<string, string> = { Save: "Saved", Run: "Started" };
+const DONE: Record<string, string> = { Save: "Saved", Run: "Started", Create: "Created" };
 
 /** A one-click confirm (security scan, 2026-11-24): what an ion's model can't do alone waits for your click. */
 function Confirm({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "confirm" }> }) {

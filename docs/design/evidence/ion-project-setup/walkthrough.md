@@ -1,0 +1,31 @@
+# Project ions
+
+## Verification
+
+Native macOS arm64 preview on the project-setup branch with synthetic projects. From Ions, Add project opened Birch Ledger immediately. With a provider ready, Birch Ledger displayed its agent's avatar shape before any worker ran.
+
+I asked chief what it had for Juniper Press, a newsletter project, without asking it to create an ion. Chief looked at the project records and showed a Create card. Juniper Press appeared in Projects only after Create. I opened the new project ion and asked for one practical next step. It said it was a fresh project and asked what to build first. The live chat used the signed-in providers available in the isolated test profile.
+
+In Settings → Agents, I selected Grok Build separately for Ion thinking and the chats ions start. Both selections appeared active. This profile had a signed-in opencode and Grok Build. Codex was installed and signed out.
+
+For the fallback settings check, I saved a synthetic order with Grok Build first. I opened More, verified the list and its order, collapsed it, and checked that Fallback order and its controls were gone from the native accessibility tree. Reopening restored the same order. The primary thinking and worker selections were still Grok Build.
+
+In an isolated daemon with a signed-out test agent, both chief and Birch Ledger gave one Settings → Agents instruction in chat. The sign-in command remains available in the agent settings.
+
+The warning treatment was checked in native windows captured at 900 × 700 and 1440 × 787 logical pixels. Both model rows displayed all four agent avatars. The QA profile reported Codex signed out and Claude Code unavailable, so those avatars had warning marks and were disabled. Clicking Codex left the saved providers selected.
+
+## Evidence
+
+- [Chief offers to create a project ion](native-proposal.jpg)
+- [The approved project appears in Projects](native-created.jpg)
+- [The new project's chat with its agent avatar](native-project-ion.jpg)
+- [The project ion's live reply](native-project-reply.jpg)
+- [Separate provider selections](native-provider-picks.jpg)
+- [More expanded](native-fallback-open.jpg)
+- [More collapsed with the order still saved](native-fallback-closed.jpg)
+- [Provider warnings at 900 × 700](native-provider-warnings-900.jpg)
+- [Provider warnings in the wide window](native-provider-warnings-wide.jpg)
+
+## Design Lab
+
+Project creation uses the existing Add project control, project avatars, and the same confirmation card as other Ion actions. These screens reuse those layouts. The Agents mockup places More above the controls it reveals and labels the list Fallback order. Both Model rows in the lab now draw unavailable agents with the same warning treatment.

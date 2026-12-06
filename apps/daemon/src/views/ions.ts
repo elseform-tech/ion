@@ -35,7 +35,7 @@ type IonSession = { harness: string; nativeId: string; projects: string[] | null
 
 type IonsView = View & {
   /** `thinking`: whether an ion's turn is going or waiting (ion's turns know; none here). */
-  list(db: Db, projects: ProjectInfo[], thinking?: (ionId: string) => boolean): IonInfo[];
+  list(db: Db, projects: ProjectInfo[], thinking?: (ionId: string) => boolean, agent?: string): IonInfo[];
   /** The agent session the ion last thought in (and the projects it saw), to resume; null before its first. */
   session(db: Db, ionId: string): IonSession | null;
 };
@@ -78,7 +78,7 @@ export const ionsView: IonsView = {
     return { harness: r.harness, nativeId: r.nativeId, projects };
   },
   /** ion chief first, then one ion per project; `default` has none (it pools chats without a project). */
-  list(db, projects, thinking = () => false) {
+  list(db, projects, thinking = () => false, agent) {
     const last = new Map(
       (
         db.prepare("SELECT ion_id AS ionId, last FROM view_ions").all() as { ionId: string; last: string }[]
@@ -107,8 +107,8 @@ export const ionsView: IonsView = {
         ionId: p.id,
         name: p.name ?? p.id,
         color: p.color ?? PALETTE[i % PALETTE.length]!,
-        // The lab draws an ion on its agent's shape: the project's own agent, else the one its latest chat ran on.
-        harness: p.harness ?? chatsView.lastAgent(db, p.id),
+        // The lab draws an ion on its agent's shape: the project's own agent, then its latest chat's agent, then ion's current agent.
+        harness: p.harness ?? chatsView.lastAgent(db, p.id) ?? agent ?? null,
         last: last.get(p.id) ?? null,
         needs: asks.filter((n) => project.get(n.chatId) === p.id).length,
         working: busy.has(p.id),

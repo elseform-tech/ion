@@ -288,6 +288,9 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .hpick button.now{opacity:1}
 .hpick svg{width:16px;height:16px}
 .hpick canvas{width:24px;height:24px}
+.hpick button[aria-disabled=true]{position:relative;cursor:not-allowed;opacity:1}
+.hpick button[aria-disabled=true] canvas{opacity:.55}
+.hpick .agent-warning{position:absolute;right:1px;bottom:1px;width:13px;height:13px;color:var(--wait);background:var(--win);border-radius:50%}
 .sws{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;max-width:240px}
 .sws button{width:18px;height:18px;border-radius:50%;border:0;background:var(--c);cursor:pointer;padding:0}
 .sws button.on{box-shadow:0 0 0 2px var(--win),0 0 0 3.5px var(--c)}

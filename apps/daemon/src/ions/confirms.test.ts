@@ -15,6 +15,28 @@ describe("a one-click confirm", () => {
     expect(id).toMatch(/^k[0-9a-f]{32}$/);
   });
 
+  // December 6 live status eval: the question line did not say who needed to answer.
+  it("says who's needed when it brings a worker question into the chat", () => {
+    const store = new EventStore(openDb(":memory:"), allViews);
+    const say = vi.fn();
+    const c = new Confirms({ store, say });
+    const card = {
+      kind: "question" as const,
+      needId: "n1",
+      chatId: "c1",
+      projectId: "shop",
+      question: "Should I merge the cart drawer?",
+      choices: [],
+      typed: true,
+    };
+    c.show("shop", card);
+    expect(say).toHaveBeenCalledWith(
+      "shop",
+      "Waiting on you in shop — Should I merge the cart drawer?",
+      card,
+    );
+  });
+
   it("refuses a chat's agent", async () => {
     const answer = vi.fn();
     const run = {

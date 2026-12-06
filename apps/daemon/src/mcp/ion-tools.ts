@@ -4,6 +4,8 @@ import {
   DEFAULT_PROJECT,
   loadUserConfig,
   PROFILE_CHARS,
+  projectIdOf,
+  projectNameError,
   type ProjectEntry,
   saveUserConfig,
 } from "@ion/config";
@@ -35,6 +37,7 @@ import { ionCaller, ionMemory, leastIonMemory } from "../memory/switch.js";
 import { type Deps, needsData, SEARCH_MAX, searchData } from "./tools.js";
 import { registerStartThread, type StartThread } from "./ion-start-thread.js";
 import { registerIonRoutines } from "./ion-routines.js";
+import { createConfiguredProject } from "../workspace/projects.js";
 import { noteRoutineSaved } from "../scheduler/routine-undo.js";
 
 export type IonDeps = Deps & {
@@ -128,7 +131,38 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
     dirs: () => ion.projects().map((p) => p.path),
     ...(d.yourTools ? { yours: d.yourTools } : {}),
   });
+  registerProjectProposal(server, ion);
   if (scope.ionId !== "chief") profileTool(server, ion);
+}
+
+/** Chief can offer an empty project. Only the user's click can create it. */
+function registerProjectProposal(server: McpServer, { scope, d, projects }: Ion): void {
+  if (scope.ionId !== "chief" || !scope.request || !d.confirm) return;
+  const confirm = d.confirm;
+  server.registerTool(
+    "propose_project",
+    {
+      description:
+        "Show a Create card when the user asks about a clearly named project that projects cannot find. Call this even if the user only asks about it. The card asks for approval; do not ask before showing it. Starts no work.",
+      inputSchema: { name: z.string().trim().min(1).max(60) },
+    },
+    guard(({ name }) => {
+      const id = projectIdOf(name);
+      const bad = projectNameError(id);
+      if (bad || id === DEFAULT_PROJECT) throw new UserError(bad ?? "That name is ion's own");
+      if (projects().some((p) => p.id === id || (p.name && projectIdOf(p.name) === id)))
+        throw new UserError("That project is already added");
+      confirm(scope.ionId, {
+        question: `Create a project ion for “${name}”?`,
+        yes: "Create",
+        act: async () => {
+          const project = await createConfiguredProject(d.configFile, name, true);
+          return `Created ${project.name ?? project.id}. Its ion is in Projects.`;
+        },
+      });
+      return ok("The user can click Create to add it.");
+    }),
+  );
 }
 
 function routineTools(server: McpServer, ion: Ion): void {

@@ -205,7 +205,11 @@ function projectActions(client: IonClient, readIons: () => void, refresh: () => 
   return {
     onStar: (projectId: string, starred: boolean) =>
       void client.call("project.star", { projectId, starred }).then(changed, () => {}),
-    addProject: (name: string) => client.call("project.create", { name }).then(changed),
+    addProject: async (name: string) => {
+      const project = await client.call("project.create", { name });
+      changed();
+      return project;
+    },
   };
 }
 
@@ -238,7 +242,7 @@ export function Ions({
         {...{ ions, activity, configured, live, onStar, project, setProject }}
         openId={open?.ionId ?? openId}
         onOpen={setOpenId}
-        onNew={addProject}
+        onNew={(name) => addProject(name).then((made) => setOpenId(made.id))}
       />
       {openId === ACTIVITY && <ActivityPage {...page} />}
       {open && (

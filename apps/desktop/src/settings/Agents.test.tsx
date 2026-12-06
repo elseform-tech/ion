@@ -23,7 +23,7 @@ const JUDGES: SettingsInfo["judges"] = {
   codex: { model: "luna", checked: false, shipped: false, last: null, checking: false },
 };
 
-function client(more: Partial<SettingsInfo> = {}) {
+function client(more: Partial<SettingsInfo> = {}, agents = ALL) {
   const now: SettingsInfo = {
     ...settings,
     agentOrder: ["opencode", "grok-build", "codex", "claude-code"],
@@ -33,7 +33,7 @@ function client(more: Partial<SettingsInfo> = {}) {
     ...more,
   };
   const call = vi.fn(async (cmd: string) => {
-    if (cmd === "harnesses.list") return ALL;
+    if (cmd === "harnesses.list") return agents;
     if (cmd === "settings.get" || cmd === "settings.set") return now;
     if (cmd === "projects.list" || cmd === "ions.list" || cmd === "usage.list") return [];
     return { ok: true };
@@ -47,7 +47,7 @@ const patched = (c: ReturnType<typeof client>, patch: object) =>
 // The user, 2026-11-24: two model settings and the rest automatic. Settings → Agents starts with "Ions think with"
 // (Strongest, or your pick) and "Chats ions start run on" (Automatic, or your pick), each with its effort; then one
 // line per agent with its status, usage, "Avoid unless I ask" and, when it isn't checked yet, "Check as judge"; under
-// More, "Prefer in this order" (empty: Automatic decides). The judge, the limit choice and Pick by usage are gone.
+// More, "Fallback order". The judge, the limit choice and Pick by usage are gone.
 describe("Settings → Agents", () => {
   it("picks what ions think with, from the strongest you have", async () => {
     const c = client({ quick: "" });
@@ -63,6 +63,28 @@ describe("Settings → Agents", () => {
       within(screen.getByRole("group", { name: "Ions' effort" })).getByRole("button", { name: "Low" }),
     );
     patched(c, { effort: "low" });
+  });
+
+  // December 6 native preview: missing and signed-out agents vanished from both pickers.
+  it("shows why unavailable providers cannot be selected in either picker", async () => {
+    const c = client(
+      {},
+      ALL.map((h) => ({
+        ...h,
+        signedIn: h.id !== "codex" && h.id !== "claude-code",
+        installed: h.id !== "claude-code",
+      })),
+    );
+    render(<Settings client={c} onOpenIon={() => {}} />);
+    for (const label of ["Ions think with", "Chats ions start run on"]) {
+      const row = within(await screen.findByRole("radiogroup", { name: label }));
+      for (const name of ["Codex: Not signed in", "Claude Code: Not installed"]) {
+        const avatar = await row.findByRole("radio", { name });
+        expect(avatar.getAttribute("aria-disabled")).toBe("true");
+        fireEvent.click(avatar);
+      }
+    }
+    expect(c.call.mock.calls.filter(([cmd]) => cmd === "settings.set")).toEqual([]);
   });
 
   // Tour of PR #36, 2026-11-24: Fake was picked while the line said "Strongest you have", and the effort showed Default
@@ -185,15 +207,45 @@ describe("Settings → Agents", () => {
     expect(await row("Codex")).toContain("Checking as judge…");
   });
 
-  it("keeps an optional order under More, with a way back to Automatic", async () => {
+  // December 6: More revealed switches above its own position, out of sight in a short window.
+  it("places More above the controls it reveals", async () => {
+    render(<Settings client={client()} onOpenIon={() => {}} />);
+    const more = await screen.findByRole("button", { name: "More" });
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    const agentSwitch = screen.getByRole("switch", { name: "Codex: avoid unless I ask" });
+    expect(more.compareDocumentPosition(agentSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(more);
+    expect(screen.queryByRole("switch", { name: "Codex: avoid unless I ask" })).toBeNull();
+  });
+
+  // December 6: a saved fallback order kept the entire box visible after collapsing More.
+  it("hides the saved fallback list on collapse and restores the same order on reopening", async () => {
+    const c = client({ prefer: ["codex"], agentOrder: ["codex", "opencode", "grok-build", "claude-code"] });
+    render(<Settings client={c} onOpenIon={() => {}} />);
+    const more = await screen.findByRole("button", { name: "More" });
+    fireEvent.click(more);
+    expect(screen.getAllByRole("button", { name: /^Move / })[0]?.getAttribute("aria-label")).toBe(
+      "Move Codex",
+    );
+    fireEvent.click(more);
+    expect(screen.queryByText("Fallback order")).toBeNull();
+    fireEvent.click(more);
+    expect(screen.getAllByRole("button", { name: /^Move / })[0]?.getAttribute("aria-label")).toBe(
+      "Move Codex",
+    );
+    expect(c.call.mock.calls.filter(([cmd]) => cmd === "settings.set")).toEqual([]);
+  });
+
+  it("keeps an optional order under More, with a way back to defaults", async () => {
     const c = client({ prefer: ["codex"] });
     render(<Settings client={c} onOpenIon={() => {}} />);
-    expect(screen.queryByText("Prefer in this order")).toBeNull();
+    expect(screen.queryByText("Fallback order")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "More" }));
-    expect(screen.getByText("Prefer in this order")).toBeTruthy();
+    expect(screen.getByText("Fallback order")).toBeTruthy();
     fireEvent.keyDown(screen.getByRole("button", { name: "Move Codex" }), { key: "ArrowUp" });
     patched(c, { agentOrder: ["opencode", "codex", "grok-build", "claude-code"] });
-    fireEvent.click(screen.getByRole("button", { name: "Automatic" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use default order" }));
     patched(c, { agentOrder: [] });
   });
 

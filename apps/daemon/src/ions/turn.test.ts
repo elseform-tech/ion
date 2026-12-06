@@ -571,14 +571,14 @@ describe("an ion's turn", () => {
   });
 
   it("a turn is told it's an ion", () => {
-    expect(ionInstructions("chief")).toMatch(/^You are ion,/);
+    expect(ionInstructions("chief")).toMatch(/^You are ion chief\./);
     expect(ionInstructions("storefront")).toMatch(/^You are ion for the project "storefront"/);
   });
 
   // The user, 2026-11-19: chain bash commands more often rather than running tools in parallel or one by one,
   // to scale tools and also save cost.
   it("a turn is told to chain read-only lookups into one command", () => {
-    const sentence = "When you need several read-only lookups, chain them into one command with &&.";
+    const sentence = "Batch read-only lookups with &&.";
     expect(ionInstructions("chief")).toContain(sentence);
     expect(ionInstructions("storefront")).toContain(sentence);
   });
@@ -586,9 +586,9 @@ describe("an ion's turn", () => {
   // Real run on Grok, 2026-11-19: ion chief answered "I can't tell from here" instead of asking the project, after ~25 denied lookups.
   it("ion chief asks the project when an answer needs its code; a project's ion reads it", () => {
     const chief = ionInstructions("chief");
-    expect(chief).toContain("can't read projects' files");
+    expect(chief).toContain("Never read projects' files directly.");
     expect(chief).toMatch(/needs a project's code[^.]*start a chat in that project/);
-    expect(ionInstructions("storefront")).toContain("Read its code to answer; start a chat for larger work.");
+    expect(ionInstructions("storefront")).toContain("Read its code to answer; delegate larger work.");
   });
 
   // Plan 24 live check, 2026-11-29: opencode reports a session's running cost, so each resumed turn counted the turns
@@ -901,7 +901,8 @@ describe("an ion's turn", () => {
   // try again", which trying again can't fix; it says what to do instead.
   it("an agent that isn't signed in gives one plain line", async () => {
     signedIn = false;
-    const none = { reply: "No agent is signed in. Sign in to Fake", ionLine: "no-agent", threads: [] };
+    const reply = "I need an agent to answer. Sign in to Fake in Settings → Agents, then try again.";
+    const none = { reply, ionLine: "no-agent", threads: [] };
     expect(await turns().turn("chief", "hello")).toEqual(none);
     expect(await turns().turn("storefront", "hello")).toEqual(none);
   });

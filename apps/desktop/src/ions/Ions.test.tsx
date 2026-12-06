@@ -105,9 +105,8 @@ function client(events: IonEvent[] = [], thinking = false) {
           raisedAt: "",
         },
       ];
-    return ["ion.message", "suggestion.answer", "project.star", "project.create"].includes(cmd)
-      ? { ok: true }
-      : [];
+    if (cmd === "project.create") return { id: "billing", path: "/p/billing", starred: false };
+    return ["ion.message", "suggestion.answer", "project.star"].includes(cmd) ? { ok: true } : [];
   });
   const subscribe = vi.fn(async (q: { chatId?: string }, fn: (e: IonEvent) => void) => {
     for (const e of events) if (!q.chatId || e.chatId === q.chatId) fn(e);
@@ -430,6 +429,29 @@ describe("Ions", () => {
     fireEvent.change(box, { target: { value: "billing" } });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(c.call).toHaveBeenCalledWith("project.create", { name: "billing" });
+  });
+
+  // December 6 native preview: Add project left chief open after creating the new ion.
+  it("opens the new project's ion", async () => {
+    const c = client();
+    const baseCall = c.call.getMockImplementation()!;
+    const made = { id: "billing", name: "Billing", path: "/p/billing", starred: false };
+    let created = false;
+    c.call.mockImplementation(async (cmd) => {
+      if (cmd === "project.create") {
+        created = true;
+        return made;
+      }
+      if (cmd === "ions.list" && created)
+        return [...ions, { ...ions[1]!, ionId: made.id, name: made.name, last: null }];
+      return baseCall(cmd);
+    });
+    const { container } = render(<Ions client={c} onOpenChat={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add project" }));
+    const name = screen.getByLabelText("Project name");
+    fireEvent.change(name, { target: { value: made.name } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    await waitFor(() => expect(container.querySelector(".prow.on .pmain b")?.textContent).toBe(made.name));
   });
 
   // The lab's ion header: the chats the ion started, one click away.

@@ -318,6 +318,9 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .hpick button.now{opacity:1}
 .hpick svg{width:16px;height:16px}
 .hpick canvas{width:24px;height:24px}
+.hpick button[aria-disabled=true]{position:relative;cursor:not-allowed;opacity:1}
+.hpick button[aria-disabled=true] canvas{opacity:.55}
+.hpick .agent-warning{position:absolute;right:1px;bottom:1px;width:13px;height:13px;color:var(--wait);background:var(--win);border-radius:50%}
 .sws{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;max-width:240px}
 .sws button{width:18px;height:18px;border-radius:50%;border:0;background:var(--c);cursor:pointer;padding:0}
 .sws button.on{box-shadow:0 0 0 2px var(--win),0 0 0 3.5px var(--c)}
@@ -2108,7 +2111,10 @@ storefront % ▋</pre></div></div>
                (Automatic, or your pick), each with its effort. Your own chats are set in the composer (it remembers your last
                pick). The judge, Dream, the briefing, handoffs and fallbacks are automatic: no rows. -->
           <div><h4>Models</h4><div class="group" id="ionModels"></div></div>
-          <div><h4>Coding agents</h4><div class="group" id="hList"></div></div>
+          <div><h4>Coding agents</h4><button class="more" type="button" aria-expanded="false" data-hmore="1">More<i data-lucide="chevron-down"></i></button><div class="group" id="hList"></div></div>
+          <div class="group" id="hPrefer" hidden>
+            <div class="srow"><div class="g">Fallback order</div></div>
+          </div>
           <!-- Plan 21 Task 5: "Check the agents each night", off until you turn it on (its switch; quiet hours on hover); Check now (its icon), on or off. On:
                each agent and what a night costs it (one that isn't free, Claude Code too, only once
                you pick it; one you avoid or that's limited says so); the last checks in one line ("Checked last night:
@@ -2120,12 +2126,6 @@ storefront % ▋</pre></div></div>
             <div class="srow"><div class="g s">Grok Build · A little of your plan</div><button type="button" class="sw on" role="switch" aria-checked="true" aria-label="Grok Build: check each night"></button></div>
             <div class="srow"><div class="g s">Claude Code · A little of your plan</div><button type="button" class="sw" role="switch" aria-checked="false" aria-label="Claude Code: check each night"></button></div>
             <div class="srow"><div class="g s">Codex · Avoided</div></div>
-          </div>
-          <!-- Under More: "Prefer in this order" (empty: Automatic decides; once set, Automatic follows it). -->
-          <div><button class="more" type="button" aria-expanded="false" data-hmore="1">More<i data-lucide="chevron-down"></i></button>
-            <div class="group" id="hPrefer" hidden>
-              <div class="srow"><div class="g">Prefer in this order<div class="s">Automatic decides</div></div></div>
-            </div>
           </div>
           <div class="hby"><h4>Usage by model</h4><div class="group" id="hByModel"></div></div>
           <div class="hby"><h4>Usage by ion</h4><div class="group" id="hByIon"></div></div>
@@ -4757,11 +4757,17 @@ function renderHarnesses(){
    daemon's strongest marked and named in the quiet line; then the agents, the model menu, the effort) and "Chats ions
    start run on" (Automatic first, then the agents, model, effort). No hints but the strongest's line, as in the app. */
 const JUDGE_CHECKED={grok:true}, JCHECKING={}, AVOID={};
-/* Plan 21 Task 4: Agents' More (each agent's switches, Check as judge, Prefer in this order) */
+/* Plan 21 Task 4: Agents' More (each agent's switches, Check as judge, Fallback order) */
 let HMORE=false;
 function modelRows(label,icon,followLabel,followIcon,cur,now,note,effLabel2,eff){
-  const on=HARNESSES.filter(h=>HCONN[h].st==='on'), follow=!cur;
-  const pick=`<div class="hpick" role="radiogroup" aria-label="${label}"><button type="button" role="radio" aria-checked="${follow}" title="${followLabel}" class="${follow?'on':''}" data-mpick="${label}" data-h=""><i data-lucide="${followIcon}"></i></button>${on.map(h=>`<button type="button" role="radio" aria-checked="${cur===h}" title="${esc(LIB[h].name)}" class="${cur===h?'on':follow&&h===now?'now':''}" data-mpick="${label}" data-h="${h}"><canvas class="av" data-bot="${h}"></canvas></button>`).join('')}</div>`;
+  const follow=!cur;
+  const agents=HARNESSES.map(h=>{
+    const state=HCONN[h].st;
+    const warning=state==='on'?'':state==='off'?'Not signed in':'Not installed';
+    const name=LIB[h].name+(warning?': '+warning:'');
+    return `<button type="button" role="radio" aria-checked="${cur===h}" aria-disabled="${!!warning}" aria-label="${esc(name)}" title="${esc(name)}" class="${cur===h?'on':follow&&h===now?'now':''}" ${warning?'':`data-mpick="${label}" data-h="${h}"`}><canvas class="av" data-bot="${h}"></canvas>${warning?'<i data-lucide="circle-alert" class="agent-warning" aria-hidden="true"></i>':''}</button>`;
+  }).join('');
+  const pick=`<div class="hpick" role="radiogroup" aria-label="${label}"><button type="button" role="radio" aria-checked="${follow}" title="${followLabel}" class="${follow?'on':''}" data-mpick="${label}" data-h=""><i data-lucide="${followIcon}"></i></button>${agents}</div>`;
   /* Tour, 2026-11-24: Auto (not "Default"), and what it means while it's on */
   const effs=[['','Auto'],['low','Low'],['medium','Medium'],['high','High'],['max','Max']];
   const means=effLabel2==="Ions' effort"?'High for you, Medium for routine':"The agent's own";
@@ -4859,7 +4865,7 @@ const ACTIONS=[
   ...[['general','General','sliders-horizontal'],['harness','Agents','plug'],['memory','Memory','notebook-text'],['ions','Ions','orbit'],['tools','Tools','blocks'],['notif','Notifications','bell'],['keys','Shortcuts','keyboard']]
     .map(([id,t,icon])=>({t,icon,sub:'Settings',run:()=>{ go('settings'); showS(id); }})),
   /* Plan 21 Task 6: what waits inside a page (under its More, or low on it) is one search away too */
-  ...[['Check the agents each night','harness','Agents','plug'],['Check as judge','harness','Agents','plug'],['Prefer in this order','harness','Agents','plug'],['Dream','memory','Memory','notebook-text']]
+  ...[['Check the agents each night','harness','Agents','plug'],['Check as judge','harness','Agents','plug'],['Fallback order','harness','Agents','plug'],['Dream','memory','Memory','notebook-text']]
     .map(([t,id,page,icon])=>({t,icon,sub:'Settings · '+page,run:()=>{ go('settings'); showS(id); }}))];
 const pal=document.getElementById('pal'), pq=document.getElementById('pq'), pres=document.getElementById('pres');
 let items=[], act=0, lastFocus=null;

@@ -1,4 +1,4 @@
-import { Avatar, List, type LucideIcon } from "@ion/design-system";
+import { Avatar, CircleAlert, List, type LucideIcon } from "@ion/design-system";
 import { ready, type SettingsData } from "./data.js";
 import type { HarnessInfo } from "@ion/schema";
 import { Mark } from "./marks.js";
@@ -10,11 +10,13 @@ export function ModelMenu(p: {
   onChange: (model: string) => void;
   /** Its name for screen readers (default "Model"). */
   label?: string;
+  disabled?: boolean;
 }) {
   return (
     <select
       className="val"
       aria-label={p.label ?? "Model"}
+      disabled={p.disabled}
       value={p.value}
       onChange={(e) => p.onChange(e.target.value)}
     >
@@ -34,7 +36,13 @@ function classOf(id: string, value: string | null | undefined, now: string | nul
   return id === now ? "now" : "";
 }
 
-/** The agents that are ready, as their shapes (in an ion's colour, when given); one is picked. */
+function agentProblem(h: HarnessInfo): string | undefined {
+  if (ready(h)) return undefined;
+  if (!h.installed) return "Not installed";
+  return h.signInUnknown ? "Couldn't check sign-in" : "Not signed in";
+}
+
+/** Agent avatars, in the ion's colour when given. An unavailable agent says why and cannot be picked. */
 export function AgentPicker(p: {
   agents: HarnessInfo[];
   value: string | null | undefined;
@@ -64,24 +72,27 @@ export function AgentPicker(p: {
           <f.icon />
         </button>
       )}
-      {p.agents.map((h) => (
-        <button
-          key={h.id}
-          type="button"
-          role="radio"
-          aria-checked={h.id === p.value}
-          aria-label={h.label}
-          title={h.label}
-          className={classOf(h.id, p.value, f?.now)}
-          onClick={() => p.onPick(h.id)}
-        >
-          {p.color === undefined ? (
-            <Avatar harness={h.id} />
-          ) : (
-            <Avatar ion={{ harness: h.id, color: p.color }} />
-          )}
-        </button>
-      ))}
+      {p.agents.map((h) => {
+        const problem = agentProblem(h);
+        const label = problem ? `${h.label}: ${problem}` : h.label;
+        const avatar = p.color === undefined ? { harness: h.id } : { ion: { harness: h.id, color: p.color } };
+        return (
+          <button
+            key={h.id}
+            type="button"
+            role="radio"
+            aria-checked={h.id === p.value}
+            aria-disabled={problem ? true : undefined}
+            aria-label={label}
+            title={label}
+            className={classOf(h.id, p.value, f?.now)}
+            onClick={() => !problem && p.onPick(h.id)}
+          >
+            <Avatar {...avatar} />
+            {problem && <CircleAlert className="agent-warning" aria-hidden="true" />}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -117,7 +128,7 @@ function ModelLabel(p: {
 
 /**
  * One of ion's own models: "Your order" (none set: it follows your agent order, the agent it's on now marked), or an
- * agent (its shape), then one of its models from a menu ("Default": the agent's own). Only agents that are ready.
+ * agent (its shape), then one of its models from a menu ("Default": the agent's own).
  */
 export function ModelRow(p: {
   data: SettingsData;
@@ -133,8 +144,7 @@ export function ModelRow(p: {
   follow?: { label: string; icon: LucideIcon };
 }) {
   const [agent, model = ""] = (p.spec || p.now || "").split(/:(.*)/);
-  const ok = p.data.harnesses.filter(ready);
-  const h = ok.find((x) => x.id === agent);
+  const h = p.data.harnesses.find((x) => x.id === agent && ready(x));
   const models = h?.models ?? [];
   const gone = goneFrom(h, p.spec ? model : "");
   const Icon = p.icon;
@@ -142,7 +152,7 @@ export function ModelRow(p: {
     <div className="srow">
       <ModelLabel icon={Icon} label={p.label} gone={gone} note={p.note} />
       <AgentPicker
-        agents={ok}
+        agents={p.data.harnesses}
         value={p.spec ? agent : null}
         onPick={p.onPick}
         label={p.label}
@@ -155,6 +165,7 @@ export function ModelRow(p: {
       />
       <ModelMenu
         label={`${p.label} model`}
+        disabled={!h}
         models={models}
         value={p.spec && !gone ? model : ""}
         onChange={(m) => p.onPick(m ? `${agent}:${m}` : String(agent))}

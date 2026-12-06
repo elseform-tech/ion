@@ -32,7 +32,7 @@ export class Confirms {
 
   /** A question waiting on you, as its own card in the ion's thread (Plan 26): your click answers it where it waits. */
   show(ionId: string, card: Extract<IonCard, { kind: "question" }>): void {
-    this.d.say(ionId, `Waiting in ${card.projectId}: ${card.question}`, card);
+    this.d.say(ionId, `Waiting on you in ${card.projectId} — ${card.question}`, card);
   }
 
   owns(id: string): boolean {
@@ -44,13 +44,16 @@ export class Confirms {
     const c = this.waiting.get(id);
     if (!c) throw new UserError("That's gone");
     this.waiting.delete(id);
-    this.d.store.append({
-      chatId: `ion:${c.ionId}`,
-      runId: null,
-      origin: "daemon",
-      type: EV.suggestionAnswered,
-      data: { suggestionId: id, keep },
-    });
-    if (keep) this.d.say(c.ionId, await c.act());
+    try {
+      if (keep) this.d.say(c.ionId, await c.act());
+    } finally {
+      this.d.store.append({
+        chatId: `ion:${c.ionId}`,
+        runId: null,
+        origin: "daemon",
+        type: EV.suggestionAnswered,
+        data: { suggestionId: id, keep },
+      });
+    }
   }
 }

@@ -46,6 +46,12 @@ describe("ions view", () => {
     ]);
   });
 
+  // December 6 native preview: a new project had the plain avatar before its first worker chat.
+  it("uses the current ion agent for a new project's avatar", () => {
+    const list = ionsView.list(db, projects(["studio"]), undefined, "opencode");
+    expect(list.map((x) => x.harness)).toEqual([null, "opencode"]);
+  });
+
   // Real run: ion chief's line was blank in the list after it routed (its card says it, its words were empty).
   it("gives a routing line its card's gist", () => {
     const card = {

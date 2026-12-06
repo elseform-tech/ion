@@ -181,7 +181,7 @@ function isHeadingLookup(text: string | undefined): boolean {
  * on, and why in one line; null when no agent is free (ion's usual default applies). Ready, not limited, with room in
  * its windows ("verify, don't guess": headroom only from the windows an agent reports; one limited only by ion's guess
  * is tried, last), free or subscription before pay-per-use, Claude Code last unless it's the only one, never one you
- * avoid, along "Prefer in this order" when you set one. `estimate`: what the request usually takes on the agent picked.
+ * avoid. The saved fallback order applies when a model was rejected. `estimate`: what the request usually takes.
  */
 export function routeBy(c: UserConfig, usage: AgentUsage[], o: RouteOpts): Route | null {
   const now = o.now ?? new Date();
@@ -195,7 +195,7 @@ export function routeBy(c: UserConfig, usage: AgentUsage[], o: RouteOpts): Route
     .filter(([, a]) => a?.avoid)
     .map(([id]) => id);
   const task: Task = {
-    order: agentOrder(c.routing.order),
+    order: agentOrder(o.rejected ? c.routing.order : []),
     now,
     estimate,
     avoid,
