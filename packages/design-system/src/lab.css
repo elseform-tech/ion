@@ -894,6 +894,7 @@ button.arow:hover{background:var(--hover)}
 .qcard{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;max-width:620px}
 .qcard canvas{width:44px;height:44px}
 .qbox.done{box-shadow:none;gap:6px}.qbox.done .qtext{font-size:13.5px}
+.qbox.done>.btn{justify-self:start}
 .qdone{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}.qdone .lucide{width:14px;height:14px;color:var(--good)}
 .cbox .lk{display:contents}
 .cbox.locked textarea,.cbox.locked .lk>*{opacity:.45;pointer-events:none}

@@ -29,11 +29,12 @@ describe("a one-click confirm", () => {
       choices: [],
       typed: true,
     };
-    c.show("shop", card);
+    c.show("shop", card, "turn1");
     expect(say).toHaveBeenCalledWith(
       "shop",
       "Waiting on you in shop — Should I merge the cart drawer?",
       card,
+      "turn1",
     );
   });
 

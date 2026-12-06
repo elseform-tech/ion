@@ -113,7 +113,7 @@ export function ThreadPeek(p: {
 }) {
   const t = useTimeline(p.client, p.chat.chatId);
   const q = openQuestion(t);
-  const brief = t.items.find((item) => item.kind === "you" && !item.gone);
+  const brief = p.chat.by === "ion" ? t.items.find((item) => item.kind === "you" && !item.gone) : undefined;
   const timeline = brief ? { ...t, items: t.items.filter((item) => item !== brief) } : t;
   return (
     <aside className="tpeek" aria-label={p.chat.title}>

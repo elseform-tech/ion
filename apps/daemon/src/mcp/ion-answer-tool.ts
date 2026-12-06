@@ -8,7 +8,7 @@ import type { IonScope } from "./grants.js";
 import { guard, ok } from "./result.js";
 
 /** Shows a waiting question's own card in an ion's thread. */
-export type ShowQuestion = (ionId: string, needId: string) => void;
+export type ShowQuestion = (ionId: string, needId: string, turnId: string) => void;
 
 const WORK_OVERVIEW =
   /^what(?:['’]s| is| work is| (?:tasks|chats) are) (?:still )?(?:open|stuck|blocked)(?: (?:here|now|right now))?(?:,? and why)?[?!.]*$/i;
@@ -44,7 +44,7 @@ export function registerQuestionTool(
       const matching = matchingQuestions(open, request);
       if (matching.length > 1 && !matching.some((n) => n.needId === needId))
         throw new UserError("Use the question the user named, or ask which one they mean.");
-      o.show(o.scope.ionId, matching.length === 1 ? matching[0]!.needId : needId);
+      o.show(o.scope.ionId, matching.length === 1 ? matching[0]!.needId : needId, o.scope.turnId);
       return ok("Shown: the user's click answers it.");
     }),
   );

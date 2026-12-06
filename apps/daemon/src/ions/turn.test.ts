@@ -207,7 +207,7 @@ describe("an ion's turn", () => {
   // Security scan, 2026-11-22: a reply worded like ion's own failure line was taken as ion's ("no agent"). Only ion
   // marks its own lines; an agent's words are its answer, whatever they say.
   it("an agent replying like ion's own failure line is a normal answer", async () => {
-    for (const text of ["Codex is limited until 16:00", "I couldn't reach my agent: no"]) {
+    for (const text of ["Codex is limited until 16:00", "Agent unavailable: no"]) {
       sayInstead.text = text;
       const r = await turns().turn("chief", "hello");
       expect(r.reply).toBe(text);
@@ -523,7 +523,7 @@ describe("an ion's turn", () => {
     try {
       // Plan 19's checks, 2026-11-22: the agent's reason was dropped (a bare NO_AGENT, nothing in ion's log). It's
       // said once in the log, and in the reply.
-      expect((await t.turn("storefront", "hello")).reply).toBe("I couldn't reach my agent: Prompt too long");
+      expect((await t.turn("storefront", "hello")).reply).toBe("Agent unavailable: Prompt too long");
       expect(log.mock.calls.filter((c) => String(c[0]).includes("Prompt too long"))).toHaveLength(1);
       expect(ionsView.session(db, "storefront")).toBeNull();
       // Fresh: a resumed session would fail again under this switch.
@@ -966,10 +966,11 @@ describe("an ion's turn", () => {
   });
 
   // Final review, 2026-11-19: a report turn's tools are told it's a report (no memory or profile writes there).
-  it("a report turn's key says it's a report", async () => {
+  it("uses read-only tools for a sign-off", async () => {
     const create = vi.spyOn(grants, "create");
-    await turns().turn("storefront", "hello", { noThreads: true });
-    await turns().turn("storefront", "hello");
+    // 2026-12-06: model-written sign-offs must not reopen work from earlier messages.
+    await turns().turn("chief", "Thanks, that's all for today.", { routineProject: "storefront" });
+    await turns().turn("storefront", "Thanks, can you check the notes?");
     const scopes = create.mock.calls.map((c) => c[0]);
     expect(scopes.slice(0, 2).every((x) => x.kind === "ion" && x.report === true)).toBe(true);
     expect(scopes.slice(2).every((x) => x.kind === "ion" && !x.report)).toBe(true);

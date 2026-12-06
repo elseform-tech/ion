@@ -14,7 +14,6 @@ const ON = process.env.ION_BRIEFING_EVAL === "1";
 const agent = process.env.ION_BRIEFING_AGENT === "grok-build" ? "grok-build" : "opencode";
 const model =
   process.env.ION_BRIEFING_MODEL ?? (agent === "opencode" ? "opencode-go/deepseek-v4.1-flash" : "");
-const QUIET = "Nothing needs your attention today.";
 
 function fixture(root: string, label: string, on: boolean) {
   const dir = join(root, label);
@@ -108,6 +107,13 @@ async function observe(options: ReturnType<typeof fixture>, wait: boolean) {
       texts: posts().map((e) => (e.data as { text: string }).text),
       briefings: store.read({ types: [EV.briefingPosted] }).length,
       chats: store.read({ types: [EV.chatCreated] }).length,
+      completedBrains: posts().map(({ runId }) => {
+        if (!runId) return null;
+        return store
+          .read({ runId, types: [EV.runFinished] })
+          .map(({ data }) => data as { status?: string; harness?: string })
+          .find(({ status }) => status === "done")?.harness;
+      }),
     };
   } finally {
     db.close();
@@ -129,8 +135,12 @@ it.skipIf(!ON)(
     );
     try {
       const quiet = fixture(root, "quiet", true);
-      expect(await observe(quiet, true)).toEqual({ texts: [QUIET], briefings: 1, chats: 0 });
-      expect(await observe(quiet, false)).toEqual({ texts: [QUIET], briefings: 1, chats: 0 });
+      const quietResult = await observe(quiet, true);
+      expect(quietResult).toMatchObject({ briefings: 1, chats: 0, completedBrains: [agent] });
+      expect(quietResult.texts).toHaveLength(1);
+      expect(quietResult.texts[0]).toMatch(/quiet|nothing|no (?:updates|tasks|work|action)/i);
+      expect(quietResult.texts[0]!.length).toBeLessThan(160);
+      expect(await observe(quiet, false)).toEqual(quietResult);
 
       const busy = fixture(root, "busy", false);
       seedCheckout(busy.dataDir);

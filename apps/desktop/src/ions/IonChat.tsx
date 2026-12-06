@@ -225,7 +225,17 @@ function Card(p: CardProps) {
     );
   if (p.card.kind === "suggest") return <Suggest {...p} card={p.card} />;
   if (p.card.kind === "confirm") return <Confirm {...p} card={p.card} />;
-  if (p.card.kind === "question") return <QuestionCard {...p} needs={p.waiting ?? p.needs} card={p.card} />;
+  if (p.card.kind === "question") {
+    const chatId = p.card.chatId;
+    return (
+      <QuestionCard
+        {...p}
+        needs={p.waiting ?? p.needs}
+        card={p.card}
+        onPeek={p.chats.some((c) => c.chatId === chatId) ? p.onPeek : undefined}
+      />
+    );
+  }
   if (p.card.kind === "routineSaved")
     return (
       <SavedRoutine
@@ -256,23 +266,63 @@ const ownWords = (c?: IonCard) =>
   c?.kind === "confirm" ||
   c?.kind === "question";
 const ions = (m: IonItem | undefined) => m !== undefined && m.kind !== "you";
+function unquote(text: string): string {
+  const clean = plainText(text).trim();
+  let start = 0;
+  let end = clean.length;
+  while (start < end && `“"'‘*`.includes(clean[start]!)) start++;
+  while (end > start && `”"'’*`.includes(clean[end - 1]!)) end--;
+  return clean.slice(start, end).trim();
+}
+
+function isQuestionEcho(
+  m: Extract<IonItem, { kind: "ion" }>,
+  previous: IonItem | undefined,
+  questions: Map<string, Set<string>>,
+): boolean {
+  if (m.card || m.notice || !m.replyTurn) return false;
+  const text = unquote(m.text);
+  if (questions.get(m.replyTurn)?.has(text)) return true;
+  const legacy = previous?.kind === "ion" && !previous.questionTurn ? previous.card : undefined;
+  return legacy?.kind === "question" && unquote(legacy.question) === text;
+}
+
+/** Show a question once when the same turn both opens its card and repeats its wording. */
+function withoutQuestionEchoes(items: IonItem[]): IonItem[] {
+  const questions = new Map<string, Set<string>>();
+  return items.flatMap((m, i): IonItem[] => {
+    if (m.kind !== "ion") return [m];
+    if (m.card?.kind === "question" && m.questionTurn) {
+      const shown = questions.get(m.questionTurn) ?? new Set();
+      shown.add(unquote(m.card.question));
+      questions.set(m.questionTurn, shown);
+    }
+    if (!isQuestionEcho(m, items[i - 1], questions)) return [m];
+    return m.work?.ended ? [{ kind: "work", work: m.work }] : [];
+  });
+}
 
 type LineProps = Omit<CardProps, "card"> & { m: Exclude<IonItem, { kind: "you" }>; last: boolean };
+
+function IonCopy({ m }: Pick<LineProps, "m">) {
+  if (m.kind !== "ion" || !m.text || ownWords(m.card)) return null;
+  return (
+    <div className={m.notice ? "note" : "bi"}>
+      <Markdown text={m.text} htmlAsText />
+    </div>
+  );
+}
 
 /** One of the ion's lines, with the avatar on the last line and finished work below the reply. */
 function IonLine({ m, last, ...p }: LineProps) {
   const w = m.work;
   if (m.kind === "work" && !m.work.ended) return null;
+  const notice = m.kind === "ion" && m.notice;
   return (
     <div className="bm">
-      {last ? <IonAvatar ion={p.ion} /> : <span />}
+      {last && !notice ? <IonAvatar ion={p.ion} /> : <span />}
       <div>
-        {/* ion chief's suggestion cards carry their own words. */}
-        {m.kind === "ion" && m.text && !ownWords(m.card) && (
-          <div className="bi">
-            <Markdown text={m.text} htmlAsText />
-          </div>
-        )}
+        <IonCopy m={m} />
         {m.kind === "ion" && m.card && (
           <Card
             {...p}
@@ -291,21 +341,24 @@ function IonLine({ m, last, ...p }: LineProps) {
 /** The bubbles: yours on the right; the ion's on the left, its avatar on the last of a run of its lines. */
 function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
   const work = p.items.findLast((item) => item.kind === "work");
+  const lines = withoutQuestionEchoes(p.items);
   const lastMessage = p.items.findLastIndex((item) => item.kind === "you");
   return (
     <div className="bubbles">
       {p.ion.ionId === "chief" && <Pins needs={p.needs} onOpenChat={p.onOpenChat} />}
       <div className="bcol">
-        {p.items.map((m, i) => {
+        {lines.map((m, i) => {
           if (m.kind === "you")
             return (
               <div className="bu" key={i}>
                 <PickedText text={m.text} picked={m.picked} />
               </div>
             );
-          return <IonLine key={i} {...p} m={m} last={!ions(p.items[i + 1])} />;
+          return <IonLine key={i} {...p} m={m} last={!ions(lines[i + 1])} />;
         })}
-        {p.ion.thinking && <IonProgress key={lastMessage} ion={p.ion} work={work?.work} />}
+        {(p.ion.thinking || (work && !work.work.ended)) && (
+          <IonProgress key={lastMessage} ion={p.ion} work={work?.work} />
+        )}
       </div>
     </div>
   );
