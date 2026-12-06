@@ -144,6 +144,39 @@ it.each(["Go ahead and delegate only step one of Plan 25.", "Delegate only step 
   },
 );
 
+// PR #119 review: short conversational approvals were forwarded as the task.
+it.each(["Sure.", "OK.", "Do it.", "Start it."])("keeps the approved task for %s", async (request) => {
+  const { call, startThread, close } = await workerTool(request);
+  const brief = "Update the agreed changelog and run pnpm lint:links.";
+  try {
+    expect(await call({ projectId: "app", requestLines: "all" })).toMatchObject({ isError: true });
+    expect(startThread).not.toHaveBeenCalled();
+    await call({ projectId: "app", brief });
+    expect(startThread).toHaveBeenCalledWith("app", brief, "t", {});
+  } finally {
+    await close();
+  }
+});
+
+// PR #119 review: two workers were each sent both tasks when projects were described by their role.
+it("preserves separate briefs when the request describes each project", async () => {
+  const request =
+    "Add a partial-refund endpoint to the payments service, and document it in the API reference.";
+  const { call, startThread, close } = await workerTool(request);
+  const api = "Add the requested partial-refund endpoint and verify its response.";
+  const docs = "Document the partial-refund endpoint in the API reference using its verified behavior.";
+  try {
+    await call({ projectId: "shop", brief: api });
+    await call({ projectId: "app", brief: docs });
+    expect(startThread.mock.calls).toEqual([
+      ["shop", api, "t", {}],
+      ["app", docs, "t", {}],
+    ]);
+  } finally {
+    await close();
+  }
+});
+
 // PR #119 live eval: two tool calls started identical workers for one code question.
 it("starts a direct task once even when tool calls overlap", async () => {
   const request = "What order total qualifies for free shipping in the cart code?";

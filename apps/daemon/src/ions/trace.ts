@@ -12,6 +12,7 @@ export function handoffText(brief: string): string {
 const USER_SAID = 3;
 /** A reply that accepts what the ion offered. */
 const ACCEPTS = /^(yes|yep|yeah|ok|okay|sure|go ahead|do it|start it)[.!]?$/i;
+export const acceptsOffer = (request: string): boolean => ACCEPTS.test(request.trim());
 
 /**
  * What the user said to this ion lately: this message, their last few, and the ion's reply to their previous message
@@ -23,7 +24,7 @@ export function userSources(events: IonEvent[], request: string, includeEarlier:
   const heard = events.filter((e) => e.type === EV.ionHeard);
   const said = includeEarlier ? [request, ...heard.slice(-USER_SAID).map(text)] : [request];
   const [before, last] = [heard.at(-2), heard.at(-1)];
-  if (!before || !last || text(last) !== request || !ACCEPTS.test(request.trim())) return said;
+  if (!before || !last || text(last) !== request || !acceptsOffer(request)) return said;
   const offer = events.find((e) => {
     if (e.type !== EV.ionSaid || e.origin !== "daemon") return false;
     const data = e.data as { answers?: string; card?: unknown };

@@ -2,7 +2,7 @@ import type { EffortLevel } from "@ion/schema";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { UserError } from "../api/errors.js";
-import { tracesTo, WORKER_CHECK } from "../ions/trace.js";
+import { acceptsOffer, tracesTo, WORKER_CHECK } from "../ions/trace.js";
 import { PER_TURN } from "../ions/turn.js";
 import type { Grants, IonScope } from "./grants.js";
 import { brainArgs } from "./ion-chats-tool.js";
@@ -58,6 +58,16 @@ const DELEGATION = "(?:(?:also|and)[ ,]+)?(?:ask|get|have|tell) (\\S+) to\\b";
 const QUESTION_THEN_DELEGATION = new RegExp(`\\?\\s+${DELEGATION}`, "i");
 const DELEGATION_START = new RegExp(`^${DELEGATION}`, "i");
 const APPROVAL = /^(?:approved|yes|okay|go ahead)(?=$|[.,!:])/i;
+const approval = (request: string) => acceptsOffer(request) || APPROVAL.test(request);
+// ponytail: recognize common joined commands. If more forms are missed, use explicit spans of the user’s request.
+const TASK_JOIN = /\band\s+|;\s*/i;
+const TASK_START =
+  /^(?:also\s+)?(?:add|build|change|create|document|fix|implement|remove|update|write)\s+(?:an?|the|it|its|this|that)\b/i;
+const hasJoinedTasks = (request: string) =>
+  request
+    .split(TASK_JOIN)
+    .slice(1)
+    .some((part) => TASK_START.test(part));
 const APPROVAL_PREFIX = /^(?:yes|okay|go ahead)(?:,)? and /i;
 const PRIOR_TASK =
   /^(?:do|start|run|delegate) (?:only )?(?:item|step) (?:#?\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
@@ -80,9 +90,9 @@ function selectedLines(request: string, selection: string): string {
 function needsBrief(request: string, projects: string[]): boolean {
   if (request.length + WORKER_CHECK.length > MAX_BRIEF) return true;
   const clean = request.trim();
-  if (MULTIPLE_CHATS.test(clean) || QUESTION_THEN_DELEGATION.test(clean)) return true;
-  if (APPROVAL.test(clean) || refersToStep(clean) || EARLIER_TASK.test(clean) || RESUMING.test(clean))
+  if (MULTIPLE_CHATS.test(clean) || QUESTION_THEN_DELEGATION.test(clean) || hasJoinedTasks(clean))
     return true;
+  if (approval(clean) || refersToStep(clean) || EARLIER_TASK.test(clean) || RESUMING.test(clean)) return true;
   const words = new Set(clean.toLowerCase().match(/[\p{L}\p{N}-]+/gu));
   return projects.filter((project) => words.has(project.toLowerCase())).length > 1;
 }
@@ -97,7 +107,7 @@ function workerText(scope: IonScope, a: Task): string {
     throw new UserError("Select the complete lines for one task");
   if (MULTIPLE_CHATS.test(task.trim()))
     throw new UserError("Use one brief per requested chat. Include only that chat's task and its limits.");
-  if (APPROVAL.test(task.trim()) || refersToStep(task.trim()))
+  if (approval(task.trim()) || refersToStep(task.trim()))
     throw new UserError("Pass a brief with the agreed task and its limits from the earlier conversation.");
   if (QUESTION_THEN_DELEGATION.test(task))
     throw new UserError("Answer the question yourself. Pass a brief that includes only the worker's task.");
