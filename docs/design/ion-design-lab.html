@@ -258,6 +258,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .typing{display:inline-flex;gap:4px;padding:12px 14px;background:var(--hover);border-radius:18px 18px 18px 6px;justify-self:start}
 .typing i{width:6px;height:6px;border-radius:50%;background:var(--faint);animation:blink 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+.ion-progress{align-items:center;color:var(--muted);font-size:12.5px}.ion-progress span{margin-left:4px}
 @keyframes blink{0%,80%,100%{opacity:.3}40%{opacity:1}}
 @media (prefers-reduced-motion: reduce){.typing i,.tl-label .working::before{animation:none}}
 
@@ -2163,7 +2164,7 @@ storefront % ▋</pre></div></div>
         <p class="bu">Go ahead with the checkout fix only. Have Payments check refunds without changing anything, and Docs draft an internal note. Leave taxes alone and don’t post the note.</p>
         <div class="concept-message" data-concept-show="thinking" hidden>
           <canvas class="av concept-mark" data-ion="lead" data-state="working" aria-hidden="true"></canvas>
-          <span class="typing" role="status" aria-label="Ion is thinking"><i></i><i></i><i></i></span>
+          <span class="typing ion-progress" role="status" aria-label="Checking recent chats"><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><span>Checking recent chats</span></span>
         </div>
         <div class="concept-message" data-concept-show="delegated">
           <canvas class="av concept-mark" data-ion="lead" aria-hidden="true"></canvas>
@@ -4202,6 +4203,15 @@ function renderIon(k,ph){
   chatEl.innerHTML=h; hydrate(chatEl); icons(chatEl);
 }
 paintWork(); buildIonNav(); renderIon(curIon); hydrate(document.getElementById("ions-conversation-concept"));
+document.addEventListener('click',e=>{
+  const option=e.target.closest('.qcard .qopt'); if(!option) return;
+  const box=option.closest('.qbox'), question=box.querySelector('.qtext'), choice=option.querySelector('.lab').textContent;
+  const result=document.createElement('div');
+  result.className='qdone'; result.setAttribute('role','status');
+  result.innerHTML=`<i data-lucide="check"></i><div><div>${esc(choice)}</div><div>Answer sent to the chat</div></div>`;
+  box.classList.add('done'); box.removeAttribute('role'); box.removeAttribute('aria-label');
+  box.replaceChildren(question,result); icons(result);
+});
 
 /* Settings' More (Plan 21 Task 4): opens the pages you haven't used */
 document.addEventListener('click',e=>{ const m=e.target.closest('[data-smore]'); if(!m) return;
