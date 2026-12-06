@@ -77,6 +77,18 @@ const thinking = [
 ];
 
 describe("an ion's message box", () => {
+  // Native walkthrough, 2026-12-06: app status must not read like an Ion reply.
+  it("shows a system notice outside the conversational bubble", async () => {
+    show(
+      daemon([
+        ev(EV.ionSaid, { text: "Morning check started.", notice: true }),
+        ev(EV.ionSaid, { text: "The tests passed." }),
+      ]),
+      false,
+    );
+    expect((await screen.findByText("Morning check started.")).closest(".note")).toBeTruthy();
+    expect(screen.getByText("The tests passed.").closest(".bi")).toBeTruthy();
+  });
   // The user, 2026-12-06: long Ion turns should show what is really happening alongside the thinking indicator.
   it("uses the current turn's tool activity as a progress update without showing its private input", async () => {
     show(
@@ -101,6 +113,26 @@ describe("an ion's message box", () => {
     try {
       show(daemon(thinking));
       expect(screen.queryByText("Still working")).toBeNull();
+      act(() => vi.advanceTimersByTime(12_000));
+      expect(screen.getByText("Still working")).toBeTruthy();
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  // Scheduled briefings have no user message to refresh Ion's busy indicator.
+  it("shows a background turn and replaces an old completed step with live status", () => {
+    vi.useFakeTimers();
+    try {
+      show(
+        daemon([
+          ev(EV.toolStarted, { toolId: "a", name: "ion_search_chats", kind: "mcp" }, "briefing"),
+          ev(EV.toolFinished, { toolId: "a", ok: true }, "briefing"),
+        ]),
+        false,
+      );
+      expect(screen.getByText("Searched chats")).toBeTruthy();
       act(() => vi.advanceTimersByTime(12_000));
       expect(screen.getByText("Still working")).toBeTruthy();
     } finally {
@@ -267,24 +299,50 @@ describe("a question's card in an ion's chat", () => {
       choices: [{ label: "Merge it", consequence: "Ships today." }, { label: "Wait" }],
       typed: true,
     };
-    const d = daemon([ev(EV.ionSaid, { text: "Waiting in storefront: …", card })]);
+    const echo = `“${card.question}”`;
+    const d = daemon([
+      ev(EV.ionSaid, { text: "Waiting in storefront: …", card, questionTurn: "turn1" }),
+      ev(EV.ionSaid, { text: "Morning check started.", notice: true }),
+      ev(EV.ionSaid, { text: echo, answers: "user-message" }, "turn1"),
+      ev(EV.ionSaid, { text: "The tests passed." }, "turn2"),
+    ]);
+    const open = vi.fn();
     render(
       <IonChat
         client={d as unknown as IonClient}
         ion={ion}
         ions={[ion]}
-        chats={[]}
+        chats={[
+          {
+            chatId: "c7",
+            title: "Checkout preview",
+            projectId: "storefront",
+            branch: null,
+            archived: false,
+            lastRunStatus: "done",
+            lastActivityAt: null,
+            preview: null,
+            by: null,
+          },
+        ]}
         needs={[]}
         waiting={[{ needId: "n7", chatId: "c7" } as never]}
-        onOpenChat={() => {}}
+        onOpenChat={open}
       />,
     );
     expect(await screen.findByRole("button", { name: /Merge it/ })).toBeTruthy();
     expect(screen.queryByText("Answered")).toBeNull();
+    expect(screen.queryByText(echo)).toBeNull();
+    expect(screen.getByText("The tests passed.")).toBeTruthy();
     // The user, 2026-12-06: the selected answer needs visible confirmation that the original chat received it.
     fireEvent.click(screen.getByRole("button", { name: /Wait/ }));
     expect(d.call).toHaveBeenCalledWith("need.answer", { needId: "n7", choice: 2, scope: "chat" });
-    expect(await screen.findByText("Answer sent to the chat")).toBeTruthy();
+    expect(await screen.findByText("Answer recorded for the original chat.")).toBeTruthy();
     expect(screen.getByText("Wait")).toBeTruthy();
+    // The user, 2026-12-06: preview the receiving chat beside this Ion conversation.
+    fireEvent.click(screen.getByRole("button", { name: "Preview original chat" }));
+    expect(await screen.findByRole("complementary", { name: "Checkout preview" })).toBeTruthy();
+    expect(screen.getByLabelText("Message storefront")).toBeTruthy();
+    expect(open).not.toHaveBeenCalled();
   });
 });

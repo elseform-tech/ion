@@ -3,9 +3,9 @@ import { clockOf } from "@ion/schema";
 import { looksLikeToken } from "../tools/shown.js";
 import type { IonBrain } from "./brain.js";
 
-export const NO_AGENT = "I couldn't reach my agent; try again.";
+export const NO_AGENT = "Agent unavailable. Try again.";
 /** NO_AGENT with the agent's own reason, when it gave one. */
-const NO_AGENT_WHY = "I couldn't reach my agent: ";
+const NO_AGENT_WHY = "Agent unavailable: ";
 /** The turn found no agent, or its agents failed (with or without their reason). */
 /**
  * A turn's reply that is ion's own line, not its agent's words: it found no agent (or its agents failed), ran past its
@@ -17,7 +17,7 @@ export type IonLine = "no-agent" | "late" | "stopped" | "skipped";
 export const noAgent = (r: { ionLine?: IonLine }): boolean => r.ionLine === "no-agent";
 /** Every ready agent is limited: which frees up first ("Claude Code is limited until 16:00"), the whole reply. */
 export const limitedLine = (label: string, clock: string): string => `${label} is limited until ${clock}`;
-export const TOO_LONG = "I couldn't finish that in time.";
+export const TOO_LONG = "The reply timed out.";
 /** What an ion says when you stopped its turn (Esc twice). */
 export const STOPPED = "Stopped.";
 

@@ -7,6 +7,7 @@ const ACTIVITY: Record<string, readonly [string, string]> = {
   projects: ["Checking projects", "Checked projects"],
   chat_list: ["Checking recent chats", "Checked recent chats"],
   chat_history: ["Reading chat history", "Read chat history"],
+  search_chats: ["Searching chats", "Searched chats"],
   open_needs: ["Checking open questions", "Checked open questions"],
   memory_index: ["Checking saved notes", "Checked saved notes"],
   memory_search: ["Searching saved notes", "Searched saved notes"],
@@ -26,13 +27,14 @@ function activityOf(tool: ToolStep | undefined): string | undefined {
 }
 
 export function IonProgress({ ion, work }: { ion: IonInfo; work?: Work | undefined }) {
-  const [delayed, setDelayed] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setDelayed(true), 12_000);
-    return () => clearTimeout(timer);
-  }, []);
+  const [quietStep, setQuietStep] = useState<string>();
   const tool = work?.ended ? undefined : work?.steps.findLast((step) => step.kind === "tool");
-  const label = activityOf(tool) ?? (delayed ? "Still working" : undefined);
+  const step = `${work?.runId ?? ""}:${work?.steps.length ?? 0}:${tool?.ok ?? ""}`;
+  useEffect(() => {
+    const timer = setTimeout(() => setQuietStep(step), 12_000);
+    return () => clearTimeout(timer);
+  }, [step]);
+  const label = quietStep === step ? "Still working" : activityOf(tool);
   return (
     <div className="bm">
       <IonAvatar ion={ion} state="working" />

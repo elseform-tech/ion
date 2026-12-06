@@ -518,10 +518,10 @@ describe("daemon api", () => {
       title: "please check app",
       chatId: chief.card!.threads[0]!.chatId,
     });
-    expect(ionSaid("app")[0]).toEqual({ text: "From ion: please check app" });
+    expect(ionSaid("app")[0]).toEqual({ text: "From ion: please check app", card: chief.card });
     // The thread ends: app's ion says what came of it, and ion chief passes it on. PR #36 final review, 2026-11-24:
     // the thread changed nothing and said little, so that's its own reply, with no report turn.
-    await until(() => ionSaid("app").length > 2, 15_000);
+    await until(() => ionSaid("app").length === 2, 15_000);
     expect(ionSaid("app").at(-1)).toEqual({ text: "Hi from the fake agent." });
     await until(() => ionSaid("chief").at(-1)?.text === "Hi from the fake agent.", 15_000);
     const order = ionSaid("chief").map((m) => m.text);

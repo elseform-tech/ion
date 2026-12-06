@@ -17,7 +17,7 @@ export class Confirms {
   constructor(
     private readonly d: {
       store: EventStore;
-      say: (ionId: string, text: string, card?: IonCard) => void;
+      say: (ionId: string, text: string, card?: IonCard, questionTurn?: string) => void;
     },
   ) {}
 
@@ -31,8 +31,8 @@ export class Confirms {
   }
 
   /** A question waiting on you, as its own card in the ion's thread (Plan 26): your click answers it where it waits. */
-  show(ionId: string, card: Extract<IonCard, { kind: "question" }>): void {
-    this.d.say(ionId, `Waiting on you in ${card.projectId} — ${card.question}`, card);
+  show(ionId: string, card: Extract<IonCard, { kind: "question" }>, turnId: string): void {
+    this.d.say(ionId, `Waiting on you in ${card.projectId} — ${card.question}`, card, turnId);
   }
 
   owns(id: string): boolean {

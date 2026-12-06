@@ -1,4 +1,5 @@
 import type { ThreadPicks } from "../mcp/ion-start-thread.js";
+import { isSignOff } from "./answer.js";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -109,6 +110,7 @@ type Live = {
   ionId: string;
   /** Your words, for the judge; null: this turn starts no threads. */
   request: string | null;
+  report: boolean;
   /** ion's dream's pass (its tools, its limits). */
   dream?: DreamTurn;
   adapter: HarnessAdapter;
@@ -205,7 +207,7 @@ export class IonTurns {
   readonly startThread = async (projectId: string, brief: string, turnId: string, picks?: ThreadPicks) => {
     const t = this.live.get(turnId);
     if (!t) return { why: "That turn is over" };
-    if (t.request === null) return { why: "Not in a report" };
+    if (t.report || t.request === null) return { why: "This turn cannot start work" };
     const turn = { ionId: t.ionId, request: t.request, turnId };
     const r = await this.d.startThread(projectId, brief, turn, picks);
     if ("chatId" in r) t.threads.push({ chatId: r.chatId, projectId });
@@ -313,21 +315,20 @@ export class IonTurns {
       return { reply: `${DREAM_SKIPPED} ${h.label} can't turn its web off`, ionLine: "skipped", threads: [] };
     const rules = ionRules(this.d, cwd);
     // Only your own words seed what it may read: a report's prompt is an agent's.
-    const live: Live = { ionId, request, adapter: h.adapter, rules, web: new WebFound(request), threads: [] };
+    const report = request === null || isSignOff(request);
+    const live: Live = {
+      ionId,
+      request,
+      report,
+      adapter: h.adapter,
+      rules,
+      web: new WebFound(request),
+      threads: [],
+    };
     if (o.dream) live.dream = o.dream;
     this.live.set(turnId, live);
     try {
-      const t = {
-        ionId,
-        turnId,
-        text,
-        cwd,
-        rules,
-        report: request === null,
-        request,
-        routineProject: o.routineProject,
-        dream: o.dream,
-      };
+      const t = { ...o, ionId, text, rules, report };
       const { end, projects } = await this.session(t, brain, h.adapter);
       const said = this.stopping ? NONE : settle(this.d, ionId, { harness: brain.harness, projects }, end);
       this.sizes.ended(ionId, end);

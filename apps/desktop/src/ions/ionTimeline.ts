@@ -16,6 +16,9 @@ export type IonItem =
   | {
       kind: "ion";
       text: string;
+      notice?: true;
+      questionTurn?: string;
+      replyTurn?: string;
       card?: IonCard;
       answered?: boolean | "failed";
       muted?: true;
@@ -100,6 +103,15 @@ function said(acc: Acc, e: IonEvent): Acc {
   return { ...acc, raw, t: workEnded(endOpen(acc.t, e), e), heard: null };
 }
 
+type IonCopy = { text?: string; card?: IonCard; notice?: true; questionTurn?: string; answers?: string };
+
+function turnLinks(d: IonCopy, runId: string | null) {
+  return {
+    ...(d.questionTurn ? { questionTurn: d.questionTurn } : {}),
+    ...(d.answers && runId ? { replyTurn: runId } : {}),
+  };
+}
+
 /** The ion's line, with your answer to its suggestion card if you gave one, and its turn's work if it's a reply. */
 function line(
   e: IonEvent,
@@ -107,13 +119,21 @@ function line(
   outcomes: Map<string, UndoOutcome>,
   work: Work | undefined,
 ): IonItem {
-  const d = e.data as { text?: string; card?: IonCard };
+  const d = e.data as {
+    text?: string;
+    card?: IonCard;
+    notice?: true;
+    questionTurn?: string;
+    answers?: string;
+  };
   const id = suggestionIdOf(d.card);
   const a = id ? answers.get(id) : undefined;
   const undo = d.card?.kind === "routineSaved" ? outcomes.get(d.card.undoId) : undefined;
   return {
     kind: "ion",
     text: d.text ?? "",
+    ...(d.notice ? { notice: true as const } : {}),
+    ...turnLinks(d, e.runId),
     ...(d.card ? { card: d.card } : {}),
     ...(a ? { answered: a.failed ? ("failed" as const) : a.keep } : {}),
     ...(a?.mute ? { muted: true as const } : {}),

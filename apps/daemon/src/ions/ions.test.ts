@@ -109,16 +109,17 @@ describe("an ion thinks through a turn", () => {
     ]);
   });
 
-  // PR #119: chief re-raised a merge question after the user said they were done for now.
-  it.each(["chief", "storefront"])("acknowledges a sign-off without a model on %s", async (ionId) => {
+  // Native feedback, 2026-12-06: short replies should come from the selected agent too.
+  it.each(["chief", "storefront"])("lets the agent answer a sign-off on %s", async (ionId) => {
+    turn.mockResolvedValueOnce({ reply: "You're welcome. I'll leave it here for today.", threads: [] });
     await ions().message(ionId, "Thanks, that's all for now.");
     const [heard, reply] = store.read({ chatId: `ion:${ionId}` });
     expect(reply).toMatchObject({
       type: EV.ionSaid,
       runId: null,
-      data: { text: "Anytime.", answers: heard!.id },
+      data: { text: "You're welcome. I'll leave it here for today.", answers: heard!.id },
     });
-    expect(turn).not.toHaveBeenCalled();
+    expect(turn).toHaveBeenCalledWith(ionId, "Thanks, that's all for now.");
     expect(ask).not.toHaveBeenCalled();
   });
 
@@ -192,7 +193,10 @@ describe("an ion always answers", () => {
     await ions().message("storefront", "fix it");
     turn.mockRejectedValueOnce(new UserError("Unknown ion: storefront"));
     await ions().message("storefront", "fix it");
-    expect(said("storefront")).toEqual([{ text: NO_AGENT }, { text: "Unknown ion: storefront" }]);
+    expect(said("storefront")).toEqual([
+      { text: NO_AGENT, notice: true },
+      { text: "Unknown ion: storefront", notice: true },
+    ]);
   });
 
   it("answers, at the start, a message ion stopped before answering", () => {
@@ -200,7 +204,7 @@ describe("an ion always answers", () => {
     heard("chief", EV.ionHeard, "y");
     heard("chief", EV.ionSaid, "ok");
     ions().answerUnanswered();
-    expect(said("storefront")).toEqual([{ text: NO_AGENT }]);
+    expect(said("storefront")).toEqual([{ text: NO_AGENT, notice: true }]);
     expect(said("chief")).toEqual([{ text: "ok" }]);
   });
 
@@ -437,7 +441,8 @@ describe("a thread an ion starts", () => {
   });
 
   // Final review I3: the brief is ion chief's words, shown as ion's in the project's chat, never as yours.
-  it("from ion chief: the project's ion says the brief and the thread's line", async () => {
+  // Native two-worker walkthrough, 2026-12-06: the generic reply obscured the actual brief.
+  it("shows each chief handoff as one project message with its worker link", async () => {
     await ions().startThread("storefront", "Run the cart tests", {
       ionId: "chief",
       request: "Check the cart",
@@ -448,8 +453,10 @@ describe("a thread an ion starts", () => {
     expect(sf.some((e) => e.type === EV.ionHeard)).toBe(false);
     expect(said("storefront")).toEqual([
       // The user, 2026-11-19: in plain words, not a quoted string.
-      { text: "From ion: Run the cart tests" },
-      { text: "On it.", card: { kind: "threads", threads: [{ chatId: "t1", projectId: "storefront" }] } },
+      {
+        text: "From ion: Run the cart tests",
+        card: { kind: "threads", threads: [{ chatId: "t1", projectId: "storefront" }] },
+      },
     ]);
   });
 
@@ -1006,7 +1013,7 @@ describe("a thread's end", () => {
     turn.mockRejectedValueOnce(new Error("down"));
     end("failed");
     i.reportEnd("t1", "failed");
-    await vi.waitFor(() => expect(last()).toEqual({ text: "I couldn't finish “Fix the cart”." }));
+    await vi.waitFor(() => expect(last()).toEqual({ text: "“Fix the cart” didn't finish.", notice: true }));
   });
 });
 
@@ -1098,7 +1105,8 @@ describe("a routine's thread", () => {
     );
     expect(said("payments-api")).toEqual([
       {
-        text: "On schedule.",
+        text: "Morning check started on schedule.",
+        notice: true,
         card: { kind: "threads", threads: [{ chatId: "t1", projectId: "payments-api" }] },
       },
     ]);
@@ -1116,10 +1124,13 @@ describe("a routine's thread", () => {
 
   it("says it started when you run it now, and why when it can't", async () => {
     await ions().routine("payments-api", routine, "you");
-    expect(said("payments-api")[0]?.text).toBe("On it.");
+    expect(said("payments-api")[0]?.text).toBe("Morning check started.");
     ask.mockRejectedValueOnce(new UserError("No agent is ready"));
     expect(await ions().routine("payments-api", routine, "schedule")).toEqual({ why: "No agent is ready" });
-    expect(said("payments-api")[1]).toEqual({ text: "Morning check didn't start: No agent is ready" });
+    expect(said("payments-api")[1]).toEqual({
+      text: "Morning check didn't start: No agent is ready",
+      notice: true,
+    });
   });
 });
 

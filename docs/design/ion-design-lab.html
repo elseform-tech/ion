@@ -1403,6 +1403,7 @@ details a{color:var(--accent)}
 .qcard{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;max-width:620px}
 .qcard canvas{width:44px;height:44px}
 .qbox.done{box-shadow:none;gap:6px}.qbox.done .qtext{font-size:13.5px}
+.qbox.done>.btn{justify-self:start}
 .qdone{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}.qdone .lucide{width:14px;height:14px;color:var(--good)}
 .cbox .lk{display:contents}
 .cbox.locked textarea,.cbox.locked .lk>*{opacity:.45;pointer-events:none}
@@ -4208,9 +4209,10 @@ document.addEventListener('click',e=>{
   const box=option.closest('.qbox'), question=box.querySelector('.qtext'), choice=option.querySelector('.lab').textContent;
   const result=document.createElement('div');
   result.className='qdone'; result.setAttribute('role','status');
-  result.innerHTML=`<i data-lucide="check"></i><div><div>${esc(choice)}</div><div>Answer sent to the chat</div></div>`;
+  result.innerHTML=`<i data-lucide="check"></i><div><div>${esc(choice)}</div><div>Answer recorded for the original chat.</div></div>`;
+  const open=document.createElement('button'); open.type='button'; open.className='btn'; open.textContent='Preview original chat';
   box.classList.add('done'); box.removeAttribute('role'); box.removeAttribute('aria-label');
-  box.replaceChildren(question,result); icons(result);
+  box.replaceChildren(question,result,open); icons(result);
 });
 
 /* Settings' More (Plan 21 Task 4): opens the pages you haven't used */

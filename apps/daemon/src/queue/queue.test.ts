@@ -280,7 +280,7 @@ describe("the prompt queue", () => {
   });
 
   // PR #119: a local sign-off completed during dispatch and left the next queued message waiting.
-  it("sends the next queued message after a local sign-off", async () => {
+  it("sends the next queued message after the agent answers a sign-off", async () => {
     const result = { reply: "Done.", threads: [] };
     const first = Promise.withResolvers<typeof result>();
     const turn = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(result);
@@ -300,7 +300,8 @@ describe("the prompt queue", () => {
     busy = false;
     first.resolve(result);
     await started;
-    await until(() => turn.mock.calls.length === 2, 1_000);
+    await until(() => turn.mock.calls.length === 3, 1_000);
+    expect(turn).toHaveBeenNthCalledWith(2, to.ionId, "Thanks, that's all for now.");
     expect(turn).toHaveBeenLastCalledWith(to.ionId, "Check tomorrow's work.");
     expect(queue.list(to)).toEqual([]);
   });

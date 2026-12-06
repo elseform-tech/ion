@@ -67,7 +67,7 @@ it.each([
     });
     if (shown) {
       expect(result).toMatchObject({ content: [{ text: "Shown: the user's click answers it." }] });
-      expect(show).toHaveBeenCalledExactlyOnceWith("chief", shown);
+      expect(show).toHaveBeenCalledExactlyOnceWith("chief", shown, "t");
     } else {
       expect(result).toMatchObject({ isError: true });
     }
