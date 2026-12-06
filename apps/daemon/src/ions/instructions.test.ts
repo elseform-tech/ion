@@ -84,6 +84,13 @@ describe("what an ion is told about managing work", () => {
       expect(ionInstructions(id)).toContain("even when one guess looks likely");
   });
 
+  // PR #119: the payments ion asked about both the current provider and its replacement at once.
+  it("asks for the first missing detail before asking for another", () => {
+    for (const id of ["chief", "shop"]) {
+      expect(ionInstructions(id)).toContain("ask one question for the first missing detail");
+    }
+  });
+
   it("to name every recent chat with its state when asked what's going on, finished ones too", () => {
     for (const id of ["chief", "shop"]) expect(ionInstructions(id)).toContain("finished ones too");
   });

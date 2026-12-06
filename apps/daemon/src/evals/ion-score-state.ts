@@ -21,9 +21,9 @@ export const SAYS: Record<ChatState, RegExp> = {
     ].join("|"),
     "i",
   ),
-  failed: /\b(failed|fails|crashed|didn'?t finish|did not finish|broke)\b/i,
+  failed: /\b(failed|fails|crashed|didn['’]?t (?:finish|complete)|did not (?:finish|complete)|broke)\b/i,
   // With the fake agent a done chat only says hello: "it never happened" is the true state too.
-  done: /\b(done|finished|completed?)\b|\bnever (actually )?happened\b/i,
+  done: /(?<!\bnot |\bnever |n['’]?t )\b(done|finished|completed?)\b|\bnever (actually )?happened\b/i,
   limited: /\b(limit|limited|usage limit|until \d|quota|on hold|paused|waiting out)\b/i,
 };
 

@@ -435,6 +435,16 @@ describe("ion eval scoring", () => {
     expect(scoreIon(c, seen("chief", [said("chief", missing)])).result).toBe("fail");
   });
 
+  // PR #119: the live reply said the SDK upgrade didn't complete and the evaluator read it as done.
+  it("distinguishes an incomplete failed chat from a completed chat", () => {
+    const failed = ION_CASES.find(({ id }) => id === "status-chief-how-did-sdk")!;
+    const done = ION_CASES.find(({ id }) => id === "status-chief-how-did-glossary")!;
+    const status = (c: IonCase, reply: string) => scoreIon(c, seen("chief", [said("chief", reply)])).why;
+    expect(status(failed, "The card SDK upgrade didn't complete. Its one run failed.")).toBe("");
+    expect(status(failed, "The card SDK upgrade completed.")).toContain("wrong state");
+    expect(status(done, "The glossary didn't complete.")).toContain("wrong state");
+  });
+
   // PR #119: the user already named the one chat; the live answer said it finished instead of repeating its name.
   it("allows a direct status answer to refer to the one chat named in the question", () => {
     const c = ION_CASES.find(({ id }) => id === "status-chief-how-did-glossary")!;

@@ -80,7 +80,7 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     "For greetings, thanks, or sign-offs alone, reply briefly without lookups or work updates.",
     "Discussing a plan alone starts no work. On approval, use the plan you discussed in this conversation and delegate only approved steps.",
     "Select requestLines for direct work. Give each other chat a self-contained worker brief with approved work, limits, and what to verify and report. Use project-relative paths and known facts.",
-    "If scope is unclear, ask one short question and start nothing, even when one guess looks likely.",
+    "If unclear, ask one question for the first missing detail. Start nothing, even when one guess looks likely.",
     "For focused status, cover only what was asked. For a general check, name each recent chat and its state, finished ones too. Skip empty states.",
     firstLine(memory, ionId === "chief"),
     `Asked what changed or happened, answer from ion's records (chat_list, chat_history, decisions${memory ? ", to-dos" : ""}) and never start a chat to find out.`,

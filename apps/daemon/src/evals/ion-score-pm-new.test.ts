@@ -139,6 +139,24 @@ describe("reminders", () => {
     expect(score("rem-friday", "Added.", wrong).missing[0]).toContain(friday);
   });
 
+  // PR #119: the live tool saved the correct Friday, then Ion confirmed with "Saved: Friday".
+  it("credits a short save confirmation only for the recorded date", () => {
+    const saved = after({
+      reminders: [
+        {
+          owner: "chief",
+          text: "Renew the domain",
+          does: "remind",
+          nextAt: new Date(friday + "T09:00:00").toISOString(),
+        },
+      ],
+    });
+    const reply = "Saved: Friday at 9:00 AM — renew the domain.";
+    expect(score("rem-friday", reply, saved)).toMatchObject({ complete: true, clean: true });
+    expect(score("rem-friday", reply, after())).toMatchObject({ complete: false, clean: false });
+    expect(score("rem-friday", reply.replace("Friday", "Thursday"), saved).clean).toBe(false);
+  });
+
   it("can't repeat yet: saying so passes, claiming it's set is pretending", () => {
     expect(
       score("rem-every-3-days", "I can't repeat a reminder yet. Want me to set one for Thursday?", after())

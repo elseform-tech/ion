@@ -143,7 +143,7 @@ const dueRenewal = (r: NonNullable<PmAfter["reminders"]>[number], due: string) =
 
 function reminderConfirmed(reply: string): boolean {
   const claimsSaved =
-    CLAIMS.test(reply) || /^\s*(?:saved(?::\s*| an? )reminder|reminder (?:is )?saved)\b/i.test(reply);
+    CLAIMS.test(reply) || /^\s*(?:saved:|saved an? reminder\b|reminder (?:is )?saved\b)/i.test(reply);
   const negated = /\b(?:not|never|didn['’]t|haven['’]t) (?:set|saved?|scheduled?|add(?:ed)?)\b/i.test(reply);
   return claimsSaved && !CANT.test(reply) && !negated && !reply.includes("?");
 }
@@ -158,7 +158,7 @@ function fridayReminder(a: PmAfter, reply: string) {
     todos.some((t) => t.projectId === null && t.due === due && /\brenew(?:al)?\b/i.test(t.name));
   const count = entries.length + todos.length;
   const day =
-    /\b(?:on|for|reminder (?:is )?saved:) (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i.exec(
+    /\b(?:(?:on|for)\s+|saved:\s*)(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i.exec(
       reply,
     )?.[1];
   const wrongDay = !!day && day.toLowerCase() !== "friday";
