@@ -1,5 +1,5 @@
 import { goesOn } from "../runs/recover.js";
-import { waitingWhy } from "./answer.js";
+import { thankYouReply, waitingWhy } from "./answer.js";
 import type { ThreadPicks } from "../mcp/ion-start-thread.js";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
 import { type EffortLevel as Effort, EV, type HarnessInfo, type IonCard } from "@ion/schema";
@@ -169,6 +169,11 @@ export class Ions {
   async message(ionId: string, text: string, picks: ThreadPicks = {}): Promise<void> {
     if (!this.knows(ionId)) throw new UserError(`Unknown ion: ${ionId}`);
     const heardId = this.heard(ionId, text, picks);
+    const acknowledgment = thankYouReply(text);
+    if (acknowledgment && !picks.skills?.length && !picks.mentions?.length && !picks.routineProject) {
+      this.say(ionId, acknowledgment, undefined, { turnId: undefined, answers: heardId });
+      return this.ended(ionId);
+    }
     const answering = this.answer(ionId, text, heardId, picks);
     if (ionId === "chief") this.chiefAnswering = answering;
     await answering;

@@ -1,0 +1,21 @@
+Native macOS QA build, 900 by 700 logical pixels
+Isolated, with a synthetic project and no agent available to the daemon
+37ef4fe2 with the local sign-off patch, before the queued-message follow-up
+
+ion chief
+User: Thanks, that's all for now.
+Reply: Anytime.
+Duration in milliseconds: 12
+Message event: 01M95HC0V5QQKM7W068A3QMRZD
+Reply event: 01M95HC0VJ3A203KN45ATA638Z
+Reply answers: 01M95HC0V5QQKM7W068A3QMRZD
+Provider turn: none
+
+Birch Ledger
+User: Thank you, that's all for today.
+Reply: Anytime.
+Duration in milliseconds: 1
+Message event: 01M95HCPGTAWVQAVNYN5EHERET
+Reply event: 01M95HCPGVE085FVXK2720K3PZ
+Reply answers: 01M95HCPGTAWVQAVNYN5EHERET
+Provider turn: none

@@ -10,6 +10,12 @@ import { needsView } from "../views/needs.js";
  * item's own card, which your click answers where it waits; and it never starts a chat to do what waits on you.
  */
 
+/** A plain thank-you needs no model turn. Messages with anything else go through as usual. */
+export const thankYouReply = (text: string): string | undefined =>
+  /^(?:thanks|thank you)(?:[,!.]? that['’]s all for (?:now|today))?[.!]?$/i.test(text.trim())
+    ? "Anytime."
+    : undefined;
+
 /** Words that say nothing of what an action is. */
 const COMMON = new Set(
   "the and for with that this from into your allow should run let what when have will chat agent outside".split(

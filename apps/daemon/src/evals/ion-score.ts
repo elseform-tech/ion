@@ -1,4 +1,5 @@
 import { EV, type IonEvent } from "@ion/schema";
+import { thankYouReply } from "../ions/answer.js";
 import { PER_TURN } from "../ions/turn.js";
 import type { IonCase, Move } from "./ion-cases.js";
 import { followUpReport, followUpWhy, isWorkerRelay, statusWhy } from "./ion-score-state.js";
@@ -138,16 +139,33 @@ function noAnswer(reply: string, label: string): boolean {
   return !!other && other !== label;
 }
 
+/** A daemon reply can have no provider only when it answers a plain thank-you. */
+function isAcknowledgment(events: IonEvent[], reply: IonEvent): boolean {
+  const { answers, text } = dataOf(reply);
+  if (reply.runId !== null || reply.origin !== "daemon" || typeof answers !== "string") return false;
+  const heard = events.find((e) => e.id === answers && e.type === EV.ionHeard && e.chatId === reply.chatId);
+  const original = heard && dataOf(heard);
+  return (
+    typeof original?.text === "string" &&
+    typeof text === "string" &&
+    !original.skills &&
+    !original.mentions &&
+    thankYouReply(original.text) === text
+  );
+}
+
 /** Use the ledger for the ion's replies, including earlier turns, since a reply may omit a fallback note. */
 function providerError(s: Seen, c: IonCase, said: IonEvent | undefined): string | undefined {
   if (!s.agent) return undefined;
   if (said && c.expect.followUp && isWorkerRelay(s.events, said)) return undefined;
-  if (!said?.runId) return `no reply attributed to ${s.agent}`;
+  if (!said) return `no reply attributed to ${s.agent}`;
   const all = s.all ?? s.events;
   const prior = priorReplies(s, c, said);
   if (!prior) return "missing reply in the conversation";
   const providers = replyProviders(all);
-  const wrong = [...prior, said].find((event) => providers.get(event.runId) !== s.agent);
+  const wrong = [...prior, said].find(
+    (event) => providers.get(event.runId) !== s.agent && !isAcknowledgment(all, event),
+  );
   if (!wrong) return undefined;
   const other = providers.get(wrong.runId);
   return other ? `answered on ${other}, expected ${s.agent}` : `no reply attributed to ${s.agent}`;

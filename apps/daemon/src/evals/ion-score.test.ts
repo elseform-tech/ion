@@ -48,6 +48,38 @@ const kase = (over: Partial<IonCase> & Pick<IonCase, "measure" | "expect">): Ion
 });
 
 describe("ion eval scoring", () => {
+  // PR #119: local acknowledgments have no provider, but an unlinked reply is still inconclusive.
+  it("recognizes the local reply to an explicit sign-off", () => {
+    const c = ION_CASES.find((item) => item.id === "restraint-chief-thanks")!;
+    const heard = ev(EV.ionHeard, "ion:chief", { text: c.text });
+    const reply = ev(EV.ionSaid, "ion:chief", { text: "Anytime.", answers: heard.id });
+    expect(scoreIon(c, { ...seen("chief", [heard, reply]), agent: "opencode" }).result).toBe("pass");
+    expect(scoreIon(c, { ...seen("chief", [reply]), agent: "opencode" }).result).toBe("error");
+    const withSkill = { ...heard, data: { ...heard.data, skills: ["wrap-up"] } };
+    expect(scoreIon(c, { ...seen("chief", [withSkill, reply]), agent: "opencode" }).result).toBe("error");
+  });
+
+  it("still checks the earlier provider when the final sign-off is local", () => {
+    const c = ION_CASES.find((item) => item.id === "proactive-thanks")!;
+    const first = ev(EV.ionHeard, "ion:chief", { text: c.seed!.before![0] });
+    const firstReply = {
+      ...ev(EV.ionSaid, "ion:chief", { text: "There is one open issue.", answers: first.id }),
+      runId: "before",
+    };
+    const firstDone = {
+      ...ev(EV.runFinished, null, { harness: "grok-build", status: "done" }),
+      runId: "before",
+    };
+    const heard = ev(EV.ionHeard, "ion:chief", { text: c.text });
+    const reply = ev(EV.ionSaid, "ion:chief", { text: "Anytime.", answers: heard.id });
+    const input = { ...seen("chief", [heard, reply]), all: [first, firstReply, firstDone, heard, reply] };
+    expect(scoreIon(c, { ...input, agent: "grok-build" }).result).toBe("pass");
+    expect(scoreIon(c, { ...input, agent: "opencode" })).toMatchObject({
+      result: "error",
+      why: "answered on grok-build, expected opencode",
+    });
+  });
+
   // PR #119: on a cold start, Grok could answer an opencode case without a fallback note.
   it("rejects an answer from a provider other than the one under test", () => {
     const c = kase({ measure: "decide", expect: { move: "ask" } });

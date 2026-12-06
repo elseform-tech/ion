@@ -109,6 +109,29 @@ describe("an ion thinks through a turn", () => {
     ]);
   });
 
+  // PR #119: chief re-raised a merge question after the user said they were done for now.
+  it.each(["chief", "storefront"])("acknowledges a sign-off without a model on %s", async (ionId) => {
+    await ions().message(ionId, "Thanks, that's all for now.");
+    const [heard, reply] = store.read({ chatId: `ion:${ionId}` });
+    expect(reply).toMatchObject({
+      type: EV.ionSaid,
+      runId: null,
+      data: { text: "Anytime.", answers: heard!.id },
+    });
+    expect(turn).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("keeps requests and picked tools in a thank-you message", async () => {
+    const i = ions();
+    await i.message("chief", "Thanks, can you check the notes?");
+    await i.message("chief", "Thanks!", { skills: ["wrap-up"] });
+    expect(turn).toHaveBeenNthCalledWith(1, "chief", "Thanks, can you check the notes?");
+    expect(turn).toHaveBeenNthCalledWith(2, "chief", expect.stringContaining("wrap-up"), {
+      request: "Thanks!",
+    });
+  });
+
   // The user, 2026-11-21: "/" in an ion's chat picks a skill the ion should use or pass on; the chat shows the chip.
   it("an ion's message with picks: the chat keeps the chips, the turn is told what to do with them", async () => {
     await ions().message("chief", "Fill the form", { skills: ["pdf"], mentions: ["github"] });
