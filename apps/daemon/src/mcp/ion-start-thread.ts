@@ -234,6 +234,31 @@ type StartThreadTools = {
   startThread?: StartThread;
 };
 
+const choiceName = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/** Use the user's explicit reviewer slots as identities, so changed tool arguments can't add another slot. */
+function reviewerSlot(request: string, picks: ThreadPicks): string | null {
+  if (!MULTIPLE_CHATS.test(request.trim())) return null;
+  // ponytail: recognize repeated “one on” choices. Explicit selection fields can cover other forms if needed.
+  const slots = request.split(/\bone (?:on|with|using)\s+/i).slice(1);
+  if (slots.length < 2) return null;
+  const choices = slots.map((slot) => choiceName(slot.split(/[,;\n]/, 1)[0]!).replace(/ and$/, ""));
+  const harness = choiceName(picks.harness ?? "");
+  const model = choiceName(picks.model ?? "");
+  const names = model ? [model, `${harness} ${model}`.trim()] : [harness, harness.split(" ", 1)[0]];
+  const slot = choices.find((choice) => choice && names.includes(choice));
+  if (!slot) throw new UserError("Pick one of the agents or models the user requested for these chats");
+  return slot;
+}
+
+function workerKey(projectId: string, task: string, picks: ThreadPicks, request?: string): string {
+  return JSON.stringify([projectId, picks.chatId ?? null, task, reviewerSlot(request ?? "", picks)]);
+}
+
 function reserveWorker(d: StartThreadTools, key: string): () => void {
   const { turnId } = d.scope;
   const release = d.grants.reserveThreadTask(turnId, key);
@@ -272,7 +297,7 @@ export function registerStartThread(server: McpServer, d: StartThreadTools): voi
       checkOverview(scope, projectId, d.need(projectId)?.profile);
       const { brief, selectedTask } = workerAssignment(scope, a);
       // Reserve before starting so overlapping calls cannot start or confirm the same task twice.
-      const key = JSON.stringify([projectId, picks.chatId ?? null, selectedTask ?? brief.trim()]);
+      const key = workerKey(projectId, selectedTask ?? brief.trim(), picks, scope.request);
       const release = reserveWorker(d, key);
       const r = await d
         .startThread(projectId, brief, scope.turnId, { ...picks, ...(selectedTask ? { selectedTask } : {}) })

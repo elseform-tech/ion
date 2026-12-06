@@ -338,6 +338,49 @@ it("starts a direct task once even when tool calls overlap", async () => {
   }
 });
 
+// PR #119 review: independent reviews on different agents had the same reservation key.
+it.each([
+  ["one on Codex and one on Grok", { harness: "codex" }, { harness: "grok-build" }],
+  [
+    "one on model A and one on model B",
+    { harness: "codex", model: "model-a" },
+    { harness: "codex", model: "model-b" },
+  ],
+])("keeps separate reviews distinct and rejects repeats: %s", async (choices, first, second) => {
+  const request = `Start two separate chats in app to review authentication, ${choices}.`;
+  const { call, startThread, close } = await workerTool(request);
+  const brief = { projectId: "app", brief: "Review authentication." };
+  try {
+    const results = await Promise.all([
+      call({ ...brief, ...first }),
+      call({ ...brief, ...second }),
+      call({ ...brief, ...first }),
+    ]);
+    expect(results.filter((result) => !result.isError)).toHaveLength(2);
+    expect(results.filter((result) => result.isError)).toHaveLength(1);
+    expect(startThread.mock.calls.map(([, , , picks]) => picks)).toEqual(
+      expect.arrayContaining([first, second]),
+    );
+    expect((await call(brief)).isError).toBe(true);
+    expect((await call({ ...brief, harness: "codex", model: "unrequested-model" })).isError).toBe(true);
+    expect(startThread).toHaveBeenCalledTimes(2);
+  } finally {
+    await close();
+  }
+});
+
+it("does not start a second worker by changing the agent on one task", async () => {
+  const { call, startThread, close } = await workerTool("Review authentication in app.");
+  try {
+    const review = { projectId: "app", requestLines: "all" };
+    expect((await call({ ...review, harness: "codex" })).isError).not.toBe(true);
+    expect((await call({ ...review, harness: "grok-build" })).isError).toBe(true);
+    expect(startThread).toHaveBeenCalledOnce();
+  } finally {
+    await close();
+  }
+});
+
 it("allows retry after a refused start and distinct tasks in one project", async () => {
   const { call, startThread, close } = await workerTool("Review the shipping rules.\nFix the cart comment.");
   try {
