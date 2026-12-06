@@ -60,6 +60,8 @@ The orchestration follow-up passed `pnpm check && pnpm build`, including 2,322 d
 
 An open-work overview had shown a pending merge question and left out a project to-do. The live replay included the to-do in all three OpenCode trials and in Grok Build. Requests about pending questions still showed the existing card. OpenCode passed 22 of 24 trials automatically; two broad status replies passed review of the saved text, which named the running carousel and the refund chat's usage limit. Grok Build passed all eight targeted trials. Local checks and the build passed with 2,323 daemon tests.
 
+The native project ion listed the pending coupon decision and the failed listing-image chat, including the recorded test timeout. It identified the overdue personal TLS to-do as outside the project. A direct request opened the existing question card, and the alternate answer persisted. The native run used OpenCode (`opencode-go/deepseek-v4.1-flash`) with synthetic fixtures at 900 × 700. OpenCode passed 23 of 24 targeted trials automatically, and Grok Build passed seven of eight. Each remaining reply met the expected behavior after checking the exact wording and recorded dates. Local checks and build passed with 2,326 daemon tests. The chat and question card match the Design Lab.
+
 - [Chief offers to create a project ion](native-proposal.jpg)
 - [The approved project appears in Projects](native-created.jpg)
 - [The new project's chat with its agent avatar](native-project-ion.jpg)
@@ -70,6 +72,8 @@ An open-work overview had shown a pending merge question and left out a project 
 - [Provider warnings at 900 × 700](native-provider-warnings-900.jpg)
 - [Provider warnings in the wide window](native-provider-warnings-wide.jpg)
 - [Native sign-off replies](native-signoff-replies.txt)
+- [Native blocker overview](native-blocker-overview.jpg)
+- [Native question card on request](native-blocker-question.jpg)
 
 ## Design Lab
 

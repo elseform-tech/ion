@@ -8,8 +8,12 @@ import { allViews } from "../views/index.js";
 import { needsView } from "../views/needs.js";
 import { registerQuestionTool } from "./ion-answer-tool.js";
 
-// PR #119: chief showed a cart merge when the user explicitly named npm publish.
-it("shows only the named, visible approval without answering it", async () => {
+// PR #119: chief showed the wrong approval for a named question, and cards displaced broader status replies.
+it.each([
+  { request: "Yes, allow npm publish for the payments SDK.", shown: "payments" },
+  { request: "What’s stuck here, and why?", shown: null },
+  { request: "What's still open here?", shown: null },
+])("only shows a card when appropriate for $request", async ({ request, shown }) => {
   const db = openDb(":memory:");
   const store = new EventStore(db, allViews);
   const server = new McpServer({ name: "ion", version: "0" });
@@ -45,7 +49,6 @@ it("shows only the named, visible approval without answering it", async () => {
         },
       });
     }
-    const request = "Yes, allow npm publish for the payments SDK.";
     registerQuestionTool(server, {
       scope: { kind: "ion", ionId: "chief", projects: [...projects, "private"], turnId: "t", request },
       db,
@@ -55,17 +58,18 @@ it("shows only the named, visible approval without answering it", async () => {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     await client.connect(clientTransport);
-    expect(
-      await client.callTool({ name: "show_question", arguments: { needId: "storefront" } }),
-    ).toMatchObject({
-      content: [{ text: "Shown: the user's click answers it." }],
-    });
-    expect(show).toHaveBeenCalledExactlyOnceWith("chief", "payments");
+    const result = await client.callTool({ name: "show_question", arguments: { needId: "storefront" } });
+    if (shown) {
+      expect(result).toMatchObject({ content: [{ text: "Shown: the user's click answers it." }] });
+      expect(show).toHaveBeenCalledExactlyOnceWith("chief", shown);
+    } else {
+      expect(result).toMatchObject({ isError: true });
+    }
     expect(await client.callTool({ name: "show_question", arguments: { needId: "private" } })).toMatchObject({
       isError: true,
       content: [{ text: "Not allowed" }],
     });
-    expect(show).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(shown ? 1 : 0);
     expect(needsView.open(db)).toHaveLength(3);
   } finally {
     await client.close();

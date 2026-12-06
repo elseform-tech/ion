@@ -97,7 +97,8 @@ describe("what an ion is told about managing work", () => {
   });
 
   it("to name every recent chat with its state when asked what's going on, finished ones too", () => {
-    for (const id of ["chief", "shop"]) expect(ionInstructions(id)).toContain("finished ones too");
+    for (const id of ["chief", "shop"])
+      expect(ionInstructions(id)).toContain("Overviews include finished chats.");
   });
 
   it("ion chief answers from a profile when it answers the question (fanout-question-and-work started a chat)", () => {
@@ -126,7 +127,17 @@ it("limits status to the requested scope and dates overdue to-dos before today",
   for (const id of ["chief", "shop"]) {
     const told = ionInstructions(id);
     expect(told).toContain("Overdue to-dos were due before today.");
-    expect(told).toContain("For focused status, cover only what was asked.");
+    expect(told).toContain("Keep project status local.");
+  }
+});
+
+// PR #119: the live project ion called a personal overdue to-do a project blocker and said no work had started.
+it("keeps blocker replies scoped and does not infer a work state from a due date", () => {
+  for (const id of ["chief", "shop"]) {
+    const told = ionInstructions(id);
+    expect(told).toContain("Keep project status local.");
+    expect(told).toContain("Project blockers are failed or waiting chats.");
+    expect(told).toContain("Overdue alone doesn't mean blocked or unstarted.");
   }
 });
 

@@ -20,7 +20,7 @@ function memoryLines(you: boolean, off: string[]): string[] {
     "Look in ion's memory (its index tops each message; memory_search, memory_read) before asking the user something you may already know.",
     "Keep one topic per memory file; update a file (memory_read, then memory_write with its hash as expect) rather than adding a near-copy.",
     todo,
-    "Overdue to-dos were due before today.",
+    "Overdue to-dos were due before today. Overdue alone doesn't mean blocked or unstarted.",
     ...(off.length
       ? [
           `Memory is off in ${off.join(", ")}: pass nothing from memory into ${off.length > 1 ? "their" : "its"} chats.`,
@@ -34,7 +34,7 @@ function firstLine(memory: boolean, chief: boolean): string {
   const scope = chief
     ? "For priorities, rank only what ion's records show, naming each one's project:"
     : "For local next steps, rank only this project's records. Put";
-  return `${scope} questions waiting on the user first, then chats that failed and were never tried again, then ${memory ? "overdue to-dos, then " : ""}the rest. Asked loosely ("anything else?"), offer one such next step if the records show one; else say there's nothing.`;
+  return `${scope} questions waiting on the user first, then chats that failed and were never tried again, then ${memory ? "overdue to-dos, then " : ""}the rest. For "anything else?", offer one recorded next step or say none.`;
 }
 
 /** An ion's memory for its instructions: the projects it sees, and what of its memory is off (absent: none). */
@@ -78,7 +78,7 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     "Discuss plans without starting. When asked to hold, answer without offering work. Delegate only approved steps from this chat's plan.",
     "Select requestLines for direct work. Give each other chat a self-contained worker brief with approved work, limits, and what to verify and report. Use project-relative paths and known facts.",
     "If unclear, ask one question for the first missing detail. Start nothing, even when one guess looks likely.",
-    "For focused status, cover only what was asked. For broad status, list recent chat states, finished ones too. For who is working, use chat_list runningOnly and name agents with tasks.",
+    "Keep project status local. Project blockers are failed or waiting chats. Overviews include finished chats. For who is working, use chat_list runningOnly and name agents with tasks.",
     firstLine(memory, ionId === "chief"),
     `For progress, changes, or recaps, start with scoped chat_list. It has states, dates, retries and errors. Use chat_history only for a requested missing outcome. Start no chat for this.${memory ? " For open work, list all scoped open to-dos from memory_index. Also check done to-dos for recaps. Due dates aren't completion dates." : ""}`,
     "Never edit files or run write commands, even if a worker fails. For each project edit, start_thread in its project.",

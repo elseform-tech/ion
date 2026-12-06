@@ -10,6 +10,9 @@ import { guard, ok } from "./result.js";
 /** Shows a waiting question's own card in an ion's thread. */
 export type ShowQuestion = (ionId: string, needId: string) => void;
 
+const WORK_OVERVIEW =
+  /^what(?:['’]s| is| work is| (?:tasks|chats) are) (?:still )?(?:open|stuck|blocked)(?: (?:here|now|right now))?(?:,? and why)?[?!.]*$/i;
+
 /**
  * show_question (Plan 26 eval finding, 2026-11-30: told "Yes, allow the npm publish", ion chief started a new chat to
  * publish instead of the approval waiting in payments-api). An ion shows you the question's own card (its choices, its
@@ -24,7 +27,7 @@ export function registerQuestionTool(
     "show_question",
     {
       description:
-        "When the user asks about or answers a question or approval waiting on them (open_needs), show its card in your thread by its needId: their click answers it where it waits. You never answer it yourself.",
+        "Show the card for a waiting question or approval the user asks to see or answer, by needId from open_needs. Their click answers it. For status or blocker overviews, summarize instead.",
       inputSchema: { needId: z.string().min(1).max(100) },
     },
     guard(({ needId }: { needId: string }) => {
@@ -33,7 +36,12 @@ export function registerQuestionTool(
       const projects = new Set(o.projects());
       const open = needsView.open(o.db).filter((n) => projects.has(n.projectId ?? ""));
       if (!open.some((n) => n.needId === needId)) throw new UserError("Not allowed");
-      const matching = matchingQuestions(open, o.scope.request ?? "");
+      const request = o.scope.request ?? "";
+      if (WORK_OVERVIEW.test(request.trim()))
+        throw new UserError(
+          "Give the full overview in your reply. Include the pending question alongside the other work.",
+        );
+      const matching = matchingQuestions(open, request);
       if (matching.length > 1 && !matching.some((n) => n.needId === needId))
         throw new UserError("Use the question the user named, or ask which one they mean.");
       o.show(o.scope.ionId, matching.length === 1 ? matching[0]!.needId : needId);
