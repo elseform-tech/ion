@@ -130,12 +130,28 @@ it("limits status to the requested scope and dates overdue to-dos before today",
   }
 });
 
+// PR #119: the live reply named the running carousel chat but left out the agent.
+it("names active agents with their tasks when asked who is working", () => {
+  for (const id of ["chief", "shop"])
+    expect(ionInstructions(id)).toContain("For who is working, name each agent and task from chat_list.");
+});
+
+// PR #119: chief showed an approval card and skipped the open to-do list.
+it("checks all open to-dos in scope when asked what is open", () => {
+  for (const id of ["chief", "shop"]) {
+    expect(ionInstructions(id)).toContain("For open work, list all open to-dos in scope from memory_index.");
+    expect(ionInstructions(id, { projects: [], memory: { you: false, projects: [] } })).not.toContain(
+      "open to-dos",
+    );
+  }
+});
+
 // PR #119: asked what to do here, a project ion suggested an unrelated personal to-do.
 it("keeps a project's next-step advice scoped to that project", () => {
   expect(ionInstructions("payments-api")).toContain(
     "For local next steps, rank only this project's records.",
   );
-  expect(ionInstructions("payments-api")).toContain('For "here", check this project\'s open to-dos too.');
+  expect(ionInstructions("payments-api")).toContain("list all open to-dos in scope from memory_index");
   expect(ionInstructions("chief")).toContain("naming each one's project");
 });
 
@@ -157,9 +173,7 @@ describe("what an ion is told about what changed", () => {
   // PR #119: the weekly recap listed finished chats but skipped a completed to-do.
   it("looks up completed to-dos for finished-work recaps when memory is on", () => {
     for (const id of ["chief", "shop"]) {
-      expect(ionInstructions(id)).toContain(
-        "For a recap of finished work, also check done to-dos (memory_index).",
-      );
+      expect(ionInstructions(id)).toContain("For finished-work recaps, include done to-dos.");
       expect(ionInstructions(id, { projects: [], memory: { you: false, projects: [] } })).not.toContain(
         "memory_index",
       );

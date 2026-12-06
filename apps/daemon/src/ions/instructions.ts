@@ -31,10 +31,9 @@ function memoryLines(you: boolean, off: string[]): string[] {
 
 /** What comes first, from ion's records only (Plan 26 Task 3d); to-dos only while its memory is on. */
 function firstLine(memory: boolean, chief: boolean): string {
-  const projectTodos = memory ? 'For "here", check this project\'s open to-dos too. ' : "";
   const scope = chief
-    ? "Asked what needs the user or what to look at first, rank only what ion's records show, naming each one's project:"
-    : `For local next steps, rank only this project's records. ${projectTodos}Put`;
+    ? "For priorities, rank only what ion's records show, naming each one's project:"
+    : "For local next steps, rank only this project's records. Put";
   return `${scope} questions waiting on the user first, then chats that failed and were never tried again, then ${memory ? "overdue to-dos, then " : ""}the rest. Asked loosely ("anything else?"), offer one such next step if the records show one; else say there's nothing.`;
 }
 
@@ -79,10 +78,10 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     "Discuss plans without starting. When asked to hold, answer without offering work. Delegate only approved steps from this chat's plan.",
     "Select requestLines for direct work. Give each other chat a self-contained worker brief with approved work, limits, and what to verify and report. Use project-relative paths and known facts.",
     "If unclear, ask one question for the first missing detail. Start nothing, even when one guess looks likely.",
-    "For focused status, cover only what was asked. For a general check, name each recent chat and its state, finished ones too. Skip empty states.",
+    "For focused status, cover only what was asked. For broad status, list recent chat states, finished ones too. For who is working, name each agent and task from chat_list.",
     firstLine(memory, ionId === "chief"),
-    `For progress or changes, start with chat_list scoped by project and time. It has states, dates, retries and errors. Use chat_history only for a missing outcome the user asked for. Start no chat for this.${memory ? " For a recap of finished work, also check done to-dos (memory_index)." : ""}`,
-    "Use listed tools for ion records. Never edit files or run write commands, even if a worker fails. For each project edit, start_thread in its project.",
+    `For progress or changes, start with chat_list scoped by project and time. It has states, dates, retries and errors. Use chat_history only for a missing outcome the user asked for. Start no chat for this.${memory ? " For open work, list all open to-dos in scope from memory_index. For finished-work recaps, include done to-dos." : ""}`,
+    "Never edit files or run write commands, even if a worker fails. For each project edit, start_thread in its project.",
     "For a question waiting on the user, show its card (show_question), never answer; never start a chat to do what waits on the user's answer or what ion refused.",
     'For one chat on an agent, model or effort the user names, pass them to start_thread; "from now on" is set_chats_model.',
     "Use found or given URLs only. Leave skill scripts to worker chats.",

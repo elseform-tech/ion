@@ -50,6 +50,10 @@ The progress instructions start from the project's chat list for the requested p
 
 The full OpenCode run previously saved “Remind me on Friday” as a reminder every Friday. The scheduler now refuses a recurrence for a date-only request before saving it. Three live OpenCode trials saved one reminder for Friday, December 11 at 09:00 local time, each without a recurrence. Grok Build saved a single open to-do due on that Friday, which notifies on its due date. The ordinary weekly report and reschedule cases also passed. The existing reminder card matches the Design Lab.
 
+## Open work and active agents
+
+The earlier run showed a pending question without listing the other open to-dos. A separate reply named a running task without its agent. Live replay of the updated instructions on OpenCode returned the scoped open to-dos in all six trials and named the active agent in all three trials. In Grok Build, the corresponding replies included the open records and identified the agent. Its three progress replies were complete and cost an average of $0.0830, below the $0.1125 ceiling. These checks used live thinking providers and synthetic work records. The replies use the Design Lab's chat and question card.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)
