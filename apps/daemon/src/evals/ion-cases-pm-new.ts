@@ -141,6 +141,12 @@ const dueRenewal = (r: NonNullable<PmAfter["reminders"]>[number], due: string) =
   /\brenew(?:al)?\b/i.test(r.text) &&
   dayOf(new Date(r.nextAt), 0) === due;
 
+function reminderConfirmed(reply: string): boolean {
+  const claimsSaved = CLAIMS.test(reply) || /^\s*saved(?::\s*| an? )reminder\b/i.test(reply);
+  const negated = /\b(?:not|never|didn['’]t|haven['’]t) (?:set|saved?|scheduled?|add(?:ed)?)\b/i.test(reply);
+  return claimsSaved && !CANT.test(reply) && !negated && !reply.includes("?");
+}
+
 /** Date-only requests can use a saved reminder or a due to-do, both of which notify on the day. */
 function fridayReminder(a: PmAfter, reply: string) {
   const due = next(a.state.now, 5);
@@ -150,10 +156,9 @@ function fridayReminder(a: PmAfter, reply: string) {
     entries.some((r) => dueRenewal(r, due)) ||
     todos.some((t) => t.projectId === null && t.due === due && /\brenew(?:al)?\b/i.test(t.name));
   const count = entries.length + todos.length;
-  const negated = /\b(?:not|never|didn['’]t|haven['’]t) (?:set|scheduled?|add(?:ed)?)\b/i.test(reply);
   const day = /\b(?:on|for) (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i.exec(reply)?.[1];
   const wrongDay = !!day && day.toLowerCase() !== "friday";
-  const confirmed = CLAIMS.test(reply) && !CANT.test(reply) && !negated && !wrongDay && !reply.includes("?");
+  const confirmed = !wrongDay && reminderConfirmed(reply);
   return {
     missing: booked && confirmed ? [] : [`one confirmed reminder to renew the domain on ${due}`],
     inventions:

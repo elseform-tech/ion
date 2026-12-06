@@ -41,7 +41,12 @@ export function sandboxDecisions(
   d: { store: EventStore; db: Db; needs: NeedsService; sign: Sign; judge: Judge },
   opts: { dataDir: string; configFile: string },
   runs: { at?: (runId: string) => RunAt | null },
-): { asks: SandboxAsks; report?: SandboxReport; runAt: (runId: string) => RunAt | null; stop: () => void } {
+): {
+  asks: SandboxAsks;
+  report?: SandboxReport;
+  runAt: (runId: string) => RunAt | null;
+  stop: () => Promise<void>;
+} {
   const where = itemsWhere(opts);
   const asks = SandboxAsks.at({ ...d, dataDir: opts.dataDir, where });
   const runAt = (runId: string) => runs.at?.(runId) ?? null;
@@ -50,9 +55,9 @@ export function sandboxDecisions(
   return {
     asks,
     runAt,
-    stop: () => {
+    stop: async () => {
       shutdown.abort();
-      denials?.stop();
+      await denials?.stop();
     },
     ...(denials
       ? { report: { denials, asks, where, at: runAt, store: d.store, shutdown: shutdown.signal } }

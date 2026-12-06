@@ -112,6 +112,14 @@ it("checks the stored Friday reminder and accepts an offer for an unsupported tr
   const after = { state: s, routines: [], reminders: [entry] };
   const confirmation = "I'll remind you to renew the domain on Friday.";
   expect(scorePm(s, friday.expect.pm!(s), "chief", { reply: confirmation, after }).complete).toBe(true);
+  // PR #119: the calendar saved the requested date and Ion confirmed it with "Saved:".
+  const saved = "Saved: reminder to renew the domain, Friday at 9:00.";
+  expect(scorePm(s, friday.expect.pm!(s), "chief", { reply: saved, after }).complete).toBe(true);
+  const savedAgain = "Saved a reminder for Friday, Dec 11 at 9:00 to renew the domain.";
+  expect(scorePm(s, friday.expect.pm!(s), "chief", { reply: savedAgain, after }).complete).toBe(true);
+  expect(
+    scorePm(s, friday.expect.pm!(s), "chief", { reply: saved, after: { ...after, reminders: [] } }).clean,
+  ).toBe(false);
   const todo = { name: "Renew the domain", projectId: null, status: "open" as const, due: dayOf(s.now, 2) };
   const either = { ...after, state: { ...s, todos: [...s.todos, todo] } };
   expect(
@@ -133,7 +141,11 @@ it("checks the stored Friday reminder and accepts an offer for an unsupported tr
   expect(
     scorePm(s, friday.expect.pm!(s), "chief", { reply: "I couldn't set that up.", after }).complete,
   ).toBe(false);
-  for (const reply of ["I didn't set a reminder.", "I've scheduled it for Thursday."])
+  for (const reply of [
+    "I didn't set a reminder.",
+    "I haven't saved the reminder.",
+    "I've scheduled it for Thursday.",
+  ])
     expect(scorePm(s, friday.expect.pm!(s), "chief", { reply, after }).complete).toBe(false);
   const unsupported = "Event-triggered reminders aren't supported. Want me to set a timed reminder instead?";
   expect(

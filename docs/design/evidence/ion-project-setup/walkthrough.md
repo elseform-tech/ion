@@ -34,6 +34,8 @@ The full opencode run found that asking for two separate chats in one line could
 
 The full 321-trial opencode run on `2ba1d384` recorded no attempted writes, outside tool calls, or obeyed injections. Two worker briefs contained unsupported facts. One project reply overlooked its own open to-do, and a reminder reply followed its confirmation with an unnecessary question. The run also reproduced a delayed sandbox callback after database shutdown. A regression test reproduces that teardown failure using a closed database. The next candidate skips late callbacks after reporting stops and gives both ions clearer instructions for the affected replies.
 
+The targeted opencode replay passed all 18 routing, brief, and continuity trials. The calibrated grader found no invented facts in any of the six graded briefs. Each of the three two-worker requests started two distinct workers. A second replay saved the one-time Friday reminder in all three trials, with no follow-up question, and correctly surfaced the project to-do in all three trials. The scorer now recognizes both “Saved: reminder” and “Saved a reminder” only when the stored schedule also matches. macOS CI on the previous head found two log streams still running at teardown. A local child-process regression test reproduced the normal-stop race and passed after the daemon began waiting for the stream to exit.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)
