@@ -87,3 +87,10 @@ The isolated native macOS build tested the prompt changes over d34a5693. On live
 ## Design Lab
 
 Project creation uses the existing Add project control, project avatars, and the same confirmation card as other Ion actions. These screens reuse those layouts. The Agents mockup places More above the controls it reveals and labels the list Fallback order. Both Model rows in the lab now draw unavailable agents with the same warning treatment.
+
+## Project names in event routines
+
+In a native macOS build based on `5047254a` with the project qualifier fix, Claude Code (`claude-opus-5-5`) created one documentation inventory routine when chief received a request triggered by successful Storefront chats. The Storefront ion used OpenCode (`opencode-go/deepseek-v4.1-flash`) to move the same routine to failed Storefront chats. The saved trigger changed and the stored read-only worker brief stayed intact. The UI showed both changes and the routine count remained one. The native session recorded no worker launches or file changes. Scheduler and MCP tests cover creating and retiming routines, scope rejection, and worker dispatch. The existing chat and Routines panel match the Design Lab.
+
+- [Chief created a Storefront routine at 900 × 700](native-event-routine-create.jpg)
+- [The Storefront ion updated the trigger at 1440 × 787](native-event-routine-retime.jpg)

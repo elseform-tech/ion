@@ -4,6 +4,7 @@ import {
   DEFAULT_PROJECT,
   loadUserConfig,
   type IonRoutineEntry,
+  type ProjectEntry,
   removeRoutine,
   type RoutineEntry,
   saveUserConfig,
@@ -31,7 +32,7 @@ import { type SavedSchedule, withUndo } from "./routine-undo.js";
 
 export { localTime, reminderLabel } from "./requested-reminders.js";
 export const ROUTINE_WHEN =
-  "Use local YYYY-MM-DD HH:MM, in Nm (minutes), daily HH:MM, weekdays HH:MM, mon HH:MM through sun HH:MM, or every Nh (1–23 hours).";
+  "Use local YYYY-MM-DD HH:MM, in Nm (minutes), daily HH:MM, weekdays HH:MM, weekly (mon HH:MM through sun HH:MM), or every Nh (1–23 hours).";
 
 function schedule(when: string, now: Date): Pick<IonRoutineEntry, "nextAt" | "repeat"> {
   const parsed = parseWhen(when);
@@ -235,19 +236,19 @@ const words = (value: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()} `;
 
-function projectForWork(access: RoutineAccess, explicit?: string): string {
+function projectForWork(access: RoutineAccess, explicit?: string) {
   const selected = access.owner === "chief" ? access.routineProject : access.owner;
   const owner = explicit ?? selected;
   if (!owner) throw new UserError("Which project should run this routine?");
   const { owners, projects } = routinesFor(access);
-  if (!owners.includes(owner)) throw new UserError("Not allowed");
+  const project = projects.find((p) => p.id === owner);
+  if (!project || !owners.includes(owner)) throw new UserError("Not allowed");
   if (owner !== selected) {
-    const project = projects.find((p) => p.id === owner);
     const request = words(access.request ?? "");
-    const named = [owner, project?.name].some((name) => name && request.includes(words(name)));
+    const named = [owner, project.name].some((name) => name && request.includes(words(name)));
     if (!named) throw new UserError("Which project should run this routine?");
   }
-  return owner;
+  return { project, projects };
 }
 
 const workWhen = (when: string) => {
@@ -261,21 +262,41 @@ const CHAT_EVENTS = {
   done: String.raw`(?:finished chats?|chats?[- ](?:has |have )?(?:finish(?:es|ed)?|completes?|succeeds?))`,
 };
 
-type EventWork = { brief: string; routine?: string };
+type EventWork = { brief: string; routine?: string; acceptedOffer?: boolean };
+type WorkProject = { project: ProjectEntry; projects: ProjectEntry[] };
+
+const projectName = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+const qualifierNames = (project: ProjectEntry) =>
+  [project.id, project.name].flatMap((name) =>
+    name ? [name, `the ${name}`, `${name} project`, `the ${name} project`].map(projectName) : [],
+  );
 
 /** An event-triggered worker needs an explicit chat event and a work request in the same clause. */
-function checkWorkTrigger(when: string, access: RoutineAccess, work: EventWork): void {
+function checkWorkTrigger(when: string, access: RoutineAccess, work: EventWork, target: WorkProject): void {
   const trigger = routineTriggerOf(when);
   if (!trigger) return;
   // ponytail: explicit English chat-event requests; other wording can use a separate confirmed schedule.
   const event = new RegExp(
-    String.raw`\b(?:when(?:ever)?|after|on|once) (?:[\w-]+ ){0,4}${CHAT_EVENTS[trigger]}\b`,
-    "i",
+    String.raw`\b(?:when(?:ever)?|after|on|once)\s+(?:(?:a|an|any|each|every|the)\s+)?(?:(?<project>[^,!?;\n]{1,120}?)\s+)?${CHAT_EVENTS[trigger]}\b`,
+    "iu",
   );
   const hold = /\b(?:do not|don['’]t|never) (?:run|start|schedule|create) (?:it|this(?: routine)?)\b/i;
-  const approves = (text: string) =>
-    !hold.test(text) && text.split(/[.!?;]/).some((part) => workAskedFor(part, event, work));
-  const approved = approves(access.request ?? "") || approves(access.acceptedOffer?.() ?? "");
+  const projectNames = qualifierNames(target.project);
+  const matchesProject = (name: string) => {
+    const qualifier = projectName(name);
+    return (
+      projectNames.includes(qualifier) &&
+      !target.projects.some(
+        (other) => other.id !== target.project.id && qualifierNames(other).includes(qualifier),
+      )
+    );
+  };
+  const approves = (text: string, acceptedOffer = false) =>
+    !hold.test(text) &&
+    text
+      .split(/\.(?=\s|$)|[!?;]/)
+      .some((part) => workAskedFor(part, event, { ...work, acceptedOffer }, matchesProject));
+  const approved = approves(access.request ?? "") || approves(access.acceptedOffer?.() ?? "", true);
   if (!approved) {
     const condition = trigger === "failed" ? "a chat fails" : "a chat finishes";
     throw new UserError(
@@ -291,12 +312,33 @@ function workMatches(action: string, verb: string, work: EventWork): boolean {
   return /^(?:it|(?:this|that|the) routine)$/i.test(subject) || tracesTo(subject, [work.routine]);
 }
 
-function workAskedFor(part: string, event: RegExp, expected: EventWork): boolean {
+function eventAction(part: string, event: RegExp, matchesProject: (name: string) => boolean): string | null {
   const match = event.exec(part);
-  if (!match) return false;
-  const action = `${part.slice(0, match.index)} ${part.slice(match.index + match[0].length)}`
+  if (!match || (match.groups?.project && !matchesProject(match.groups.project))) return null;
+  const beforeEvent = part
+    .slice(0, match.index)
+    .trim()
+    .replace(/^please\b[\s,]*/i, "");
+  const afterEvent = part.slice(match.index + match[0].length);
+  const scope = /^[\s,:(—–-]+in\b([^,:)]*)[,:)]?/i.exec(afterEvent);
+  if (scope && !matchesProject(scope[1]!)) return null;
+  const tail = afterEvent.slice(scope?.[0].length ?? 0).replace(/^[\s,:]+/, "");
+  if (beforeEvent && tail) return null;
+  return `${beforeEvent} ${tail}`;
+}
+
+function workAskedFor(
+  part: string,
+  event: RegExp,
+  expected: EventWork,
+  matchesProject: (name: string) => boolean,
+): boolean {
+  const request = eventAction(part, event, matchesProject);
+  if (!request) return false;
+  const phrase = request
     .replace(/^[\s,]+/, "")
-    .replace(/^(?:(?:please|then|also) |(?:can|could|would) you |should I )+/i, "");
+    .replace(/^(?:(?:please|then|also) |(?:can|could|would) you )+/i, "");
+  const action = expected.acceptedOffer ? phrase.replace(/^should I /i, "") : phrase;
   const notification =
     /\b(?:(?:remind|notify|alert|tell|ping|message|email) (?:me|us)|let (?:me|us) know)\b/i;
   const send = /\b(?:send|post|publish)(?: [\w-]+){0,4} (?:alert|notification|reminder|message)\b/i;
@@ -307,7 +349,8 @@ function workAskedFor(part: string, event: RegExp, expected: EventWork): boolean
   const verb = /^(\p{L}[\p{L}-]+)\s+[\p{L}\p{N}]/iu.exec(work)?.[1];
   const nonAction = /^(?:do not|don['’]t|never|what|who|why|where|when|how|if|is|it|that|there|we|you|i)\b/i;
   const stop = /\b(?:do not|don['’]t|never) (?:run|start|schedule|create)\b/i;
-  const question = /\b(?:if|whether) (?:you can|this would|it can|it['’]s possible)\b/i;
+  const question =
+    /(?:^(?:should|can|could|would)|\b(?:if|whether) (?:you can|this would|it can|it['’]s possible))\b/i;
   return (
     !!verb &&
     workMatches(work, verb, expected) &&
@@ -321,12 +364,13 @@ export function addWorkRoutine(
   access: RoutineAccess,
   input: { projectId?: string; name: string; text: string; when: string },
 ) {
-  const owner = projectForWork(access, input.projectId);
+  const target = projectForWork(access, input.projectId);
+  const owner = target.project.id;
   if (!access.request?.trim()) throw new UserError("Ask for the routine in chat first");
   const refusal = access.authorize?.(owner, access.request, input.text);
   if (refusal) throw new UserError(refusal);
   const when = workWhen(input.when);
-  checkWorkTrigger(when, access, { brief: input.text });
+  checkWorkTrigger(when, access, { brief: input.text }, target);
   let scheduled: RoutineEntry | undefined;
   let created = false;
   changeConfig(access.configFile, (config) => {
@@ -362,17 +406,18 @@ function withWorkReceipt(config: UserConfig, owner: string, routines: RoutineEnt
 }
 
 export function changeWorkRoutine(access: RoutineAccess, id: string, when?: string): string {
-  const work = routinesFor(access)
-    .work()
-    .find((r) => r.id === id);
-  if (!work || work.does !== "work") throw new UserError("Can't find that routine");
+  const { work: list, projects } = routinesFor(access);
+  const work = list().find((r) => r.id === id);
+  const project = projects.find((p) => p.id === work?.owner);
+  if (!work || work.does !== "work" || !project) throw new UserError("Can't find that routine");
   const routineId = id.slice(work.owner.length + 1);
   if (!when) {
     changeConfig(access.configFile, (config) => removeRoutine(config, work.owner, routineId));
     return `${work.owner} · ${work.name}`;
   }
   const schedule = workWhen(when);
-  if (schedule !== work.repeat) checkWorkTrigger(schedule, access, { brief: work.text, routine: work.name });
+  if (schedule !== work.repeat)
+    checkWorkTrigger(schedule, access, { brief: work.text, routine: work.name }, { project, projects });
   changeConfig(access.configFile, (config) =>
     updateRoutine(config, work.owner, routineId, { when: schedule, skip: null }),
   );

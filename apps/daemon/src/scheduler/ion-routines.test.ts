@@ -5,12 +5,14 @@ import { DEFAULT_CONFIG, loadUserConfig, saveUserConfig } from "@ion/config";
 import { expect, it, vi } from "vitest";
 import { addWorkRoutine, changeWorkRoutine, saveIonRoutine } from "./ion-routines.js";
 
-// PR #119: a live reply offered unsupported 24-hour and 48-hour repeat intervals.
+// PR #119: live replies offered unsupported hourly intervals and omitted the weekly cadence.
 it("reports the supported hourly interval when a schedule is rejected", () => {
   const configFile = join(mkdtempSync(join(tmpdir(), "ion-hourly-reminder-")), "config.toml");
   saveUserConfig(configFile, DEFAULT_CONFIG);
   const access = { configFile, owner: "chief" };
-  expect(() => saveIonRoutine(access, { when: "every 24h", text: "Renew the domain" })).toThrow(/1–23 hours/);
+  expect(() => saveIonRoutine(access, { when: "every 24h", text: "Renew the domain" })).toThrow(
+    /weekly \(mon HH:MM through sun HH:MM\).*1–23 hours/,
+  );
   expect(saveIonRoutine(access, { when: "every 23h", text: "Renew the domain" }).repeat).toBe("every 23h");
 });
 
@@ -140,6 +142,45 @@ it.each(["build the documentation", "lint the docs", "generate the changelog", "
   },
 );
 
+// PR #119 review: a project name between the event and the action hid an explicit work request.
+it("keeps the chat event in the named project", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-project-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [
+      { id: "shop", name: "Online Shop", path: "/p/shop", starred: false },
+      { id: "docs", path: "/p/docs", starred: false },
+    ],
+  });
+  const access = { configFile, owner: "chief", routineProject: "shop" };
+  const work = { name: "Docs build", when: "on chat-finished", text: "Build the documentation" };
+  for (const request of [
+    "Build the documentation when a chat finishes in docs.",
+    "Build the documentation when a chat finishes (in docs).",
+    "Build the documentation when a chat finishes — in docs.",
+    "Build the documentation when a chat finishes, in docs.",
+    "Build the documentation when a chat finishes for docs.",
+    "When a docs chat finishes, build the documentation.",
+    "Build the documentation when a chat finishes in shop.v2.",
+    "When a chat finishes in shop, remind me to build the documentation.",
+    "When a chat finishes in shop, should I build the documentation?",
+    "Build the documentation when a chat finishes in shop or docs.",
+  ])
+    expect(() => addWorkRoutine({ ...access, request }, work)).toThrow(/chat finishes/i);
+  expect(loadUserConfig(configFile).config.projects.every((project) => !project.routines?.length)).toBe(true);
+
+  for (const request of [
+    "When a chat finishes in shop, build the documentation.",
+    "When a chat finishes in the Online Shop project, build the documentation.",
+    "When an Online Shop chat finishes, build the documentation.",
+    "Build the documentation when a chat finishes in Online Shop.",
+  ])
+    expect(() => addWorkRoutine({ ...access, request }, work)).not.toThrow();
+  const [shop, docs] = loadUserConfig(configFile).config.projects;
+  expect(shop?.routines).toMatchObject([{ when: work.when, text: work.text }]);
+  expect(docs?.routines ?? []).toEqual([]);
+});
+
 // PR #119 review: changing the trigger also needs permission to run the selected routine.
 it("keeps a notification from retiming an existing work routine", () => {
   const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-retime-")), "config.toml");
@@ -167,7 +208,11 @@ it("keeps a notification from retiming an existing work routine", () => {
   ).toThrow(/chat fails/i);
   expect(loadUserConfig(configFile).config.projects[0]?.routines?.[0]?.when).toBe("mon 09:00");
   expect(() =>
-    changeWorkRoutine({ ...access, request: "Run the shop build inspection when a chat fails." }, id, when),
+    changeWorkRoutine(
+      { ...access, request: "When a chat fails in shop, run the shop build inspection." },
+      id,
+      when,
+    ),
   ).not.toThrow();
 });
 

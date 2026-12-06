@@ -190,6 +190,12 @@ it("summarizes open work in prose and keeps cards for question-focused requests"
   }
 });
 
+// PR #119 live OpenCode: chief offered to answer the user's pending merge and usage-limit questions.
+it("leaves pending decisions with the user, including in follow-up offers", () => {
+  for (const id of ["chief", "shop"])
+    expect(ionInstructions(id)).toContain("Never answer or offer to answer for the user.");
+});
+
 // PR #119: asked what to do here, a project ion suggested an unrelated personal to-do.
 it("keeps a project's next-step advice scoped to that project", () => {
   expect(ionInstructions("payments-api")).toContain(
@@ -264,8 +270,6 @@ describe("Plan 28 reminder instructions", () => {
 describe("what an ion is told about what waits on the user", () => {
   it("answers it where it waits, never by starting a chat", () => {
     for (const id of ["chief", "shop"])
-      expect(ionInstructions(id)).toContain(
-        "Never answer for the user or start work awaiting their answer or refused by ion.",
-      );
+      expect(ionInstructions(id)).toContain("Start no work awaiting their answer or refused by ion.");
   });
 });
