@@ -52,6 +52,7 @@ export type MemoryQuery = {
   /** No suggestion at all (ion's dream never reads one: final review, 2026-11-22). */
   noSuggested?: boolean;
   limit?: number;
+  offset?: number;
 };
 
 type Written = {
@@ -137,7 +138,7 @@ function filtersOf(q: MemoryQuery): { where: string; params: unknown[] } {
     params.push(q.type);
   }
   if (q.status) {
-    where.push("m.status = ?");
+    where.push("CASE WHEN m.type = 'todo' THEN COALESCE(m.status, 'open') ELSE m.status END = ?");
     params.push(q.status);
   }
   if (q.noSuggested) where.push("m.suggested IS NULL");
@@ -190,11 +191,12 @@ export const memoryView: View & {
     const { where, params } = filtersOf(q);
     const limit = q.limit ?? 1000;
     if (q.q === undefined) {
-      const order = "ORDER BY (m.type = 'todo' AND m.status = 'open') DESC, m.updated_at DESC, m.rowid DESC";
+      const order =
+        "ORDER BY (m.type = 'todo' AND COALESCE(m.status, 'open') = 'open') DESC, m.updated_at DESC, m.rowid DESC";
       return (
         db
-          .prepare(`SELECT ${COLUMNS} FROM view_memory m WHERE ${where} ${order} LIMIT ?`)
-          .all(...params, limit) as Raw[]
+          .prepare(`SELECT ${COLUMNS} FROM view_memory m WHERE ${where} ${order} LIMIT ? OFFSET ?`)
+          .all(...params, limit, q.offset ?? 0) as Raw[]
       ).map(rowOf);
     }
     const match = matchOf(q.q);

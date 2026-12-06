@@ -39,6 +39,40 @@ async function workerTool(request: string, projects = ["shop", "app"]) {
   };
 }
 
+// PR #119: the project ion read the refund code and also started an unnecessary worker for the same question.
+it("keeps a direct question with the project ion unless the user asks for a worker", async () => {
+  const question = "How big can a refund be before it needs a second approver?";
+  const direct = await workerTool(question, ["payments-api"]);
+  const chief = await workerTool(question, ["payments-api", "shop"]);
+  const delegated = await workerTool(`Ask a worker to check this: ${question}`, ["payments-api"]);
+  try {
+    const args = { projectId: "payments-api", requestLines: "all" };
+    const denied = await direct.call(args);
+    expect(denied).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/answer/i) }] });
+    expect(direct.startThread).not.toHaveBeenCalled();
+    expect(await chief.call(args)).toMatchObject({ content: [{ text: expect.stringContaining("Started") }] });
+    expect(await delegated.call(args)).toMatchObject({
+      content: [{ text: expect.stringContaining("Started") }],
+    });
+  } finally {
+    await Promise.all([direct.close(), chief.close(), delegated.close()]);
+  }
+});
+
+it.each([
+  ["What's the refund limit?", false],
+  ["Could you show me the refund limit in a separate worker chat?", true],
+])("distinguishes a direct question from one that names a worker chat (%s)", async (request, allowed) => {
+  const { call, startThread, close } = await workerTool(request, ["payments-api"]);
+  try {
+    const result = await call({ projectId: "payments-api", requestLines: "all" });
+    expect(result.isError ?? false).toBe(!allowed);
+    expect(startThread).toHaveBeenCalledTimes(allowed ? 1 : 0);
+  } finally {
+    await close();
+  }
+});
+
 // PR #119: even with a verbatim quote in the brief, the model restated the threshold incorrectly.
 it("forwards only the selected words of the user's project task", async () => {
   const task = "Refunds over $1000 should need three approvers. Keep the $500 two-approver rule.";

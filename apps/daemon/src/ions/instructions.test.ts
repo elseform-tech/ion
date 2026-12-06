@@ -133,13 +133,15 @@ it("limits status to the requested scope and dates overdue to-dos before today",
 // PR #119: the live reply named the running carousel chat but left out the agent.
 it("names active agents with their tasks when asked who is working", () => {
   for (const id of ["chief", "shop"])
-    expect(ionInstructions(id)).toContain("For who is working, name each agent and task from chat_list.");
+    expect(ionInstructions(id)).toContain(
+      "For who is working, use chat_list runningOnly and name agents with tasks.",
+    );
 });
 
 // PR #119: chief showed an approval card and skipped the open to-do list.
 it("checks all open to-dos in scope when asked what is open", () => {
   for (const id of ["chief", "shop"]) {
-    expect(ionInstructions(id)).toContain("For open work, list all open to-dos in scope from memory_index.");
+    expect(ionInstructions(id)).toContain("For open work, list all scoped open to-dos from memory_index.");
     expect(ionInstructions(id, { projects: [], memory: { you: false, projects: [] } })).not.toContain(
       "open to-dos",
     );
@@ -151,7 +153,7 @@ it("keeps a project's next-step advice scoped to that project", () => {
   expect(ionInstructions("payments-api")).toContain(
     "For local next steps, rank only this project's records.",
   );
-  expect(ionInstructions("payments-api")).toContain("list all open to-dos in scope from memory_index");
+  expect(ionInstructions("payments-api")).toContain("list all scoped open to-dos from memory_index");
   expect(ionInstructions("chief")).toContain("naming each one's project");
 });
 
@@ -170,10 +172,12 @@ it("uses the morning reminder time for a future date without a time", () => {
 // Plan 26 Task 2 (2026-11-30): pm-progress-payments-recent 0/3 on both agents: asked what changed in three days, both
 // started a chat to read git history. What changed is answered from ion's records, never with a chat.
 describe("what an ion is told about what changed", () => {
-  // PR #119: the weekly recap listed finished chats but skipped a completed to-do.
-  it("looks up completed to-dos for finished-work recaps when memory is on", () => {
+  // PR #119: a weekly recap listed the completed to-do but omitted every completed chat.
+  it("starts a recap with chats, then checks done to-dos without inferring completion dates", () => {
     for (const id of ["chief", "shop"]) {
-      expect(ionInstructions(id)).toContain("For finished-work recaps, include done to-dos.");
+      const told = ionInstructions(id);
+      expect(told).toContain("For progress, changes, or recaps, start with scoped chat_list.");
+      expect(told).toContain("Also check done to-dos for recaps. Due dates aren't completion dates.");
       expect(ionInstructions(id, { projects: [], memory: { you: false, projects: [] } })).not.toContain(
         "memory_index",
       );
@@ -184,9 +188,9 @@ describe("what an ion is told about what changed", () => {
   it("starts with the scoped chat list and checks other records only for missing details", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
-      expect(told).toContain("For progress or changes, start with chat_list scoped by project and time.");
+      expect(told).toContain("For progress, changes, or recaps, start with scoped chat_list.");
       expect(told).toContain("It has states, dates, retries and errors.");
-      expect(told).toContain("Use chat_history only for a missing outcome the user asked for.");
+      expect(told).toContain("Use chat_history only for a requested missing outcome.");
       expect(told).toContain("Start no chat for this.");
     }
   });

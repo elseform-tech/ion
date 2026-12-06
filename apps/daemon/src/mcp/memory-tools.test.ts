@@ -97,6 +97,48 @@ const fact = (name: string, more: Record<string, unknown> = {}) => ({
 });
 
 describe("memory tools", () => {
+  // PR #119 review: the oldest open to-do disappeared once the scoped index exceeded 200 files.
+  it("pages open to-dos without exposing another project's records", async () => {
+    const todo = (projectId: string, name: string) =>
+      memory.write({
+        scope: { projectId },
+        header: { name, description: `About ${name}`, type: "todo", status: "open" },
+        text: name,
+        by: "you",
+      });
+    // Older files without an explicit status still count as open.
+    write({ projectId: "app" }, "Oldest to-do", "todo", "An open item");
+    for (let n = 0; n < 200; n++) todo("app", `Newer to-do ${n}`);
+    todo("shop", "Other project to-do");
+    memory.write({
+      scope: { projectId: "app" },
+      header: {
+        name: "Explicit open fact",
+        description: "A status-tagged fact",
+        type: "fact",
+        status: "open",
+      },
+      text: "A legacy fact with an explicit status",
+      by: "you",
+    });
+    const app = await ion("app");
+    try {
+      const filter = { type: "todo", status: "open" };
+      const first = text(await call(app, "memory_index", filter));
+      const second = text(await call(app, "memory_index", { ...filter, offset: 200 }));
+      expect(first).toContain("offset 200");
+      expect(first).not.toContain("Oldest to-do");
+      expect(second).toContain("Oldest to-do");
+      expect(second).not.toContain("offset 400");
+      expect(first + second).not.toContain("Other project to-do");
+      expect(text(await call(app, "memory_index", { type: "fact", status: "open" }))).toContain(
+        "Explicit open fact",
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
   it("a chat sees its project's files and your shared ones, never another project's or your ions-only files", async () => {
     const c = await chat();
     const index = text(await call(c, "memory_index"));

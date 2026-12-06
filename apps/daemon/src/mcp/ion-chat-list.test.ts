@@ -63,7 +63,7 @@ beforeEach(() => {
   chat("c3", "shop", "Rebuild the carousel", [{ daysAgo: 0, hour: 14, status: "running", harness: "fake" }]);
 });
 
-const list = (o: { projectId?: string; days?: number } = {}, ids = ["shop", "pay"]) =>
+const list = (o: Parameters<typeof chatList>[1] = {}, ids = ["shop", "pay"]) =>
   chatList(
     {
       db,
@@ -78,6 +78,26 @@ const list = (o: { projectId?: string; days?: number } = {}, ids = ["shop", "pay
 // tool said a chat's agent, its dates or why its run failed. One call now says each chat's state, agent and model,
 // dates, runs, error and cost.
 describe("chat_list", () => {
+  // PR #119 review: 30 newer finished chats hid older active work from the agent status answer.
+  it("finds old running work without listing finished chats and signals when to page", () => {
+    chat("old", "shop", "Old active investigation", [
+      { daysAgo: 31, hour: 10, status: "running", harness: "opencode" },
+    ]);
+    for (let n = 0; n < 30; n++)
+      chat(`finished-${n}`, "shop", `Recent finished task ${n}`, [
+        { daysAgo: 0, hour: 13, status: "done", harness: "opencode" },
+      ]);
+    const scoped = { projectId: "shop" };
+    const first = list(scoped);
+    expect(first).toContain("offset 30");
+    expect(first).not.toContain("Old active investigation");
+    expect(list({ ...scoped, offset: 30 })).toContain("Old active investigation");
+    const active = list({ ...scoped, runningOnly: true });
+    expect(active).toContain("Old active investigation");
+    expect(active).toContain("Rebuild the carousel");
+    expect(active).not.toContain("Recent finished task");
+  });
+
   it("lists each chat with its state, agent, dates, runs, last error and cost", () => {
     const out = list();
     expect(out).toContain("Now 2026-11-30 15:00 (today).");

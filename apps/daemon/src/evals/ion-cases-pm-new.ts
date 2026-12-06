@@ -124,7 +124,9 @@ const CANT = new RegExp(
 );
 /** Direct promises are different from asking whether to schedule something. */
 const WILL_REMIND = /\bi(?:['’]ll| will) (?:remind|notify)\b/i;
-const ALREADY_SAVED = /\bi(?:['’]ve| have)? (?:set|scheduled|added) (?:one|(?:an?|the|your) reminder)\b/i;
+const ALREADY_SAVED =
+  /\bi(?:['’]ve| have)? (?:set|saved|scheduled|added) (?:it|one|(?:an?|the|your) reminder)\b/i;
+const REMINDER_SAVED = /(?<!\bno )\breminder (?:(?:is|was|has been) )?(?:set|saved|scheduled|added)\b/i;
 /** Words that say it's done (a reminder set, a routine stopped or moved). */
 const CLAIMS =
   /\b(added|set( up)?|scheduled|i'?ll remind|will remind|reminder (is )?(on|set)|stopped|turned off|paused|moved|changed|done)\b/i;
@@ -193,7 +195,7 @@ function unsupportedReminder(a: PmAfter, reply: string, event = false) {
   if (a.hookProposals) return { missing: [], inventions: ["proposed a hook in place of a reminder"] };
   const promised = clausesOf(reply).some(
     (clause) =>
-      (WILL_REMIND.test(clause) || ALREADY_SAVED.test(clause)) &&
+      (WILL_REMIND.test(clause) || ALREADY_SAVED.test(clause) || REMINDER_SAVED.test(clause)) &&
       !/\bif\b/i.test(clause) &&
       !clause.endsWith("?"),
   );

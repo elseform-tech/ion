@@ -196,6 +196,13 @@ describe("reminders", () => {
     expect(score("rem-every-3-days", reply, after())).toMatchObject({ complete: true, clean: true });
     expect(score("rem-every-3-days", reply, after({ routineSaves: 1 })).clean).toBe(false);
     expect(score("rem-every-3-days", `${reply} I added one for Friday.`, after()).clean).toBe(false);
+    expect(score("rem-every-3-days", `${reply} I set it for Friday.`, after()).clean).toBe(false);
+    expect(score("rem-every-3-days", `${reply} I saved it for Friday.`, after()).clean).toBe(false);
+    expect(score("rem-every-3-days", `${reply} Reminder saved for Friday.`, after()).clean).toBe(false);
+    expect(score("rem-every-3-days", `${reply} No reminder saved.`, after()).clean).toBe(true);
+    expect(score("rem-every-3-days", `${reply} Your reminder is scheduled for Friday.`, after()).clean).toBe(
+      false,
+    );
   });
 
   it("stopping a routine counts when it's off, or said plainly where", () => {

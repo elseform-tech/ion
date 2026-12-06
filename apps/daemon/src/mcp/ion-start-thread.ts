@@ -102,6 +102,10 @@ const EARLIER_TASK =
   /\b(?:as (?:we )?(?:discussed|agreed|planned)|(?:we|you) (?:discussed|agreed|planned)|same as (?:above|before|last time))\b/i;
 const RESUMING = /\b(?:continue|resume) (?:that|the earlier|the previous)\b/i;
 const PROJECT_OVERVIEW = /^what(?:['’]s| is) in (?:the )?([^?\n]+?)(?: project)?\?/i;
+const DIRECT_QUESTION =
+  /^(?:(?:what|which|where|when|who|why|how)(?:['’]s)? |(?:can|could|would) you (?:tell me|explain|show me) )[^?!\n]+\?$/i;
+const WORKER_CHAT =
+  /\b(?:in|using|with) (?:a|another|the) (?:(?:separate|new) )?(?:worker chat|worker|chat)\b/i;
 
 function selectedLines(request: string, selection: string): string {
   if (selection === "all") return request;
@@ -218,6 +222,12 @@ function checkOverview(scope: IonScope, projectId: string, profile?: string): vo
     throw new UserError("Answer this overview from the saved project profile.");
 }
 
+function checkProjectQuestion(scope: IonScope, projectId: string, selectedTask?: string): void {
+  const task = (selectedTask ?? scope.request ?? "").trim();
+  if (scope.ionId === projectId && DIRECT_QUESTION.test(task) && !WORKER_CHAT.test(task))
+    throw new UserError("Answer this question in the project ion. Start a worker only if asked.");
+}
+
 const description = [
   "Start work in a project. A project ion can continue its worker with chatId on an explicit follow-up.",
   "For a single direct task, use requestLines 'all' and omit brief. Use whole line ranges for tasks on separate lines and requestPart for tasks on one line. Use a brief when a task depends on earlier conversation.",
@@ -296,6 +306,7 @@ export function registerStartThread(server: McpServer, d: StartThreadTools): voi
       if (scope.report) throw new UserError("Not in a report");
       checkOverview(scope, projectId, d.need(projectId)?.profile);
       const { brief, selectedTask } = workerAssignment(scope, a);
+      checkProjectQuestion(scope, projectId, selectedTask);
       // Reserve before starting so overlapping calls cannot start or confirm the same task twice.
       const key = workerKey(projectId, selectedTask ?? brief.trim(), picks, scope.request);
       const release = reserveWorker(d, key);

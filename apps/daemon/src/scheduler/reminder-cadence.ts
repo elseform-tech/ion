@@ -13,15 +13,25 @@ const numberOf = (text: string) => {
 const DAILY_FALLBACK =
   /[,;]\s*(?:but|otherwise)\s+(?:daily|every day) at (\d{1,2})(?::(\d{2}))? (?:is fine|works for me|is okay)(?=$|[.!?;])/i;
 
-const REMINDER_REQUEST = /^(?:(?:can|could|would) you )?(?:please[ ,]+)?(?:remind me\b|every\b)/i;
+const REMINDER_REQUEST =
+  /(?:^|[.,;!?\n] ?)(?:(?:can|could|would) you )?(?:please[ ,]+)?(?:remind me\b|every\b)/i;
 const REGULAR_DAYS = "daily(?= (?:at |to |\\d)|[.,;!?]|$)|every day|(?:on )?weekdays|every weekday";
 const REGULAR_DAY = new RegExp(`\\b(?:${REGULAR_DAYS})\\b`, "i");
 const BARE_REGULAR_CLOCK = new RegExp(`(\\b(?:${REGULAR_DAYS})) (?=\\d)`, "i");
+const MONTHS = "january february march april may june july august september october november december".split(
+  " ",
+);
+const MONTH_NAMES = MONTHS.join("|");
 const NEXT_REMINDER = new RegExp(
-  `(?:[.!?;\\n,]|\\b(?:and|also)\\b) ?(?:(?:also|and) )?(?=(?:please[ ,] ?)?remind me\\b|(?:on|this|next|every) (?:${DAY_NAMES})\\b|(?:${REGULAR_DAYS})\\b|today\\b|tomorrow\\b|in \\w+ (?:minutes?|hours?)\\b)`,
+  `(?:[.!?;\\n,]|\\b(?:and|also)\\b) ?(?:(?:also|and) )?(?=(?:please[ ,] ?)?remind me\\b|(?:on|this|next|every) (?:${DAY_NAMES})\\b|on (?:${MONTH_NAMES}|\\d{4}-\\d{2}-\\d{2})\\b|(?:${REGULAR_DAYS})\\b|today\\b|tomorrow\\b|in \\w+ (?:minutes?|hours?)\\b)`,
   "i",
 );
-const NAMED_DAY = new RegExp(`\\b(on|this|next|every) (${DAY_NAMES})\\b`, "i");
+const NAMED_DAY = new RegExp(`\\b(on|this|next|every|each|remind me) (${DAY_NAMES})\\b`, "i");
+const WEEKLY = /\bweekly(?=[.!?]?$| (?:on |at |to |\d))/i;
+const WEEK_INTERVAL = /\b(?:each|every) week\b(?!['’])/i;
+const HOURLY_REPEAT = /\bevery (\w+?) ?(?:hours?|h)\b/i;
+const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/;
+const MONTH_DATE = new RegExp(`\\b(${MONTH_NAMES}) (\\d{1,2})(?:st|nd|rd|th)?\\b`, "i");
 const AT_CLOCK = /\bat (\d{1,2})(?::(\d{2}))?(?: ?([ap])\.?m\b\.?)?(?![\w:])/i;
 const WHEN_LATER = /\bin (\w+) (minutes?|hours?)\b/i;
 const RELATIVE_DAY = /\b(today|tomorrow)\b/i;
@@ -39,6 +49,14 @@ function matchingParts(parts: string[], task: string): string[] {
   const target = action(task);
   const exact = parts.filter((part) => action(part).includes(target));
   return exact.length ? exact : parts.filter((part) => tracesTo(task, [part]));
+}
+
+function reminderParts(text: string): string[] {
+  const parts = text.split(NEXT_REMINDER);
+  const firstReminder = parts.findIndex((part) => REMINDER_REQUEST.test(part));
+  // Keep a leading time or topic with its first reminder: “On Friday, remind me …”.
+  if (firstReminder <= 0) return parts;
+  return [parts.slice(0, firstReminder + 1).join(" "), ...parts.slice(firstReminder + 1)];
 }
 
 function unsupportedTail(part: string): string | null {
@@ -76,11 +94,15 @@ function clockMatches(part: string, hour: number, minute: number): boolean {
   return hour === clock && minute === Number(time[2] ?? 0);
 }
 
+function namesWeekly(part: string, match: RegExpExecArray): boolean {
+  return /^(?:every|each)$/i.test(match[1]!) || WEEKLY.test(part) || WEEK_INTERVAL.test(part);
+}
+
 function weekdayMatches(part: string, choice: Choice, match: RegExpExecArray): boolean {
   const day = WEEKDAYS.findIndex((key) => match[2]!.toLowerCase().startsWith(key));
   const next = new Date(choice.nextAt);
   if (next.getDay() !== day || !clockMatches(part, next.getHours(), next.getMinutes())) return false;
-  if (match[1]!.toLowerCase() === "every") return parseWhen(choice.repeat ?? "")?.kind === "weekly";
+  if (namesWeekly(part, match)) return parseWhen(choice.repeat ?? "")?.kind === "weekly";
   if (choice.repeat) return false;
   const now = new Date();
   const nearest = new Date(now);
@@ -119,6 +141,21 @@ function regularDayMatches(part: string, choice: Choice, wording: string): boole
   return clockMatches(part.replace(BARE_REGULAR_CLOCK, "$1 at "), repeat.hour, repeat.minute);
 }
 
+function calendarMatches(part: string, choice: Choice): boolean | undefined {
+  const iso = ISO_DATE.exec(part)?.[0];
+  const date = MONTH_DATE.exec(part);
+  if (!iso && !date) return undefined;
+  if (choice.repeat) return false;
+  const next = new Date(choice.nextAt);
+  if (!clockMatches(part, next.getHours(), next.getMinutes())) return false;
+  if (iso) return localTime(next).startsWith(iso);
+  const month = MONTHS.indexOf(date![1]!.toLowerCase());
+  const now = new Date();
+  const day = new Date(now.getFullYear(), month, Number(date![2]), next.getHours(), next.getMinutes());
+  if (day <= now) day.setFullYear(day.getFullYear() + 1);
+  return day.getMonth() === month && localTime(next) === localTime(day);
+}
+
 function supportedTimingMatches(part: string, choice: Choice): boolean {
   if (
     /\b(?:not|never) (?:on|at|every|in|today|tomorrow|daily|weekdays)\b|\b(?:do not|don['’]t|never) (?:schedule|remind)\b/i.test(
@@ -130,24 +167,37 @@ function supportedTimingMatches(part: string, choice: Choice): boolean {
   if (recurring) return regularDayMatches(part, choice, recurring[0]);
   const day = NAMED_DAY.exec(part);
   if (day) return weekdayMatches(part, choice, day);
+  const hours = HOURLY_REPEAT.exec(part);
+  if (hours) {
+    const repeat = parseWhen(choice.repeat ?? "");
+    return repeat?.kind === "hours" && repeat.every === numberOf(hours[1]!);
+  }
   if (RELATIVE_DAY.test(part) || WHEN_LATER.test(part)) return relativeTimingMatches(part, choice);
   // A schedule stated in the same form as the tool can be checked without guessing the user's timing.
-  return action(part).includes(action(choice.when));
+  return calendarMatches(part, choice) ?? action(part).includes(action(choice.when));
 }
 
-function namesOneDay(part: string): boolean {
+function namesOneTime(part: string): boolean {
+  if (REGULAR_DAY.test(part) || HOURLY_REPEAT.test(part)) return false;
   const day = NAMED_DAY.exec(part);
-  return day !== null && day[1]?.toLowerCase() !== "every" && !REGULAR_DAY.test(part);
+  if (day) return !namesWeekly(part, day);
+  return RELATIVE_DAY.test(part) || WHEN_LATER.test(part) || ISO_DATE.test(part) || MONTH_DATE.test(part);
+}
+
+function unrequestedRepeat(parts: string[], choice: Choice): boolean {
+  return (
+    !!choice.repeat && parts.some(namesOneTime) && !parts.some((part) => supportedTimingMatches(part, choice))
+  );
 }
 
 /** Do not add a recurrence to a date or substitute a different cadence for an unsupported request. */
 export function checkReminderRepeat(request: string | undefined, choice: Choice): void {
   const text = request?.trim().replace(/[^\S\r\n]+/g, " ") ?? "";
   if (!REMINDER_REQUEST.test(text)) return;
-  const parts = text.split(NEXT_REMINDER);
+  const parts = reminderParts(text);
   const matching = matchingParts(parts, choice.text);
   if (parts.every((part) => unsupportedTail(part) === null)) {
-    if (choice.repeat && matching.length && matching.every(namesOneDay))
+    if (unrequestedRepeat(matching.length ? matching : parts, choice))
       throw new UserError("Use a one-time date for the requested day in local YYYY-MM-DD HH:MM.");
     return;
   }
