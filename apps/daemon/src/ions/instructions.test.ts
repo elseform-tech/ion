@@ -101,6 +101,22 @@ describe("what an ion is told about managing work", () => {
       expect(ionInstructions(id)).toContain("Overviews include finished chats.");
   });
 
+  // PR #119 Grok confirmation: chief knew the shop owned the photo fix but asked again before starting.
+  it("lets chief route explicit work to one clear project", () => {
+    const rule = "Start direct work in its one clear project, named or not.";
+    expect(ionInstructions("chief")).toContain(rule);
+    expect(ionInstructions("chief", { projects: ["shop"], report: true })).not.toContain(rule);
+    expect(ionInstructions("shop")).not.toContain(rule);
+  });
+
+  // PR #119 Grok confirmation: the docs ion inferred a clean routine from the successful run.
+  it("checks a routine's recorded findings before recapping it", () => {
+    for (const id of ["chief", "docs"])
+      expect(ionInstructions(id)).toContain(
+        "Use chat_history for missing outcomes and the latest routine findings.",
+      );
+  });
+
   it("ion chief answers from a profile when it answers the question (fanout-question-and-work started a chat)", () => {
     expect(ionInstructions("chief")).toContain(
       "Use project profiles to answer what a project does, even alongside an edit.",
@@ -215,8 +231,7 @@ describe("what an ion is told about what changed", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
       expect(told).toContain("For progress, changes, or recaps, start with scoped chat_list.");
-      expect(told).toContain("It has states, dates, retries and errors.");
-      expect(told).toContain("Use chat_history only for a requested missing outcome.");
+      expect(told).toContain("Use chat_history for missing outcomes");
       expect(told).toContain("Start no chat for this.");
     }
   });

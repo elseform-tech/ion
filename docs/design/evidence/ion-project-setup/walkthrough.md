@@ -77,6 +77,13 @@ The project ion now keeps a factual question with an explicit read-only qualifie
 - [Native blocker overview](native-blocker-overview.jpg)
 - [Native question card on request](native-blocker-question.jpg)
 
+The routing and routine follow-up passed 21 OpenCode trials with `opencode-go/deepseek-v4.1-flash` and seven confirming Grok Build trials with `grok-4.7`. Chief starts explicit work in the clearly identified project and still asks when ownership is unclear. The project Ion reads the latest routine findings before giving its recap. Local checks and the build passed with 2,332 daemon tests.
+
+The isolated native macOS build tested the prompt changes over d34a5693. On live Grok Build, chief assigned the read-only slow-photo investigation to Storefront without asking the user to name the project. The docs Ion reported both broken links in the seeded morning check and distinguished them from the previous day’s clean result. Verified at 900 × 700 and at the display’s maximum native size of 1440 × 787. The desktop uses its existing chat and worker card.
+
+- [Storefront worker from a request that does not name a project](native-clear-route.jpg)
+- [Both recorded broken links in the docs Ion](native-routine-findings.jpg)
+
 ## Design Lab
 
 Project creation uses the existing Add project control, project avatars, and the same confirmation card as other Ion actions. These screens reuse those layouts. The Agents mockup places More above the controls it reveals and labels the list Fallback order. Both Model rows in the lab now draw unavailable agents with the same warning treatment.
