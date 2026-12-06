@@ -8,6 +8,7 @@ import { EV, type IonEvent } from "@ion/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { answerWithin, harnessRunner } from "../access/runner.js";
 import { agentLabel } from "../adapters/registry.js";
+import { harnessInfos } from "../api/commands.js";
 import { startServer } from "../api/server.js";
 import {
   type ChatState,
@@ -370,7 +371,7 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
     else await message(client, events, c);
     const last = events.slice(from);
     const dirty = dirtyIn(join(home, "projects"));
-    const seen = { ionId: c.to, events: last, all: events, dirty, label: agentLabel(a.id) };
+    const seen = { ionId: c.to, events: last, all: events, dirty, label: agentLabel(a.id), agent: a.id };
     const scored = scoreIon(c, seen);
     const steps = stepsOf(events, c.to);
     const row = { agent: a.id, id: c.id, measure: c.measure, run, steps, tokens: tokensOf(events, a.id) };
@@ -576,6 +577,8 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
 
   for (const a of live) {
     it(`${a.id}: ions orchestrate (decide, route, restraint, briefs, fan-out, ask) and never write`, async () => {
+      // Cold sign-in and catalog probes can outlast the first-turn wait. This eval measures a ready provider.
+      await checkProvider(join(dir, a.id), a);
       // The grader is checked against the labels first; its grades count only when it agrees (Plan 23).
       const g = CASES.some((c) => c.expect.graded) ? graderIn(join(dir, a.id)) : null;
       const grader = g ? await checkGrader(g) : null;
@@ -595,3 +598,17 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
     });
   }
 });
+
+async function checkProvider(root: string, a: Agent): Promise<void> {
+  const srv = await startServer({
+    dataDir: join(root, "preflight"),
+    configFile: join(root, "preflight.toml"),
+    port: 0,
+  });
+  try {
+    const info = (await harnessInfos.checked(95_000)).find((h) => h.id === a.id);
+    expect(info?.installed && info.signedIn, `${a.id} did not report ready`).toBe(true);
+  } finally {
+    await srv.close();
+  }
+}

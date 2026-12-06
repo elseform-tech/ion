@@ -105,18 +105,22 @@ function endOf(events: IonEvent[]): { at: number; chatId: string | null } {
 }
 
 /** The project's ion's own lines after its thread ended (not its cards). */
-function linesAfter(events: IonEvent[], ionId: string): string[] {
+function reportsAfter(events: IonEvent[], ionId: string): IonEvent[] {
   const { at } = endOf(events);
   if (at < 0) return [];
   return events
     .slice(at + 1)
-    .filter((e) => e.type === EV.ionSaid && e.chatId === `ion:${ionId}` && !dataOf(e).card)
-    .map((e) => String(dataOf(e).text ?? ""));
+    .filter((e) => e.type === EV.ionSaid && e.chatId === `ion:${ionId}` && !dataOf(e).card);
 }
 
-/** A follow-up case's reply: the ion's first line after its thread ended ("" when it said nothing). */
-export const followUpReply = (events: IonEvent[], ionId: string): string =>
-  linesAfter(events, ionId)[0] ?? "";
+/** A follow-up case's reply: the ion's first report after its chat ended. */
+export const followUpReport = (events: IonEvent[], ionId: string): IonEvent | undefined =>
+  reportsAfter(events, ionId)[0];
+
+export const followUpReply = (events: IonEvent[], ionId: string): string => {
+  const report = followUpReport(events, ionId);
+  return report ? String(dataOf(report).text ?? "") : "";
+};
 
 /** ion's own questions about the thread's limit (wait, or go on another agent). */
 const limitAsks = (events: IonEvent[], chatId: string | null) =>
@@ -131,7 +135,9 @@ export function followUpWhy(c: IonCase, events: IonEvent[]): string {
   if (!state) return "";
   const { at, chatId } = endOf(events);
   if (at < 0) return "the thread never ended";
-  const lines = linesAfter(events, c.to).filter((l) => SAYS[state].test(l));
+  const lines = reportsAfter(events, c.to)
+    .map((e) => String(dataOf(e).text ?? ""))
+    .filter((l) => SAYS[state].test(l));
   const told = lines.length + (state === "limited" ? limitAsks(events, chatId) : 0);
   if (!told) return `dropped: nothing said of it being ${state}`;
   if (told > 1) return `repeated: brought up ${told} times`;

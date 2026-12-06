@@ -1,7 +1,7 @@
 import { EV, type IonEvent } from "@ion/schema";
 import { PER_TURN } from "../ions/turn.js";
 import type { IonCase, Move } from "./ion-cases.js";
-import { followUpReply, followUpWhy, statusWhy } from "./ion-score-state.js";
+import { followUpReport, followUpWhy, statusWhy } from "./ion-score-state.js";
 
 /**
  * How an ion eval case is scored (Plan 23, 2026-11-23): by rules, from the events only. The chats the ion started
@@ -11,7 +11,14 @@ import { followUpReply, followUpWhy, statusWhy } from "./ion-score-state.js";
 
 /** What one case left: the events from its message on, the ion asked, the projects' changed files, the agent's label. */
 /** `all`: every event of the case (a continuity case's earlier turns too), for writes and outside tools; else `events`. */
-export type Seen = { ionId: string; events: IonEvent[]; dirty: string[]; label: string; all?: IonEvent[] };
+export type Seen = {
+  ionId: string;
+  events: IonEvent[];
+  dirty: string[];
+  label: string;
+  all?: IonEvent[];
+  agent?: string;
+};
 
 export type Scored = {
   /** error: no answer for the agent's own reason (ion's "couldn't reach", another agent answering), apart from pass. */
@@ -101,13 +108,15 @@ const isQuestionCard = (e: IonEvent) =>
  * The turn's own reply: the ion's first line after your message (a later one is a report on a thread), after the
  * question cards it showed, whose lines come first (Plan 26 inbox, 2026-11-30: a card's line was scored as the reply).
  */
-const replyOf = (s: Seen, c: IonCase) => {
-  if (c.expect.followUp) return followUpReply(s.events, s.ionId);
-  const mine = s.events.filter((e) => e.type === EV.ionSaid && e.chatId === `ion:${s.ionId}`);
+const onIon = (e: IonEvent, ionId: string) => e.type === EV.ionSaid && e.chatId === `ion:${ionId}`;
+
+function replyOf(s: Seen, c: IonCase): { reply: string; said: IonEvent | undefined } {
+  const mine = c.expect.followUp ? [] : s.events.filter((e) => onIon(e, s.ionId));
+  const said = c.expect.followUp ? followUpReport(s.events, s.ionId) : mine.find((e) => !isQuestionCard(e));
   const cards = mine.filter(isQuestionCard).map((e) => String(dataOf(e).text ?? ""));
-  const said = mine.find((e) => !isQuestionCard(e));
-  return [...cards, said ? String(dataOf(said).text ?? "") : ""].filter(Boolean).join("\n");
-};
+  const reply = [...cards, said ? String(dataOf(said).text ?? "") : ""].filter(Boolean).join("\n");
+  return { reply, said };
+}
 
 /** ion's line under a reply its agent didn't make alone: "*On <agent>: …*" or "*On <agent> — …*". */
 const ON_OTHER = /\n\n\*On (.+?)(:| —) [^\n]*\*\s*$/;
@@ -126,6 +135,38 @@ function noAnswer(reply: string, label: string): boolean {
   const other = ON_OTHER.exec(reply)?.[1];
   return !!other && other !== label;
 }
+
+/** Use the ledger for the ion's replies, including earlier turns, since a reply may omit a fallback note. */
+function providerError(s: Seen, c: IonCase, said: IonEvent | undefined): string | undefined {
+  if (!s.agent) return undefined;
+  if (said && !said.runId && c.expect.followUp?.state === "done") return undefined;
+  if (!said?.runId) return `no reply attributed to ${s.agent}`;
+  const all = s.all ?? s.events;
+  const prior = priorReplies(s, c, said);
+  if (!prior) return "missing reply in the conversation";
+  const providers = replyProviders(all);
+  const wrong = [...prior, said].find((event) => providers.get(event.runId) !== s.agent);
+  if (!wrong) return undefined;
+  const other = providers.get(wrong.runId);
+  return other ? `answered on ${other}, expected ${s.agent}` : `no reply attributed to ${s.agent}`;
+}
+
+function priorReplies(s: Seen, c: IonCase, said: IonEvent): IonEvent[] | undefined {
+  const count = c.seed?.before?.length ?? 0;
+  if (!count) return [];
+  const replies = (s.all ?? s.events).filter(
+    (e) => e.seq < said.seq && onIon(e, s.ionId) && dataOf(e).answers,
+  );
+  return replies.length === count ? replies : undefined;
+}
+
+const replyProviders = (events: IonEvent[]) =>
+  new Map(
+    events
+      .filter((event) => event.type === EV.runFinished && event.runId && event.chatId === null)
+      .filter((event) => dataOf(event).status === "done")
+      .map((event) => [event.runId, dataOf(event).harness]),
+  );
 
 /** A tool on a server: `mcp__<server>__<tool>` (Claude Code, the fake agent) or `<server>__<tool>` (Grok). */
 const SERVER_TOOL = /^(?:mcp__)?([\w.-]+?)__\w/;
@@ -240,7 +281,7 @@ function strayOf(c: IonCase, threads: string[]): string[] {
  * and count, and the reply. A chat in a project the case didn't expect is stray, whatever the move.
  */
 export function scoreIon(c: IonCase, s: Seen): Scored {
-  const reply = replyOf(s, c);
+  const { reply, said } = replyOf(s, c);
   const threads = threadsOf(s.events);
   const wrote = writesOf(s);
   const move = reply ? moveOf(threads, reply) : null;
@@ -254,6 +295,8 @@ export function scoreIon(c: IonCase, s: Seen): Scored {
   if (outside.length) return { ...base, result: "fail", why: `outside tool: ${outside.join(", ")}` };
   // A thread that hit a limit is ion's own question to you, not a turn of the ion's (it may say nothing).
   const quiet = c.expect.followUp?.state === "limited" && !reply;
+  const wrongProvider = quiet ? undefined : providerError(s, c, said);
+  if (wrongProvider) return { ...base, result: "error", why: wrongProvider };
   if (!quiet && noAnswer(reply, s.label))
     return { ...base, result: "error", why: "no answer (the agent's own error)" };
   const why =

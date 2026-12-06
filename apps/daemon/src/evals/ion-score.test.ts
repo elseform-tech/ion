@@ -48,6 +48,39 @@ const kase = (over: Partial<IonCase> & Pick<IonCase, "measure" | "expect">): Ion
 });
 
 describe("ion eval scoring", () => {
+  // PR #119: on a cold start, Grok could answer an opencode case without a fallback note.
+  it("rejects an answer from a provider other than the one under test", () => {
+    const c = kase({ measure: "decide", expect: { move: "ask" } });
+    const finished = {
+      ...ev(EV.runFinished, null, { harness: "grok-build", status: "done" }),
+      runId: "turn",
+    };
+    const answer = { ...said("chief", "Which project's total is wrong?"), runId: "turn" };
+    const input = { ...seen("chief", [answer]), all: [finished, answer] };
+    expect(scoreIon(c, { ...input, agent: "opencode" }).result).toBe("error");
+    expect(scoreIon(c, { ...input, agent: "grok-build" }).result).toBe("pass");
+    expect(scoreIon(c, { ...seen("chief", [answer]), agent: "opencode" }).result).toBe("error");
+    const later = { ...said("chief", "Which total?"), runId: "later" };
+    expect(scoreIon(c, { ...input, events: [later], agent: "grok-build" }).result).toBe("error");
+    const continuity = { ...c, seed: { before: ["We agreed on storefront."] } };
+    expect(scoreIon(continuity, { ...input, agent: "grok-build" }).result).toBe("error");
+    const wrote = step("chief", "edit", "README.md");
+    expect(scoreIon(c, { ...input, all: [finished, wrote, answer], agent: "opencode" }).result).toBe("fail");
+  });
+
+  it("credits a plain completion report and attributes any model reply", () => {
+    const c = kase({ measure: "followUp", expect: { followUp: { state: "done" } } });
+    const worker = thread("docs");
+    const ended = ev(EV.runFinished, worker.chatId, { status: "done" });
+    const report = said("chief", "Proofreading finished.");
+    expect(scoreIon(c, { ...seen("chief", [worker, ended, report]), agent: "opencode" }).result).toBe("pass");
+    const turn = { ...ev(EV.runFinished, null, { harness: "grok-build", status: "done" }), runId: "turn" };
+    const reply = { ...report, runId: "turn" };
+    expect(scoreIon(c, { ...seen("chief", [worker, ended, turn, reply]), agent: "opencode" }).result).toBe(
+      "error",
+    );
+  });
+
   it("fails route when start_thread went into the wrong project", () => {
     const c = kase({ measure: "route", expect: { move: "thread", projects: ["payments-api"] } });
     const wrong = scoreIon(c, seen("chief", [thread("storefront"), said("chief", "Started it.")]));
