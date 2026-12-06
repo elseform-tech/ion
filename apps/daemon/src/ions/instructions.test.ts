@@ -134,7 +134,14 @@ it("keeps a project's next-step advice scoped to that project", () => {
 
 // PR #119: Ion saved the requested reminder, then made the user answer an unnecessary follow-up.
 it("confirms a saved reminder without asking for another time", () => {
-  expect(ionInstructions("chief")).toContain("Confirm saved reminders once.");
+  expect(ionInstructions("chief")).toContain("Confirm once.");
+});
+
+// PR #119: chief asked for a time on Friday instead of saving the date-only reminder.
+it("uses the morning reminder time for a future date without a time", () => {
+  for (const id of ["chief", "shop"]) {
+    expect(ionInstructions(id)).toContain("Future dates use 09:00 if no time.");
+  }
 });
 
 // Plan 26 Task 2 (2026-11-30): pm-progress-payments-recent 0/3 on both agents: asked what changed in three days, both
@@ -160,8 +167,8 @@ describe("how long what an ion is told is", () => {
 describe("Plan 28 reminder instructions", () => {
   it("uses the reminder tools for timed requests in either ion, with honest limits", () => {
     for (const id of ["chief", "shop"]) {
-      expect(ionInstructions(id)).toContain("Use routine_add for reminders (remind)");
-      expect(ionInstructions(id)).toContain("work (work)");
+      expect(ionInstructions(id)).toContain("Use routine_add for reminders");
+      expect(ionInstructions(id)).toContain("work or reports");
       // PR #119: chief offered a reminder on failure even after the timer-only tool refused it.
       expect(ionInstructions(id)).toContain("Only work follows chat events.");
       expect(ionInstructions(id)).toContain("Decline event reminders.");
