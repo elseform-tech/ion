@@ -112,7 +112,13 @@ it("keeps a project's next-step advice scoped to that project", () => {
   expect(ionInstructions("payments-api")).toContain(
     "For local next steps, rank only this project's records.",
   );
+  expect(ionInstructions("payments-api")).toContain('For "here", check this project\'s open to-dos too.');
   expect(ionInstructions("chief")).toContain("naming each one's project");
+});
+
+// PR #119: Ion saved the requested reminder, then made the user answer an unnecessary follow-up.
+it("confirms a saved reminder without asking for another time", () => {
+  expect(ionInstructions("chief")).toContain("Confirm saved reminders once.");
 });
 
 // Plan 26 Task 2 (2026-11-30): pm-progress-payments-recent 0/3 on both agents: asked what changed in three days, both

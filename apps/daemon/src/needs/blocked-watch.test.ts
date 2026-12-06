@@ -40,3 +40,25 @@ describe("what the agent was running when its sandbox blocked it", () => {
     expect(seen[0]?.call).toMatchObject({ toolName: "bash", summary: "npm test" });
   });
 });
+
+// PR #119: a batched sandbox denial reached the store after the daemon closed it.
+it("drops a delayed denial after sandbox reporting stops", async () => {
+  const db = openDb(":memory:");
+  const store = new EventStore(db, allViews);
+  const r = {
+    shutdown: AbortSignal.abort(),
+    where: { home: "/h", ion: [], noWrite: [] },
+    at: () => null,
+    store,
+  } as unknown as SandboxReport;
+  db.close();
+  const t = { key: "agent:opencode@app", hash: "opencode", name: "opencode", kind: "agent" as const };
+  await expect(
+    Promise.resolve().then(() =>
+      decideBlocked(r, t, [{ tag: "x", process: "sh", op: "file-write-create", target: "/w" }], {
+        chatId: "c1",
+        runId: "r1",
+      }),
+    ),
+  ).resolves.toBeUndefined();
+});

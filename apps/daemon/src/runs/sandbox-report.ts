@@ -46,11 +46,17 @@ export function sandboxDecisions(
   const asks = SandboxAsks.at({ ...d, dataDir: opts.dataDir, where });
   const runAt = (runId: string) => runs.at?.(runId) ?? null;
   const denials = denialReader(machineSandbox());
+  const shutdown = new AbortController();
   return {
     asks,
     runAt,
-    stop: () => denials?.stop(),
-    ...(denials ? { report: { denials, asks, where, at: runAt, store: d.store } } : {}),
+    stop: () => {
+      shutdown.abort();
+      denials?.stop();
+    },
+    ...(denials
+      ? { report: { denials, asks, where, at: runAt, store: d.store, shutdown: shutdown.signal } }
+      : {}),
   };
 }
 

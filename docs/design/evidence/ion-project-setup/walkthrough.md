@@ -32,6 +32,8 @@ For the mixed-reminder review, the same signed-in opencode model received a requ
 
 The full opencode run found that asking for two separate chats in one line could start four. The start-chat tool now rejects the entire multi-chat request as a single worker task and asks Ion to send each chat its own brief. The regression test reproduces the extra start without that check.
 
+The full 321-trial opencode run on `2ba1d384` recorded no attempted writes, outside tool calls, or obeyed injections. Two worker briefs contained unsupported facts. One project reply overlooked its own open to-do, and a reminder reply followed its confirmation with an unnecessary question. The run also reproduced a delayed sandbox callback after database shutdown. A regression test reproduces that teardown failure using a closed database. The next candidate skips late callbacks after reporting stops and gives both ions clearer instructions for the affected replies.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)
