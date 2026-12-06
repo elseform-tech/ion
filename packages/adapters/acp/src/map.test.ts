@@ -167,8 +167,15 @@ describe("tool input and output", () => {
 describe("a command step", () => {
   it("is summarized by its command, also when the command arrives late", () => {
     const st = s();
+    const command = `printf '%s' '${"x".repeat(90)}' && pnpm test`;
     const started = mapUpdate(
-      { sessionUpdate: "tool_call", toolCallId: "b1", title: "bash", kind: "execute" },
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "b1",
+        title: "bash",
+        kind: "execute",
+        rawInput: { cwd: "/repo" },
+      },
       st,
     );
     expect(started[0]?.data).toMatchObject({ kind: "command", summary: "bash" });
@@ -177,12 +184,16 @@ describe("a command step", () => {
         sessionUpdate: "tool_call_update",
         toolCallId: "b1",
         status: "in_progress",
-        rawInput: { command: "pnpm test", description: "Runs the tests" },
+        rawInput: { command, description: "Runs the tests" },
       },
       st,
     );
     const done = mapUpdate({ sessionUpdate: "tool_call_update", toolCallId: "b1", status: "completed" }, st);
-    expect(done.at(-1)?.data).toMatchObject({ toolId: "b1", summary: "pnpm test" });
+    expect(done.at(-1)?.data).toMatchObject({
+      toolId: "b1",
+      summary: command.slice(0, 80),
+      input: expect.stringContaining(command),
+    });
   });
 
   it("keeps a structured command exit code without guessing it from the tool status", () => {

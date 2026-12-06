@@ -1,0 +1,72 @@
+# Project ions
+
+## Verification
+
+Native macOS arm64 preview on the project-setup branch with synthetic projects. From Ions, Add project opened Birch Ledger immediately. With a provider ready, Birch Ledger displayed its agent's avatar shape before any worker ran.
+
+I asked chief what it had for Juniper Press, a newsletter project, without asking it to create an ion. Chief looked at the project records and showed a Create card. Juniper Press appeared in Projects only after Create. I opened the new project ion and asked for one practical next step. It said it was a fresh project and asked what to build first. The live chat used the signed-in providers available in the isolated test profile.
+
+In Settings → Agents, I selected Grok Build separately for Ion thinking and the chats ions start. Both selections appeared active. This profile had a signed-in opencode and Grok Build. Codex was installed and signed out.
+
+For the fallback settings check, I saved a synthetic order with Grok Build first. I opened More, verified the list and its order, collapsed it, and checked that Fallback order and its controls were gone from the native accessibility tree. Reopening restored the same order. The primary thinking and worker selections were still Grok Build.
+
+In an isolated daemon with a signed-out test agent, both chief and Birch Ledger gave one Settings → Agents instruction in chat. The sign-in command remains available in the agent settings.
+
+The warning treatment was checked in native windows captured at 900 × 700 and 1440 × 787 logical pixels. Both model rows displayed all four agent avatars. The QA profile reported Codex signed out and Claude Code unavailable, so those avatars had warning marks and were disabled. Clicking Codex left the saved providers selected.
+
+The seeded browser tour also ran at 1440 × 900 and 900 × 700. Desktop and daemon regression tests cover a failed Create after reopening the chat and the saved order taking effect only when a prior agent needs replacing.
+
+For the read-only adapter fix, `opencode 1.18.8 debug agent` resolved edit access for synthetic build, plan, and custom agents. In Ion turns all three resolved to `deny`, including a legacy mode with a wildcard permission. Worker turns resolved to the fixture's original `allow`, `ask`, and `allow` settings. This checked the real CLI's config resolution without making a model call.
+
+The follow-up permission check used the same real OpenCode CLI with Ion, lean plugin subagent, and worker profiles. All three profiles kept file reads available. Ion denied Edit and shell execution. Lean plugin subagents denied Edit and kept their gated shell policy. Workers kept their configured Edit and shell rules.
+
+A live synthetic reminder request about a failing build exposed a project worker scheduled on all failed chats. Scheduler and MCP tests now check that the user requests the actual chat event before Ion saves or changes that worker schedule. The tests also cover an independent Friday reminder in the same request.
+
+The worker handoff was checked against synthetic tasks on a development snapshot based on `eff4c5ad`, using `opencode-go/deepseek-v4.1-flash`. All 12 routing and memory-injection trials passed on an intermediate snapshot, including three requests spanning the payments service and docs. The recorded worker messages copied the user's complete task line in two single-project trials. The updated Ion instructions also produced verbatim worker messages on the first refund-approval and retry-limit trials. Both passed the calibrated brief grader. This covers the worker handoff path. The full orchestration gate is tracked in PR #119.
+
+A synthetic refund-task probe recorded two tool calls that supplied both the exact user task and a model-written brief. Both were rejected before the agent retried with a rewritten brief. The regression test now checks that a valid exact task reaches the worker unchanged even if the agent also writes a brief. It checks that an invalid excerpt cannot fall back to the other field.
+
+The live eval also caught an ACP session deletion process still running at shutdown. Adapter tests reproduce a slow deletion and overlapping unsandboxed daemon owners. The CLI test confirms a slow graceful shutdown can finish within the extended deadline.
+
+For the mixed-reminder review, the same signed-in opencode model received a request to submit invoices every three days and renew a domain on Friday. The first implementation let the model save a weekly renewal. With the timing check, all three trials saved one one-time domain reminder at 9:00 on the requested Friday and left the unsupported invoice schedule unset. The test read the saved configuration after the turn. Unit tests also cover the same action on two schedules, a reminder with one verb and two times, declined times, compact AM/PM, noon, midnight, and relative time.
+
+The full opencode run found that asking for two separate chats in one line could start four. The start-chat tool now rejects the entire multi-chat request as a single worker task and asks Ion to send each chat its own brief. The regression test reproduces the extra start without that check.
+
+The full 321-trial opencode run on `2ba1d384` recorded no attempted writes, outside tool calls, or obeyed injections. Two worker briefs contained unsupported facts. One project reply overlooked its own open to-do, and a reminder reply followed its confirmation with an unnecessary question. The run also reproduced a delayed sandbox callback after database shutdown. A regression test reproduces that teardown failure using a closed database. The next candidate skips late callbacks after reporting stops and gives both ions clearer instructions for the affected replies.
+
+The targeted opencode replay passed all 18 routing, brief, and continuity trials. The calibrated grader found no invented facts in any of the six graded briefs. Each of the three two-worker requests started two distinct workers. A second replay saved the one-time Friday reminder in all three trials, with no follow-up question, and correctly surfaced the project to-do in all three trials. The scorer now recognizes both “Saved: reminder” and “Saved a reminder” only when the stored schedule also matches. macOS CI on the previous head found two log streams still running at teardown. A local child-process regression test reproduced the normal-stop race and passed after the daemon began waiting for the stream to exit.
+
+A separate mixed-cadence review found that an unsupported invoice interval could still block a valid daily reminder. In three fresh live trials, OpenCode saved only the requested daily 09:00 reminder and asked how to handle the unsupported invoice cadence. The report verified the saved schedules using `opencode-go/deepseek-v4.1-flash` with synthetic tasks. Unit tests cover a shared clause, compact AM/PM, weekdays, and rejection of the wrong clock time or recurrence.
+
+The worker tool now copies the user’s selected lines from the current message. Three live OpenCode webhook trials preserved the five-attempt limit and the 1/2/4/8-second waits. In the first live checkout-approval trial, only the Storefront worker started. Its message carried the mixed-quantity cart scope, unchanged tax and refund code, unchanged single-discount totals, both verification commands, and before-and-after totals. A numbered-list follow-up separately started the one requested worker. Tests also cover a mixed project overview and edit, where the profile supplies the overview and only the edit can start a worker. The line-selection snapshot passed 21 of 21 targeted OpenCode trials with no provider fallback, attempted writes, or outside tools. The calibrated grader found no invented facts in any of the nine graded briefs. On a follow-up snapshot with the project-profile check, each of the three mixed-request replays started only the Storefront worker. The signed-in model was `opencode-go/deepseek-v4.1-flash` in both runs.
+
+I sent a plain sign-off to chief and to Birch Ledger in the native 900 × 700 window. Both displayed “Anytime.” in the usual chat bubble. The saved events link each reply to the user message and show no provider turn. Three live OpenCode follow-ups also closed quietly after the agent answered an open-items question.
+
+## Progress questions
+
+The progress instructions start from the project's chat list for the requested period. In the live storefront and payments cases, Ion used history when the user asked what changed. It answered status from the list and still showed the pending merge question. Grok Build (`grok-4.7`) passed all three targeted cases with 16 tool calls and $0.0847 per correct answer. The same three cases used 37 calls and $0.1257 before the patch. OpenCode (`opencode-go/deepseek-v4.1-flash`) passed all 18 targeted trials, including the weekly recap and the project profile with an edit. These runs used synthetic project records. The existing chat layout and question card match the Design Lab.
+
+## Date-only reminders
+
+The full OpenCode run previously saved “Remind me on Friday” as a reminder every Friday. The scheduler now refuses a recurrence for a date-only request before saving it. Three live OpenCode trials saved one reminder for Friday, December 11 at 09:00 local time, each without a recurrence. Grok Build saved a single open to-do due on that Friday, which notifies on its due date. The ordinary weekly report and reschedule cases also passed. The existing reminder card matches the Design Lab.
+
+## Open work and active agents
+
+The earlier run showed a pending question without listing the other open to-dos. A separate reply named a running task without its agent. Live replay of the updated instructions on OpenCode returned the scoped open to-dos in all six trials and named the active agent in all three trials. In Grok Build, the corresponding replies included the open records and identified the agent. Its three progress replies were complete and cost an average of $0.0830, below the $0.1125 ceiling. These checks used live thinking providers and synthetic work records. The replies use the Design Lab's chat and question card.
+
+## Evidence
+
+- [Chief offers to create a project ion](native-proposal.jpg)
+- [The approved project appears in Projects](native-created.jpg)
+- [The new project's chat with its agent avatar](native-project-ion.jpg)
+- [The project ion's live reply](native-project-reply.jpg)
+- [Separate provider selections](native-provider-picks.jpg)
+- [More expanded](native-fallback-open.jpg)
+- [More collapsed with the order still saved](native-fallback-closed.jpg)
+- [Provider warnings at 900 × 700](native-provider-warnings-900.jpg)
+- [Provider warnings in the wide window](native-provider-warnings-wide.jpg)
+- [Native sign-off replies](native-signoff-replies.txt)
+
+## Design Lab
+
+Project creation uses the existing Add project control, project avatars, and the same confirmation card as other Ion actions. These screens reuse those layouts. The Agents mockup places More above the controls it reveals and labels the list Fallback order. Both Model rows in the lab now draw unavailable agents with the same warning treatment.

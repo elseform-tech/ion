@@ -105,9 +105,8 @@ function client(events: IonEvent[] = [], thinking = false) {
           raisedAt: "",
         },
       ];
-    return ["ion.message", "suggestion.answer", "project.star", "project.create"].includes(cmd)
-      ? { ok: true }
-      : [];
+    if (cmd === "project.create") return { id: "billing", path: "/p/billing", starred: false };
+    return ["ion.message", "suggestion.answer", "project.star"].includes(cmd) ? { ok: true } : [];
   });
   const subscribe = vi.fn(async (q: { chatId?: string }, fn: (e: IonEvent) => void) => {
     for (const e of events) if (!q.chatId || e.chatId === q.chatId) fn(e);
@@ -360,6 +359,22 @@ describe("Ions", () => {
     expect(screen.queryByRole("button", { name: "Keep" })).toBeNull();
   });
 
+  // PR #119 review: reopening chief after a failed Create must never show a success.
+  it("replays a failed Create without claiming the project was created", async () => {
+    const question = "Create a project ion for Birch Ledger?";
+    const c = client([
+      ev("ion:chief", EV.ionSaid, {
+        text: question,
+        card: { kind: "confirm", suggestionId: "k1", question, yes: "Create" },
+      }),
+      ev("ion:chief", EV.suggestionAnswered, { suggestionId: "k1", keep: false, failed: true }),
+    ]);
+    render(<Ions client={c} onOpenChat={() => {}} />);
+    expect(await screen.findByText("That didn’t go through.")).toBeTruthy();
+    expect(screen.queryByText("Created", { exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+  });
+
   // Security scan, 2026-11-24: saving where chats run (or running one on an agent you avoid) waits for your one click
   // in the ion's thread: the question once, Not now or its button (Save, Run), then what you chose.
   it("asks you with one click before saving where chats run", async () => {
@@ -430,6 +445,29 @@ describe("Ions", () => {
     fireEvent.change(box, { target: { value: "billing" } });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(c.call).toHaveBeenCalledWith("project.create", { name: "billing" });
+  });
+
+  // December 6 native preview: Add project left chief open after creating the new ion.
+  it("opens the new project's ion", async () => {
+    const c = client();
+    const baseCall = c.call.getMockImplementation()!;
+    const made = { id: "billing", name: "Billing", path: "/p/billing", starred: false };
+    let created = false;
+    c.call.mockImplementation(async (cmd) => {
+      if (cmd === "project.create") {
+        created = true;
+        return made;
+      }
+      if (cmd === "ions.list" && created)
+        return [...ions, { ...ions[1]!, ionId: made.id, name: made.name, last: null }];
+      return baseCall(cmd);
+    });
+    const { container } = render(<Ions client={c} onOpenChat={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add project" }));
+    const name = screen.getByLabelText("Project name");
+    fireEvent.change(name, { target: { value: made.name } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    await waitFor(() => expect(container.querySelector(".prow.on .pmain b")?.textContent).toBe(made.name));
   });
 
   // The lab's ion header: the chats the ion started, one click away.

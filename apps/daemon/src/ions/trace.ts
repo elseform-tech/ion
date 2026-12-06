@@ -1,9 +1,22 @@
 import { EV, type IonEvent } from "@ion/schema";
 
+/** Appended to direct worker requests. The project handoff shows the task without this standard instruction. */
+export const WORKER_CHECK =
+  "\n\nFollow the user's words above. Verify the result with a focused check. Report the observed results for each requested outcome or limit, and say what remains unverified.";
+
+export const WORKER_DEPENDENCY =
+  "\n\nVerify any upstream result before making changes that depend on it. If you cannot verify it, report the blocker and hold those changes.";
+
+export function handoffText(brief: string): string {
+  const note = [WORKER_CHECK, WORKER_DEPENDENCY].find((suffix) => brief.endsWith(suffix));
+  return (note ? brief.slice(0, -note.length) : brief).trim();
+}
+
 /** The user's recent messages a brief may trace to. */
 const USER_SAID = 3;
 /** A reply that accepts what the ion offered. */
 const ACCEPTS = /^(yes|yep|yeah|ok|okay|sure|go ahead|do it|start it)[.!]?$/i;
+export const acceptsOffer = (request: string): boolean => ACCEPTS.test(request.trim());
 
 /**
  * What the user said to this ion lately: this message, their last few, and the ion's reply to their previous message
@@ -15,7 +28,7 @@ export function userSources(events: IonEvent[], request: string, includeEarlier:
   const heard = events.filter((e) => e.type === EV.ionHeard);
   const said = includeEarlier ? [request, ...heard.slice(-USER_SAID).map(text)] : [request];
   const [before, last] = [heard.at(-2), heard.at(-1)];
-  if (!before || !last || text(last) !== request || !ACCEPTS.test(request.trim())) return said;
+  if (!before || !last || text(last) !== request || !acceptsOffer(request)) return said;
   const offer = events.find((e) => {
     if (e.type !== EV.ionSaid || e.origin !== "daemon") return false;
     const data = e.data as { answers?: string; card?: unknown };
@@ -72,6 +85,7 @@ const otherScript = (t: string) => {
 
 /** Whether the brief shares a word with what the user said (their recent messages, and ion's line they answered). */
 export function tracesTo(brief: string, said: string[]): boolean {
+  if (!brief.trim()) return false;
   const mine = wordsOf(brief);
   if (!mine.size || said.some(otherScript)) return true;
   const theirs = wordsOf(said.join("\n"));

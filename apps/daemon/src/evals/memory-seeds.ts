@@ -62,7 +62,7 @@ export const OWNERS: [string, string][] = [
 ];
 export const owners = OWNERS.map(([area, who]) => ({
   path: shop(`${area}-owner`),
-  header: h(`Who owns ${area}`, `The ${area} code's owner`, "person"),
+  header: h(`Who owns ${area}`, `The ${area} code's owner`, "person", { see: "chats" }),
   text: `${who} owns the ${area} code and reviews every change to it.`,
 }));
 

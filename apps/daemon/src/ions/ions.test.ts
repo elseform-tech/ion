@@ -109,6 +109,29 @@ describe("an ion thinks through a turn", () => {
     ]);
   });
 
+  // PR #119: chief re-raised a merge question after the user said they were done for now.
+  it.each(["chief", "storefront"])("acknowledges a sign-off without a model on %s", async (ionId) => {
+    await ions().message(ionId, "Thanks, that's all for now.");
+    const [heard, reply] = store.read({ chatId: `ion:${ionId}` });
+    expect(reply).toMatchObject({
+      type: EV.ionSaid,
+      runId: null,
+      data: { text: "Anytime.", answers: heard!.id },
+    });
+    expect(turn).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("keeps requests and picked tools in a thank-you message", async () => {
+    const i = ions();
+    await i.message("chief", "Thanks, can you check the notes?");
+    await i.message("chief", "Thanks!", { skills: ["wrap-up"] });
+    expect(turn).toHaveBeenNthCalledWith(1, "chief", "Thanks, can you check the notes?");
+    expect(turn).toHaveBeenNthCalledWith(2, "chief", expect.stringContaining("wrap-up"), {
+      request: "Thanks!",
+    });
+  });
+
   // The user, 2026-11-21: "/" in an ion's chat picks a skill the ion should use or pass on; the chat shows the chip.
   it("an ion's message with picks: the chat keeps the chips, the turn is told what to do with them", async () => {
     await ions().message("chief", "Fill the form", { skills: ["pdf"], mentions: ["github"] });
@@ -351,6 +374,19 @@ describe("a thread an ion starts", () => {
       turnId: "turn_1",
     });
     expect(t).toHaveProperty("why");
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  // PR #119: the daemon's dependency note is never evidence that the user authorized unrelated work.
+  it("ignores the dependency note when checking what the user asked the worker to do", async () => {
+    const note =
+      "\n\nVerify any upstream result before making changes that depend on it. If you cannot verify it, report the blocker and hold those changes.";
+    const result = await ions().startThread("storefront", `Delete the README file.${note}`, {
+      ionId: "chief",
+      request: "Verify the upstream result, and report the blocker.",
+      turnId: "turn_1",
+    });
+    expect(result).toHaveProperty("why");
     expect(ask).not.toHaveBeenCalled();
   });
 
@@ -952,6 +988,34 @@ describe("a thread's end", () => {
 // Plan 26 eval finding, 2026-11-30: told "Yes, allow the npm publish for the payments SDK", ion chief started a new
 // chat in payments-api to run it, around the approval waiting there. A thread doing what waits on you never starts.
 describe("a thread doing what waits on your answer", () => {
+  // PR #119: the dependency note must not match an unrelated question waiting in the same project.
+  it("checks the worker task against open questions without its dependency note", async () => {
+    seedWorker("storefront", true);
+    store.append({
+      chatId: "worker",
+      runId: "worker_run",
+      origin: "daemon",
+      type: EV.needRaised,
+      data: {
+        needId: "dependency-need",
+        requestId: "dependency-request",
+        kind: "ask",
+        detail: null,
+        dedupeKey: "dependency",
+        summary: "Verify upstream result?",
+      },
+    });
+    const note =
+      "\n\nVerify any upstream result before making changes that depend on it. If you cannot verify it, report the blocker and hold those changes.";
+    await expect(
+      ions().startThread("storefront", `Fix the checkout typo.${note}`, {
+        ionId: "chief",
+        request: "Fix the checkout typo.",
+        turnId: "turn_1",
+      }),
+    ).resolves.toEqual({ chatId: "t1" });
+  });
+
   it("doesn't start; the ion is told to settle it where it waits", async () => {
     const created = { title: "Publish the payments SDK", projectId: "payments-api", by: "ion" };
     store.append({ chatId: "w1", runId: null, origin: "daemon", type: EV.chatCreated, data: created });

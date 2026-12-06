@@ -1,0 +1,262 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG, loadUserConfig, saveUserConfig } from "@ion/config";
+import { expect, it, vi } from "vitest";
+import { addWorkRoutine, changeWorkRoutine, saveIonRoutine } from "./ion-routines.js";
+
+// PR #119: a live reply offered unsupported 24-hour and 48-hour repeat intervals.
+it("reports the supported hourly interval when a schedule is rejected", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-hourly-reminder-")), "config.toml");
+  saveUserConfig(configFile, DEFAULT_CONFIG);
+  const access = { configFile, owner: "chief" };
+  expect(() => saveIonRoutine(access, { when: "every 24h", text: "Renew the domain" })).toThrow(/1–23 hours/);
+  expect(saveIonRoutine(access, { when: "every 23h", text: "Renew the domain" }).repeat).toBe("every 23h");
+});
+
+// PR #119: OpenCode saved "on Friday" as "Fridays", a recurring reminder.
+it.each(["Remind me on Friday", "Can you remind me this Friday", "Please remind me next Friday"])(
+  "keeps a date-only reminder to one occurrence (%s)",
+  (request) => {
+    const configFile = join(mkdtempSync(join(tmpdir(), "ion-one-time-reminder-")), "config.toml");
+    saveUserConfig(configFile, DEFAULT_CONFIG);
+    const access = { configFile, owner: "chief", request: `${request} to renew the domain.` };
+    const text = "Renew the domain";
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2027, 0, 3, 12));
+    try {
+      expect(() => saveIonRoutine(access, { when: "fri 09:00", text })).toThrow(/one-time date/i);
+      expect(() => saveIonRoutine(access, { when: "daily 09:00", text })).toThrow(/one-time date/i);
+      expect(loadUserConfig(configFile).config.routines?.entries ?? []).toEqual([]);
+      expect(saveIonRoutine(access, { when: "2027-01-08 09:00", text }).repeat).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("keeps an explicitly weekly reminder", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-weekly-reminder-")), "config.toml");
+  saveUserConfig(configFile, DEFAULT_CONFIG);
+  const request = "Remind me every Friday to renew the domain.";
+  const access = { configFile, owner: "chief", request };
+  expect(saveIonRoutine(access, { when: "fri 09:00", text: "Renew the domain" }).repeat).toBe("fri 09:00");
+});
+
+// PR #119: the live ion turned a build-failure reminder into a worker scheduled for every failed chat.
+it("requires the user to request the actual event before saving project work", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-reminder-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [{ id: "shop", path: "/p/shop", starred: false }],
+  });
+  const access = { configFile, owner: "shop" };
+  const work = { name: "Build check", when: "on chat-failed", text: "Inspect the shop build" };
+  const requests = [
+    "Remind me when the shop build fails.",
+    "Can you remind me when the shop build fails?",
+    "Notify me once the shop build has failed.",
+    "When a chat fails, remind me to inspect the shop build.",
+    "When a chat fails, just remind me to inspect the shop build.",
+    "Only notify me when a chat fails.",
+    "Send me an alert when a chat fails.",
+    "Ping me when a chat fails.",
+    "When a chat fails, send a notification.",
+    "When a chat fails, post a notification in the shop build channel.",
+    "Send me a Slack message about the shop build when a chat fails.",
+    "When a chat fails, build the shop build dashboard.",
+    "Don't run a build check when a chat fails.",
+    "Can you check whether you can notify me when a chat fails?",
+    "Run the shop build check when a chat fails. Do not schedule it.",
+    "When a chat fails, build the documentation, but do not schedule a routine.",
+    "Remind me when the shop build fails. Also remind me on Friday to renew the domain.",
+  ];
+  for (const request of requests)
+    expect(() => addWorkRoutine({ ...access, request }, work)).toThrow(/chat fails/i);
+  expect(loadUserConfig(configFile).config.projects[0]?.routines ?? []).toEqual([]);
+
+  const mixed = { ...access, request: requests.at(-1) };
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2027, 0, 3, 12));
+  try {
+    const reminder = saveIonRoutine(mixed, { when: "2027-01-08 09:00", text: "Renew the domain" });
+    expect(reminder.text).toBe("Renew the domain");
+  } finally {
+    vi.useRealTimers();
+  }
+  const approved = {
+    ...access,
+    request: "After each failed chat, inspect the shop build and tell me what happened.",
+  };
+  expect(() => addWorkRoutine(approved, work)).not.toThrow();
+});
+
+// PR #119 review: the event was explicit, but the worker's action fell outside the verb list.
+it.each(["build the documentation", "lint the docs", "generate the changelog", "deploy the preview"])(
+  "accepts explicit event work to %s",
+  (text) => {
+    const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-action-")), "config.toml");
+    saveUserConfig(configFile, {
+      ...DEFAULT_CONFIG,
+      projects: [{ id: "shop", path: "/p/shop", starred: false }],
+    });
+    const access = { configFile, owner: "shop", request: `When a chat finishes, ${text}.` };
+    expect(() =>
+      addWorkRoutine(access, { name: "Project work", when: "on chat-finished", text }),
+    ).not.toThrow();
+  },
+);
+
+// PR #119 review: changing the trigger also needs permission to run the selected routine.
+it("keeps a notification from retiming an existing work routine", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-retime-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [{ id: "shop", path: "/p/shop", starred: false }],
+  });
+  const access = { configFile, owner: "shop" };
+  addWorkRoutine(
+    { ...access, request: "Inspect the shop build" },
+    {
+      name: "Shop build inspection",
+      text: "Inspect the shop build",
+      when: "mon 09:00",
+    },
+  );
+  const id = "shop/shop-build-inspection";
+  const when = "on chat-failed";
+  expect(() =>
+    changeWorkRoutine(
+      { ...access, request: "Drop me a note about the shop build when a chat fails." },
+      id,
+      when,
+    ),
+  ).toThrow(/chat fails/i);
+  expect(loadUserConfig(configFile).config.projects[0]?.routines?.[0]?.when).toBe("mon 09:00");
+  expect(() =>
+    changeWorkRoutine({ ...access, request: "Run the shop build inspection when a chat fails." }, id, when),
+  ).not.toThrow();
+});
+
+// PR #119 review: an accepted offer was lost before the event trigger check.
+it("matches an accepted offer to the requested chat event", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-approval-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [{ id: "shop", path: "/p/shop", starred: false }],
+  });
+  const access = { configFile, owner: "shop", request: "yes" };
+  const work = { name: "Fixture check", when: "on chat-failed", text: "Inspect the fixture rows" };
+  const acceptedOffer = () => "Should I inspect the fixture rows when a chat fails?";
+  expect(() => addWorkRoutine(access, work)).toThrow(/chat fails/i);
+  expect(() => addWorkRoutine({ ...access, acceptedOffer }, { ...work, when: "on chat-finished" })).toThrow(
+    /chat finishes/i,
+  );
+  expect(() => addWorkRoutine({ ...access, acceptedOffer }, work)).not.toThrow();
+  expect(loadUserConfig(configFile).config.projects[0]?.routines?.map((r) => r.when)).toEqual([
+    "on chat-failed",
+  ]);
+});
+
+// PR #119 review: one unsupported interval blocked an unrelated Friday reminder in the same request.
+it("checks mixed reminder requests against their action and timing", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-mixed-reminders-")), "config.toml");
+  saveUserConfig(configFile, DEFAULT_CONFIG);
+  const unsupported = "Remind me every three days to submit invoices";
+  const allowed = "remind me on Friday to renew the domain";
+  const friday = { when: "2027-01-08 09:00", text: "Renew the domain" };
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2027, 0, 3, 12));
+  try {
+    for (const request of [
+      `${unsupported}. Also ${allowed}.`,
+      `${allowed}; ${unsupported}.`,
+      `${unsupported}, and ${allowed}.`,
+      `${unsupported}, and on Friday to renew the domain.`,
+      "Remind me every three days to renew the domain. Also remind me on Friday to renew the domain.",
+    ]) {
+      const access = { configFile, owner: "chief", request };
+      for (const input of [
+        { when: "daily 09:00", text: "Submit invoices" },
+        { when: "daily 09:00", text: "Check something else" },
+        { ...friday, when: "daily 09:00" },
+        { ...friday, when: "fri 09:00" },
+        { ...friday, when: "2027-01-09 09:00" },
+      ])
+        expect(() => saveIonRoutine(access, input)).toThrow(/every few days|requested time/);
+      expect(saveIonRoutine(access, friday).repeat).toBeUndefined();
+    }
+    const declined =
+      "Remind me every three days to renew the domain. Also remind me to renew the domain, but not on Friday.";
+    expect(() => saveIonRoutine({ configFile, owner: "chief", request: declined }, friday)).toThrow(
+      /every few days|requested time/,
+    );
+    expect(loadUserConfig(configFile).config.routines?.entries).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  ["on Friday at 9pm", "2027-01-08 09:00", "2027-01-08 21:00"],
+  ["on Friday at 9:30pm", "2027-01-08 09:00", "2027-01-08 21:30"],
+  ["tomorrow", "2027-01-08 09:00", "2027-01-04 09:00"],
+  ["tomorrow at noon", "2027-01-04 09:00", "2027-01-04 12:00"],
+  ["tomorrow at midnight", "2027-01-04 09:00", "2027-01-04 00:00"],
+  ["in two hours", "in 121m", "in 120m"],
+])("honors the time the user gave for an independent reminder (%s)", (time, wrong, right) => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-mixed-reminders-")), "config.toml");
+  saveUserConfig(configFile, DEFAULT_CONFIG);
+  const request = `Remind me every three days to submit invoices, and ${time} to renew the domain.`;
+  const access = { configFile, owner: "chief", request };
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2027, 0, 3, 12));
+  try {
+    expect(() => saveIonRoutine(access, { when: wrong, text: "Renew the domain" })).toThrow();
+    expect(saveIonRoutine(access, { when: right, text: "Renew the domain" }).repeat).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// PR #119 review: ordinary daily wording was rejected when an unrelated reminder used an unsupported interval.
+it.each([
+  ["Also remind me every day at 9am", "daily 09:00", "daily 21:00"],
+  ["and every day at 9:30pm", "daily 21:30", "daily 09:30"],
+  ["Also remind me daily 09:00", "daily 09:00", "daily 21:00"],
+  ["and on weekdays at 9am", "weekdays 09:00", "daily 09:00"],
+])("keeps an independent recurring reminder (%s)", (clause, repeat, wrong) => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-mixed-reminders-")), "config.toml");
+  saveUserConfig(configFile, DEFAULT_CONFIG);
+  const request = `Remind me every three days to submit invoices, ${clause} to take medicine.`;
+  const access = { configFile, owner: "chief", request };
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2027, 0, 3, 12));
+  try {
+    for (const when of [wrong, "2027-01-08 09:00"])
+      expect(() => saveIonRoutine(access, { when, text: "Take medicine" })).toThrow(/requested time/);
+    expect(() => saveIonRoutine(access, { when: repeat, text: "Submit invoices" })).toThrow(/every few days/);
+    expect(saveIonRoutine(access, { when: repeat, text: "Take medicine" }).repeat).toBe(repeat);
+    expect(loadUserConfig(configFile).config.routines?.entries).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// PR #119: "daily" in the work being reminded about is separate from the reminder's cadence.
+it("keeps a Friday reminder for a daily report as one occurrence", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-mixed-reminders-")), "config.toml");
+  saveUserConfig(configFile, DEFAULT_CONFIG);
+  const request =
+    "Remind me every three days to submit invoices. Also remind me on Friday at 9am to review the daily sales report.";
+  const access = { configFile, owner: "chief", request };
+  const text = "Review the daily sales report";
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2027, 0, 3, 12));
+  try {
+    expect(() => saveIonRoutine(access, { when: "daily 09:00", text })).toThrow(/requested time/);
+    expect(saveIonRoutine(access, { when: "2027-01-08 09:00", text }).repeat).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -47,6 +47,17 @@ export const addHookWith = (configFile: string, sign: Sign) => (h: NewHook) =>
 /** Checks what was proposed and raises the confirm; the line the ion is told. */
 export function proposeHook(o: HookToolOpts, a: Args): string {
   if (o.scope.report) throw new UserError("Not in a report");
+  const request = o.scope.request ?? "";
+  // ponytail: require a direct hook request in the user's own words before showing an executable hook card.
+  const asksForHook =
+    /^(?:(?:please|(?:could|can|would|will) you(?: please)?) )?(?:add|create|set up|install) (?:a|an|the|my|new) (?:new )?hook\b/i;
+  const introduction = /^i (?:want|need|would like) you to /i;
+  const cancelsHook = /\b(?:don['’]t|do not|never) (?:add|create|set up|install) (?:one|(?:[\w-]+ )?hook)\b/i;
+  if (
+    !request.split(/[.!?;\n]/).some((line) => asksForHook.test(line.trim().replace(introduction, ""))) ||
+    cancelsHook.test(request)
+  )
+    throw new UserError("Hooks need a separate request.");
   if (!HOOK_EVENTS.includes(a.event)) throw new UserError(`Pick one of: ${HOOK_EVENTS.join(", ")}`);
   const name = a.name.trim();
   const run = a.run.trim();

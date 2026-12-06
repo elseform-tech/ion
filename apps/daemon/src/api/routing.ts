@@ -16,20 +16,20 @@ import { runsView } from "../views/runs.js";
 import { usageView } from "../views/usage.js";
 import { agentUsages, billings, configuredModels } from "./usage.js";
 
-/** Your agent order (Settings → Agents), every agent ion knows: handoff targets, routing, an ion's chats. */
+/** Your agent order (Settings → Agents), every agent ion knows: handoffs and fallback routes. */
 export const orderIn = (configFile: string): string[] =>
   agentOrder(loadUserConfig(configFile).config.routing.order);
 
 /**
  * The agent a message goes on when you picked none and Automatic found none: `own` (the chat's) while it's ready, even if you
- * set it to Avoid, else the first ready in your order that you don't avoid (PR #36 final review, 2026-11-24). The send and the estimate
+ * set it to Avoid, else a ready agent you don't avoid. Use the saved order only to replace an agent. The send and the estimate
  * before it both ask this (brain-avoid fix review, 2026-11-28). None: undefined.
  */
 export function usualAgent(configFile: string, ready: string[], own: string | null): string | undefined {
   const c = loadUserConfig(configFile).config;
   // Your own chat stays on its agent even when you later set it to Avoid (the user, 2026-11-28: you own your work).
   if (own && ready.includes(own)) return own;
-  return defaultAgent(notAvoided(ready, c), null, orderIn(configFile));
+  return defaultAgent(notAvoided(ready, c), null, own ? agentOrder(c.routing.order) : undefined);
 }
 
 /**
@@ -181,7 +181,7 @@ function isHeadingLookup(text: string | undefined): boolean {
  * on, and why in one line; null when no agent is free (ion's usual default applies). Ready, not limited, with room in
  * its windows ("verify, don't guess": headroom only from the windows an agent reports; one limited only by ion's guess
  * is tried, last), free or subscription before pay-per-use, Claude Code last unless it's the only one, never one you
- * avoid, along "Prefer in this order" when you set one. `estimate`: what the request usually takes on the agent picked.
+ * avoid. The saved fallback order applies when a model was rejected. `estimate`: what the request usually takes.
  */
 export function routeBy(c: UserConfig, usage: AgentUsage[], o: RouteOpts): Route | null {
   const now = o.now ?? new Date();
@@ -195,7 +195,7 @@ export function routeBy(c: UserConfig, usage: AgentUsage[], o: RouteOpts): Route
     .filter(([, a]) => a?.avoid)
     .map(([id]) => id);
   const task: Task = {
-    order: agentOrder(c.routing.order),
+    order: agentOrder(o.rejected ? c.routing.order : []),
     now,
     estimate,
     avoid,

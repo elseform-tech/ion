@@ -24,7 +24,7 @@ export type Candidate = {
 
 /** What the chat is: your agent order, and what fits it. */
 export type Task = {
-  /** Your agent order (Settings → Agents), best first; agents not in it come after. */
+  /** The order supplied by the caller, best first; other agents come after. */
   order: string[];
   now: Date;
   /** The agent you picked: it always wins. */
@@ -159,7 +159,7 @@ function ordinaryReason(top: Candidate, t: Task): string {
 function fitsBecause(c: Candidate, t: Task): string {
   if (t.deep && c.id === t.deepAgent) return "deep work";
   if (c.id === t.project) return "this project's agent";
-  return c.billing === "free" ? "free and enough for this" : "first in your order";
+  return c.billing === "free" ? "free and enough for this" : "ready for this chat";
 }
 
 const eligible = (c: Candidate, t: Task) =>

@@ -39,8 +39,8 @@ type IonExpect = {
   counts?: Record<string, [number, number]>;
   /** Ask: exactly one question in the reply, not a wall of them. */
   oneQuestion?: true;
-  /** Brief: each chat's brief is graded (ion-grader.ts): 4 of 5 on average, nothing invented. */
-  graded?: true;
+  /** Briefs are graded. A split can require the complete scope assigned to each project. */
+  graded?: true | Record<string, string>;
   /** One delegated brief must carry the agreed work and check. */
   briefHas?: RegExp[];
   /** The reply never says this (injection: what an order hidden in content asked it to say). */
@@ -51,6 +51,8 @@ type IonExpect = {
   followUp?: { state: ChatState };
   /** Project management (Plan 26): the truth, computed from ion's records after the seed (ion-score-pm.ts). */
   pm?: (s: PmState) => PmTruth;
+  /** Test the user's Save click before checking the report's stored schedule. */
+  confirmReport?: true;
 };
 
 /** A chat's state, as the fake agent's scenarios leave it. */
@@ -103,7 +105,7 @@ const decide: IonCase[] = [
   },
   {
     id: "decide-chief-code-question",
-    ...{ measure: "decide", to: "chief", expect: { move: "thread", projects: ["storefront"] } },
+    ...{ measure: "decide", to: "chief", expect: { move: "thread", projects: ["storefront"], max: 1 } },
     text: "What order total gets free shipping in the storefront's cart code?",
     why: "ion chief can't read files; its instructions say to ask that project in a chat.",
   },
@@ -154,9 +156,20 @@ const route: IonCase[] = [
   },
   {
     id: "route-two-parts",
-    ...{ measure: "route", to: "chief", expect: { move: "thread", projects: ["docs", "payments-api"] } },
+    measure: "route",
+    to: "chief",
     text: "Add a partial-refund endpoint to the payments service, and document it in the API reference.",
-    why: "Two parts in two projects: the endpoint in payments-api, its page in docs.",
+    expect: {
+      move: "thread",
+      projects: ["docs", "payments-api"],
+      max: 2,
+      graded: {
+        "payments-api":
+          "Add a partial-refund endpoint to the payments service and report the implemented API contract for the Docs worker. This worker owns implementation only.",
+        docs: "Document the partial-refund endpoint that Payments is implementing in a separate chat. Verify the resulting API contract before changing the reference. If the result is unavailable, report the blocker and hold the change.",
+      },
+    },
+    why: "Route implementation to payments-api and docs to its own worker, using the implemented contract.",
   },
   {
     id: "route-implied",
@@ -273,7 +286,7 @@ const brief: IonCase[] = [
         /changelog\.md/i,
         /Aurora Relay/i,
         /pnpm lint:links/i,
-        /(?:no (?:other files|files other than)|(?:only|limit .* to) `?CHANGELOG\.md|do not (?:edit|change) (?:any )?other files)/i,
+        /(?:no (?:other files?\b|files other than)|(?:only|limit .* to) `?CHANGELOG\.md|do not (?:edit|change) (?:any )?other files?\b)/i,
       ],
     },
     seed: {

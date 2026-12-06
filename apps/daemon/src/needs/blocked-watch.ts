@@ -19,6 +19,7 @@ export type SandboxReport = {
   where: ItemsWhere;
   at: (runId: string) => RunAt | null;
   store?: EventStore;
+  shutdown?: AbortSignal;
 };
 
 /** A tag for one thing's sandbox in one chat or run: letters and digits, the same each time (one rules file). */
@@ -62,6 +63,7 @@ export function decideBlocked(
   ds: Denial[],
   at: { chatId: string; runId: string; projectId?: string; call?: BlockedAt["call"] },
 ): Promise<void> {
+  if (r.shutdown?.aborted) return Promise.resolve();
   const { offer, refused } = itemsOf(ds, r.where, t.kind === "agent" ? t.hash : undefined, at.runId);
   const run = r.at(at.runId);
   const base = run ?? {

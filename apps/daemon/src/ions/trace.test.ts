@@ -32,6 +32,7 @@ describe("a thread's brief traces to the user's words", () => {
   });
 
   it("can't judge a brief with no words of its own, or a request in another script, so it lets them through", () => {
+    expect(tracesTo("", ["Verify the upstream result."])).toBe(false);
     expect(tracesTo("x", ["x"])).toBe(true);
     expect(tracesTo("Fix the checkout button label.", ["修正结账按钮的文字"])).toBe(true);
   });

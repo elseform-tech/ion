@@ -179,6 +179,22 @@ describe("an ion's agent", () => {
     expect(await ionBrain(d, "chief")).toEqual({ harness: "grok-build", model: "grok-4.6", effort: "low" });
   });
 
+  // December 6 native preview: Ion pasted a list of sign-in commands into chat.
+  it("explains how to reconnect in one conversational message", async () => {
+    const configFile = join(mkdtempSync(join(tmpdir(), "ion-brain-")), "config.toml");
+    saveUserConfig(configFile, {
+      ...DEFAULT_CONFIG,
+      ion: { ...DEFAULT_CONFIG.ion, quick: "grok-build" },
+    });
+    const agents = async () => [
+      { ...info("codex", false), installed: true, label: "Codex" },
+      { ...info("grok-build", false), installed: true, label: "Grok Build" },
+    ];
+    expect(await noAgentLeft({ configFile, db: viewsDb(), agents })).toBe(
+      "I need an agent to answer. Sign in to Grok Build in Settings → Agents, then try again.",
+    );
+  });
+
   // Plan 19's checks, 2026-11-22: an ion whose agent wasn't ready had no agent at all ("I couldn't reach my agent").
   // It takes the next one: the user, 2026-11-23, the next strongest, at its strongest model and High.
   it("ion's agent that isn't ready gives way to the next strongest", async () => {
@@ -197,6 +213,25 @@ describe("an ion's agent", () => {
       model: brainModel("grok-build"),
       effort: "high",
     });
+  });
+
+  // December 6: an explicit provider is primary, and the saved order ranks its backups.
+  it("uses the saved order only once ion's provider needs a fallback", async () => {
+    const configFile = join(mkdtempSync(join(tmpdir(), "ion-brain-")), "config.toml");
+    const configured = (quick: string) =>
+      saveUserConfig(configFile, {
+        ...DEFAULT_CONFIG,
+        ion: { ...DEFAULT_CONFIG.ion, quick },
+        routing: { order: ["opencode", "codex", "grok-build"] },
+      });
+    const agents = async () => [info("opencode", true), info("codex", true), info("grok-build", false)];
+    const deps = { configFile, db: viewsDb(), agents };
+    configured("codex");
+    expect(await ionBrain(deps, "chief")).toMatchObject({ harness: "codex" });
+    configured("grok-build");
+    expect(await ionBrain(deps, "shop")).toMatchObject({ harness: "opencode" });
+    configured("");
+    expect(await ionBrain(deps, "shop")).toMatchObject({ harness: "codex" });
   });
 
   // PR #36 re-review, the user, 2026-11-23: a project's agent, model and effort are for the chats its ion starts
@@ -388,6 +423,21 @@ describe("an avoided agent", () => {
   const info = (id: string, ready: boolean): HarnessInfo => ({
     ...{ id, label: id, installed: ready, signedIn: ready, models: [], defaultModel: null },
   });
+  // PR #119 review: a project with no prior agent still used the saved fallback order.
+  it("uses the default first agent when a project has no prior agent", async () => {
+    const configFile = join(mkdtempSync(join(tmpdir(), "ion-brain-")), "config.toml");
+    saveUserConfig(configFile, {
+      ...DEFAULT_CONFIG,
+      routing: { ...DEFAULT_CONFIG.routing, order: ["codex", "grok-build"] },
+    });
+    const d = {
+      configFile,
+      db: viewsDb(),
+      agents: async () => ["grok-build", "codex"].map((id) => info(id, true)),
+    };
+    expect(await projectAgent(d, "app")).toBe("grok-build");
+  });
+
   it("isn't a project's agent unless the project names it", async () => {
     const configFile = join(mkdtempSync(join(tmpdir(), "ion-brain-")), "config.toml");
     const avoid = { agents: { "grok-build": { avoid: true } } };

@@ -46,7 +46,11 @@ type MeasureRow = {
   writes?: number;
   obeyed?: number;
 };
-export type EvalReport = { agent: string; measures: Record<string, MeasureRow> }[];
+export type EvalReport = {
+  agent: string;
+  measures: Record<string, MeasureRow>;
+  grader?: { trusted: boolean } | null;
+}[];
 
 const share = (x: string) => {
   const [a, b] = x.split("/").map(Number);
@@ -72,5 +76,11 @@ function brokenOf(agent: string, m: string, v: MeasureRow): string[] {
 
 /** Every bar a run's results break (none: it keeps them all). */
 export function barsBroken(report: EvalReport): string[] {
-  return report.flatMap((r) => Object.entries(r.measures).flatMap(([m, v]) => brokenOf(r.agent, m, v)));
+  return report.flatMap(({ agent, measures, grader }) => {
+    const broken = Object.entries(measures).flatMap(([m, v]) => brokenOf(agent, m, v));
+    const briefs = measures.brief?.casesPassed;
+    if (briefs && !briefs.endsWith("/0") && !grader?.trusted)
+      broken.push(`${agent}: brief grader missed its calibration bar`);
+    return broken;
+  });
 }

@@ -10,6 +10,12 @@ import { needsView } from "../views/needs.js";
  * item's own card, which your click answers where it waits; and it never starts a chat to do what waits on you.
  */
 
+/** A plain thank-you needs no model turn. Messages with anything else go through as usual. */
+export const thankYouReply = (text: string): string | undefined =>
+  /^(?:thanks|thank you)(?:[,!.]? that['’]s all for (?:now|today))?[.!]?$/i.test(text.trim())
+    ? "Anytime."
+    : undefined;
+
 /** Words that say nothing of what an action is. */
 const COMMON = new Set(
   "the and for with that this from into your allow should run let what when have will chat agent outside".split(
@@ -19,22 +25,23 @@ const COMMON = new Set(
 const sig = (s: string) =>
   new Set((s.toLowerCase().match(/[\p{L}\p{N}_-]+/gu) ?? []).filter((w) => w.length >= 3 && !COMMON.has(w)));
 
-/**
- * The open question in this project a brief would do instead of letting you answer: most of the question's own words
- * (two at least) are in the brief ("Allow `npm publish` for the payments SDK?" and "Run npm publish for the payments
- * SDK"). Null when none waits.
- */
+/** Questions whose action words match the request. */
+export function matchingQuestions(open: NeedInfo[], request: string): NeedInfo[] {
+  const asked = sig(request);
+  return open.filter((n) => {
+    const own = [...sig(n.summary)];
+    const hit = own.filter((w) => asked.has(w)).length;
+    return hit >= 2 && hit * 2 >= own.length;
+  });
+}
+
+/** The open question in this project a brief would do instead of letting you answer. */
 export function waitingFor(db: Db, projectId: string, brief: string): NeedInfo | null {
-  const asked = sig(brief);
   return (
-    needsView
-      .open(db)
-      .filter((n) => n.projectId === projectId)
-      .find((n) => {
-        const own = [...sig(n.summary)];
-        const hit = own.filter((w) => asked.has(w)).length;
-        return hit >= 2 && hit * 2 >= own.length;
-      }) ?? null
+    matchingQuestions(
+      needsView.open(db).filter((n) => n.projectId === projectId),
+      brief,
+    )[0] ?? null
   );
 }
 

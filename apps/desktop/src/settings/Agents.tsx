@@ -14,6 +14,7 @@ import {
 import { Fragment, type ReactNode, useCallback, useEffect, useState } from "react";
 import { inOrder, PreferOrder } from "./AgentOrder.js";
 import { IonModels } from "./IonModels.js";
+import { More } from "./More.js";
 import { AgentChecks } from "./AgentChecks.js";
 import { useEvents } from "../events.js";
 import { useCallError } from "../callError.js";
@@ -241,7 +242,7 @@ function OwnUseRow({ text }: { text: string }) {
 /**
  * Settings → Agents: what ions think with and what their chats run on; each coding agent, whether it's ready, and its
  * usage; Check the agents each night. Under More (Plan 21 Task 4: until used): each agent's Avoid and own-tools switches, Check as judge, and
- * Prefer in this order.
+ * the fallback order.
  */
 export function Agents(p: { client: IonClient; data: SettingsData; more?: boolean }) {
   const { client, data } = p;
@@ -257,6 +258,7 @@ export function Agents(p: { client: IonClient; data: SettingsData; more?: boolea
       <IonModels data={data} set={set} error={error} clear={clear} />
       <div>
         <h4>Coding agents</h4>
+        {data.settings && <More open={more} onOpen={setMore} />}
         <div className="group">
           {/* Plan 21 Task 4 tour, 2026-11-28 (a fresh home): ~20 s of an empty box. */}
           {!data.harnesses.length && <Checking />}
@@ -278,17 +280,15 @@ export function Agents(p: { client: IonClient; data: SettingsData; more?: boolea
           {ownLine && <OwnUseRow text={ownLine} />}
         </div>
       </div>
-      <AgentChecks client={client} />
-      <KeptPicks data={data} set={set} />
-      {data.settings && (
+      {data.settings && more && (
         <PreferOrder
           agents={agents}
           prefer={data.settings.prefer ?? []}
           onOrder={(ids) => set({ agentOrder: ids })}
-          more={more}
-          onMore={setMore}
         />
       )}
+      <AgentChecks client={client} />
+      <KeptPicks data={data} set={set} />
     </>
   );
 }

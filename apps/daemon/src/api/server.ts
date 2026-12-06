@@ -452,7 +452,7 @@ function noteUnsure(unsure: UnsureLog, c: GateCall): void {
 function openState(
   opts: { dataDir: string; configFile: string; secrets?: Secrets; net?: Net; home?: string },
   base: () => string,
-): { ctx: Ctx; turns: IonTurns; stopSandbox: () => void } {
+): { ctx: Ctx; turns: IonTurns; stopSandbox: () => Promise<void> } {
   const { db, store, memory, record } = openStore(opts.dataDir);
   // Made after the run manager it needs; the judge, the gate and runs' questions reach it through this holder.
   const late: { decisions?: Decisions } = {};

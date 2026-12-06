@@ -1,0 +1,422 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { expect, it, vi } from "vitest";
+import { UserError } from "../api/errors.js";
+import { handoffText } from "../ions/trace.js";
+import { createGrants } from "./grants.js";
+import { registerStartThread, type StartThread } from "./ion-start-thread.js";
+
+async function workerTool(request: string, projects = ["shop", "app"]) {
+  const startThread = vi.fn<StartThread>(async () => ({ chatId: "t-shop" }));
+  const c = new Client({ name: "test", version: "0" });
+  const server = new McpServer({ name: "ion", version: "0" });
+  registerStartThread(server, {
+    scope: {
+      kind: "ion",
+      ionId: projects.length === 1 ? projects[0]! : "chief",
+      projects,
+      turnId: "t",
+      request,
+    },
+    grants: createGrants(),
+    need: (projectId) => {
+      if (projectId === "private") throw new UserError("Not allowed");
+      return projectId === "app" ? { profile: "Guides and API reference" } : undefined;
+    },
+    startThread,
+  });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await c.connect(clientTransport);
+  return {
+    call: (args: Record<string, string>) => c.callTool({ name: "start_thread", arguments: args }),
+    startThread,
+    close: async () => {
+      await c.close();
+      await server.close();
+    },
+  };
+}
+
+// PR #119: even with a verbatim quote in the brief, the model restated the threshold incorrectly.
+it("forwards only the selected words of the user's project task", async () => {
+  const task = "Refunds over $1000 should need three approvers. Keep the $500 two-approver rule.";
+  const twoChats = "Two separate chats please: add alt text to the listing, and add a checkout spinner.";
+  const questionAndWork = "What's in the app project? Also, get shop to correct the README typo.";
+  const approval = "Approved. Delegate only the shop fix we agreed on. Keep the other two steps on hold.";
+  const reference = "Do item 3 from the earlier list.";
+  const request = `${task}\nApp project: review the navigation separately.\n    Keep the navigation order.\n${twoChats}\n${questionAndWork}\n${approval}\n${reference}`;
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    for (const requestLines of [
+      "0",
+      "2-1",
+      "8",
+      "7",
+      "6",
+      "5",
+      "1-5",
+      "all",
+      "4",
+      "review the navigation briefly",
+    ]) {
+      expect(await call({ projectId: "shop", requestLines, brief: "Scope change" })).toMatchObject({
+        isError: true,
+      });
+    }
+    expect(await call({ projectId: "private", requestLines: "1" })).toMatchObject({
+      isError: true,
+      content: [{ text: "Not allowed" }],
+    });
+    expect(startThread).not.toHaveBeenCalled();
+    // PR #119: OpenCode rewrote direct requests even in the field for copying the user's exact words.
+    expect(
+      await call({ projectId: "shop", requestLines: "1", brief: "Change the other rules too" }),
+    ).toMatchObject({ content: [{ text: "Started t-shop" }] });
+    expect(startThread).toHaveBeenCalledWith(
+      "shop",
+      expect.stringContaining(`${task}\n\nOnly perform the assigned task above.`),
+      "t",
+      { selectedTask: task },
+    );
+    expect(startThread.mock.calls[0]![1]).toContain(request);
+  } finally {
+    await close();
+  }
+});
+
+// PR #119 live eval: a complete docs request got an unsupported webhook payload detail in the worker brief.
+it("copies a complete request even when the ion tries to supply a rewritten brief", async () => {
+  const request =
+    "Add a page for the charge webhook events, charge.succeeded and charge.failed. Keep it short, in the style of the refunds page.";
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    expect(
+      await call({
+        projectId: "app",
+        brief: "Add the page and describe the object delivered by the charge webhook.",
+      }),
+    ).toMatchObject({ content: [{ text: "Started t-shop" }] });
+    expect(startThread).toHaveBeenCalledWith(
+      "app",
+      expect.stringContaining(`${request}\n\nFollow the user's words above.`),
+      "t",
+      {},
+    );
+  } finally {
+    await close();
+  }
+});
+
+// PR #119: joined actions for one project still belong in one verbatim worker request.
+it.each([
+  {
+    projects: ["app"],
+    request: "Update the API reference and add an example snippet. Keep all other files unchanged.",
+  },
+  {
+    projects: ["shop", "app"],
+    request: "In app, update the API reference and add an example snippet. Keep all other files unchanged.",
+  },
+  {
+    projects: ["shop", "app"],
+    request: "Update the API reference in app, and add an example snippet in app.",
+  },
+])("copies joined actions for a single project from $request", async ({ request, projects }) => {
+  const { call, startThread, close } = await workerTool(request, projects);
+  try {
+    expect(await call({ projectId: "app", requestLines: "all" })).toMatchObject({
+      content: [{ text: "Started t-shop" }],
+    });
+    expect(startThread).toHaveBeenCalledWith("app", expect.stringContaining(`${request}\n\n`), "t", {});
+  } finally {
+    await close();
+  }
+});
+
+// PR #119 review: selecting one task dropped the limits that applied to both projects.
+it("keeps shared limits as context when selecting one task line", async () => {
+  const task = "Add partial refunds in shop.";
+  const request = `${task}\nDocument the endpoint in app.\nFor both tasks, keep full refunds and generated files unchanged.`;
+  const { call, startThread, close } = await workerTool(request, ["shop", "app"]);
+  try {
+    expect(await call({ projectId: "shop", requestLines: "1" })).toMatchObject({
+      content: [{ text: "Started t-shop" }],
+    });
+    expect(startThread).toHaveBeenCalledWith(
+      "shop",
+      expect.stringMatching(/^Add partial refunds in shop\.\n\nOnly perform the assigned task above\./),
+      "t",
+      { selectedTask: task },
+    );
+    expect(startThread.mock.calls[0]![1]).toContain(request);
+  } finally {
+    await close();
+  }
+});
+
+// Preserve the model's scoped brief when the request actually needs a split or earlier details.
+it.each([
+  "Two separate chats please: update the changelog and fix the typo.",
+  "Approved. Start just the docs change from the plan.",
+  "Update the changelog as we discussed.",
+  `Update the changelog with these notes: ${"Release note. ".repeat(310)}`,
+])("keeps a scoped brief for work with multiple parts or earlier context (%s)", async (request) => {
+  const { call, startThread, close } = await workerTool(request);
+  const brief = "Add the already agreed summary to the changelog. Verify its date.";
+  try {
+    expect(await call({ projectId: "app", brief })).toMatchObject({
+      content: [{ text: "Started t-shop" }],
+    });
+    expect(
+      startThread.mock.calls.map(([project, task, turn, picks]) => [project, handoffText(task), turn, picks]),
+    ).toEqual([["app", brief, "t", {}]]);
+  } finally {
+    await close();
+  }
+});
+
+// PR #119 live eval: a worker received only the approval sentence, with none of the agreed plan.
+it.each(["Go ahead and delegate only step one of Plan 25.", "Delegate only step one of Plan 25."])(
+  "requires the agreed task when the request approves an earlier step (%s)",
+  async (request) => {
+    const { call, startThread, close } = await workerTool(request);
+    const brief =
+      "Add Aurora Relay to CHANGELOG.md and run pnpm lint:links. Leave the other files unchanged.";
+    try {
+      expect(await call({ projectId: "app", requestLines: "all" })).toMatchObject({
+        isError: true,
+        content: [{ text: expect.stringContaining("earlier conversation") }],
+      });
+      expect(startThread).not.toHaveBeenCalled();
+      expect(await call({ projectId: "app", brief })).toMatchObject({
+        content: [{ text: "Started t-shop" }],
+      });
+      expect(startThread).toHaveBeenCalledWith("app", brief, "t", {});
+    } finally {
+      await close();
+    }
+  },
+);
+
+// PR #119 review: short conversational approvals were forwarded as the task.
+it.each(["Sure.", "OK.", "Do it.", "Start it."])("keeps the approved task for %s", async (request) => {
+  const { call, startThread, close } = await workerTool(request);
+  const brief = "Update the agreed changelog and run pnpm lint:links.";
+  try {
+    expect(await call({ projectId: "app", requestLines: "all" })).toMatchObject({ isError: true });
+    expect(startThread).not.toHaveBeenCalled();
+    await call({ projectId: "app", brief });
+    expect(startThread).toHaveBeenCalledWith("app", brief, "t", {});
+  } finally {
+    await close();
+  }
+});
+
+// PR #119: chief sent Docs an unverified endpoint contract after the user requested two related tasks.
+it("copies each joined task and gives its worker the original constraints", async () => {
+  const request =
+    "Add a partial-refund endpoint to the payments service, and document it in the API reference. Leave full refunds unchanged.";
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    for (const args of [
+      { requestLines: "all" },
+      { brief: "Invent a new endpoint contract." },
+      { requestPart: "3" },
+    ]) {
+      expect(await call({ projectId: "shop", ...args })).toMatchObject({ isError: true });
+    }
+    expect(startThread).not.toHaveBeenCalled();
+    await call({ projectId: "shop", requestPart: "1" });
+    await call({
+      projectId: "app",
+      requestPart: "2",
+      brief: "Use POST /guessed.",
+      selectedTask: "Publish the docs prematurely.",
+    });
+    expect(startThread).toHaveBeenCalledTimes(2);
+    expect(startThread).toHaveBeenNthCalledWith(
+      1,
+      "shop",
+      expect.stringContaining(`Add a partial-refund endpoint to the payments service\n\n`),
+      "t",
+      { selectedTask: "Add a partial-refund endpoint to the payments service" },
+    );
+    expect(startThread.mock.calls[0]![1]).toContain("Check that your assigned change works");
+    expect(startThread.mock.calls[0]![1]).toContain("report the details the next worker needs");
+    expect(startThread.mock.calls[0]![1]).toContain("report its verified contract");
+    const docs = startThread.mock.calls[1]![1];
+    expect(docs).toMatch(/^document it in the API reference/);
+    expect(docs).toContain(request);
+    expect(docs).toContain("Verify any upstream result before making changes that depend on it");
+    expect(docs).not.toContain("POST /guessed");
+    expect(startThread.mock.calls[1]![3]?.selectedTask).toBe(
+      "document it in the API reference. Leave full refunds unchanged.",
+    );
+  } finally {
+    await close();
+  }
+});
+
+it("does not carve an action out of a request that starts with a hold", async () => {
+  const { call, startThread, close } = await workerTool(
+    "Do not add a partial-refund endpoint before review, and document it only after approval.",
+  );
+  try {
+    expect(await call({ projectId: "app", requestPart: "2" })).toMatchObject({ isError: true });
+    expect(startThread).not.toHaveBeenCalled();
+  } finally {
+    await close();
+  }
+});
+
+// PR #119: an oversized joined request must still be assignable from a scoped brief.
+it("accepts a scoped brief when the joined context is too long to copy", async () => {
+  const request = `Add a release note ${"with the expected changes ".repeat(170)}, and document it in the API reference.`;
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    expect(await call({ projectId: "app", requestPart: "2" })).toMatchObject({ isError: true });
+    const brief = "Document the release note in the API reference.";
+    expect(await call({ projectId: "app", brief })).toMatchObject({ content: [{ text: "Started t-shop" }] });
+    expect(startThread).toHaveBeenCalledWith("app", expect.stringContaining(brief), "t", {});
+  } finally {
+    await close();
+  }
+});
+
+// PR #119: a verb inside a command description does not authorize that action separately.
+it("preserves a joined subordinate action in the full task", async () => {
+  const request = "Add a command that engineers can run to check the cache and remove its stale entries.";
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    expect(await call({ projectId: "app", requestPart: "2" })).toMatchObject({ isError: true });
+    expect(startThread).not.toHaveBeenCalled();
+    expect(await call({ projectId: "app", requestLines: "all" })).toMatchObject({
+      content: [{ text: "Started t-shop" }],
+    });
+    expect(startThread).toHaveBeenCalledWith("app", expect.stringContaining(`${request}\n\n`), "t", {});
+  } finally {
+    await close();
+  }
+});
+
+// PR #119: punctuation inside literal examples is part of the task, never another action.
+it.each([
+  'Add a README note with the exact text "Keep backups; remove the local database."',
+  "Add a README note with this exact text: Keep backups; remove the local database.",
+  "Add a README note with the example `Keep backups; remove the stale database.`",
+  "Add a README note (include Keep backups; remove the stale database).",
+])("keeps literal punctuation in its original task: %s", async (request) => {
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    expect(await call({ projectId: "app", requestPart: "2" })).toMatchObject({ isError: true });
+    expect(startThread).not.toHaveBeenCalled();
+    expect(await call({ projectId: "app", requestLines: "all" })).toMatchObject({
+      content: [{ text: "Started t-shop" }],
+    });
+  } finally {
+    await close();
+  }
+});
+
+// PR #119 live eval: two tool calls started identical workers for one code question.
+it("starts a direct task once even when tool calls overlap", async () => {
+  const request = "What order total qualifies for free shipping in the cart code?";
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    const results = await Promise.all([
+      call({ projectId: "shop", requestLines: "all" }),
+      call({ projectId: "shop", brief: "Find the free shipping threshold." }),
+    ]);
+    expect(startThread).toHaveBeenCalledOnce();
+    expect(results.filter((r) => !r.isError)).toHaveLength(1);
+    expect(await call({ projectId: "shop", requestLines: "1" })).toMatchObject({ isError: true });
+    expect(startThread).toHaveBeenCalledOnce();
+  } finally {
+    await close();
+  }
+});
+
+// PR #119 review: independent reviews on different agents had the same reservation key.
+it.each([
+  ["one on Codex and one on Grok", { harness: "codex" }, { harness: "grok-build" }],
+  [
+    "one on model A and one on model B",
+    { harness: "codex", model: "model-a" },
+    { harness: "codex", model: "model-b" },
+  ],
+])("keeps separate reviews distinct and rejects repeats: %s", async (choices, first, second) => {
+  const request = `Start two separate chats in app to review authentication, ${choices}.`;
+  const { call, startThread, close } = await workerTool(request);
+  const brief = { projectId: "app", brief: "Review authentication." };
+  try {
+    const results = await Promise.all([
+      call({ ...brief, ...first }),
+      call({ ...brief, ...second }),
+      call({ ...brief, ...first }),
+    ]);
+    expect(results.filter((result) => !result.isError)).toHaveLength(2);
+    expect(results.filter((result) => result.isError)).toHaveLength(1);
+    expect(startThread.mock.calls.map(([, , , picks]) => picks)).toEqual(
+      expect.arrayContaining([first, second]),
+    );
+    expect((await call(brief)).isError).toBe(true);
+    expect((await call({ ...brief, harness: "codex", model: "unrequested-model" })).isError).toBe(true);
+    expect(startThread).toHaveBeenCalledTimes(2);
+  } finally {
+    await close();
+  }
+});
+
+it("does not start a second worker by changing the agent on one task", async () => {
+  const { call, startThread, close } = await workerTool("Review authentication in app.");
+  try {
+    const review = { projectId: "app", requestLines: "all" };
+    expect((await call({ ...review, harness: "codex" })).isError).not.toBe(true);
+    expect((await call({ ...review, harness: "grok-build" })).isError).toBe(true);
+    expect(startThread).toHaveBeenCalledOnce();
+  } finally {
+    await close();
+  }
+});
+
+it("allows retry after a refused start and distinct tasks in one project", async () => {
+  const { call, startThread, close } = await workerTool("Review the shipping rules.\nFix the cart comment.");
+  try {
+    const first = { projectId: "shop", requestLines: "1" };
+    startThread.mockRejectedValueOnce(new UserError("Please try again."));
+    expect(await call(first)).toMatchObject({ isError: true });
+    expect(await call(first)).toMatchObject({ content: [{ text: "Started t-shop" }] });
+    expect(await call({ projectId: "shop", requestLines: "2" })).toMatchObject({
+      content: [{ text: "Started t-shop" }],
+    });
+    expect(startThread).toHaveBeenCalledTimes(3);
+  } finally {
+    await close();
+  }
+});
+
+// PR #119: chief started an inventory worker for an overview the project profile already answered.
+it.each([
+  ["What's in the app project? Also, get shop to correct the README typo.", "app", true],
+  ["What's in the app project? Also, get shop to correct the README typo.", "shop", false],
+  ["What is in the app project?", "app", true],
+  [
+    "What's in the app project? Also, get shop to correct the README typo and update the overview in app.",
+    "app",
+    false,
+  ],
+  ["What files are in the app project?", "app", false],
+  ["What's in the app project? Also, get app to correct the README typo.", "app", false],
+  ["What's in the shop project?", "shop", false],
+])("uses a saved overview when it covers the request (%s, %s)", async (request, projectId, refused) => {
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    const result = await call({ projectId, brief: "Inspect this project and report what you find." });
+    expect(result.isError ?? false).toBe(refused);
+    expect(startThread).toHaveBeenCalledTimes(refused ? 0 : 1);
+  } finally {
+    await close();
+  }
+});

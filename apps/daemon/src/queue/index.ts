@@ -205,6 +205,8 @@ export class PromptQueue {
       this.busyKeys.delete(key);
     }
     if (this.stopAfter.delete(key)) await this.stop(to);
+    // A local reply can finish before this send releases the queue.
+    if ("ionId" in to) this.wake(to);
   }
 
   private wake(to: QueueTarget): void {

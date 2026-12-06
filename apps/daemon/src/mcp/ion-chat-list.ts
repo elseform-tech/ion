@@ -45,7 +45,7 @@ const runsLine = (runs: RunRow[]) =>
 function agentPart(last: RunRow | undefined): string[] {
   if (!last?.harness) return [];
   const model = last.model ? ", model " + last.model : "";
-  return [`on ${agentLabel(last.harness)}${model}`];
+  return [`agent: ${agentLabel(last.harness)}${model}`];
 }
 
 /** When it started and was last active. */

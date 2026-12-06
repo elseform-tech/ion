@@ -83,7 +83,7 @@ describe("chat_list", () => {
     expect(out).toContain("Now 2026-11-30 15:00 (today).");
     const listing = out.split("\n").find((l) => l.includes("listing images"))!;
     expect(listing).toContain("failed");
-    expect(listing).toContain("on opencode");
+    expect(listing).toContain("agent: opencode");
     expect(listing).toContain("started 2026-11-29 11:00 (yesterday)");
     expect(listing).toContain('error "listing.test.tsx timed out"');
     expect(listing).toContain("$0.18");
@@ -93,7 +93,8 @@ describe("chat_list", () => {
     // A failure that was retried and then done says no error: it's done.
     expect(sdk).not.toContain("error");
     const carousel = out.split("\n").find((l) => l.includes("carousel"))!;
-    expect(carousel).toMatch(/running · on \S+, model m1/);
+    // PR #119: the agent was omitted from a live answer even though the chat was found.
+    expect(carousel).toMatch(/running · agent: \S+, model m1/);
   });
 
   it("names a chat that asks you as waiting on you", () => {

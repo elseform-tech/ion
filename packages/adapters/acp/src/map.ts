@@ -64,8 +64,8 @@ function remember(u: Json, s: AcpState, toolId: string): ToolInfo | undefined {
   if (locs.length && u.status !== "completed") noteAbsent(t, locs, s);
   if (locs.length) t.locations = locs;
   const input = toolText(u.rawInput, TOOL_INPUT_MAX);
-  if (input && !t.inputSent) t.input = input;
   const command = commandOf(u);
+  if (input && (!t.inputSent || (command && !t.commandSent))) t.input = input;
   if (command) t.command = command;
   const detail = toolDetail(u, t.kind, s.roots);
   if (detail) t.detail = detail;
@@ -136,6 +136,10 @@ function commandExit(kind: string, value: unknown): { exitCode?: number } {
   return { exitCode: value };
 }
 
+function lateInput(tool: ToolInfo): { input?: string } {
+  return tool.input && (!tool.inputSent || (tool.command && !tool.commandSent)) ? { input: tool.input } : {};
+}
+
 function toolUpdate(u: Json, s: AcpState): AdapterEvent[] {
   const toolId = String(u.toolCallId);
   const tool = remember(u, s, toolId);
@@ -145,13 +149,12 @@ function toolUpdate(u: Json, s: AcpState): AdapterEvent[] {
   // Its output: the text the agent shows for it, else its raw output.
   const raw = u.rawOutput as { output?: unknown; exitCode?: unknown } | undefined;
   const text = toolText(blocksText(u.content) ?? raw?.output ?? u.rawOutput, TOOL_OUTPUT_MAX);
-  const late = tool.input && !tool.inputSent ? { input: tool.input } : {};
   const summary = lateSummary(tool);
   const out: AdapterEvent[] = [
     ...(text ? [{ type: EV.toolOutput, data: { toolId, text } }] : []),
     {
       type: EV.toolFinished,
-      data: { toolId, ok, summary, ...late, ...commandExit(tool.kind, raw?.exitCode) },
+      data: { toolId, ok, summary, ...lateInput(tool), ...commandExit(tool.kind, raw?.exitCode) },
     },
   ];
   if (!ok) return out;

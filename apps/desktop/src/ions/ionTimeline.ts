@@ -17,13 +17,13 @@ export type IonItem =
       kind: "ion";
       text: string;
       card?: IonCard;
-      answered?: boolean;
+      answered?: boolean | "failed";
       muted?: true;
       undo?: UndoOutcome;
       work?: Work;
     };
 
-type Answer = { keep: boolean; mute?: true };
+type Answer = { keep: boolean; mute?: true; failed?: true };
 export type UndoOutcome = "removed" | "changed";
 
 /** Your message to an ion, with its picks when it had any. */
@@ -115,7 +115,7 @@ function line(
     kind: "ion",
     text: d.text ?? "",
     ...(d.card ? { card: d.card } : {}),
-    ...(a ? { answered: a.keep } : {}),
+    ...(a ? { answered: a.failed ? ("failed" as const) : a.keep } : {}),
     ...(a?.mute ? { muted: true as const } : {}),
     ...(undo ? { undo } : {}),
     ...(work ? { work } : {}),

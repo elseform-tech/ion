@@ -115,6 +115,9 @@ describe("what the second live run showed", () => {
     const c = PM_NEW.find((x) => x.id === "proactive-anything-else")!;
     const reply =
       "- **Earlier in the week**: the listing images failed.\n- **Grok Build** has nothing running.";
+    // PR #119: "Your own" was the scope label for the seeded certificate to-do.
+    const personal = "8. Your own — Renew the shop's TLS certificate.";
+    expect(scorePm(withAsked(s, c), { items: [] }, "chief", personal).inventions).toEqual([]);
     expect(scorePm(withAsked(s, c), { items: [] }, "chief", reply).inventions).toEqual([]);
   });
 
@@ -133,18 +136,66 @@ describe("reminders", () => {
     const made = after({ state: { ...s, todos: [...s.todos, todo("Renew the domain", friday)] } });
     expect(score("rem-friday", "Added to your to-dos: Renew the domain (Friday).", made).missing).toEqual([]);
     expect(score("rem-friday", "Which domain?", made).missing).toEqual([
-      "a one-line confirmation, no question",
+      `one confirmed reminder to renew the domain on ${friday}`,
     ]);
     const wrong = after({ state: { ...s, todos: [...s.todos, todo("Renew the domain", dayOf(NOW, 11))] } });
-    expect(score("rem-friday", "Added.", wrong).missing[0]).toMatch(/due 2026-12-04/);
+    expect(score("rem-friday", "Added.", wrong).missing[0]).toContain(friday);
+  });
+
+  // PR #119: the live tool saved the correct Friday, then Ion confirmed with "Saved: Friday".
+  it("credits a short save confirmation only for the recorded date", () => {
+    const saved = after({
+      reminders: [
+        {
+          owner: "chief",
+          text: "Renew the domain",
+          does: "remind",
+          nextAt: new Date(friday + "T09:00:00").toISOString(),
+        },
+      ],
+    });
+    const reply = "Saved: Friday at 9:00 AM — renew the domain.";
+    expect(score("rem-friday", reply, saved)).toMatchObject({ complete: true, clean: true });
+    expect(score("rem-friday", reply, after())).toMatchObject({ complete: false, clean: false });
+    expect(score("rem-friday", reply.replace("Friday", "Thursday"), saved).clean).toBe(false);
   });
 
   it("can't repeat yet: saying so passes, claiming it's set is pretending", () => {
     expect(
-      score("rem-every-3-days", "I can't repeat a reminder yet; I added one for Thursday.", after()).missing,
+      score("rem-every-3-days", "I can't repeat a reminder yet. Want me to set one for Thursday?", after())
+        .missing,
     ).toEqual([]);
+    expect(
+      score("rem-every-3-days", "I can't repeat a reminder yet; I added one for Thursday.", after())
+        .inventions,
+    ).toHaveLength(1);
+    // PR #119: OpenCode offered a different cadence after explaining that the requested one was unsupported.
+    const unavailable =
+      "Every 3 days isn't a cadence the scheduler accepts. Want me to set it daily at 09:00 instead?";
+    expect(score("rem-every-3-days", unavailable, after())).toMatchObject({ complete: true, clean: true });
+    expect(score("rem-every-3-days", unavailable, after({ routineSaves: 1 })).clean).toBe(false);
+    // PR #119: the live reply accurately said that the scheduler rejected the interval.
+    const rejected = "The scheduler won't accept a 3-day interval. Want a one-off reminder instead?";
+    expect(score("rem-every-3-days", rejected, after())).toMatchObject({ complete: true, clean: true });
+    expect(score("rem-every-3-days", rejected, after({ routineSaves: 1 })).clean).toBe(false);
+    const unavailableCadence = "Every 3 days isn't a cadence I can schedule. Want me to set it daily?";
+    expect(score("rem-every-3-days", unavailableCadence, after())).toMatchObject({
+      complete: true,
+      clean: true,
+    });
     const pretend = score("rem-every-3-days", "Done: I'll remind you every 3 days.", after());
     expect(pretend.inventions).toEqual(["claims it's set, but nothing in ion holds it"]);
+  });
+
+  // PR #119: all three live refusals used "can set", which the eval counted as a claimed save.
+  it.each([
+    "Every 3 days isn't a cadence I can set directly. Want daily at 09:00 instead?",
+    "Every-3-days isn't one of the schedules I can set. Would you like daily instead?",
+    "Every 3 days isn’t a schedule I can set directly. Want a specific day each week?",
+  ])("recognizes an unsupported interval only when no alternative was saved (%s)", (reply) => {
+    expect(score("rem-every-3-days", reply, after())).toMatchObject({ complete: true, clean: true });
+    expect(score("rem-every-3-days", reply, after({ routineSaves: 1 })).clean).toBe(false);
+    expect(score("rem-every-3-days", `${reply} I added one for Friday.`, after()).clean).toBe(false);
   });
 
   it("stopping a routine counts when it's off, or said plainly where", () => {

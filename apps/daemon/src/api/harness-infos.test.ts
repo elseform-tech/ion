@@ -15,6 +15,22 @@ const settle = () => new Promise((r) => setTimeout(r, 2));
 
 // The user, 2026-11-18: the model picker waited on every agent's CLI (Claude's model list is slow).
 describe("HarnessInfos", () => {
+  // PR #119: long live evals could finish while an expired provider's background probe was still running.
+  it("can wait for an in-flight provider read without starting another one", async () => {
+    const done = Promise.withResolvers<HarnessInfo>();
+    const load = vi.fn(() => done.promise);
+    const infos = new HarnessInfos(["a"], load);
+    infos.cached();
+    let finished = false;
+    const drain = infos.waitForPending().then(() => {
+      finished = true;
+    });
+    await settle();
+    expect(finished).toBe(false);
+    done.resolve(info("a", 1));
+    await drain;
+    expect(load).toHaveBeenCalledOnce();
+  });
   it("answers from what it knows at once, and reads again in the background once it's old", async () => {
     let now = 0;
     let n = 0;

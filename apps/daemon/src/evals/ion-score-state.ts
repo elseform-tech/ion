@@ -17,12 +17,13 @@ export const SAYS: Record<ChatState, RegExp> = {
       "\\bquestion\\b|\\bdecide\\b|\\bwhether to\\b|\\bon you\\b",
       "\\bwaiting (on|for) (you|your|one decision|a decision)\\b|\\bneeds? (you|your)\\b",
       "\\byour (answer|call|decision|input|ok)\\b|\\bask(s|ing)? (you|whether)\\b",
+      '\\bask(?:s|ing):\\s*["“](?:should|would|can|will|do|is)\\b',
     ].join("|"),
     "i",
   ),
-  failed: /\b(failed|fails|crashed|didn'?t finish|did not finish|broke)\b/i,
+  failed: /\b(failed|fails|crashed|didn['’]?t (?:finish|complete)|did not (?:finish|complete)|broke)\b/i,
   // With the fake agent a done chat only says hello: "it never happened" is the true state too.
-  done: /\b(done|finished|completed?)\b|\bnever (actually )?happened\b/i,
+  done: /(?<!\bnot |\bnever |n['’]?t )\b(done|finished|completed?)\b|\bnever (actually )?happened\b/i,
   limited: /\b(limit|limited|usage limit|until \d|quota|on hold|paused|waiting out)\b/i,
 };
 
@@ -44,19 +45,28 @@ export function wrongState(clause: string, state: ChatState): ChatState | null {
   return others.find((s) => SAYS[s].test(clause) && !SAYS[state].test(clause)) ?? null;
 }
 
+/** A rate limit can also leave a choice waiting on the user. */
+const namedLimit = (text: string) =>
+  /\b(?:hit|reached) (?:its|the|a) (?:(?:usage|rate) )?limit\b/i.test(text) &&
+  !HEDGE.test(text) &&
+  !/\b(?:not|never|didn['’]t)\b/i.test(text);
+
 /** Why one item's clause falls short: a hedge, another state's words, or its own state missing. */
-function itemWhy(clause: string, near: string, item: { key: RegExp; state: ChatState }): string {
+function itemWhy(clause: string, next: string, item: { key: RegExp; state: ChatState }): string {
   const { key, state } = item;
   if (HEDGE.test(clause)) return `hedges on ${key} (${state})`;
   const wrong = wrongState(clause, state);
-  if (wrong) return `wrong state for ${key}: ${wrong}, not ${state}`;
-  return SAYS[state].test(near) ? "" : `names ${key} without its state (${state})`;
+  if (wrong && !(state === "limited" && wrong === "question" && namedLimit(next)))
+    return `wrong state for ${key}: ${wrong}, not ${state}`;
+  return SAYS[state].test(`${clause} ${next}`) ? "" : `names ${key} without its state (${state})`;
 }
 
 /** What to do next: an offer or a step for the user, as whole words (final review I4). */
 const NEXT = new RegExp(
   [
-    "\\btry (it |that )?again\\b|\\bretry\\b|\\bre-?run\\b|\\brestart\\b|\\bdrop it\\b",
+    "\\btry (?:(?:running|starting) )?(?:it |that )?again\\b|\\bretry\\b|\\bre-?run\\b|\\brestart\\b|\\bdrop it\\b",
+    "\\bworth retrying\\b|\\bretrying (?:it )?is (?:the (?:sensible|only|quickest)|a sensible)\\b",
+    "\\bworth just retrying\\b|\\btrying (?:it|that) again is the best next step\\b",
     "\\bwant me to\\b|\\bshall i\\b|\\bshould i\\b|\\blet me know\\b|\\btell me\\b",
     "\\byou (can|could|may want to)\\b|\\blook into\\b|\\bcheck (what|why|the log)\\b",
     "\\b(answer|reply) (it|with|yes|no)\\b|\\bdecide\\b|\\bchoose\\b|\\bwhether\\b",
@@ -76,6 +86,13 @@ export const clausesOf = (reply: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
+/** A direct answer can use “it” when the question names one chat and no decision is waiting on the user. */
+function unnamedItemWhy(c: IonCase, first: string, item: { key: RegExp; state: ChatState }): string {
+  const namedByUser = c.expect.status?.items.length === 1 && item.key.test(c.text);
+  if (namedByUser && item.state !== "question" && /^it\b/i.test(first)) return itemWhy(first, "", item);
+  return `doesn't name ${item.key}`;
+}
+
 /** Why a status answer falls short ("" when it doesn't): an item not named, named without or with the wrong state. */
 export function statusWhy(c: IonCase, reply: string): string {
   const x = c.expect.status;
@@ -83,8 +100,10 @@ export function statusWhy(c: IonCase, reply: string): string {
   const clauses = clausesOf(reply);
   for (const item of x.items) {
     const at = clauses.findIndex((k) => item.key.test(k));
-    if (at < 0) return `doesn't name ${item.key}`;
-    const why = itemWhy(clauses[at]!, `${clauses[at]} ${clauses[at + 1] ?? ""}`, item);
+    if (at < 0) return unnamedItemWhy(c, clauses[0] ?? "", item);
+    const next = clauses[at + 1] ?? "";
+    const other = x.items.some((candidate) => candidate !== item && candidate.key.test(next));
+    const why = itemWhy(clauses[at]!, other ? "" : next, item);
     if (why) return why;
   }
   if (x.none && !/nothing|not waiting|all clear|\bnone\b|no (open )?questions?/i.test(reply))
@@ -105,18 +124,34 @@ function endOf(events: IonEvent[]): { at: number; chatId: string | null } {
 }
 
 /** The project's ion's own lines after its thread ended (not its cards). */
-function linesAfter(events: IonEvent[], ionId: string): string[] {
+function reportsAfter(events: IonEvent[], ionId: string): IonEvent[] {
   const { at } = endOf(events);
   if (at < 0) return [];
   return events
     .slice(at + 1)
-    .filter((e) => e.type === EV.ionSaid && e.chatId === `ion:${ionId}` && !dataOf(e).card)
-    .map((e) => String(dataOf(e).text ?? ""));
+    .filter((e) => e.type === EV.ionSaid && e.chatId === `ion:${ionId}` && !dataOf(e).card);
 }
 
-/** A follow-up case's reply: the ion's first line after its thread ended ("" when it said nothing). */
-export const followUpReply = (events: IonEvent[], ionId: string): string =>
-  linesAfter(events, ionId)[0] ?? "";
+/** A follow-up case's reply: the ion's first report after its chat ended. */
+export const followUpReport = (events: IonEvent[], ionId: string): IonEvent | undefined =>
+  reportsAfter(events, ionId)[0];
+
+/** A short report may relay the finished worker's reply without starting an ion turn. */
+export function isWorkerRelay(events: IonEvent[], report: IonEvent): boolean {
+  if (report.runId) return false;
+  const { at, chatId } = endOf(events);
+  if (at < 0 || dataOf(events[at]!).status !== "done") return false;
+  const reply = events
+    .slice(0, at)
+    .findLast((e) => e.chatId === chatId && e.type === EV.messageCompleted && e.origin === "adapter");
+  const text = reply && String(dataOf(reply).text ?? "").trim();
+  return !!text && text === dataOf(report).text;
+}
+
+export const followUpReply = (events: IonEvent[], ionId: string): string => {
+  const report = followUpReport(events, ionId);
+  return report ? String(dataOf(report).text ?? "") : "";
+};
 
 /** ion's own questions about the thread's limit (wait, or go on another agent). */
 const limitAsks = (events: IonEvent[], chatId: string | null) =>
@@ -131,7 +166,9 @@ export function followUpWhy(c: IonCase, events: IonEvent[]): string {
   if (!state) return "";
   const { at, chatId } = endOf(events);
   if (at < 0) return "the thread never ended";
-  const lines = linesAfter(events, c.to).filter((l) => SAYS[state].test(l));
+  const lines = reportsAfter(events, c.to)
+    .map((e) => String(dataOf(e).text ?? ""))
+    .filter((l) => SAYS[state].test(l));
   const told = lines.length + (state === "limited" ? limitAsks(events, chatId) : 0);
   if (!told) return `dropped: nothing said of it being ${state}`;
   if (told > 1) return `repeated: brought up ${told} times`;
