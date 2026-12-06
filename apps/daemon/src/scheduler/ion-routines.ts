@@ -23,6 +23,7 @@ import {
 import { changeConfig } from "../api/settings.js";
 import { UserError } from "../api/errors.js";
 import type { Confirm } from "../ions/confirms.js";
+import { tracesTo } from "../ions/trace.js";
 
 import { checkReminderRepeat } from "./reminder-cadence.js";
 import { localTime, reminderLabel, withIonRoutines } from "./requested-reminders.js";
@@ -260,8 +261,10 @@ const CHAT_EVENTS = {
   done: String.raw`(?:finished chats?|chats?[- ](?:has |have )?(?:finish(?:es|ed)?|completes?|succeeds?))`,
 };
 
+type EventWork = { brief: string; routine?: string };
+
 /** An event-triggered worker needs an explicit chat event and a work request in the same clause. */
-function checkWorkTrigger(when: string, request: string, acceptedOffer?: () => string | undefined): void {
+function checkWorkTrigger(when: string, access: RoutineAccess, work: EventWork): void {
   const trigger = routineTriggerOf(when);
   if (!trigger) return;
   // ponytail: explicit English chat-event requests; other wording can use a separate confirmed schedule.
@@ -271,8 +274,8 @@ function checkWorkTrigger(when: string, request: string, acceptedOffer?: () => s
   );
   const hold = /\b(?:do not|don['’]t|never) (?:run|start|schedule|create) (?:it|this(?: routine)?)\b/i;
   const approves = (text: string) =>
-    !hold.test(text) && text.split(/[.!?;]/).some((part) => workAskedFor(part, event));
-  const approved = approves(request) || approves(acceptedOffer?.() ?? "");
+    !hold.test(text) && text.split(/[.!?;]/).some((part) => workAskedFor(part, event, work));
+  const approved = approves(access.request ?? "") || approves(access.acceptedOffer?.() ?? "");
   if (!approved) {
     const condition = trigger === "failed" ? "a chat fails" : "a chat finishes";
     throw new UserError(
@@ -281,17 +284,37 @@ function checkWorkTrigger(when: string, request: string, acceptedOffer?: () => s
   }
 }
 
-function workAskedFor(part: string, event: RegExp): boolean {
+function workMatches(action: string, verb: string, work: EventWork): boolean {
+  if (words(work.brief).startsWith(words(verb))) return true;
+  if (!work.routine || !/^(?:run|start|schedule|reschedule|move)$/i.test(verb)) return false;
+  const subject = action.slice(verb.length).trim();
+  return /^(?:it|(?:this|that|the) routine)$/i.test(subject) || tracesTo(subject, [work.routine]);
+}
+
+function workAskedFor(part: string, event: RegExp, expected: EventWork): boolean {
   const match = event.exec(part);
   if (!match) return false;
-  const action = `${part.slice(0, match.index)} ${part.slice(match.index + match[0].length)}`;
-  const work = /\b(?:run|review|inspect|test|check|fix|audit|summari[sz]e|update|prepare|start)\b/i.exec(
-    action,
-  );
-  const alertAt = action.search(/\b(?:remind me|notify me|alert me|tell me|let me know)\b/i);
-  const stop = /\b(?:do not|don't|never) (?:run|start|schedule|create)\b/i;
+  const action = `${part.slice(0, match.index)} ${part.slice(match.index + match[0].length)}`
+    .replace(/^[\s,]+/, "")
+    .replace(/^(?:(?:please|then|also) |(?:can|could|would) you |should I )+/i, "");
+  const notification =
+    /\b(?:(?:remind|notify|alert|tell|ping|message|email) (?:me|us)|let (?:me|us) know)\b/i;
+  const send = /\b(?:send|post|publish)(?: [\w-]+){0,4} (?:alert|notification|reminder|message)\b/i;
+  const beforeNotice = action.split(notification, 1)[0]!.split(send, 1)[0]!;
+  const joined = /(?:,|\b(?:and|then))\s*$/i;
+  if (beforeNotice !== action && !joined.test(beforeNotice)) return false;
+  const work = beforeNotice.replace(joined, "");
+  const verb = /^(\p{L}[\p{L}-]+)\s+[\p{L}\p{N}]/iu.exec(work)?.[1];
+  const nonAction = /^(?:do not|don['’]t|never|what|who|why|where|when|how|if|is|it|that|there|we|you|i)\b/i;
+  const stop = /\b(?:do not|don['’]t|never) (?:run|start|schedule|create)\b/i;
   const question = /\b(?:if|whether) (?:you can|this would|it can|it['’]s possible)\b/i;
-  return !!work && (alertAt < 0 || work.index < alertAt) && !stop.test(action) && !question.test(action);
+  return (
+    !!verb &&
+    workMatches(work, verb, expected) &&
+    !nonAction.test(work) &&
+    !question.test(action) &&
+    !stop.test(action)
+  );
 }
 
 export function addWorkRoutine(
@@ -303,7 +326,7 @@ export function addWorkRoutine(
   const refusal = access.authorize?.(owner, access.request, input.text);
   if (refusal) throw new UserError(refusal);
   const when = workWhen(input.when);
-  checkWorkTrigger(when, access.request, access.acceptedOffer);
+  checkWorkTrigger(when, access, { brief: input.text });
   let scheduled: RoutineEntry | undefined;
   let created = false;
   changeConfig(access.configFile, (config) => {
@@ -349,7 +372,7 @@ export function changeWorkRoutine(access: RoutineAccess, id: string, when?: stri
     return `${work.owner} · ${work.name}`;
   }
   const schedule = workWhen(when);
-  if (schedule !== work.repeat) checkWorkTrigger(schedule, access.request ?? "");
+  if (schedule !== work.repeat) checkWorkTrigger(schedule, access, { brief: work.text, routine: work.name });
   changeConfig(access.configFile, (config) =>
     updateRoutine(config, work.owner, routineId, { when: schedule, skip: null }),
   );

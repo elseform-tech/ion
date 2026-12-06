@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, loadUserConfig, saveUserConfig } from "@ion/config";
 import { expect, it, vi } from "vitest";
-import { addWorkRoutine, saveIonRoutine } from "./ion-routines.js";
+import { addWorkRoutine, changeWorkRoutine, saveIonRoutine } from "./ion-routines.js";
 
 // PR #119: a live reply offered unsupported 24-hour and 48-hour repeat intervals.
 it("reports the supported hourly interval when a schedule is rejected", () => {
@@ -28,9 +28,18 @@ it("requires the user to request the actual event before saving project work", (
     "Can you remind me when the shop build fails?",
     "Notify me once the shop build has failed.",
     "When a chat fails, remind me to inspect the shop build.",
+    "When a chat fails, just remind me to inspect the shop build.",
+    "Only notify me when a chat fails.",
+    "Send me an alert when a chat fails.",
+    "Ping me when a chat fails.",
+    "When a chat fails, send a notification.",
+    "When a chat fails, post a notification in the shop build channel.",
+    "Send me a Slack message about the shop build when a chat fails.",
+    "When a chat fails, build the shop build dashboard.",
     "Don't run a build check when a chat fails.",
     "Can you check whether you can notify me when a chat fails?",
     "Run the shop build check when a chat fails. Do not schedule it.",
+    "When a chat fails, build the documentation, but do not schedule a routine.",
     "Remind me when the shop build fails. Also remind me on Friday to renew the domain.",
   ];
   for (const request of requests)
@@ -45,6 +54,53 @@ it("requires the user to request the actual event before saving project work", (
     request: "After each failed chat, inspect the shop build and tell me what happened.",
   };
   expect(() => addWorkRoutine(approved, work)).not.toThrow();
+});
+
+// PR #119 review: the event was explicit, but the worker's action fell outside the verb list.
+it.each(["build the documentation", "lint the docs", "generate the changelog", "deploy the preview"])(
+  "accepts explicit event work to %s",
+  (text) => {
+    const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-action-")), "config.toml");
+    saveUserConfig(configFile, {
+      ...DEFAULT_CONFIG,
+      projects: [{ id: "shop", path: "/p/shop", starred: false }],
+    });
+    const access = { configFile, owner: "shop", request: `When a chat finishes, ${text}.` };
+    expect(() =>
+      addWorkRoutine(access, { name: "Project work", when: "on chat-finished", text }),
+    ).not.toThrow();
+  },
+);
+
+// PR #119 review: changing the trigger also needs permission to run the selected routine.
+it("keeps a notification from retiming an existing work routine", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-retime-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [{ id: "shop", path: "/p/shop", starred: false }],
+  });
+  const access = { configFile, owner: "shop" };
+  addWorkRoutine(
+    { ...access, request: "Inspect the shop build" },
+    {
+      name: "Shop build inspection",
+      text: "Inspect the shop build",
+      when: "mon 09:00",
+    },
+  );
+  const id = "shop/shop-build-inspection";
+  const when = "on chat-failed";
+  expect(() =>
+    changeWorkRoutine(
+      { ...access, request: "Drop me a note about the shop build when a chat fails." },
+      id,
+      when,
+    ),
+  ).toThrow(/chat fails/i);
+  expect(loadUserConfig(configFile).config.projects[0]?.routines?.[0]?.when).toBe("mon 09:00");
+  expect(() =>
+    changeWorkRoutine({ ...access, request: "Run the shop build inspection when a chat fails." }, id, when),
+  ).not.toThrow();
 });
 
 // PR #119 review: an accepted offer was lost before the event trigger check.

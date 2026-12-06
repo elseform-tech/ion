@@ -117,11 +117,20 @@ function namedProjects(request: string, projects: string[]): number {
   return projects.filter((project) => words.has(project.toLowerCase())).length;
 }
 
+function sameProjectActions(request: string, projects: string[]): boolean {
+  const targets = taskParts(request).map((part) =>
+    /\b(?:in|for) ([\p{L}\p{N}-]+)\s*[.!?]?$/iu.exec(part)?.[1]?.toLowerCase(),
+  );
+  const first = targets[0];
+  return !!first && projects.includes(first) && targets.every((target) => target === first);
+}
+
 /** A project ion, or one explicitly scoped project, can send joined actions to one worker. */
 function mayNeedSplit(request: string, projects: string[]): boolean {
   // Keep quoted, grouped, or colon-introduced examples intact.
   if (/["`“”‘’()\[\]{}:]|(?:^|\s)'/u.test(request)) return false;
   if (projects.length < 2 || !hasJoinedTasks(request, TASK_BOUNDARY)) return false;
+  if (sameProjectActions(request, projects)) return false;
   const local = /^in ([\p{L}\p{N}-]+),/iu.exec(request.trim())?.[1]?.toLowerCase();
   return !projects.some((project) => project.toLowerCase() === local) || namedProjects(request, projects) > 1;
 }
@@ -136,8 +145,7 @@ function needsBrief(request: string, projects: string[]): boolean {
   return namedProjects(clean, projects) > 1;
 }
 
-function directWorkerText(request: string, lines: string, projects: string[]): string {
-  const task = selectedLines(request, lines);
+function directWorkerText(task: string, projects: string[]): string {
   const clean = task.trim();
   if (!clean || task.length + WORKER_CHECK.length > MAX_BRIEF)
     throw new UserError("Select the complete lines for one task");
@@ -157,14 +165,25 @@ function workerText(scope: IonScope, a: Task): string {
     return joined ? `${a.brief}${WORKER_DEPENDENCY}` : a.brief;
   if (!request || (!a.requestLines && !a.brief))
     throw new UserError("Select requestLines for direct work or pass a brief for work that needs context");
-  return directWorkerText(request, a.requestLines ?? "all", scope.projects);
+  return directWorkerText(request, scope.projects);
 }
 
 const PART_CONTEXT =
   "\n\nOnly perform the assigned task above. Check that your assigned change works and report the details the next worker needs, including what you verified and what is still uncertain. If another worker depends on an interface you change, report its verified contract. Use the full request below for context and limits.\n\n";
 
+function scopedAssignment(request: string, selectedTask: string): { brief: string; selectedTask: string } {
+  const brief = `${selectedTask}${PART_CONTEXT}${request}${WORKER_DEPENDENCY}`;
+  if (brief.length > MAX_BRIEF) throw new UserError("Pass a scoped brief with the task and its limits");
+  return { selectedTask, brief };
+}
+
 function workerAssignment(scope: IonScope, a: Task): { brief: string; selectedTask?: string } {
   const request = scope.request ?? "";
+  if (request && a.requestLines && a.requestLines !== "all" && !a.requestPart) {
+    const task = selectedLines(request, a.requestLines);
+    const brief = directWorkerText(task, scope.projects);
+    return task === request ? { brief } : scopedAssignment(request, task);
+  }
   const parts = mayNeedSplit(request, scope.projects) ? taskParts(request) : [];
   const overhead = request.length + PART_CONTEXT.length + WORKER_DEPENDENCY.length;
   if (parts.length < 2 || parts.some((part) => part.length + overhead > MAX_BRIEF)) {
@@ -175,7 +194,7 @@ function workerAssignment(scope: IonScope, a: Task): { brief: string; selectedTa
   const selectedTask = a.requestPart && parts[Number(a.requestPart) - 1];
   if (!selectedTask || a.requestLines)
     throw new UserError("Pick this worker's task with requestPart, counting the tasks from 1");
-  return { selectedTask, brief: `${selectedTask}${PART_CONTEXT}${request}${WORKER_DEPENDENCY}` };
+  return scopedAssignment(request, selectedTask);
 }
 
 function overviewOnly(scope: IonScope, projectId: string): boolean {

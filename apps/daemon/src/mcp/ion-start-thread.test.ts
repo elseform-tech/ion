@@ -76,10 +76,11 @@ it("forwards only the selected words of the user's project task", async () => {
     ).toMatchObject({ content: [{ text: "Started t-shop" }] });
     expect(startThread).toHaveBeenCalledWith(
       "shop",
-      `${task}\n\nFollow the user's words above. Verify the result with a focused check. Report the observed results for each requested outcome or limit, and say what remains unverified.`,
+      expect.stringContaining(`${task}\n\nOnly perform the assigned task above.`),
       "t",
-      {},
+      { selectedTask: task },
     );
+    expect(startThread.mock.calls[0]![1]).toContain(request);
   } finally {
     await close();
   }
@@ -118,6 +119,10 @@ it.each([
     projects: ["shop", "app"],
     request: "In app, update the API reference and add an example snippet. Keep all other files unchanged.",
   },
+  {
+    projects: ["shop", "app"],
+    request: "Update the API reference in app, and add an example snippet in app.",
+  },
 ])("copies joined actions for a single project from $request", async ({ request, projects }) => {
   const { call, startThread, close } = await workerTool(request, projects);
   try {
@@ -125,6 +130,27 @@ it.each([
       content: [{ text: "Started t-shop" }],
     });
     expect(startThread).toHaveBeenCalledWith("app", expect.stringContaining(`${request}\n\n`), "t", {});
+  } finally {
+    await close();
+  }
+});
+
+// PR #119 review: selecting one task dropped the limits that applied to both projects.
+it("keeps shared limits as context when selecting one task line", async () => {
+  const task = "Add partial refunds in shop.";
+  const request = `${task}\nDocument the endpoint in app.\nFor both tasks, keep full refunds and generated files unchanged.`;
+  const { call, startThread, close } = await workerTool(request, ["shop", "app"]);
+  try {
+    expect(await call({ projectId: "shop", requestLines: "1" })).toMatchObject({
+      content: [{ text: "Started t-shop" }],
+    });
+    expect(startThread).toHaveBeenCalledWith(
+      "shop",
+      expect.stringMatching(/^Add partial refunds in shop\.\n\nOnly perform the assigned task above\./),
+      "t",
+      { selectedTask: task },
+    );
+    expect(startThread.mock.calls[0]![1]).toContain(request);
   } finally {
     await close();
   }
