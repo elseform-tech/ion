@@ -217,6 +217,9 @@ it("copies each joined task and gives its worker the original constraints", asyn
       "t",
       { selectedTask: "Add a partial-refund endpoint to the payments service" },
     );
+    expect(startThread.mock.calls[0]![1]).toContain("Check that your assigned change works");
+    expect(startThread.mock.calls[0]![1]).toContain("report the details the next worker needs");
+    expect(startThread.mock.calls[0]![1]).toContain("report its verified contract");
     const docs = startThread.mock.calls[1]![1];
     expect(docs).toMatch(/^document it in the API reference/);
     expect(docs).toContain(request);

@@ -80,9 +80,15 @@ describe("brief grader", () => {
 
   // PR #119 live eval: scoped worker briefs carry the full original request for context.
   it("distinguishes a worker's assignment from the context shared with it", () => {
-    expect(graderPrompt({ request: "Verify the result", brief: "Check it", projectId: "docs" })).toContain(
-      "Context explicitly marked as background does not assign that work to the worker",
-    );
+    const prompt = graderPrompt({
+      request: "Document the verified behavior",
+      originalRequest: "Implement the API and document it",
+      brief: "Document the verified behavior",
+      projectId: "docs",
+    });
+    expect(prompt).toContain("worker's expected assignment");
+    expect(prompt).toContain("Implement the API and document it");
+    expect(prompt.match(/<ion-data id=/g)).toHaveLength(4);
   });
 
   it("fails a case's briefs on any invention, an average under 4, or a brief not graded", () => {

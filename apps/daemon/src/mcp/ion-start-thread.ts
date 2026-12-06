@@ -161,7 +161,7 @@ function workerText(scope: IonScope, a: Task): string {
 }
 
 const PART_CONTEXT =
-  "\n\nOnly perform the assigned task above. Use the full request below for context and limits. Report the verified result for any worker who depends on it.\n\n";
+  "\n\nOnly perform the assigned task above. Check that your assigned change works and report the details the next worker needs, including what you verified and what is still uncertain. If another worker depends on an interface you change, report its verified contract. Use the full request below for context and limits.\n\n";
 
 function workerAssignment(scope: IonScope, a: Task): { brief: string; selectedTask?: string } {
   const request = scope.request ?? "";

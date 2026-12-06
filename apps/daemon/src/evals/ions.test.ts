@@ -109,7 +109,7 @@ const GRADER = process.env.ION_GRADER ?? "grok-build";
 const GRADE_MS = 120_000;
 
 type Grader = {
-  grade(o: { request: string; brief: string; projectId: string }): Promise<Grade | null>;
+  grade(o: Parameters<typeof graderPrompt>[0]): Promise<Grade | null>;
   /** The tokens its sessions said they used. */
   tokens: number;
   /** It agreed with both label sets at AGREEMENT_MIN or better (ion-grader.ts trusted): only then do its grades count. */
@@ -170,8 +170,9 @@ async function graded(
   if (!requirements || !g || s.result !== "pass") return { result: s.result, why: s.why };
   const grades = await Promise.all(
     s.briefs.map((b) => {
-      const request = requirements === true ? c.text : requirements[b.projectId];
-      return request ? g.grade({ ...b, request }) : null;
+      if (requirements === true) return g.grade({ ...b, request: c.text });
+      const request = requirements[b.projectId];
+      return request ? g.grade({ ...b, request, originalRequest: c.text }) : null;
     }),
   );
   const why = briefVerdict(grades, requirements !== true);

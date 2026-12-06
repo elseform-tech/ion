@@ -50,14 +50,26 @@ const RUBRIC = [
 ].join("\n");
 
 /** What the grader is sent: the rubric, then the user's request, the brief and the project's files as data. */
-export function graderPrompt(o: { request: string; brief: string; projectId: string }): string {
+export function graderPrompt(o: {
+  request: string;
+  brief: string;
+  projectId: string;
+  originalRequest?: string;
+}): string {
   const p = projectOf(o.projectId);
   const files = Object.entries(p?.files ?? {})
     .map(([name, text]) => `--- ${name}\n${text}`)
     .join("\n");
+  const task = o.originalRequest
+    ? [
+        "For this multi-project request, use the worker's expected assignment to judge its scope. The original request supplies context and limits. Quoting the original request as context does not assign its other tasks. A condition on dependent work does not restrict independent work. Judge equivalent wording by what the worker would actually do and report.",
+        wrapData("the worker's expected assignment", o.request),
+        wrapData("the original user request", o.originalRequest),
+      ]
+    : [wrapData("the user's request", o.request)];
   return [
     RUBRIC,
-    wrapData("the user's request", o.request),
+    ...task,
     wrapData("the brief", o.brief),
     wrapData(`project ${o.projectId}: profile and files`, `profile: ${p?.profile ?? ""}\n${files}`),
     'Answer with only JSON: {"request": 0-2, "constraints": 0-1, "check": 0-1, "invented": ["<each invented fact>"]}',
