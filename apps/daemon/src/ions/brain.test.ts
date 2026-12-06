@@ -423,6 +423,21 @@ describe("an avoided agent", () => {
   const info = (id: string, ready: boolean): HarnessInfo => ({
     ...{ id, label: id, installed: ready, signedIn: ready, models: [], defaultModel: null },
   });
+  // PR #119 review: a project with no prior agent still used the saved fallback order.
+  it("uses the default first agent when a project has no prior agent", async () => {
+    const configFile = join(mkdtempSync(join(tmpdir(), "ion-brain-")), "config.toml");
+    saveUserConfig(configFile, {
+      ...DEFAULT_CONFIG,
+      routing: { ...DEFAULT_CONFIG.routing, order: ["codex", "grok-build"] },
+    });
+    const d = {
+      configFile,
+      db: viewsDb(),
+      agents: async () => ["grok-build", "codex"].map((id) => info(id, true)),
+    };
+    expect(await projectAgent(d, "app")).toBe("grok-build");
+  });
+
   it("isn't a project's agent unless the project names it", async () => {
     const configFile = join(mkdtempSync(join(tmpdir(), "ion-brain-")), "config.toml");
     const avoid = { agents: { "grok-build": { avoid: true } } };

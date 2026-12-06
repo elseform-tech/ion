@@ -37,6 +37,25 @@ describe("a one-click confirm", () => {
     );
   });
 
+  // PR #119 review: after a rejected Create, the replayed card claimed the project was created.
+  it("records a failed action instead of a successful confirmation", async () => {
+    const store = new EventStore(openDb(":memory:"), allViews);
+    const c = new Confirms({ store, say: vi.fn() });
+    const suggestionId = c.ask("chief", {
+      question: "Create a project?",
+      yes: "Create",
+      act: async () => {
+        throw new Error("That project already exists");
+      },
+    });
+    await expect(c.answer(suggestionId, true)).rejects.toThrow("That project already exists");
+    expect(store.read({ chatId: "ion:chief" }).at(-1)?.data).toEqual({
+      suggestionId,
+      keep: false,
+      failed: true,
+    });
+  });
+
   it("refuses a chat's agent", async () => {
     const answer = vi.fn();
     const run = {

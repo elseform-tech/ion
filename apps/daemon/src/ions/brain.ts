@@ -152,8 +152,7 @@ async function noneReady(d: BrainDeps): Promise<string | null> {
 
 /**
  * The agent a chat an ion starts goes on when Automatic finds none: the project's own, else the one its last chat ran
- * on (while still ready: a key can expire; you set the project's own on purpose), else the first ready in your agent
- * order; never one you avoid unless the project names it.
+ * on, else the first ready. The saved order only replaces a prior agent. An avoided agent needs a project setting.
  */
 export async function projectAgent(d: BrainDeps, projectId: string): Promise<string | undefined> {
   const c = loadUserConfig(d.configFile).config;
@@ -162,7 +161,11 @@ export async function projectAgent(d: BrainDeps, projectId: string): Promise<str
   // Never one you avoid (PR #36 final review, 2026-11-24): that takes your click.
   const last = chatsView.lastAgent(d.db, projectId);
   if (last && !c.agents?.[last]?.avoid && (!d.agents || (await isReady(d, last)))) return last;
-  return defaultAgent(notAvoided(await readyAgents(d.agents), c), null, orderOf(d));
+  return defaultAgent(
+    notAvoided(await readyAgents(d.agents), c),
+    null,
+    last ? agentOrder(c.routing.order) : undefined,
+  );
 }
 
 /** This agent can start with its web off. */

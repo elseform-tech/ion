@@ -359,6 +359,22 @@ describe("Ions", () => {
     expect(screen.queryByRole("button", { name: "Keep" })).toBeNull();
   });
 
+  // PR #119 review: reopening chief after a failed Create must never show a success.
+  it("replays a failed Create without claiming the project was created", async () => {
+    const question = "Create a project ion for Birch Ledger?";
+    const c = client([
+      ev("ion:chief", EV.ionSaid, {
+        text: question,
+        card: { kind: "confirm", suggestionId: "k1", question, yes: "Create" },
+      }),
+      ev("ion:chief", EV.suggestionAnswered, { suggestionId: "k1", keep: false, failed: true }),
+    ]);
+    render(<Ions client={c} onOpenChat={() => {}} />);
+    expect(await screen.findByText("That didn’t go through.")).toBeTruthy();
+    expect(screen.queryByText("Created", { exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+  });
+
   // Security scan, 2026-11-24: saving where chats run (or running one on an agent you avoid) waits for your one click
   // in the ion's thread: the question once, Not now or its button (Save, Run), then what you chose.
   it("asks you with one click before saving where chats run", async () => {

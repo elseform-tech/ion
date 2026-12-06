@@ -107,7 +107,7 @@ words normalised, `name`, `text`, `when`, `dates`: the days you asked) and `stal
 `title`, `since`: the chat's last activity, `files` changed). `suggestion.answered` is your answer to any of them:
 `keep` (take it: add the routine, resume the chat), or not, with `mute: true` for "fewer like this" (no more of
 that kind for that project). ion chief's suggestions live on `ion:chief`; the commands are `suggestions.list` and
-`suggestion.answer`.
+`suggestion.answer`. A confirmed action that fails records `keep: false` and `failed: true`.
 
 A `need.raised` with `kind: "ask"` is an agent's question with `choices`; its `need.resolved` has
 `decision: "answered"`, the `choice` and its `scope`. Old allow/deny needs still read.

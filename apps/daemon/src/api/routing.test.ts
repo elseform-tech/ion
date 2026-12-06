@@ -1,9 +1,12 @@
-import { DEFAULT_CONFIG, type UserConfig } from "@ion/config";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG, saveUserConfig, type UserConfig } from "@ion/config";
 import type { AgentUsage, NewEvent } from "@ion/schema";
 import { describe, expect, it } from "vitest";
 import { EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
-import { routeBy } from "./routing.js";
+import { routeBy, usualAgent } from "./routing.js";
 
 const NONE = { tokens: 0, costUsd: 0 };
 const usage = (harness: string, label: string, more: Partial<AgentUsage> = {}): AgentUsage => ({
@@ -285,4 +288,13 @@ it("keeps an unnamed default from outranking an available replacement", () => {
       rejected: { harness: "opencode", model: "local/gone" },
     }),
   ).toMatchObject({ harness: "grok-build", model: "local/current" });
+});
+
+// PR #119 review: when the router had no candidate, a brand-new chat still used the saved fallback order.
+it("uses the saved order only when replacing a chat's unavailable agent", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "ion-route-order-")), "config.toml");
+  saveUserConfig(file, config({ order: ["codex", "grok-build"] }));
+  const ready = ["grok-build", "codex"];
+  expect(usualAgent(file, ready, null)).toBe("grok-build");
+  expect(usualAgent(file, ready, "opencode")).toBe("codex");
 });

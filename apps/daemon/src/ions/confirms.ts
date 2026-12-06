@@ -44,15 +44,19 @@ export class Confirms {
     const c = this.waiting.get(id);
     if (!c) throw new UserError("That's gone");
     this.waiting.delete(id);
+    let failed = false;
     try {
       if (keep) this.d.say(c.ionId, await c.act());
+    } catch (error) {
+      failed = true;
+      throw error;
     } finally {
       this.d.store.append({
         chatId: `ion:${c.ionId}`,
         runId: null,
         origin: "daemon",
         type: EV.suggestionAnswered,
-        data: { suggestionId: id, keep },
+        data: { suggestionId: id, keep: keep && !failed, ...(failed ? { failed: true } : {}) },
       });
     }
   }

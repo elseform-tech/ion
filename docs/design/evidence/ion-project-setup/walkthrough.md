@@ -14,6 +14,8 @@ In an isolated daemon with a signed-out test agent, both chief and Birch Ledger 
 
 The warning treatment was checked in native windows captured at 900 × 700 and 1440 × 787 logical pixels. Both model rows displayed all four agent avatars. The QA profile reported Codex signed out and Claude Code unavailable, so those avatars had warning marks and were disabled. Clicking Codex left the saved providers selected.
 
+The seeded browser tour also ran at 1440 × 900 and 900 × 700. Desktop and daemon regression tests cover a failed Create after reopening the chat and the saved order taking effect only when a prior agent needs replacing.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)

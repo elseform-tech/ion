@@ -222,10 +222,17 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
     .refine((d) => (d.harness === null) === (d.nativeId === null), {
       message: "A session has both its agent and its id, or neither (forgotten)",
     }),
-  /** Your answer to an ion's suggestion: taken (keep), not now, or not now and fewer like this (mute). */
+  /** Your answer to an ion’s suggestion, or a confirmed action that failed. */
   "suggestion.answered": z
-    .object({ suggestionId: z.string(), keep: z.boolean(), mute: z.literal(true).optional() })
-    .refine((d) => !(d.keep && d.mute), { message: "A suggestion you took isn't muted" }),
+    .object({
+      suggestionId: z.string(),
+      keep: z.boolean(),
+      mute: z.literal(true).optional(),
+      failed: z.literal(true).optional(),
+    })
+    .refine((d) => !(d.keep && (d.mute || d.failed)) && !(d.mute && d.failed), {
+      message: "Conflicting suggestion outcomes",
+    }),
   /** You renamed the chat. */
   "chat.renamed": z.object({ title: z.string().min(1) }),
   /** "Don't remember" (off) or "Remember" (on) in the chat's menu: off, it gets no memory and writes none. */
