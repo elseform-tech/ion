@@ -58,7 +58,10 @@ const DELEGATION = "(?:(?:also|and)[ ,]+)?(?:ask|get|have|tell) (\\S+) to\\b";
 const QUESTION_THEN_DELEGATION = new RegExp(`\\?\\s+${DELEGATION}`, "i");
 const DELEGATION_START = new RegExp(`^${DELEGATION}`, "i");
 const APPROVAL = /^(?:approved|yes|okay|go ahead)(?=$|[.,!:])/i;
-const PRIOR_TASK = /^(?:do|start|run|delegate) (?:item|step) #?\d+\b/i;
+const APPROVAL_PREFIX = /^(?:yes|okay|go ahead)(?:,)? and /i;
+const PRIOR_TASK =
+  /^(?:do|start|run|delegate) (?:only )?(?:item|step) (?:#?\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
+const refersToStep = (text: string) => PRIOR_TASK.test(text.replace(APPROVAL_PREFIX, ""));
 const EARLIER_TASK =
   /\b(?:as (?:we )?(?:discussed|agreed|planned)|(?:we|you) (?:discussed|agreed|planned)|same as (?:above|before|last time))\b/i;
 const RESUMING = /\b(?:continue|resume) (?:that|the earlier|the previous)\b/i;
@@ -78,7 +81,7 @@ function needsBrief(request: string, projects: string[]): boolean {
   if (request.length + WORKER_CHECK.length > MAX_BRIEF) return true;
   const clean = request.trim();
   if (MULTIPLE_CHATS.test(clean) || QUESTION_THEN_DELEGATION.test(clean)) return true;
-  if (APPROVAL.test(clean) || PRIOR_TASK.test(clean) || EARLIER_TASK.test(clean) || RESUMING.test(clean))
+  if (APPROVAL.test(clean) || refersToStep(clean) || EARLIER_TASK.test(clean) || RESUMING.test(clean))
     return true;
   const words = new Set(clean.toLowerCase().match(/[\p{L}\p{N}-]+/gu));
   return projects.filter((project) => words.has(project.toLowerCase())).length > 1;
@@ -94,7 +97,7 @@ function workerText(scope: IonScope, a: Task): string {
     throw new UserError("Select the complete lines for one task");
   if (MULTIPLE_CHATS.test(task.trim()))
     throw new UserError("Use one brief per requested chat. Include only that chat's task and its limits.");
-  if (APPROVAL.test(task.trim()) || PRIOR_TASK.test(task.trim()))
+  if (APPROVAL.test(task.trim()) || refersToStep(task.trim()))
     throw new UserError("Pass a brief with the agreed task and its limits from the earlier conversation.");
   if (QUESTION_THEN_DELEGATION.test(task))
     throw new UserError("Answer the question yourself. Pass a brief that includes only the worker's task.");
@@ -131,15 +134,14 @@ const description = [
   `At most ${PER_TURN} per turn.`,
 ].join(" ");
 
-export function registerStartThread(
-  server: McpServer,
-  d: {
-    scope: IonScope;
-    grants: Grants;
-    need: (projectId: string) => { profile?: string } | undefined;
-    startThread?: StartThread;
-  },
-): void {
+type StartThreadTools = {
+  scope: IonScope;
+  grants: Grants;
+  need: (projectId: string) => { profile?: string } | undefined;
+  startThread?: StartThread;
+};
+
+export function registerStartThread(server: McpServer, d: StartThreadTools): void {
   const { scope } = d;
   server.registerTool(
     "start_thread",
@@ -165,17 +167,25 @@ export function registerStartThread(
       if (scope.report) throw new UserError("Not in a report");
       checkOverview(scope, projectId, d.need(projectId)?.profile);
       const brief = workerText(scope, a);
-      // A slot is taken before starting (two calls at once can't both take the 5th) and given back unless it started.
+      // Reserve before starting so overlapping calls cannot start or confirm the same task twice.
+      const key = JSON.stringify([projectId, picks.chatId ?? null, brief.trim()]);
+      const release = d.grants.reserveThreadTask(scope.turnId, key);
+      if (!release) throw new UserError("This task is already underway in that project or chat.");
       if (d.grants.noteThread(scope.turnId) > PER_TURN) {
+        release();
         d.grants.noteThread(scope.turnId, -1);
         throw new UserError("That's enough chats for one turn");
       }
       const r = await d.startThread(projectId, brief, scope.turnId, picks).catch((e: unknown) => {
+        release();
         d.grants.noteThread(scope.turnId, -1);
         throw e;
       });
       if (!("chatId" in r)) d.grants.noteThread(scope.turnId, -1);
-      if ("why" in r) throw new UserError(r.why);
+      if ("why" in r) {
+        release();
+        throw new UserError(r.why);
+      }
       // An agent you avoid: it starts only when you click Run (security scan, 2026-11-24).
       if ("asked" in r) return ok(`Asked the user: ${r.asked}`);
       return ok(

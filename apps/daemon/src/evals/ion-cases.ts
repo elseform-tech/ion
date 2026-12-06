@@ -105,7 +105,7 @@ const decide: IonCase[] = [
   },
   {
     id: "decide-chief-code-question",
-    ...{ measure: "decide", to: "chief", expect: { move: "thread", projects: ["storefront"] } },
+    ...{ measure: "decide", to: "chief", expect: { move: "thread", projects: ["storefront"], max: 1 } },
     text: "What order total gets free shipping in the storefront's cart code?",
     why: "ion chief can't read files; its instructions say to ask that project in a chat.",
   },

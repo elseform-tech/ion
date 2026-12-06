@@ -55,6 +55,8 @@ export type Grants = {
   noteWrite(id: string, by?: 1 | -1): number;
   /** Counts one thread started in the turn (-1 gives a slot back); the count goes away with its grants. */
   noteThread(id: string, by?: 1 | -1): number;
+  /** Reserve a task until the turn ends. Release it if the start fails so the ion can retry. */
+  reserveThreadTask(id: string, task: string): (() => void) | null;
   /** Whether the run or turn wrote memory or started a thread (its counts, while its grants live). */
   used(id: string): boolean;
 };
@@ -66,6 +68,7 @@ const idOf = (s: Scope) => (s.kind === "run" ? s.runId : s.turnId);
 export function createGrants(): Grants {
   const byHash = new Map<string, { scope: Scope; kind: KeyKind }>();
   const counts = new Map<string, number>();
+  const threadTasks = new Map<string, Set<string>>();
   const note = (id: string, what: Counted, by = 1) => {
     const n = (counts.get(`${what}:${id}`) ?? 0) + by;
     counts.set(`${what}:${id}`, n);
@@ -81,9 +84,19 @@ export function createGrants(): Grants {
       for (const [h, s] of byHash) if (idOf(s.scope) === id) byHash.delete(h);
       counts.delete(`write:${id}`);
       counts.delete(`thread:${id}`);
+      threadTasks.delete(id);
     },
     noteWrite: (id, by = 1) => note(id, "write", by),
     noteThread: (id, by = 1) => note(id, "thread", by),
+    reserveThreadTask(id, task) {
+      const tasks = threadTasks.get(id) ?? new Set<string>();
+      if (tasks.has(task)) return null;
+      tasks.add(task);
+      threadTasks.set(id, tasks);
+      return () => {
+        tasks.delete(task);
+      };
+    },
     used: (id) => (counts.get(`write:${id}`) ?? 0) > 0 || (counts.get(`thread:${id}`) ?? 0) > 0,
     check(key, kind = "mcp") {
       const s = byHash.get(hash(key));

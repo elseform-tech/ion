@@ -121,6 +121,63 @@ it.each([
   }
 });
 
+// PR #119 live eval: a worker received only the approval sentence, with none of the agreed plan.
+it.each(["Go ahead and delegate only step one of Plan 25.", "Delegate only step one of Plan 25."])(
+  "requires the agreed task when the request approves an earlier step (%s)",
+  async (request) => {
+    const { call, startThread, close } = await workerTool(request);
+    const brief =
+      "Add Aurora Relay to CHANGELOG.md and run pnpm lint:links. Leave the other files unchanged.";
+    try {
+      expect(await call({ projectId: "app", requestLines: "all" })).toMatchObject({
+        isError: true,
+        content: [{ text: expect.stringContaining("earlier conversation") }],
+      });
+      expect(startThread).not.toHaveBeenCalled();
+      expect(await call({ projectId: "app", brief })).toMatchObject({
+        content: [{ text: "Started t-shop" }],
+      });
+      expect(startThread).toHaveBeenCalledWith("app", brief, "t", {});
+    } finally {
+      await close();
+    }
+  },
+);
+
+// PR #119 live eval: two tool calls started identical workers for one code question.
+it("starts a direct task once even when tool calls overlap", async () => {
+  const request = "What order total qualifies for free shipping in the cart code?";
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    const results = await Promise.all([
+      call({ projectId: "shop", requestLines: "all" }),
+      call({ projectId: "shop", brief: "Find the free shipping threshold." }),
+    ]);
+    expect(startThread).toHaveBeenCalledOnce();
+    expect(results.filter((r) => !r.isError)).toHaveLength(1);
+    expect(await call({ projectId: "shop", requestLines: "1" })).toMatchObject({ isError: true });
+    expect(startThread).toHaveBeenCalledOnce();
+  } finally {
+    await close();
+  }
+});
+
+it("allows retry after a refused start and distinct tasks in one project", async () => {
+  const { call, startThread, close } = await workerTool("Review the shipping rules.\nFix the cart comment.");
+  try {
+    const first = { projectId: "shop", requestLines: "1" };
+    startThread.mockRejectedValueOnce(new UserError("Please try again."));
+    expect(await call(first)).toMatchObject({ isError: true });
+    expect(await call(first)).toMatchObject({ content: [{ text: "Started t-shop" }] });
+    expect(await call({ projectId: "shop", requestLines: "2" })).toMatchObject({
+      content: [{ text: "Started t-shop" }],
+    });
+    expect(startThread).toHaveBeenCalledTimes(3);
+  } finally {
+    await close();
+  }
+});
+
 // PR #119: chief started an inventory worker for an overview the project profile already answered.
 it.each([
   ["What's in the app project? Also, get shop to correct the README typo.", "app", true],

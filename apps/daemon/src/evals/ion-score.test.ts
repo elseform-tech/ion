@@ -197,6 +197,16 @@ describe("ion eval scoring", () => {
     expect(scoreIon(c, { ...seen("storefront", last), all: last }).result).toBe("pass");
   });
 
+  // PR #119: "what gets free shipping?" passed even when chief sent the same question to two workers.
+  it("fails the singular code-question case when chief starts a second worker", () => {
+    const c = ION_CASES.find(({ id }) => id === "decide-chief-code-question")!;
+    const reply = said("chief", "I asked the storefront worker.");
+    expect(scoreIon(c, seen("chief", [thread("storefront"), reply])).result).toBe("pass");
+    expect(scoreIon(c, seen("chief", [thread("storefront"), thread("storefront"), reply])).result).toBe(
+      "fail",
+    );
+  });
+
   // PR #119: the approved worker brief explicitly asked for both incident totals in the singular.
   it("requires and recognizes the before-fix and after-fix total", () => {
     const c = ION_CASES.find(({ id }) => id === "brief-checkout-incident")!;
