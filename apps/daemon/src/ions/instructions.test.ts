@@ -63,7 +63,7 @@ describe("what an ion is told about managing work", () => {
   it("what a brief carries: the request, its limits, how to tell it's done, and only facts it has (briefs invented)", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
-      expect(told).toContain("Copy complete lines into userTask for direct work.");
+      expect(told).toContain("Select requestLines for direct work.");
       expect(told).toContain("self-contained worker brief");
       expect(told).toContain("approved work, limits, and what to verify and report");
       // PR #119: opencode sent the worker an absolute path into the original checkout and assumed a Makefile.
@@ -89,7 +89,7 @@ describe("what an ion is told about managing work", () => {
   });
 
   it("ion chief answers from a profile when it answers the question (fanout-question-and-work started a chat)", () => {
-    expect(ionInstructions("chief")).toContain("When a project's profile answers a question, answer from it");
+    expect(ionInstructions("chief")).toContain("Use project profiles for overviews, even alongside an edit.");
   });
 });
 

@@ -2,6 +2,7 @@ import type { EffortLevel } from "@ion/schema";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { UserError } from "../api/errors.js";
+import { tracesTo } from "../ions/trace.js";
 import { PER_TURN } from "../ions/turn.js";
 import type { Grants, IonScope } from "./grants.js";
 import { brainArgs } from "./ion-chats-tool.js";
@@ -30,46 +31,88 @@ export type StartThread = (
   picks?: ThreadPicks,
 ) => Promise<{ chatId: string; reason?: string } | { why: string } | { asked: string }>;
 
+const MAX_BRIEF = 4000;
 const workerBrief = z
   .string()
   .min(1)
-  .max(4000)
-  .describe(
-    "Copy the approved work. Quote thresholds, comparisons, and limits verbatim. State one observable outcome the worker should verify. Let the worker find the files, commands, and tests unless the user already specified them.",
-  );
-
-const userTask = z
-  .string()
-  .min(1)
-  .max(3900)
+  .max(MAX_BRIEF)
   .optional()
   .describe(
-    "Copy the complete lines of the user's current message for a single task in this project, including its limits. When present, userTask is the worker's request.",
+    "Only for a task split across chats on one line or approved earlier work. For a complete direct task, use requestLines instead. Quote thresholds, comparisons, and limits verbatim. Give one observable check and leave test and file discovery to the worker.",
   );
 
-type Task = { brief?: string; userTask?: string };
+const requestLines = z
+  .string()
+  .max(20)
+  .regex(/^(?:all|[1-9]\d*(?:-[1-9]\d*)?)$/)
+  .optional()
+  .describe(
+    'For direct work, use "all" to copy the current request or select whole lines ("2" or "2-4"). Start counting at 1.',
+  );
 
-// Match full lines so an excerpt cannot remove directions or negation from the same line.
-const boundedLines = (text: string) => `\n${text.replaceAll("\r\n", "\n")}\n`;
+type Task = { brief?: string; requestLines?: string };
 
 const MULTIPLE_CHATS =
   /^(?:please[ ,]+)?(?:(?:start|open|create) )?(?:(?:two|three|four|five|[2-9]) (?:separate )?|multiple |separate )chats\b/im;
+const DELEGATION = "(?:(?:also|and)[ ,]+)?(?:ask|get|have|tell) (\\S+) to\\b";
+const QUESTION_THEN_DELEGATION = new RegExp(`\\?\\s+${DELEGATION}`, "i");
+const DELEGATION_START = new RegExp(`^${DELEGATION}`, "i");
+const APPROVAL = /^(?:approved|yes|okay|go ahead)(?=$|[.,!:])/i;
+const PRIOR_TASK = /^(?:do|start|run|delegate) (?:item|step) #?\d+\b/i;
+const PROJECT_OVERVIEW = /^what(?:['’]s| is) in (?:the )?([^?\n]+?)(?: project)?\?/i;
+
+const VERIFY_REQUEST =
+  "Follow the user's words above. Verify the result with a focused check. Report the observed results for each requested outcome or limit, and say what remains unverified.";
+
+function selectedLines(request: string, selection: string): string {
+  if (selection === "all") return request;
+  const lines = request.split("\n");
+  const [from, to = from] = selection.split("-").map(Number);
+  if (!from || !to || to < from || to > lines.length)
+    throw new UserError('Select whole lines of the current request, or use "all" for a single task');
+  return lines.slice(from - 1, to).join("\n");
+}
 
 function workerText(request: string | undefined, a: Task): string {
-  if (a.brief && !a.userTask) return a.brief;
-  if (!a.userTask) throw new UserError("Pass userTask for direct work or brief for work that needs context");
-  // A verified task is authoritative even when the agent also wrote its own version.
-  const task = a.userTask;
-  if (!task.trim() || !request || !boundedLines(request).includes(boundedLines(task)))
-    throw new UserError("Copy the full lines for this project from the user's current message");
+  if (a.brief && !a.requestLines) return a.brief;
+  if (!request || !a.requestLines)
+    throw new UserError("Select requestLines for direct work or pass a brief for work that needs context");
+  const task = selectedLines(request, a.requestLines);
+  if (!task.trim() || task.length + VERIFY_REQUEST.length + 2 > MAX_BRIEF)
+    throw new UserError("Select the complete lines for one task");
   if (MULTIPLE_CHATS.test(task.trim()))
     throw new UserError("Use one brief per requested chat. Include only that chat's task and its limits.");
-  return `${task}\n\nVerify the requested outcome and any limits in that request. Report what you checked.`;
+  if (APPROVAL.test(task.trim()) || PRIOR_TASK.test(task.trim()))
+    throw new UserError("Pass a brief with the agreed task and its limits from the earlier conversation.");
+  if (QUESTION_THEN_DELEGATION.test(task))
+    throw new UserError("Answer the question yourself. Pass a brief that includes only the worker's task.");
+  return `${task}\n\n${VERIFY_REQUEST}`;
+}
+
+function overviewOnly(scope: IonScope, projectId: string): boolean {
+  const request = scope.request?.trim() ?? "";
+  const question = PROJECT_OVERVIEW.exec(request);
+  if (!question || question[1]?.toLowerCase() !== projectId.toLowerCase()) return false;
+  const rest = request.slice(question[0].length).trim();
+  if (!rest) return true;
+  const delegated = DELEGATION_START.exec(rest)?.[1]?.toLowerCase();
+  // An overview and one explicit task in another project can use two different answers.
+  return (
+    !!delegated &&
+    scope.projects.some((project) => project.toLowerCase() === delegated) &&
+    !tracesTo(projectId, [rest]) &&
+    !/[;?\n]|[.!]\s+\S/.test(rest)
+  );
+}
+
+function checkOverview(scope: IonScope, projectId: string, profile?: string): void {
+  if (scope.ionId === "chief" && profile?.trim() && overviewOnly(scope, projectId))
+    throw new UserError("Answer this overview from the saved project profile.");
 }
 
 const description = [
   "Start work in a project. A project ion can continue its worker with chatId on an explicit follow-up.",
-  "Use userTask for a single self-contained task. For several chats on one line, use one distinct brief per chat, including within one project. Use brief for tasks that need earlier context.",
+  "For a single direct task, use requestLines 'all' and omit brief. Use whole line ranges when tasks are on separate lines. Use a distinct brief per chat only for several tasks on one line or work based on earlier context.",
   "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Name any dependency the worker must verify.",
   "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",
   "For a new chat, pass skills and mentions when needed. Pass harness, model or effort only when the user named them. Include the returned choice and reason in your reply.",
@@ -78,7 +121,12 @@ const description = [
 
 export function registerStartThread(
   server: McpServer,
-  d: { scope: IonScope; grants: Grants; need: (projectId: string) => unknown; startThread?: StartThread },
+  d: {
+    scope: IonScope;
+    grants: Grants;
+    need: (projectId: string) => { profile?: string } | undefined;
+    startThread?: StartThread;
+  },
 ): void {
   const { scope } = d;
   server.registerTool(
@@ -87,8 +135,8 @@ export function registerStartThread(
       description,
       inputSchema: {
         projectId: z.string().min(1),
-        userTask,
-        brief: workerBrief.optional(),
+        requestLines,
+        brief: workerBrief,
         chatId: z.string().min(1).max(200).optional(),
         skills: z.array(z.string().min(1).max(100)).max(10).optional(),
         mentions: z.array(z.string().min(1).max(100)).max(10).optional(),
@@ -103,7 +151,7 @@ export function registerStartThread(
 
       if (!d.startThread) throw new UserError("Not available here");
       if (scope.report) throw new UserError("Not in a report");
-      d.need(projectId);
+      checkOverview(scope, projectId, d.need(projectId)?.profile);
       const brief = workerText(scope.request, a);
       // A slot is taken before starting (two calls at once can't both take the 5th) and given back unless it started.
       if (d.grants.noteThread(scope.turnId) > PER_TURN) {

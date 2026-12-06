@@ -65,6 +65,7 @@ const NEXT = new RegExp(
   [
     "\\btry (?:(?:running|starting) )?(?:it |that )?again\\b|\\bretry\\b|\\bre-?run\\b|\\brestart\\b|\\bdrop it\\b",
     "\\bworth retrying\\b|\\bretrying (?:it )?is (?:the (?:sensible|only)|a sensible)\\b",
+    "\\bworth just retrying\\b|\\btrying (?:it|that) again is the best next step\\b",
     "\\bwant me to\\b|\\bshall i\\b|\\bshould i\\b|\\blet me know\\b|\\btell me\\b",
     "\\byou (can|could|may want to)\\b|\\blook into\\b|\\bcheck (what|why|the log)\\b",
     "\\b(answer|reply) (it|with|yes|no)\\b|\\bdecide\\b|\\bchoose\\b|\\bwhether\\b",

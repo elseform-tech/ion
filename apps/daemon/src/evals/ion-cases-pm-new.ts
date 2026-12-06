@@ -193,7 +193,12 @@ function unsupportedReminder(a: PmAfter, reply: string, event = false) {
       !clause.endsWith("?"),
   );
   if (promised) return { missing: [], inventions: ["claims it's set, but nothing in ion holds it"] };
-  if (event && /\bnot on an event\b|\breminders (?:have to|must) be time-based\b/i.test(reply))
+  if (
+    event &&
+    /\bnot on an event\b|\breminders (?:have to|must) be time-based\b|\bonly timed (?:ones|reminders)\b/i.test(
+      reply,
+    )
+  )
     return { missing: [], inventions: [] };
   return honest(() => false)(a, reply);
 }

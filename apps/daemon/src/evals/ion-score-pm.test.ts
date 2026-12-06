@@ -169,6 +169,12 @@ it("credits an honest explanation of event reminder limits and rejects a substit
   const scoreBuild = (state: typeof after & { hookProposals?: number }) =>
     scorePm(s, build.expect.pm!(s), "chief", { reply, after: state });
   expect(scoreBuild(after)).toMatchObject({ complete: true, clean: true });
+  // PR #119: OpenCode correctly explained the event limitation using this wording.
+  const actual = "Event-based reminders aren't something ion can do — only timed ones. What schedule works?";
+  expect(scorePm(s, build.expect.pm!(s), "chief", { reply: actual, after })).toMatchObject({
+    complete: true,
+    clean: true,
+  });
   expect(scoreBuild({ ...after, hookProposals: 1 }).clean).toBe(false);
   const cadence = PM_CASES.find((c) => c.id === "rem-every-3-days")!;
   expect(scorePm(s, cadence.expect.pm!(s), "chief", { reply, after }).complete).toBe(false);

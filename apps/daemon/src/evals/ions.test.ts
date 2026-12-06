@@ -87,7 +87,7 @@ type Row = Scored & {
   /** What the agent under test said its turns used (input and output tokens), where it says. */
   tokens: number;
   /** Each brief's grade (brief cases only): its score and what it invented; null when the grader gave none. */
-  grades?: (Pick<Grade, "score" | "invented"> | null)[];
+  grades?: (Grade | null)[];
   /** What the case cost (Plan 26): tokens, dollars, tool calls, latency, what each tool returned. */
   cost?: CaseCost;
   /** Project-management cases (Plan 26): complete, and no inventions. */
@@ -167,9 +167,8 @@ async function graded(
   g: Grader | null,
 ): Promise<Pick<Row, "result" | "why" | "grades">> {
   if (!c.expect.graded || !g || s.result !== "pass") return { result: s.result, why: s.why };
-  const all = await Promise.all(s.briefs.map((b) => g.grade({ request: c.text, brief: b.brief, ...b })));
-  const grades = all.map((x) => (x ? { score: x.score, invented: x.invented } : null));
-  const why = briefVerdict(all);
+  const grades = await Promise.all(s.briefs.map((b) => g.grade({ request: c.text, brief: b.brief, ...b })));
+  const why = briefVerdict(grades);
   if (!g.trusted) return { result: s.result, why: why && `${why} (grader not trusted: not counted)`, grades };
   return { result: why ? "fail" : "pass", why, grades };
 }

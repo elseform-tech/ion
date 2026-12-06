@@ -863,9 +863,12 @@ describe("ion tools", () => {
     expect(tool?.inputSchema.properties?.brief).toMatchObject({
       description: expect.stringContaining("Quote thresholds, comparisons, and limits verbatim"),
     });
+
     // A worker can check the intended outcome without the ion inventing a test command.
     expect(tool?.inputSchema.properties?.brief).toMatchObject({
-      description: expect.stringContaining("State one observable outcome the worker should verify"),
+      description: expect.stringContaining(
+        "Give one observable check and leave test and file discovery to the worker",
+      ),
     });
     // The full live suite started the API work but dropped the separately requested docs deliverable.
     expect(tool?.description).toContain("Start each project authorized to begin now");

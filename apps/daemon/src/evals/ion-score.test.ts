@@ -443,6 +443,9 @@ describe("ion eval scoring", () => {
       "Try running it again.",
       "Retrying it is the sensible next step.",
       "It's worth retrying it.",
+      // PR #119: OpenCode recommended a retry using these phrasings in full orchestration runs.
+      "Trying it again is the best next step. If it crashes the same way, check the harness.",
+      "It's worth just retrying. If it crashes again, look at the harness itself.",
       "You can drop it if you don't need it.",
     ]) {
       const line = said("docs", `The search index rebuild failed. ${next}`);

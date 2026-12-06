@@ -38,6 +38,8 @@ The targeted opencode replay passed all 18 routing, brief, and continuity trials
 
 A separate mixed-cadence review found that an unsupported invoice interval could still block a valid daily reminder. In three fresh live trials, OpenCode saved only the requested daily 09:00 reminder and asked how to handle the unsupported invoice cadence. The report verified the saved schedules using `opencode-go/deepseek-v4.1-flash` with synthetic tasks. Unit tests cover a shared clause, compact AM/PM, weekdays, and rejection of the wrong clock time or recurrence.
 
+The worker tool now copies the user’s selected lines from the current message. Three live OpenCode webhook trials preserved the five-attempt limit and the 1/2/4/8-second waits. In the first live checkout-approval trial, only the Storefront worker started. Its message carried the mixed-quantity cart scope, unchanged tax and refund code, unchanged single-discount totals, both verification commands, and before-and-after totals. A numbered-list follow-up separately started the one requested worker. Tests also cover a mixed project overview and edit, where the profile supplies the overview and only the edit can start a worker. The line-selection snapshot passed 21 of 21 targeted OpenCode trials with no provider fallback, attempted writes, or outside tools. The calibrated grader found no invented facts in any of the nine graded briefs. On a follow-up snapshot with the project-profile check, each of the three mixed-request replays started only the Storefront worker. The signed-in model was `opencode-go/deepseek-v4.1-flash` in both runs.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)

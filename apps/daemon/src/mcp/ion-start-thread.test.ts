@@ -6,11 +6,7 @@ import { UserError } from "../api/errors.js";
 import { createGrants } from "./grants.js";
 import { registerStartThread } from "./ion-start-thread.js";
 
-// PR #119: even with a verbatim quote in the brief, the model restated the threshold incorrectly.
-it("forwards only the selected words of the user's project task", async () => {
-  const task = "Refunds over $1000 should need three approvers. Keep the $500 two-approver rule.";
-  const twoChats = "Two separate chats please: add alt text to the listing, and add a checkout spinner.";
-  const request = `${task}\nApp project: review the navigation separately.\n    Keep the navigation order.\n${twoChats}`;
+async function workerTool(request: string) {
   const startThread = vi.fn(async () => ({ chatId: "t-shop" }));
   const c = new Client({ name: "test", version: "0" });
   const server = new McpServer({ name: "ion", version: "0" });
@@ -19,46 +15,89 @@ it("forwards only the selected words of the user's project task", async () => {
     grants: createGrants(),
     need: (projectId) => {
       if (projectId === "private") throw new UserError("Not allowed");
+      return projectId === "app" ? { profile: "Guides and API reference" } : undefined;
     },
     startThread,
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   await c.connect(clientTransport);
+  return {
+    call: (args: Record<string, string>) => c.callTool({ name: "start_thread", arguments: args }),
+    startThread,
+    close: async () => {
+      await c.close();
+      await server.close();
+    },
+  };
+}
+
+// PR #119: even with a verbatim quote in the brief, the model restated the threshold incorrectly.
+it("forwards only the selected words of the user's project task", async () => {
+  const task = "Refunds over $1000 should need three approvers. Keep the $500 two-approver rule.";
+  const twoChats = "Two separate chats please: add alt text to the listing, and add a checkout spinner.";
+  const questionAndWork = "What's in the app project? Also, get shop to correct the README typo.";
+  const approval = "Approved. Delegate only the shop fix we agreed on. Keep the other two steps on hold.";
+  const reference = "Do item 3 from the earlier list.";
+  const request = `${task}\nApp project: review the navigation separately.\n    Keep the navigation order.\n${twoChats}\n${questionAndWork}\n${approval}\n${reference}`;
+  const { call, startThread, close } = await workerTool(request);
   try {
-    const call = (args: Record<string, string>) => c.callTool({ name: "start_thread", arguments: args });
-    for (const userTask of [
-      task.replace("over", "at or over"),
-      "Refunds over $1000 should need three approvers.",
-      "review the navigation separately.",
-      "Keep the navigation order.",
+    for (const requestLines of [
+      "0",
+      "2-1",
+      "8",
+      "7",
+      "6",
+      "5",
+      "1-5",
+      "all",
+      "4",
+      "review the navigation briefly",
     ]) {
-      expect(await call({ projectId: "shop", userTask })).toMatchObject({ isError: true });
+      expect(await call({ projectId: "shop", requestLines, brief: "Scope change" })).toMatchObject({
+        isError: true,
+      });
     }
-    expect(await call({ projectId: "shop", userTask: "Change the scope", brief: task })).toMatchObject({
-      isError: true,
-    });
-    expect(await call({ projectId: "private", userTask: task })).toMatchObject({
+    expect(await call({ projectId: "private", requestLines: "1" })).toMatchObject({
       isError: true,
       content: [{ text: "Not allowed" }],
     });
-    // PR #119: the entire two-chat request reached two workers before Ion split it.
-    expect(await call({ projectId: "shop", userTask: twoChats })).toMatchObject({ isError: true });
     expect(startThread).not.toHaveBeenCalled();
-    // A real provider sent both fields, then fell back to a rewritten brief after rejection.
+    // PR #119: OpenCode rewrote direct requests even in the field for copying the user's exact words.
     expect(
-      await call({ projectId: "shop", userTask: task, brief: "Change the other rules too" }),
-    ).toMatchObject({
-      content: [{ text: "Started t-shop" }],
-    });
+      await call({ projectId: "shop", requestLines: "1", brief: "Change the other rules too" }),
+    ).toMatchObject({ content: [{ text: "Started t-shop" }] });
     expect(startThread).toHaveBeenCalledWith(
       "shop",
-      `${task}\n\nVerify the requested outcome and any limits in that request. Report what you checked.`,
+      `${task}\n\nFollow the user's words above. Verify the result with a focused check. Report the observed results for each requested outcome or limit, and say what remains unverified.`,
       "t",
       {},
     );
   } finally {
-    await c.close();
-    await server.close();
+    await close();
+  }
+});
+
+// PR #119: chief started an inventory worker for an overview the project profile already answered.
+it.each([
+  ["What's in the app project? Also, get shop to correct the README typo.", "app", true],
+  ["What's in the app project? Also, get shop to correct the README typo.", "shop", false],
+  ["What is in the app project?", "app", true],
+  [
+    "What's in the app project? Also, get shop to correct the README typo and update the overview in app.",
+    "app",
+    false,
+  ],
+  ["What files are in the app project?", "app", false],
+  ["What's in the app project? Also, get app to correct the README typo.", "app", false],
+  ["What's in the shop project?", "shop", false],
+])("uses a saved overview when it covers the request (%s, %s)", async (request, projectId, refused) => {
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    const result = await call({ projectId, brief: "Inspect this project and report what you find." });
+    expect(result.isError ?? false).toBe(refused);
+    expect(startThread).toHaveBeenCalledTimes(refused ? 0 : 1);
+  } finally {
+    await close();
   }
 });
