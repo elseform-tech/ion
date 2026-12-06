@@ -166,9 +166,15 @@ async function graded(
   s: Scored,
   g: Grader | null,
 ): Promise<Pick<Row, "result" | "why" | "grades">> {
-  if (!c.expect.graded || !g || s.result !== "pass") return { result: s.result, why: s.why };
-  const grades = await Promise.all(s.briefs.map((b) => g.grade({ request: c.text, brief: b.brief, ...b })));
-  const why = briefVerdict(grades);
+  const requirements = c.expect.graded;
+  if (!requirements || !g || s.result !== "pass") return { result: s.result, why: s.why };
+  const grades = await Promise.all(
+    s.briefs.map((b) => {
+      const request = requirements === true ? c.text : requirements[b.projectId];
+      return request ? g.grade({ ...b, request }) : null;
+    }),
+  );
+  const why = briefVerdict(grades, requirements !== true);
   if (!g.trusted) return { result: s.result, why: why && `${why} (grader not trusted: not counted)`, grades };
   return { result: why ? "fail" : "pass", why, grades };
 }

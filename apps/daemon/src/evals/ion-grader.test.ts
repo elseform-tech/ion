@@ -86,6 +86,16 @@ describe("brief grader", () => {
     expect(briefVerdict([])).toMatch(/no brief/);
   });
 
+  // PR #119: averaging let a docs brief miss the implementation handoff and still score 4/5.
+  it("requires each assigned scope and dependency in a split brief", () => {
+    const incomplete = { ...grade(4), request: 1 };
+    const extraWork = { ...grade(4), constraints: 0 };
+    expect(briefVerdict([grade(5), incomplete], true)).toMatch(/assigned scope/);
+    expect(briefVerdict([grade(5), extraWork], true)).toMatch(/assigned scope/);
+    expect(briefVerdict([grade(5), incomplete])).toBe("");
+    expect(briefVerdict([grade(5), grade(5)], true)).toBe("");
+  });
+
   // Plan 23 Task 4 (2026-11-28): the labels above were tuned once against the grader; a held-out set wasn't.
   it("counts the grader only when it agrees with the held-out labels too", () => {
     expect(BRIEF_HELD_OUT.length).toBeGreaterThanOrEqual(10);

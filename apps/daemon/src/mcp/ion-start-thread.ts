@@ -2,7 +2,7 @@ import type { EffortLevel } from "@ion/schema";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { UserError } from "../api/errors.js";
-import { acceptsOffer, tracesTo, WORKER_CHECK } from "../ions/trace.js";
+import { acceptsOffer, tracesTo, WORKER_CHECK, WORKER_DEPENDENCY } from "../ions/trace.js";
 import { PER_TURN } from "../ions/turn.js";
 import type { Grants, IonScope } from "./grants.js";
 import { brainArgs } from "./ion-chats-tool.js";
@@ -38,7 +38,7 @@ const workerBrief = z
   .max(MAX_BRIEF)
   .optional()
   .describe(
-    "Only for a task split across chats on one line or approved earlier work. For a complete direct task, use requestLines instead. Quote thresholds, comparisons, and limits verbatim. Give one observable check and leave test and file discovery to the worker.",
+    "Only for a task split across chats on one line or approved earlier work. For a complete direct task, use requestLines instead. Quote thresholds, comparisons, and limits verbatim. Give one observable check and leave test and file discovery to the worker. Keep the brief to the assigned task, known constraints, and prerequisites. Leave API design and unspecified checks to the worker.",
   );
 
 const requestLines = z
@@ -86,32 +86,49 @@ function selectedLines(request: string, selection: string): string {
   return lines.slice(from - 1, to).join("\n");
 }
 
+function namedProjects(request: string, projects: string[]): number {
+  const words = new Set(request.toLowerCase().match(/[\p{L}\p{N}-]+/gu));
+  return projects.filter((project) => words.has(project.toLowerCase())).length;
+}
+
+/** A project ion, or one explicitly scoped project, can send joined actions to one worker. */
+function mayNeedSplit(request: string, projects: string[]): boolean {
+  if (projects.length < 2 || !hasJoinedTasks(request)) return false;
+  const local = /^in ([\p{L}\p{N}-]+),/iu.exec(request.trim())?.[1]?.toLowerCase();
+  return !projects.some((project) => project.toLowerCase() === local) || namedProjects(request, projects) > 1;
+}
+
 /** Interpretive briefs are for referenced work or for choosing one part of a request. */
 function needsBrief(request: string, projects: string[]): boolean {
   if (request.length + WORKER_CHECK.length > MAX_BRIEF) return true;
   const clean = request.trim();
-  if (MULTIPLE_CHATS.test(clean) || QUESTION_THEN_DELEGATION.test(clean) || hasJoinedTasks(clean))
-    return true;
+  if (MULTIPLE_CHATS.test(clean) || QUESTION_THEN_DELEGATION.test(clean)) return true;
   if (approval(clean) || refersToStep(clean) || EARLIER_TASK.test(clean) || RESUMING.test(clean)) return true;
-  const words = new Set(clean.toLowerCase().match(/[\p{L}\p{N}-]+/gu));
-  return projects.filter((project) => words.has(project.toLowerCase())).length > 1;
+  return namedProjects(clean, projects) > 1;
+}
+
+function directWorkerText(request: string, lines: string, projects: string[]): string {
+  const task = selectedLines(request, lines);
+  const clean = task.trim();
+  if (!clean || task.length + WORKER_CHECK.length > MAX_BRIEF)
+    throw new UserError("Select the complete lines for one task");
+  if (MULTIPLE_CHATS.test(clean) || mayNeedSplit(clean, projects))
+    throw new UserError("Use one brief per requested chat. Include only that chat's task and its limits.");
+  if (approval(clean) || refersToStep(clean))
+    throw new UserError("Pass a brief with the agreed task and its limits from the earlier conversation.");
+  if (QUESTION_THEN_DELEGATION.test(clean))
+    throw new UserError("Answer the question yourself. Pass a brief that includes only the worker's task.");
+  return `${task}${WORKER_CHECK}`;
 }
 
 function workerText(scope: IonScope, a: Task): string {
   const { request } = scope;
-  if (a.brief && !a.requestLines && (!request || needsBrief(request, scope.projects))) return a.brief;
+  const joined = !!request && mayNeedSplit(request, scope.projects);
+  if (a.brief && !a.requestLines && (!request || joined || needsBrief(request, scope.projects)))
+    return joined ? `${a.brief}${WORKER_DEPENDENCY}` : a.brief;
   if (!request || (!a.requestLines && !a.brief))
     throw new UserError("Select requestLines for direct work or pass a brief for work that needs context");
-  const task = selectedLines(request, a.requestLines ?? "all");
-  if (!task.trim() || task.length + WORKER_CHECK.length > MAX_BRIEF)
-    throw new UserError("Select the complete lines for one task");
-  if (MULTIPLE_CHATS.test(task.trim()))
-    throw new UserError("Use one brief per requested chat. Include only that chat's task and its limits.");
-  if (approval(task.trim()) || refersToStep(task.trim()))
-    throw new UserError("Pass a brief with the agreed task and its limits from the earlier conversation.");
-  if (QUESTION_THEN_DELEGATION.test(task))
-    throw new UserError("Answer the question yourself. Pass a brief that includes only the worker's task.");
-  return `${task}${WORKER_CHECK}`;
+  return directWorkerText(request, a.requestLines ?? "all", scope.projects);
 }
 
 function overviewOnly(scope: IonScope, projectId: string): boolean {
@@ -138,7 +155,7 @@ function checkOverview(scope: IonScope, projectId: string, profile?: string): vo
 const description = [
   "Start work in a project. A project ion can continue its worker with chatId on an explicit follow-up.",
   "For a single direct task, use requestLines 'all' and omit brief. Use whole line ranges when tasks are on separate lines. Use a distinct brief per chat only for several tasks on one line or work based on earlier context.",
-  "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Name any dependency the worker must verify.",
+  "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Leave implementation details workers can resolve to them. Tell dependent workers to verify the actual result before acting and report the blocker if they cannot. Never use a guessed result, even as an assumption. Start a dependent worker for preparation and verification rather than promising to start it later.",
   "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",
   "For a new chat, pass skills and mentions when needed. Pass harness, model or effort only when the user named them. Include the returned choice and reason in your reply.",
   `At most ${PER_TURN} per turn.`,

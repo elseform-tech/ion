@@ -860,18 +860,18 @@ describe("ion tools", () => {
   it("tells the ion to keep the user's exact limits in the worker brief", async () => {
     const c = await chief();
     const tool = (await c.listTools()).tools.find((item) => item.name === "start_thread");
-    expect(tool?.inputSchema.properties?.brief).toMatchObject({
-      description: expect.stringContaining("Quote thresholds, comparisons, and limits verbatim"),
-    });
-
+    const brief = tool?.inputSchema.properties?.brief as { description?: string } | undefined;
+    expect(brief?.description).toContain("Quote thresholds, comparisons, and limits verbatim");
     // A worker can check the intended outcome without the ion inventing a test command.
-    expect(tool?.inputSchema.properties?.brief).toMatchObject({
-      description: expect.stringContaining(
-        "Give one observable check and leave test and file discovery to the worker",
-      ),
-    });
-    // The full live suite started the API work but dropped the separately requested docs deliverable.
-    expect(tool?.description).toContain("Start each project authorized to begin now");
+    expect(brief?.description).toContain(
+      "Give one observable check and leave test and file discovery to the worker",
+    );
+    const description = tool?.description;
+    expect(description).toContain("Start each project authorized to begin now");
+    // PR #119: chief either asked the user to design a routine endpoint or gave docs a made-up contract.
+    expect(description).toContain("Leave implementation details workers can resolve to them");
+    expect(description).toContain("Tell dependent workers to verify the actual result before acting");
+    expect(description).toContain("report the blocker if they cannot");
     await c.close();
   });
 

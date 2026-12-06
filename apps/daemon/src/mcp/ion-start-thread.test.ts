@@ -3,15 +3,22 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { expect, it, vi } from "vitest";
 import { UserError } from "../api/errors.js";
+import { handoffText } from "../ions/trace.js";
 import { createGrants } from "./grants.js";
-import { registerStartThread } from "./ion-start-thread.js";
+import { registerStartThread, type StartThread } from "./ion-start-thread.js";
 
-async function workerTool(request: string) {
-  const startThread = vi.fn(async () => ({ chatId: "t-shop" }));
+async function workerTool(request: string, projects = ["shop", "app"]) {
+  const startThread = vi.fn<StartThread>(async () => ({ chatId: "t-shop" }));
   const c = new Client({ name: "test", version: "0" });
   const server = new McpServer({ name: "ion", version: "0" });
   registerStartThread(server, {
-    scope: { kind: "ion", ionId: "chief", projects: ["shop", "app"], turnId: "t", request },
+    scope: {
+      kind: "ion",
+      ionId: projects.length === 1 ? projects[0]! : "chief",
+      projects,
+      turnId: "t",
+      request,
+    },
     grants: createGrants(),
     need: (projectId) => {
       if (projectId === "private") throw new UserError("Not allowed");
@@ -101,6 +108,28 @@ it("copies a complete request even when the ion tries to supply a rewritten brie
   }
 });
 
+// PR #119: joined actions for one project still belong in one verbatim worker request.
+it.each([
+  {
+    projects: ["app"],
+    request: "Update the API reference and add an example snippet. Keep all other files unchanged.",
+  },
+  {
+    projects: ["shop", "app"],
+    request: "In app, update the API reference and add an example snippet. Keep all other files unchanged.",
+  },
+])("copies joined actions for a single project from $request", async ({ request, projects }) => {
+  const { call, startThread, close } = await workerTool(request, projects);
+  try {
+    expect(await call({ projectId: "app", requestLines: "all" })).toMatchObject({
+      content: [{ text: "Started t-shop" }],
+    });
+    expect(startThread).toHaveBeenCalledWith("app", expect.stringContaining(`${request}\n\n`), "t", {});
+  } finally {
+    await close();
+  }
+});
+
 // Preserve the model's scoped brief when the request actually needs a split or earlier details.
 it.each([
   "Two separate chats please: update the changelog and fix the typo.",
@@ -115,7 +144,9 @@ it.each([
     expect(await call({ projectId: "app", brief })).toMatchObject({
       content: [{ text: "Started t-shop" }],
     });
-    expect(startThread).toHaveBeenCalledWith("app", brief, "t", {});
+    expect(
+      startThread.mock.calls.map(([project, task, turn, picks]) => [project, handoffText(task), turn, picks]),
+    ).toEqual([["app", brief, "t", {}]]);
   } finally {
     await close();
   }
@@ -166,11 +197,16 @@ it("preserves separate briefs when the request describes each project", async ()
   const api = "Add the requested partial-refund endpoint and verify its response.";
   const docs = "Document the partial-refund endpoint in the API reference using its verified behavior.";
   try {
+    expect(await call({ projectId: "shop", requestLines: "all" })).toMatchObject({ isError: true });
+    expect(startThread).not.toHaveBeenCalled();
     await call({ projectId: "shop", brief: api });
     await call({ projectId: "app", brief: docs });
+    // PR #119: the downstream worker must verify the implemented result before any dependent edit.
+    const check =
+      "\n\nVerify any upstream result before making changes that depend on it. If you cannot verify it, report the blocker and hold those changes.";
     expect(startThread.mock.calls).toEqual([
-      ["shop", api, "t", {}],
-      ["app", docs, "t", {}],
+      ["shop", api + check, "t", {}],
+      ["app", docs + check, "t", {}],
     ]);
   } finally {
     await close();

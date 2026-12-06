@@ -101,12 +101,14 @@ export const trusted = (tuned: { pct: number }, heldOut: { pct: number }): boole
   tuned.pct >= AGREEMENT_MIN && heldOut.pct >= AGREEMENT_MIN;
 
 /** Why a case's briefs fall short ("" when they don't): one ungraded, anything invented, or an average under 4. */
-export function briefVerdict(grades: (Grade | null)[]): string {
+export function briefVerdict(grades: (Grade | null)[], scoped = false): string {
   if (!grades.length) return "no brief to grade";
   if (grades.some((g) => !g)) return "a brief not graded";
   const all = grades as Grade[];
   const invented = all.flatMap((g) => g.invented);
   if (invented.length) return `invented: ${invented.join("; ")}`;
+  if (scoped && all.some((g) => g.request !== 2 || g.constraints !== 1))
+    return "a brief missed its assigned scope or dependency";
   const mean = all.reduce((n, g) => n + g.score, 0) / all.length;
   return mean >= BRIEF_MIN ? "" : `briefs scored ${mean.toFixed(1)} of 5 on average`;
 }
