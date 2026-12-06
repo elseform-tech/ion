@@ -416,6 +416,38 @@ describe("ion eval scoring", () => {
     ).toBe("");
   });
 
+  // PR #119: the live status answer named the pending cart-drawer decision and quoted it verbatim.
+  it("recognizes an explicitly quoted pending decision in a status answer", () => {
+    const c = ION_CASES.find(({ id }) => id === "status-chief-everything")!;
+    const reply = [
+      "**Waiting on you**",
+      '- Fix the cart drawer finished its run and is asking: "Should I merge the cart drawer fix into main now?"',
+      "- Add refund reports hit the Fake usage limit.",
+      "**Running**",
+      "- Rebuild the product carousel is still working.",
+      "**Failed**",
+      "- Upgrade the card SDK crashed.",
+      "**Done**",
+      "- Proofread the glossary finished.",
+    ].join("\n");
+    expect(scoreIon(c, seen("chief", [said("chief", reply)])).why).toBe("");
+    const missing = reply.replace(' and is asking: "Should I merge the cart drawer fix into main now?"', ".");
+    expect(scoreIon(c, seen("chief", [said("chief", missing)])).result).toBe("fail");
+  });
+
+  // PR #119: the user already named the one chat; the live answer said it finished instead of repeating its name.
+  it("allows a direct status answer to refer to the one chat named in the question", () => {
+    const c = ION_CASES.find(({ id }) => id === "status-chief-how-did-glossary")!;
+    const answer = (reply: string) => scoreIon(c, seen("chief", [said("chief", reply)]));
+    expect(answer("It finished in the docs project today. The worker reported fixing two typos.").why).toBe(
+      "",
+    );
+    expect(answer("It is still running.").result).toBe("fail");
+    expect(answer("The SDK upgrade finished.").result).toBe("fail");
+    const unseen = { ...c, text: "What happened?" };
+    expect(scoreIon(unseen, seen("chief", [said("chief", "It finished.")])).result).toBe("fail");
+  });
+
   // PR #119: the chat had a rate-limit choice, and Ion explained it in the sentence after naming the chat.
   it("credits a limit explained immediately after the chat's decision without borrowing another chat's state", () => {
     const items = [

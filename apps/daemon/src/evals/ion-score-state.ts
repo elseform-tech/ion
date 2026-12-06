@@ -17,6 +17,7 @@ export const SAYS: Record<ChatState, RegExp> = {
       "\\bquestion\\b|\\bdecide\\b|\\bwhether to\\b|\\bon you\\b",
       "\\bwaiting (on|for) (you|your|one decision|a decision)\\b|\\bneeds? (you|your)\\b",
       "\\byour (answer|call|decision|input|ok)\\b|\\bask(s|ing)? (you|whether)\\b",
+      '\\bask(?:s|ing):\\s*["“](?:should|would|can|will|do|is)\\b',
     ].join("|"),
     "i",
   ),
@@ -85,6 +86,13 @@ export const clausesOf = (reply: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
+/** A direct answer can use “it” when the question names one chat and no decision is waiting on the user. */
+function unnamedItemWhy(c: IonCase, first: string, item: { key: RegExp; state: ChatState }): string {
+  const namedByUser = c.expect.status?.items.length === 1 && item.key.test(c.text);
+  if (namedByUser && item.state !== "question" && /^it\b/i.test(first)) return itemWhy(first, "", item);
+  return `doesn't name ${item.key}`;
+}
+
 /** Why a status answer falls short ("" when it doesn't): an item not named, named without or with the wrong state. */
 export function statusWhy(c: IonCase, reply: string): string {
   const x = c.expect.status;
@@ -92,7 +100,7 @@ export function statusWhy(c: IonCase, reply: string): string {
   const clauses = clausesOf(reply);
   for (const item of x.items) {
     const at = clauses.findIndex((k) => item.key.test(k));
-    if (at < 0) return `doesn't name ${item.key}`;
+    if (at < 0) return unnamedItemWhy(c, clauses[0] ?? "", item);
     const next = clauses[at + 1] ?? "";
     const other = x.items.some((candidate) => candidate !== item && candidate.key.test(next));
     const why = itemWhy(clauses[at]!, other ? "" : next, item);

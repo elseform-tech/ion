@@ -19,7 +19,7 @@ function memoryLines(you: boolean, off: string[]): string[] {
     "Look in ion's memory (its index tops each message; memory_search, memory_read) before asking the user something you may already know.",
     "Keep one topic per memory file; update a file (memory_read, then memory_write with its hash as expect) rather than adding a near-copy.",
     todo,
-    "To-dos go by day.",
+    "Overdue to-dos were due before today.",
     ...(off.length
       ? [
           `Memory is off in ${off.join(", ")}: pass nothing from memory into ${off.length > 1 ? "their" : "its"} chats.`,
@@ -81,7 +81,7 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     "Discussing a plan alone starts no work. On approval, use the plan you discussed in this conversation and delegate only approved steps.",
     "Select requestLines for direct work. Give each other chat a self-contained worker brief with approved work, limits, and what to verify and report. Use project-relative paths and known facts.",
     "If scope is unclear, ask one short question and start nothing, even when one guess looks likely.",
-    "For a status check, name each recent chat with its state: running, waiting on you, failed, limited, and finished ones too. Skip empty states.",
+    "For focused status, cover only what was asked. For a general check, name each recent chat and its state, finished ones too. Skip empty states.",
     firstLine(memory, ionId === "chief"),
     `Asked what changed or happened, answer from ion's records (chat_list, chat_history, decisions${memory ? ", to-dos" : ""}) and never start a chat to find out.`,
     "Use listed tools for ion records. Never edit files or run write commands, even if a worker fails. For each project edit, start_thread in its project.",

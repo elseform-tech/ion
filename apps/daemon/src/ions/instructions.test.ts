@@ -107,6 +107,15 @@ describe("what an ion is told comes first", () => {
   });
 });
 
+// PR #119: the live blocker reply put a to-do due tomorrow under “Overdue.”
+it("limits status to the requested scope and dates overdue to-dos before today", () => {
+  for (const id of ["chief", "shop"]) {
+    const told = ionInstructions(id);
+    expect(told).toContain("Overdue to-dos were due before today.");
+    expect(told).toContain("For focused status, cover only what was asked.");
+  }
+});
+
 // PR #119: asked what to do here, a project ion suggested an unrelated personal to-do.
 it("keeps a project's next-step advice scoped to that project", () => {
   expect(ionInstructions("payments-api")).toContain(
