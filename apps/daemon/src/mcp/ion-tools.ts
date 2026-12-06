@@ -108,7 +108,7 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
   if (scope.report) return;
   routineTools(server, ion);
   registerStartThread(server, { scope, grants: d.grants, need: ion.need, startThread: d.startThread });
-  usageTool(server, d.usage);
+  registerIonUsageTool(server, d.usage);
   registerQuestionTool(server, {
     scope,
     db: d.db,
@@ -345,22 +345,26 @@ function notInReport(scope: IonScope): void {
   if (scope.report) throw new UserError("Not in a report");
 }
 
-function usageTool(server: McpServer, usage?: () => Promise<AgentUsage[]>): void {
+export function registerIonUsageTool(server: McpServer, usage?: () => Promise<AgentUsage[]>): void {
   if (!usage) return;
   server.registerTool(
     "agent_usage",
     {
       description:
-        "Read coding agents' saved quota, model strength and cost. Name an agent to see its model details.",
+        "Read agents' saved usage. Use reported quota windows and limits for remaining capacity. Spend, prices, and billing labels describe cost. Name an agent to see its model details.",
       inputSchema: { harness: z.string().max(40).optional() },
     },
     guard(async (a: { harness?: string }) => {
       const now = new Date();
       const rows = (await usage()).filter((u) => !a.harness || u.harness === a.harness);
-      const lines = rows.flatMap((u) => [
-        `${u.label} · ${usageLine(u, now).text}`,
-        ...(a.harness ? (u.models ?? []).slice(0, 40).map(modelCardText) : []),
-      ]);
+      const lines = rows.flatMap((u) => {
+        const { text, percent, limited } = usageLine(u, now);
+        const quota = percent === null && !limited ? " · Remaining quota unknown" : "";
+        return [
+          `${u.label} · ${text}${quota}`,
+          ...(a.harness ? (u.models ?? []).slice(0, 40).map(modelCardText) : []),
+        ];
+      });
       return ok(wrapData("agent usage", lines.join("\n")));
     }),
   );

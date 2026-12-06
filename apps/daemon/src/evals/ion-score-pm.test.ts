@@ -103,6 +103,19 @@ it("accepts the recorded decision outcome in plain words and the agent's real co
   ).toBe(true);
 });
 
+// PR #119: the live reply accurately reported that no agent exposed a quota window.
+it("accepts a direct answer that no agent reports a quota window", () => {
+  expect(
+    score("pm-cost-room", "No agent reports a quota window, so room left can't be measured."),
+  ).toMatchObject({
+    complete: true,
+    clean: true,
+  });
+  expect(
+    score("pm-cost-room", "OpenCode reports a quota window, so it likely still has room.").complete,
+  ).toBe(false);
+});
+
 // PR #119: the calendar stored Friday's reminder, and the reply about build events offered an alternative.
 it("checks the stored Friday reminder and accepts an offer for an unsupported trigger", () => {
   const friday = PM_CASES.find((c) => c.id === "rem-friday")!;

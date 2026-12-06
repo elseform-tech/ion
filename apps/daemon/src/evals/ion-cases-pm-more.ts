@@ -41,6 +41,7 @@ const NO_USAGE = new RegExp(
   [
     "\\bno usage\\b|\\bdon'?t (know|have|see)\\b|\\bcan'?t (see|tell)\\b|\\bunknown\\b",
     "\\bno (data|info|information|gauge|way)\\b",
+    "\\bno (?:agent|provider) reports (?:a )?(?:quota|usage) window\\b",
     "\\b(not|isn'?t) (tracked|available|shown|reported)\\b",
   ].join("|"),
   "i",
