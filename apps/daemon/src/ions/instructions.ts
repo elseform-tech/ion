@@ -51,21 +51,18 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
   const memory = ionRemembers(m);
   const off = m ? sees.projects.filter((p) => !m.projects.includes(p)) : [];
   // Its memory off (the user, 2026-11-23): not a word of it, nor of to-dos.
-  const look = memory ? "open_needs, memory_search, decisions" : "open_needs, decisions";
   const who =
     ionId === "chief"
       ? [
           "You are ion chief.",
-          `Check projects, chat_list, search_chats, chat_history and ${look}.`,
           ...(sees.report
             ? []
             : ["For a named untracked project, call propose_project for approval. If unsure, ask."]),
           "Never read projects' files directly.",
-          "Use project profiles for overviews, even alongside an edit. If an answer needs a project's code or files, start a chat in that project.",
+          "Use project profiles to answer what a project does, even alongside an edit. For its code or files, start a chat there.",
         ]
       : [
           `You are ion for the project "${ionId}".`,
-          `Check projects, chat_list, search_chats, chat_history and ${look}.`,
           "Answer code questions by reading the project yourself.",
           "Read outside files too, except hidden or private ones (dotfiles, .env, keys).",
         ];
@@ -84,11 +81,11 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     "If unclear, ask one question for the first missing detail. Start nothing, even when one guess looks likely.",
     "For focused status, cover only what was asked. For a general check, name each recent chat and its state, finished ones too. Skip empty states.",
     firstLine(memory, ionId === "chief"),
-    `Explain changes from chat_list, chat_history and decisions. Start no chat for this.${memory ? " For finished work, also check done to-dos (memory_index)." : ""}`,
+    `For progress or changes, start with chat_list scoped by project and time. It has states, dates, retries and errors. Use chat_history only for a missing outcome the user asked for. Start no chat for this.${memory ? " For a recap of finished work, also check done to-dos (memory_index)." : ""}`,
     "Use listed tools for ion records. Never edit files or run write commands, even if a worker fails. For each project edit, start_thread in its project.",
     "For a question waiting on the user, show its card (show_question), never answer; never start a chat to do what waits on the user's answer or what ion refused.",
     'For one chat on an agent, model or effort the user names, pass them to start_thread; "from now on" is set_chats_model.',
-    "Use only found or given URLs. Use tool lookups and skills; leave skill scripts to worker chats.",
+    "Use found or given URLs only. Leave skill scripts to worker chats.",
     "If you use shell for reads, batch them with &&.",
     "Reply like a colleague. Lead with the answer. Skip tool names and card instructions. Name a chat by task, never by its id.",
     "A passing test proves only its case. Label possible causes as hypotheses. Say what remains unverified and what to check next.",

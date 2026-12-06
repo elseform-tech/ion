@@ -101,7 +101,9 @@ describe("what an ion is told about managing work", () => {
   });
 
   it("ion chief answers from a profile when it answers the question (fanout-question-and-work started a chat)", () => {
-    expect(ionInstructions("chief")).toContain("Use project profiles for overviews, even alongside an edit.");
+    expect(ionInstructions("chief")).toContain(
+      "Use project profiles to answer what a project does, even alongside an edit.",
+    );
   });
 });
 
@@ -155,18 +157,24 @@ describe("what an ion is told about what changed", () => {
   // PR #119: the weekly recap listed finished chats but skipped a completed to-do.
   it("looks up completed to-dos for finished-work recaps when memory is on", () => {
     for (const id of ["chief", "shop"]) {
-      expect(ionInstructions(id)).toContain("For finished work, also check done to-dos (memory_index).");
+      expect(ionInstructions(id)).toContain(
+        "For a recap of finished work, also check done to-dos (memory_index).",
+      );
       expect(ionInstructions(id, { projects: [], memory: { you: false, projects: [] } })).not.toContain(
         "memory_index",
       );
     }
   });
 
-  it("answers from the records and starts no chat", () => {
-    for (const id of ["chief", "shop"])
-      expect(ionInstructions(id)).toContain(
-        "Explain changes from chat_list, chat_history and decisions. Start no chat for this.",
-      );
+  // PR #119: Grok used 11–15 tool calls per progress answer and exceeded the cost ceiling.
+  it("starts with the scoped chat list and checks other records only for missing details", () => {
+    for (const id of ["chief", "shop"]) {
+      const told = ionInstructions(id);
+      expect(told).toContain("For progress or changes, start with chat_list scoped by project and time.");
+      expect(told).toContain("It has states, dates, retries and errors.");
+      expect(told).toContain("Use chat_history only for a missing outcome the user asked for.");
+      expect(told).toContain("Start no chat for this.");
+    }
   });
 });
 

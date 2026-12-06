@@ -42,6 +42,10 @@ The worker tool now copies the user’s selected lines from the current message.
 
 I sent a plain sign-off to chief and to Birch Ledger in the native 900 × 700 window. Both displayed “Anytime.” in the usual chat bubble. The saved events link each reply to the user message and show no provider turn. Three live OpenCode follow-ups also closed quietly after the agent answered an open-items question.
 
+## Progress questions
+
+The progress instructions start from the project's chat list for the requested period. In the live storefront and payments cases, Ion used history when the user asked what changed. It answered status from the list and still showed the pending merge question. Grok Build (`grok-4.7`) passed all three targeted cases with 16 tool calls and $0.0847 per correct answer. The same three cases used 37 calls and $0.1257 before the patch. OpenCode (`opencode-go/deepseek-v4.1-flash`) passed all 18 targeted trials, including the weekly recap and the project profile with an edit. These runs used synthetic project records. The existing chat layout and question card match the Design Lab.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)

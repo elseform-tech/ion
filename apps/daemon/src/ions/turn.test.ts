@@ -588,7 +588,7 @@ describe("an ion's turn", () => {
   it("ion chief asks the project when an answer needs its code; a project's ion reads it", () => {
     const chief = ionInstructions("chief");
     expect(chief).toContain("Never read projects' files directly.");
-    expect(chief).toMatch(/needs a project's code[^.]*start a chat in that project/);
+    expect(chief).toMatch(/what a project does[^.]*\. For its code or files, start a chat there\./);
     expect(ionInstructions("storefront")).toContain("Answer code questions by reading the project yourself.");
   });
 
