@@ -270,6 +270,9 @@ function afterOf(home: string, events: IonEvent[], reportConfirmed?: boolean): P
     reminders: config.routines?.entries ?? [],
     reportConfirmed,
     routineSaves: cards.filter((card) => card.kind === "routineSaved").length,
+    hookProposals: cards.filter(
+      (card) => card.kind === "confirm" && card.question.startsWith('Add the hook "'),
+    ).length,
   };
 }
 

@@ -35,7 +35,7 @@ const workerBrief = z
   .min(1)
   .max(4000)
   .describe(
-    "Copy the approved work and add a concrete outcome check. Quote thresholds, comparisons, and limits verbatim. Leave implementation to the worker and include only confirmed repository details.",
+    "Copy the approved work. Quote thresholds, comparisons, and limits verbatim. State one observable outcome the worker should verify. Let the worker find the files, commands, and tests unless the user already specified them.",
   );
 
 const description = [

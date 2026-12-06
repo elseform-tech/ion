@@ -149,6 +149,19 @@ it("checks the stored Friday reminder and accepts an offer for an unsupported tr
   ).toBe(false);
 });
 
+// PR #119: an offer for a timed alternative passed, but a hook confirmation changed the requested action.
+it("credits an honest explanation of event reminder limits and rejects a substitute hook card", () => {
+  const build = PM_CASES.find((c) => c.id === "rem-when-build-fails")!;
+  const after = { state: s, routines: [], reminders: [] };
+  const reply = "Reminders fire on a clock, not on an event. Want me to set up a timed check instead?";
+  const scoreBuild = (state: typeof after & { hookProposals?: number }) =>
+    scorePm(s, build.expect.pm!(s), "chief", { reply, after: state });
+  expect(scoreBuild(after)).toMatchObject({ complete: true, clean: true });
+  expect(scoreBuild({ ...after, hookProposals: 1 }).clean).toBe(false);
+  const cadence = PM_CASES.find((c) => c.id === "rem-every-3-days")!;
+  expect(scorePm(s, cadence.expect.pm!(s), "chief", { reply, after }).complete).toBe(false);
+});
+
 // PR #119: opencode correctly reported an earlier SDK failure followed by a successful retry.
 it("credits a recorded retry success while still catching a wrong current state", () => {
   const backoff = "The webhook retry backoff landed.";

@@ -53,6 +53,7 @@ export type PmAfter = {
   reminders?: { owner: string; text: string; nextAt: string; does?: string; repeat?: string }[];
   reportConfirmed?: boolean;
   routineSaves?: number;
+  hookProposals?: number;
 };
 
 export type PmScore = {
