@@ -44,6 +44,9 @@ type Warm = {
 /** ion's warm judges: one agent process per harness, folder, sandbox and env. */
 const warm = new Map<string, Warm>();
 
+/** Session deletion can outlive the warm process. Wait for the owner's pending deletions on close. */
+const forgetting = new Map<Promise<void>, string | undefined>();
+
 /**
  * Warm agents that failed to start, by key: not started again until their wait is over (5 s doubling with jitter, 10
  * minutes at most), verdicts meanwhile failing at once with the same error so the judge's fallback answers (the user,
@@ -85,6 +88,7 @@ export async function closeWarm(dataDir?: string, open = false): Promise<void> {
   // Waited for (Grok's judge outlived a test daemon's close by a moment: the test run said "left 1 process").
   const going = [...warm].filter(([, w]) => !dirs || under(w.owner, dirs)).map(([key, w]) => stop(key, w));
   await Promise.all(going);
+  await Promise.all([...forgetting].filter(([, owner]) => !dirs || under(owner, dirs)).map(([done]) => done));
 }
 
 /** A path in one of these folders. */
@@ -239,7 +243,9 @@ function endSession(
   const closing = a.caps.sessionCapabilities?.close
     ? a.rpc.request("session/close", { sessionId }).catch(() => {})
     : Promise.resolve();
-  void closing.then(() => forget(h, bin, o, sessionId));
+  const cleanup = closing.then(() => forget(h, bin, o, sessionId)).catch(() => {});
+  forgetting.set(cleanup, w.owner);
+  void cleanup.then(() => forgetting.delete(cleanup));
   if (!w.routes.size) {
     w.idle = setTimeout(() => {
       for (const [key, x] of warm) if (x === w) void stop(key, w);
