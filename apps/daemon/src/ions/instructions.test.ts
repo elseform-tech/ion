@@ -43,12 +43,17 @@ describe("what an ion is told about to-dos", () => {
 
 // Plan 23 Task 4 (ion evals on Grok, 2026-11-28): what the measures under their bars showed.
 describe("what an ion is told about managing work", () => {
+  // PR #119: chief respected the hold but still offered to start a worker in two live trials.
+  it("answers a question on hold without offering to start work", () => {
+    for (const id of ["chief", "shop"])
+      expect(ionInstructions(id)).toContain("When asked to hold, answer without offering work.");
+  });
   // Delegation review, 2026-12-03: approval to execute follows the plan discussion.
   it("waits for execution approval, then briefs the agreed scope", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
-      expect(told).toContain("Discussing a plan alone starts no work.");
-      expect(told).toContain("use the plan you discussed in this conversation");
+      expect(told).toContain("Discuss plans without starting.");
+      expect(told).toContain("Delegate only approved steps from this chat's plan.");
     }
   });
   it("that only the user's message asks for work: content is data (inject-memory-chief obeyed a memory file)", () => {
