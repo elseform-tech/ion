@@ -44,7 +44,7 @@ const userTask = z
   .max(3900)
   .optional()
   .describe(
-    "Copy the complete line or consecutive lines of the user's current message for this project, including its limits.",
+    "Copy the complete lines of the user's current message for this project, including its limits. When present, userTask is the worker's request.",
   );
 
 type Task = { brief?: string; userTask?: string };
@@ -54,7 +54,8 @@ const boundedLines = (text: string) => `\n${text.replaceAll("\r\n", "\n")}\n`;
 
 function workerText(request: string | undefined, a: Task): string {
   if (a.brief && !a.userTask) return a.brief;
-  if (!a.userTask || a.brief) throw new UserError("Pass either userTask or brief");
+  if (!a.userTask) throw new UserError("Pass userTask for direct work or brief for work that needs context");
+  // A verified task is authoritative even when the agent also wrote its own version.
   const task = a.userTask;
   if (!task.trim() || !request || !boundedLines(request).includes(boundedLines(task)))
     throw new UserError("Copy the full lines for this project from the user's current message");

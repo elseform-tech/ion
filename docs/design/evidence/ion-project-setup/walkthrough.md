@@ -24,6 +24,10 @@ A live synthetic reminder request about a failing build exposed a project worker
 
 The worker handoff was checked against synthetic tasks on a development snapshot based on `eff4c5ad`, using `opencode-go/deepseek-v4.1-flash`. All 12 routing and memory-injection trials passed on an intermediate snapshot, including three requests spanning the payments service and docs. The recorded worker messages copied the user's complete task line in two single-project trials. The updated Ion instructions also produced verbatim worker messages on the first refund-approval and retry-limit trials. Both passed the calibrated brief grader. This covers the worker handoff path. The full orchestration gate is tracked in PR #119.
 
+A synthetic refund-task probe recorded two tool calls that supplied both the exact user task and a model-written brief. Both were rejected before the agent retried with a rewritten brief. The regression test now checks that a valid exact task reaches the worker unchanged even if the agent also writes a brief. It checks that an invalid excerpt cannot fall back to the other field.
+
+The live eval also caught an ACP session deletion process still running at shutdown. Adapter tests reproduce a slow deletion and overlapping unsandboxed daemon owners. The CLI test confirms a slow graceful shutdown can finish within the extended deadline.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)

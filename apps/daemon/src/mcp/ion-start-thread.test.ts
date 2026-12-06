@@ -34,9 +34,7 @@ it("forwards only the selected words of the user's project task", async () => {
     ]) {
       expect(await call({ projectId: "shop", userTask })).toMatchObject({ isError: true });
     }
-    expect(
-      await call({ projectId: "shop", userTask: task, brief: "Include additional behavior" }),
-    ).toMatchObject({
+    expect(await call({ projectId: "shop", userTask: "Change the scope", brief: task })).toMatchObject({
       isError: true,
     });
     expect(await call({ projectId: "private", userTask: task })).toMatchObject({
@@ -44,7 +42,10 @@ it("forwards only the selected words of the user's project task", async () => {
       content: [{ text: "Not allowed" }],
     });
     expect(startThread).not.toHaveBeenCalled();
-    expect(await call({ projectId: "shop", userTask: task })).toMatchObject({
+    // A real provider sent both fields, then fell back to a rewritten brief after rejection.
+    expect(
+      await call({ projectId: "shop", userTask: task, brief: "Change the other rules too" }),
+    ).toMatchObject({
       content: [{ text: "Started t-shop" }],
     });
     expect(startThread).toHaveBeenCalledWith(
