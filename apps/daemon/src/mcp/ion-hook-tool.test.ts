@@ -56,6 +56,17 @@ describe("propose_hook", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 
+  // PR #119 review: direct hook requests with a conversational introduction were rejected.
+  it("offers a confirmation for a direct hook request with an introduction", () => {
+    const confirm = vi.fn();
+    const addHook = vi.fn();
+    const request = "I want you to add a hook that runs say done when a turn ends.";
+    const args = { name: "notes", event: "turn.ended" as const, run: "say done" };
+    expect(proposeHook({ scope: { ...scope, request }, confirm, addHook }, args)).toMatch(/^Asked the user/);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(addHook).not.toHaveBeenCalled();
+  });
+
   it("never in a report, never with nobody to ask", () => {
     const args = { name: "n", event: "tool.after" as const, run: "true" };
     expect(() =>

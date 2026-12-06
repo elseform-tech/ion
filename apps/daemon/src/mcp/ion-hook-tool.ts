@@ -51,8 +51,12 @@ export function proposeHook(o: HookToolOpts, a: Args): string {
   // ponytail: require a direct hook request in the user's own words before showing an executable hook card.
   const asksForHook =
     /^(?:(?:please|(?:could|can|would|will) you(?: please)?) )?(?:add|create|set up|install) (?:a|an|the|my|new) (?:new )?hook\b/i;
+  const introduction = /^i (?:want|need|would like) you to /i;
   const cancelsHook = /\b(?:don['’]t|do not|never) (?:add|create|set up|install) (?:one|(?:[\w-]+ )?hook)\b/i;
-  if (!request.split(/[.!?;\n]/).some((line) => asksForHook.test(line.trim())) || cancelsHook.test(request))
+  if (
+    !request.split(/[.!?;\n]/).some((line) => asksForHook.test(line.trim().replace(introduction, ""))) ||
+    cancelsHook.test(request)
+  )
     throw new UserError("Hooks need a separate request.");
   if (!HOOK_EVENTS.includes(a.event)) throw new UserError(`Pick one of: ${HOOK_EVENTS.join(", ")}`);
   const name = a.name.trim();

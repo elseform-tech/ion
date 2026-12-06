@@ -38,6 +38,26 @@ it("requires the user to request the actual event before saving project work", (
   expect(() => addWorkRoutine(approved, work)).not.toThrow();
 });
 
+// PR #119 review: an accepted offer was lost before the event trigger check.
+it("matches an accepted offer to the requested chat event", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-approval-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [{ id: "shop", path: "/p/shop", starred: false }],
+  });
+  const access = { configFile, owner: "shop", request: "yes" };
+  const work = { name: "Fixture check", when: "on chat-failed", text: "Inspect the fixture rows" };
+  const acceptedOffer = () => "Should I inspect the fixture rows when a chat fails?";
+  expect(() => addWorkRoutine(access, work)).toThrow(/chat fails/i);
+  expect(() => addWorkRoutine({ ...access, acceptedOffer }, { ...work, when: "on chat-finished" })).toThrow(
+    /chat finishes/i,
+  );
+  expect(() => addWorkRoutine({ ...access, acceptedOffer }, work)).not.toThrow();
+  expect(loadUserConfig(configFile).config.projects[0]?.routines?.map((r) => r.when)).toEqual([
+    "on chat-failed",
+  ]);
+});
+
 // PR #119 review: one unsupported interval blocked an unrelated Friday reminder in the same request.
 it("checks mixed reminder requests against their action and timing", () => {
   const configFile = join(mkdtempSync(join(tmpdir(), "ion-mixed-reminders-")), "config.toml");

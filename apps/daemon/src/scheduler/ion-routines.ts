@@ -55,6 +55,7 @@ export type RoutineAccess = {
   projects?: () => string[];
   routineProject?: string;
   request?: string;
+  acceptedOffer?: () => string | undefined;
   hold?: (projectId: string, id: string) => void;
   authorize?: (projectId: string, request: string, brief: string) => string | null;
   created?: (schedule: SavedSchedule) => void;
@@ -260,7 +261,7 @@ const CHAT_EVENTS = {
 };
 
 /** An event-triggered worker needs an explicit chat event and a work request in the same clause. */
-function checkWorkTrigger(when: string, request: string): void {
+function checkWorkTrigger(when: string, request: string, acceptedOffer?: () => string | undefined): void {
   const trigger = routineTriggerOf(when);
   if (!trigger) return;
   // ponytail: explicit English chat-event requests; other wording can use a separate confirmed schedule.
@@ -269,7 +270,9 @@ function checkWorkTrigger(when: string, request: string): void {
     "i",
   );
   const hold = /\b(?:do not|don['’]t|never) (?:run|start|schedule|create) (?:it|this(?: routine)?)\b/i;
-  const approved = !hold.test(request) && request.split(/[.!?;]/).some((part) => workAskedFor(part, event));
+  const approves = (text: string) =>
+    !hold.test(text) && text.split(/[.!?;]/).some((part) => workAskedFor(part, event));
+  const approved = approves(request) || approves(acceptedOffer?.() ?? "");
   if (!approved) {
     const condition = trigger === "failed" ? "a chat fails" : "a chat finishes";
     throw new UserError(
@@ -300,7 +303,7 @@ export function addWorkRoutine(
   const refusal = access.authorize?.(owner, access.request, input.text);
   if (refusal) throw new UserError(refusal);
   const when = workWhen(input.when);
-  checkWorkTrigger(when, access.request);
+  checkWorkTrigger(when, access.request, access.acceptedOffer);
   let scheduled: RoutineEntry | undefined;
   let created = false;
   changeConfig(access.configFile, (config) => {

@@ -14,6 +14,7 @@ import { z } from "zod";
 import { UserError } from "../api/errors.js";
 import { wrapData } from "../context/index.js";
 import { contextOf } from "../ions/route.js";
+import { userSources } from "../ions/trace.js";
 import { cleanProfile, profileOf, rankProjects } from "../ions/profiles.js";
 import { PER_TURN } from "../ions/turn.js";
 import type { Db } from "../store/index.js";
@@ -175,6 +176,8 @@ function routineTools(server: McpServer, ion: Ion): void {
     routineProject: scope.routineProject,
     request: scope.request,
     hold: d.holdRoutine,
+    acceptedOffer: () =>
+      userSources(d.store.read({ chatId: `ion:${scope.ionId}` }), scope.request ?? "", false)[1],
     authorize: (projectId, request, brief) =>
       d.checkRoutineBrief?.(scope.ionId, projectId, request, brief) ?? null,
     created: (schedule) => noteRoutineSaved(d.store, schedule),
