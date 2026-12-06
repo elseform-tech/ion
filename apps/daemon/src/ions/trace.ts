@@ -1,5 +1,13 @@
 import { EV, type IonEvent } from "@ion/schema";
 
+/** Appended to direct worker requests. The project handoff shows the task without this standard instruction. */
+export const WORKER_CHECK =
+  "\n\nFollow the user's words above. Verify the result with a focused check. Report the observed results for each requested outcome or limit, and say what remains unverified.";
+
+export function handoffText(brief: string): string {
+  return (brief.endsWith(WORKER_CHECK) ? brief.slice(0, -WORKER_CHECK.length) : brief).trim();
+}
+
 /** The user's recent messages a brief may trace to. */
 const USER_SAID = 3;
 /** A reply that accepts what the ion offered. */

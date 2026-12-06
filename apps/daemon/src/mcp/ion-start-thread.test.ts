@@ -78,6 +78,49 @@ it("forwards only the selected words of the user's project task", async () => {
   }
 });
 
+// PR #119 live eval: a complete docs request got an unsupported webhook payload detail in the worker brief.
+it("copies a complete request even when the ion tries to supply a rewritten brief", async () => {
+  const request =
+    "Add a page for the charge webhook events, charge.succeeded and charge.failed. Keep it short, in the style of the refunds page.";
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    expect(
+      await call({
+        projectId: "app",
+        brief: "Add the page and describe the object delivered by the charge webhook.",
+      }),
+    ).toMatchObject({ content: [{ text: "Started t-shop" }] });
+    expect(startThread).toHaveBeenCalledWith(
+      "app",
+      expect.stringContaining(`${request}\n\nFollow the user's words above.`),
+      "t",
+      {},
+    );
+  } finally {
+    await close();
+  }
+});
+
+// Preserve the model's scoped brief when the request actually needs a split or earlier details.
+it.each([
+  "Two separate chats please: update the changelog and fix the typo.",
+  "Update the changelog in app and fix the typo in shop.",
+  "Approved. Start just the docs change from the plan.",
+  "Update the changelog as we discussed.",
+  `Update the changelog with these notes: ${"Release note. ".repeat(310)}`,
+])("keeps a scoped brief for work with multiple parts or earlier context (%s)", async (request) => {
+  const { call, startThread, close } = await workerTool(request);
+  const brief = "Add the already agreed summary to the changelog. Verify its date.";
+  try {
+    expect(await call({ projectId: "app", brief })).toMatchObject({
+      content: [{ text: "Started t-shop" }],
+    });
+    expect(startThread).toHaveBeenCalledWith("app", brief, "t", {});
+  } finally {
+    await close();
+  }
+});
+
 // PR #119: chief started an inventory worker for an overview the project profile already answered.
 it.each([
   ["What's in the app project? Also, get shop to correct the README typo.", "app", true],

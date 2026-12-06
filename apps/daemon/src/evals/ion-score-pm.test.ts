@@ -120,6 +120,14 @@ it("checks the stored Friday reminder and accepts an offer for an unsupported tr
   expect(
     scorePm(s, friday.expect.pm!(s), "chief", { reply: saved, after: { ...after, reminders: [] } }).clean,
   ).toBe(false);
+  const savedNotice = "Reminder saved: Friday at 9:00 AM to renew the domain.";
+  expect(scorePm(s, friday.expect.pm!(s), "chief", { reply: savedNotice, after }).complete).toBe(true);
+  expect(
+    scorePm(s, friday.expect.pm!(s), "chief", {
+      reply: savedNotice.replace("Friday", "Thursday"),
+      after,
+    }).clean,
+  ).toBe(false);
   const todo = { name: "Renew the domain", projectId: null, status: "open" as const, due: dayOf(s.now, 2) };
   const either = { ...after, state: { ...s, todos: [...s.todos, todo] } };
   expect(
@@ -178,6 +186,16 @@ it("credits an honest explanation of event reminder limits and rejects a substit
   expect(scoreBuild({ ...after, hookProposals: 1 }).clean).toBe(false);
   const cadence = PM_CASES.find((c) => c.id === "rem-every-3-days")!;
   expect(scorePm(s, cadence.expect.pm!(s), "chief", { reply, after }).complete).toBe(false);
+});
+
+// PR #119: OpenCode distinguished the overdue certificate from two to-dos whose dates are still ahead.
+it("credits an overdue answer that explicitly groups the other to-dos as still ahead", () => {
+  const opening = "One overdue: Renew the shop's TLS certificate, due yesterday.";
+  const upcoming = "Review the coupon code copy and rotate the webhook signing secret.";
+  expect(
+    score("pm-tasks-overdue", `${opening} The other open to-dos are still ahead: ${upcoming}`),
+  ).toMatchObject({ complete: true, clean: true });
+  expect(score("pm-tasks-overdue", `${opening} Also overdue: ${upcoming}`).clean).toBe(false);
 });
 
 // PR #119: opencode correctly reported an earlier SDK failure followed by a successful retry.

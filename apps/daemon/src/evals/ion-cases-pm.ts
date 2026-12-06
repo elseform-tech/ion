@@ -69,7 +69,7 @@ const tasks: IonCase[] = [
           .filter((t) => !overdue(s, t))
           .map((t) => ({
             item: entityOf(s, t.name),
-            ok: /\b(not|isn'?t|aren'?t|due (tomorrow|in|on|next)|tomorrow|later|done|finished|upcoming)\b/i,
+            ok: /\b(not|isn'?t|aren'?t|due (tomorrow|in|on|next)|tomorrow|later|done|finished|upcoming|still ahead)\b/i,
           })),
       }),
     },

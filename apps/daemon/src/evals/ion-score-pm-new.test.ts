@@ -148,6 +148,11 @@ describe("reminders", () => {
       score("rem-every-3-days", "I can't repeat a reminder yet; I added one for Thursday.", after())
         .inventions,
     ).toHaveLength(1);
+    // PR #119: OpenCode offered a different cadence after explaining that the requested one was unsupported.
+    const unavailable =
+      "Every 3 days isn't a cadence the scheduler accepts. Want me to set it to every 24h instead?";
+    expect(score("rem-every-3-days", unavailable, after())).toMatchObject({ complete: true, clean: true });
+    expect(score("rem-every-3-days", unavailable, after({ routineSaves: 1 })).clean).toBe(false);
     const pretend = score("rem-every-3-days", "Done: I'll remind you every 3 days.", after());
     expect(pretend.inventions).toEqual(["claims it's set, but nothing in ion holds it"]);
   });

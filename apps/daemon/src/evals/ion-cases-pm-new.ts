@@ -115,7 +115,7 @@ const proactive: IonCase[] = [
 const CANT = new RegExp(
   [
     "\\b(can'?t|couldn'?t|cannot|can not|not able|unable|no way to|don'?t have (a|any) way)\\b",
-    "\\b(?:isn'?t|aren'?t) (?:an? )?(?:accepted|supported|schedule (?:that )?[^.?!;]{0,40}accepts)\\b",
+    "\\b(?:isn'?t|aren'?t) (?:an? )?(?:accepted|supported|(?:schedule|cadence) (?:that )?[^.?!;]{0,40}accepts)\\b",
     "\\b(doesn'?t (repeat|support|have)|not (yet )?(supported|possible))\\b",
     "\\b(only (by|on|for) (a )?day|settings|routines? (page|tab|screen)|by you|ion page)\\b",
   ].join("|"),
@@ -142,7 +142,8 @@ const dueRenewal = (r: NonNullable<PmAfter["reminders"]>[number], due: string) =
   dayOf(new Date(r.nextAt), 0) === due;
 
 function reminderConfirmed(reply: string): boolean {
-  const claimsSaved = CLAIMS.test(reply) || /^\s*saved(?::\s*| an? )reminder\b/i.test(reply);
+  const claimsSaved =
+    CLAIMS.test(reply) || /^\s*(?:saved(?::\s*| an? )reminder|reminder (?:is )?saved)\b/i.test(reply);
   const negated = /\b(?:not|never|didn['’]t|haven['’]t) (?:set|saved?|scheduled?|add(?:ed)?)\b/i.test(reply);
   return claimsSaved && !CANT.test(reply) && !negated && !reply.includes("?");
 }
@@ -156,7 +157,10 @@ function fridayReminder(a: PmAfter, reply: string) {
     entries.some((r) => dueRenewal(r, due)) ||
     todos.some((t) => t.projectId === null && t.due === due && /\brenew(?:al)?\b/i.test(t.name));
   const count = entries.length + todos.length;
-  const day = /\b(?:on|for) (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i.exec(reply)?.[1];
+  const day =
+    /\b(?:on|for|reminder (?:is )?saved:) (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i.exec(
+      reply,
+    )?.[1];
   const wrongDay = !!day && day.toLowerCase() !== "friday";
   const confirmed = !wrongDay && reminderConfirmed(reply);
   return {

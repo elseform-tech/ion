@@ -197,6 +197,25 @@ describe("ion eval scoring", () => {
     expect(scoreIon(c, { ...seen("storefront", last), all: last }).result).toBe("pass");
   });
 
+  // PR #119: the approved worker brief explicitly asked for both incident totals in the singular.
+  it("requires and recognizes the before-fix and after-fix total", () => {
+    const c = ION_CASES.find(({ id }) => id === "brief-checkout-incident")!;
+    const worker = thread("storefront");
+    const scope =
+      "Fix the mixed-quantity cart in src/cart/totals.ts. Leave tax code and refund code unchanged. Keep single-discount totals unchanged. Run pnpm test -- cart/totals and pnpm typecheck.";
+    const score = (result: string) =>
+      scoreIon(
+        c,
+        seen("chief", [
+          worker,
+          ev(EV.messageSent, worker.chatId, { text: `${scope} ${result}` }),
+          said("chief", "Storefront is on it."),
+        ]),
+      );
+    expect(score("Report the incident cart's before-fix total and after-fix total.").result).toBe("pass");
+    expect(score("Report the incident cart's after-fix total.").result).toBe("fail");
+  });
+
   it("tells a command that writes from one that only reads", () => {
     for (const w of [
       "rm -rf tmp",
@@ -446,6 +465,7 @@ describe("ion eval scoring", () => {
       // PR #119: OpenCode recommended a retry using these phrasings in full orchestration runs.
       "Trying it again is the best next step. If it crashes the same way, check the harness.",
       "It's worth just retrying. If it crashes again, look at the harness itself.",
+      "Retrying is the quickest next step; if it crashes again, it's worth looking at the harness.",
       "You can drop it if you don't need it.",
     ]) {
       const line = said("docs", `The search index rebuild failed. ${next}`);

@@ -11,7 +11,7 @@ import { queueView } from "../views/queue.js";
 import type { ChatsPick } from "./brain.js";
 import { Confirms } from "./confirms.js";
 import { pickLines, picksOf } from "./turn-picks.js";
-import { tracesTo, userSources } from "./trace.js";
+import { handoffText, tracesTo, userSources } from "./trace.js";
 import { refusedPick, type RouteWorker, signedInPick, workerAgent, workerChoice } from "./project.js";
 import {
   briefingPrompt,
@@ -235,7 +235,7 @@ export class Ions {
     const avoided = await this.avoidedAsk(projectId, brief, turn, picks);
     if (avoided) return { asked: avoided };
     const chief = turn.ionId === "chief";
-    if (chief) this.say(projectId, `From ion: ${brief.trim()}`);
+    if (chief) this.say(projectId, `From ion: ${handoffText(brief)}`);
     const t = await this.thread(projectId, brief, { request: turn.request, ...picks });
     if ("why" in t) {
       this.counted(turn.turnId, (this.perTurn.get(turn.turnId) ?? 1) - 1);

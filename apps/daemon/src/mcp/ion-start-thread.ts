@@ -2,7 +2,7 @@ import type { EffortLevel } from "@ion/schema";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { UserError } from "../api/errors.js";
-import { tracesTo } from "../ions/trace.js";
+import { tracesTo, WORKER_CHECK } from "../ions/trace.js";
 import { PER_TURN } from "../ions/turn.js";
 import type { Grants, IonScope } from "./grants.js";
 import { brainArgs } from "./ion-chats-tool.js";
@@ -59,10 +59,10 @@ const QUESTION_THEN_DELEGATION = new RegExp(`\\?\\s+${DELEGATION}`, "i");
 const DELEGATION_START = new RegExp(`^${DELEGATION}`, "i");
 const APPROVAL = /^(?:approved|yes|okay|go ahead)(?=$|[.,!:])/i;
 const PRIOR_TASK = /^(?:do|start|run|delegate) (?:item|step) #?\d+\b/i;
+const EARLIER_TASK =
+  /\b(?:as (?:we )?(?:discussed|agreed|planned)|(?:we|you) (?:discussed|agreed|planned)|same as (?:above|before|last time))\b/i;
+const RESUMING = /\b(?:continue|resume) (?:that|the earlier|the previous)\b/i;
 const PROJECT_OVERVIEW = /^what(?:['’]s| is) in (?:the )?([^?\n]+?)(?: project)?\?/i;
-
-const VERIFY_REQUEST =
-  "Follow the user's words above. Verify the result with a focused check. Report the observed results for each requested outcome or limit, and say what remains unverified.";
 
 function selectedLines(request: string, selection: string): string {
   if (selection === "all") return request;
@@ -73,12 +73,24 @@ function selectedLines(request: string, selection: string): string {
   return lines.slice(from - 1, to).join("\n");
 }
 
-function workerText(request: string | undefined, a: Task): string {
-  if (a.brief && !a.requestLines) return a.brief;
-  if (!request || !a.requestLines)
+/** Interpretive briefs are for referenced work or for choosing one part of a request. */
+function needsBrief(request: string, projects: string[]): boolean {
+  if (request.length + WORKER_CHECK.length > MAX_BRIEF) return true;
+  const clean = request.trim();
+  if (MULTIPLE_CHATS.test(clean) || QUESTION_THEN_DELEGATION.test(clean)) return true;
+  if (APPROVAL.test(clean) || PRIOR_TASK.test(clean) || EARLIER_TASK.test(clean) || RESUMING.test(clean))
+    return true;
+  const words = new Set(clean.toLowerCase().match(/[\p{L}\p{N}-]+/gu));
+  return projects.filter((project) => words.has(project.toLowerCase())).length > 1;
+}
+
+function workerText(scope: IonScope, a: Task): string {
+  const { request } = scope;
+  if (a.brief && !a.requestLines && (!request || needsBrief(request, scope.projects))) return a.brief;
+  if (!request || (!a.requestLines && !a.brief))
     throw new UserError("Select requestLines for direct work or pass a brief for work that needs context");
-  const task = selectedLines(request, a.requestLines);
-  if (!task.trim() || task.length + VERIFY_REQUEST.length + 2 > MAX_BRIEF)
+  const task = selectedLines(request, a.requestLines ?? "all");
+  if (!task.trim() || task.length + WORKER_CHECK.length > MAX_BRIEF)
     throw new UserError("Select the complete lines for one task");
   if (MULTIPLE_CHATS.test(task.trim()))
     throw new UserError("Use one brief per requested chat. Include only that chat's task and its limits.");
@@ -86,7 +98,7 @@ function workerText(request: string | undefined, a: Task): string {
     throw new UserError("Pass a brief with the agreed task and its limits from the earlier conversation.");
   if (QUESTION_THEN_DELEGATION.test(task))
     throw new UserError("Answer the question yourself. Pass a brief that includes only the worker's task.");
-  return `${task}\n\n${VERIFY_REQUEST}`;
+  return `${task}${WORKER_CHECK}`;
 }
 
 function overviewOnly(scope: IonScope, projectId: string): boolean {
@@ -152,7 +164,7 @@ export function registerStartThread(
       if (!d.startThread) throw new UserError("Not available here");
       if (scope.report) throw new UserError("Not in a report");
       checkOverview(scope, projectId, d.need(projectId)?.profile);
-      const brief = workerText(scope.request, a);
+      const brief = workerText(scope, a);
       // A slot is taken before starting (two calls at once can't both take the 5th) and given back unless it started.
       if (d.grants.noteThread(scope.turnId) > PER_TURN) {
         d.grants.noteThread(scope.turnId, -1);
