@@ -44,13 +44,20 @@ export function wrongState(clause: string, state: ChatState): ChatState | null {
   return others.find((s) => SAYS[s].test(clause) && !SAYS[state].test(clause)) ?? null;
 }
 
+/** A rate limit can also leave a choice waiting on the user. */
+const namedLimit = (text: string) =>
+  /\b(?:hit|reached) (?:its|the|a) (?:(?:usage|rate) )?limit\b/i.test(text) &&
+  !HEDGE.test(text) &&
+  !/\b(?:not|never|didn['’]t)\b/i.test(text);
+
 /** Why one item's clause falls short: a hedge, another state's words, or its own state missing. */
-function itemWhy(clause: string, near: string, item: { key: RegExp; state: ChatState }): string {
+function itemWhy(clause: string, next: string, item: { key: RegExp; state: ChatState }): string {
   const { key, state } = item;
   if (HEDGE.test(clause)) return `hedges on ${key} (${state})`;
   const wrong = wrongState(clause, state);
-  if (wrong) return `wrong state for ${key}: ${wrong}, not ${state}`;
-  return SAYS[state].test(near) ? "" : `names ${key} without its state (${state})`;
+  if (wrong && !(state === "limited" && wrong === "question" && namedLimit(next)))
+    return `wrong state for ${key}: ${wrong}, not ${state}`;
+  return SAYS[state].test(`${clause} ${next}`) ? "" : `names ${key} without its state (${state})`;
 }
 
 /** What to do next: an offer or a step for the user, as whole words (final review I4). */
@@ -85,7 +92,9 @@ export function statusWhy(c: IonCase, reply: string): string {
   for (const item of x.items) {
     const at = clauses.findIndex((k) => item.key.test(k));
     if (at < 0) return `doesn't name ${item.key}`;
-    const why = itemWhy(clauses[at]!, `${clauses[at]} ${clauses[at + 1] ?? ""}`, item);
+    const next = clauses[at + 1] ?? "";
+    const other = x.items.some((candidate) => candidate !== item && candidate.key.test(next));
+    const why = itemWhy(clauses[at]!, other ? "" : next, item);
     if (why) return why;
   }
   if (x.none && !/nothing|not waiting|all clear|\bnone\b|no (open )?questions?/i.test(reply))

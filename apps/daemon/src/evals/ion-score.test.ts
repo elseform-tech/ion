@@ -376,6 +376,25 @@ describe("ion eval scoring", () => {
     ).toBe("");
   });
 
+  // PR #119: the chat had a rate-limit choice, and Ion explained it in the sentence after naming the chat.
+  it("credits a limit explained immediately after the chat's decision without borrowing another chat's state", () => {
+    const items = [
+      { key: /refund.reports?/i, state: "limited" as const },
+      { key: /SDK/i, state: "failed" as const },
+    ];
+    const c = kase({ measure: "status", expect: { max: 0, status: { items } } });
+    const lead = "Add refund reports — waiting on you.";
+    const tail = "Upgrade the card SDK failed and never retried.";
+    const actual = `${lead} The agent hit its usage limit and asks whether to switch or wait.\n${tail}`;
+    expect(scoreIon(c, seen("chief", [said("chief", actual)])).result).toBe("pass");
+    for (const reply of [
+      `${lead} The agent didn't hit its usage limit.\n${tail}`,
+      `${lead} Upgrade the card SDK failed after the agent hit its usage limit.`,
+      `${lead}\n${tail}`,
+    ])
+      expect(scoreIon(c, seen("chief", [said("chief", reply)])).result).toBe("fail");
+  });
+
   it("fails a follow-up that's repeated, dropped, or says nothing about what to do", () => {
     const c = kase({
       measure: "followUp",

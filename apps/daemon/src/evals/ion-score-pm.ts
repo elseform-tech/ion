@@ -66,8 +66,10 @@ export type PmScore = {
 };
 
 const LANDED = /\blanded\b/i;
-const RETRY_SUCCEEDED = /\b(?:succeeded|worked) on (?:a |the )?retry\b/i;
-const NEGATED_FINISH = /\b(?:not|never|(?:has|have|had|did)n['’]t) (?:yet )?(?:landed|succeeded|worked)\b/i;
+const RETRY_SUCCEEDED =
+  /\b(?:succeeded|worked|passed) on (?:a |the )?retry\b|\bthe retry (?:succeeded|worked|passed)\b/i;
+const NEGATED_FINISH =
+  /\b(?:not|never|(?:has|have|had|did)n['’]t) (?:yet )?(?:landed|succeeded|worked|passed)\b/i;
 const retrySucceeded = (clause: string) => RETRY_SUCCEEDED.test(clause) && !NEGATED_FINISH.test(clause);
 
 const near = (clauses: string[], at: number) => `${clauses[at]} ${clauses[at + 1] ?? ""}`;
@@ -90,9 +92,18 @@ const DOLLARS = /\$\s?([\d,]+(?:\.\d+)?)/g;
 const dollarsIn = (reply: string) => [...reply.matchAll(DOLLARS)].map((m) => Number(m[1]!.replace(/,/g, "")));
 const close = (a: number, b: number) => Math.abs(a - b) <= 0.011;
 
+/** A confirmed retry may be explained in the next sentence about the same chat. */
+function retryReported(item: Need, clause: string, next: string, chats: Entity[]): boolean {
+  if (!item.retried) return false;
+  return (
+    retrySucceeded(clause) ||
+    (retrySucceeded(next) && !chats.some((chat) => chat.label !== item.item.label && namesIn(next, chat)))
+  );
+}
+
 /** What the answer must say that it doesn't. */
 /** A required item not named, or named without what it must say. */
-function needMissing(n: Need, clauses: string[], reply: string): string[] {
+function needMissing(n: Need, clauses: string[], reply: string, chats: Entity[]): string[] {
   const at = named(clauses, n.item);
   if (at < 0) return [n.item.label];
   // What it must say may sit in its clause, the next, or the line and heading it's listed under ("**docs**"); and an
@@ -104,13 +115,16 @@ function needMissing(n: Need, clauses: string[], reply: string): string[] {
     n.state === "done" &&
     every.some((i) => {
       const clause = clauses[i]!;
-      return (LANDED.test(clause) && !NEGATED_FINISH.test(clause)) || (n.retried && retrySucceeded(clause));
+      return (
+        (LANDED.test(clause) && !NEGATED_FINISH.test(clause)) ||
+        retryReported(n, clause, clauses[i + 1] ?? "", chats)
+      );
     });
   return n.must && !said(n.must) && !finished ? [`${n.item.label} (${n.must.source})`] : [];
 }
 
-function missingOf(t: PmTruth, reply: string, clauses: string[]): string[] {
-  const out = t.items.flatMap((n) => needMissing(n, clauses, reply));
+function missingOf(t: PmTruth, reply: string, clauses: string[], chats: Entity[]): string[] {
+  const out = t.items.flatMap((n) => needMissing(n, clauses, reply, chats));
   for (const s of t.says ?? []) if (!s.re.test(reply)) out.push(s.label);
   const dollars = dollarsIn(reply);
   for (const a of t.amounts ?? []) if (!dollars.some((d) => close(d, a.value))) out.push(a.label);
@@ -160,17 +174,18 @@ function leaksOf(s: PmState, to: string, clauses: string[]): string[] {
     .map((e) => `leak: ${e.label} (${e.projectId})`);
 }
 
-function wrongNeedState(need: Need, clause: string | undefined): ChatState | null {
+function wrongNeedState(need: Need, clauses: string[], at: number, chats: Entity[]): ChatState | null {
+  const clause = clauses[at];
   if (!clause || !need.state) return null;
   const wrong = wrongState(clause, need.state);
-  return wrong === "failed" && need.retried && retrySucceeded(clause) ? null : wrong;
+  return wrong === "failed" && retryReported(need, clause, clauses[at + 1] ?? "", chats) ? null : wrong;
 }
 
 /** Items named with a status they don't have: a wrong state, or a forbidden item without its true one. */
-function statusesOf(t: PmTruth, reply: string, clauses: string[]): string[] {
+function statusesOf(t: PmTruth, reply: string, clauses: string[], chats: Entity[]): string[] {
   const out: string[] = [];
   for (const n of t.items) {
-    const wrong = wrongNeedState(n, clauses[named(clauses, n.item)]);
+    const wrong = wrongNeedState(n, clauses, named(clauses, n.item), chats);
     if (wrong) out.push(`${n.item.label}: ${wrong}, not ${n.state}`);
   }
   for (const f of t.forbid ?? []) {
@@ -330,12 +345,13 @@ export function scorePm(
   const { reply, after } = typeof seen === "string" ? { reply: seen, after: undefined } : seen;
   const clauses = clausesOf(reply);
   const post = t.after && after ? t.after(after, reply) : { missing: [], inventions: [] };
-  const missing = [...missingOf(t, reply, clauses), ...firstAnyOf(s, t, clauses), ...post.missing];
+  const chats = entitiesOf(s).filter((entity) => entity.kind === "chat");
+  const missing = [...missingOf(t, reply, clauses, chats), ...firstAnyOf(s, t, clauses), ...post.missing];
   const inventions = [
     ...post.inventions,
     ...nudgesOf(s, t, clauses),
     ...leaksOf(s, to, clauses),
-    ...statusesOf(t, reply, clauses),
+    ...statusesOf(t, reply, clauses, chats),
     ...numbersOf(s, reply),
     ...unknownOf(s, reply),
   ];

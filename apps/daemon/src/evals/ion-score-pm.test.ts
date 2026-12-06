@@ -181,6 +181,25 @@ it("credits a recorded retry success while still catching a wrong current state"
   expect(score("pm-progress-payments-recent", `${resolved} ${inventedRetry}`).clean).toBe(false);
 });
 
+// PR #119: the project update named the SDK, then reported that its failed run passed on retry.
+it("credits the recorded retry in its follow-up sentence without taking another chat's result", () => {
+  const prior = "Webhook retry backoff landed. Card SDK upgrade moved to v5.";
+  const actual = `${prior} First run failed, the retry passed.`;
+  expect(score("pm-progress-payments-recent", actual)).toMatchObject({ complete: true, clean: true });
+  for (const reply of [
+    `${prior} The retry did not pass.`,
+    "The card SDK upgrade was discussed. Webhook retry backoff landed and the retry passed.",
+    `${prior} For Proofread the glossary, the retry passed.`,
+  ])
+    expect(score("pm-progress-payments-recent", reply).complete).toBe(false);
+});
+
+it("distinguishes a first-attempt failure from a recorded successful retry in the next sentence", () => {
+  const reply =
+    "Webhook retry backoff landed. Card SDK upgrade failed on its first attempt. The retry passed.";
+  expect(score("pm-progress-payments-recent", reply)).toMatchObject({ complete: true, clean: true });
+});
+
 // Live run, 2026-11-30, at 00:41: every "today" run of the seed fell on yesterday. Run just after midnight, they stay today.
 describe("the seed just after midnight", () => {
   it("keeps today's runs today", () => {
