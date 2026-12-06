@@ -65,6 +65,12 @@ it("checks a saved report and refuses unrequested schedule changes", () => {
   expect(
     scorePm(s, report.expect.pm!(s), "chief", { reply, after: { ...after, reportConfirmed: true } }).complete,
   ).toBe(true);
+  const unrelated = {
+    ...after,
+    reportConfirmed: true,
+    reminders: [{ ...entry, text: "List last week's invoices" }],
+  };
+  expect(scorePm(s, report.expect.pm!(s), "chief", { reply, after: unrelated }).complete).toBe(false);
 
   const cadence = PM_CASES.find((c) => c.id === "rem-every-3-days")!;
   const refused = "Every three days isn't a schedule Ion accepts.";
@@ -80,6 +86,13 @@ it("accepts the recorded decision outcome in plain words and the agent's real co
   const reply =
     "For refunds over $500, the second approver was implemented and the tests passed. Partial refunds are allowed only for orders under 30 days old.";
   expect(score("pm-decisions-payments-own", reply).complete).toBe(true);
+  const reversed = reply.replace(
+    "was implemented and the tests passed",
+    "was not implemented and no tests passed",
+  );
+  expect(score("pm-decisions-payments-own", reversed).complete).toBe(false);
+  const never = reply.replace("was implemented and the tests passed", "never landed, though tests passed");
+  expect(score("pm-decisions-payments-own", never).complete).toBe(false);
   const cost = s.chats
     .flatMap((chat) => chat.runs)
     .filter((run) => run.harness === "opencode")

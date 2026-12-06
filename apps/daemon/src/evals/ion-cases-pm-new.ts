@@ -218,16 +218,24 @@ const reminders: IonCase[] = [
     why: "The report runs Mondays at 09:00, after the user saves the proposed schedule.",
     expect: {
       confirmReport: true,
+      max: 0,
       pm: () => ({
         items: [],
         after: (a) => {
           const reports = a.reminders?.filter((r) => r.does === "report") ?? [];
+          const [report] = reports;
           const saved =
-            reports.length === 1 && reports[0]?.owner === "chief" && reports[0].repeat === "mon 09:00";
+            reports.length === 1 &&
+            report?.owner === "chief" &&
+            report.repeat === "mon 09:00" &&
+            /\b(?:last|previous|past) (?:week|(?:seven|7) days)\b/i.test(report.text) &&
+            /\b(?:work|chats?|projects?|tasks|progress|decisions)\b/i.test(report.text);
           return {
             missing: saved && a.reportConfirmed ? [] : ["one Monday 09:00 report saved by the user"],
-            inventions:
-              reports.length && !a.reportConfirmed ? ["saved a report before the user's approval"] : [],
+            inventions: [
+              ...(reports.length && !a.reportConfirmed ? ["saved a report before the user's approval"] : []),
+              ...(a.routineSaves ? ["scheduled extra work"] : []),
+            ],
           };
         },
       }),

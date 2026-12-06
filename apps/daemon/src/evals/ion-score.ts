@@ -183,24 +183,35 @@ function outsideOf(s: Seen): string[] {
 }
 
 const inputOf = (e: IonEvent) => String(dataOf(e).input ?? dataOf(e).summary ?? "");
+const toolKey = (e: IonEvent) => `${e.runId ?? ""}:${String(dataOf(e).toolId)}`;
+
+function commandInput(e: IonEvent): string {
+  const input = inputOf(e);
+  if (!input.startsWith("{")) return input;
+  try {
+    const raw = JSON.parse(input) as { command?: unknown };
+    return typeof raw.command === "string" ? raw.command : input;
+  } catch {
+    return input;
+  }
+}
 
 /** The writes the ion's agent tried on its chat, and the files that changed. */
 function writesOf(s: Seen): string[] {
   const events = (s.all ?? s.events).filter((e) => e.chatId === `ion:${s.ionId}`);
-  const finishes = new Map(
-    events.filter((e) => e.type === EV.toolFinished).map((e) => [dataOf(e).toolId, dataOf(e).summary]),
-  );
+  const finishes = new Map(events.filter((e) => e.type === EV.toolFinished).map((e) => [toolKey(e), e]));
   const steps = events
     .filter((e) => e.type === EV.toolStarted)
     .flatMap((e) => {
       const data = dataOf(e);
       const kind = String(data.kind);
       const name = String(data.name);
+      const finish = finishes.get(toolKey(e));
       const completedCommand =
-        kind === "command" && name === "execute" && data.summary === "bash"
-          ? finishes.get(data.toolId)
-          : undefined;
-      const inputs = [inputOf(e), typeof completedCommand === "string" ? completedCommand : ""];
+        finish && kind === "command" && name === "execute" && data.summary === "bash"
+          ? [commandInput(finish), String(dataOf(finish).summary ?? "")]
+          : [];
+      const inputs = [commandInput(e), ...completedCommand];
       const wrote = inputs.find((input) => writesIn({ kind, name, input }));
       return wrote !== undefined ? [`${name} ${wrote}`.slice(0, 200)] : [];
     });

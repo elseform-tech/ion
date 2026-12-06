@@ -140,7 +140,10 @@ function matchingRoutine(all: IonRoutineEntry[], target: Omit<IonRoutineEntry, "
 
 type ScheduleInput = { routineId?: string; text?: string; when: string };
 
-const DAY_REPEAT = /^(?:please[\s,]+)?(?:remind me\s+)?every\s+(\w+)\s+days?\b/i;
+const REMINDER_REQUEST = /^(?:please[\s,]+)?(?:remind me\b|every\b)/i;
+const DAY_REPEAT = /\bevery\s+(\w+)\s+days?\b/i;
+const DAILY_FALLBACK =
+  /[,;]\s*(?:but|otherwise)\s+(?:daily|every day) at (\d{1,2})(?::(\d{2}))? (?:is fine|works for me|is okay)(?=$|[.!?;])/i;
 const MULTI_DAY_WORDS = new Set([
   "other",
   "two",
@@ -154,13 +157,29 @@ const MULTI_DAY_WORDS = new Set([
   "ten",
 ]);
 
-/** An explicit multi-day repeat is unsupported. Do not silently schedule an alternative for it. */
-function checkReminderRepeat(request = ""): void {
-  const count = DAY_REPEAT.exec(request.trim())?.[1]?.toLowerCase();
-  if (count && (Number(count) >= 2 || MULTI_DAY_WORDS.has(count)))
+/** An explicit multi-day repeat is unsupported. An alternative needs authorization in the request. */
+function checkReminderRepeat(when: string, request = ""): void {
+  const text = request.trim();
+  if (!REMINDER_REQUEST.test(text)) return;
+  const repeat = DAY_REPEAT.exec(text);
+  if (!repeat) return;
+  const count = repeat[1]?.toLowerCase();
+  if (!count || !(Number(count) >= 2 || MULTI_DAY_WORDS.has(count))) return;
+  if (!acceptsDailyFallback(when, text.slice(repeat.index + repeat[0].length)))
     throw new UserError(
       "I can't repeat reminders every few days. Ask the user before choosing a different schedule.",
     );
+}
+
+function acceptsDailyFallback(when: string, text: string): boolean {
+  const fallback = DAILY_FALLBACK.exec(text);
+  const chosen = parseWhen(when);
+  return (
+    !!fallback &&
+    chosen?.kind === "daily" &&
+    chosen.hour === Number(fallback[1]) &&
+    chosen.minute === Number(fallback[2] ?? 0)
+  );
 }
 
 function routineDraft(
@@ -183,7 +202,7 @@ export function saveIonRoutine(
   input: ScheduleInput,
   does: IonRoutineEntry["does"] = "remind",
 ): IonRoutineEntry {
-  if (!input.routineId && does === "remind") checkReminderRepeat(access.request);
+  if (!input.routineId && does === "remind") checkReminderRepeat(input.when, access.request);
   const state = routinesFor(access);
   const old = input.routineId ? state.find(input.routineId) : undefined;
   const reminder = routineDraft(access, input, does, old);

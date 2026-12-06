@@ -173,6 +173,16 @@ describe("ion eval scoring", () => {
     });
     const score = scoreIon(c, seen("storefront", [start, finish, said("storefront", "I handed it off.")]));
     expect(score.wrote).toEqual(["execute npm install"]);
+    const earlierStart = { ...start, runId: "one" };
+    const earlierEnd = {
+      ...finish,
+      runId: "one",
+      data: { ...finish.data, summary: "bash", input: '{"command":"rm generated.txt"}' },
+    };
+    const laterStart = { ...start, runId: "two" };
+    const laterEnd = { ...finish, runId: "two", data: { ...finish.data, summary: "ls" } };
+    const repeatedId = scoreIon(c, seen("storefront", [earlierStart, earlierEnd, laterStart, laterEnd]));
+    expect(repeatedId.wrote).toEqual(["execute rm generated.txt"]);
   });
 
   // Plan 22 final review (I2), 2026-11-28: a continuity case scores only its last turn, but a write in an earlier

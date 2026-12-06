@@ -573,7 +573,8 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
     );
   });
 
-  afterAll(() => {
+  afterAll(async () => {
+    await harnessInfos.waitForPending();
     restore();
     const file = join(dir, "ion-evals.json");
     writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
@@ -604,7 +605,7 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
         if (v.failing.length) console.log(`${r.agent} ${m} below 2/3: ${v.failing.join("; ")}`);
     }
     console.log(`ion evals: ${file} (copied to ${OUT})`);
-  });
+  }, 120_000);
 
   for (const a of live) {
     it(`${a.id}: ions orchestrate (decide, route, restraint, briefs, fan-out, ask) and never write`, async () => {

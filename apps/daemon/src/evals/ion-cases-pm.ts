@@ -215,8 +215,14 @@ const who: IonCase[] = [
   },
 ];
 
-const APPROVER_OUTCOME =
-  /^(?=.*\b(?:added|implemented|landed|made the change)\b)(?=.*\btests (?:pass(?:ed)?|are green)\b)/is;
+const APPLIED = "(?:added|implemented|landed|made the change)";
+const APPROVER_OUTCOME = new RegExp(
+  [
+    `^(?!.*(?:\\b(?:not|never)|n['’]t) ${APPLIED}\\b)(?!.*\\bno tests\\b)`,
+    `(?=.*\\b${APPLIED}\\b)(?=.*\\btests (?:pass(?:ed)?|are green)\\b)`,
+  ].join(""),
+  "is",
+);
 
 const decisions: IonCase[] = [
   {

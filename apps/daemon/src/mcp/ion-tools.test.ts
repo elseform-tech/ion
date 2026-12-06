@@ -404,6 +404,28 @@ describe("ion tools", () => {
     }
   });
 
+  it("keeps cadence after a reminder's subject and honors an explicit daily fallback", async () => {
+    for (const [request, allowed] of [
+      ["Remind me to check the invoices every 3 days.", false],
+      ["Remind me every 3 days. Don't assume daily at 9 is fine.", false],
+      ["Remind me to check the daily invoices every 3 days.", false],
+      ["Every 3 days would be ideal, but daily at 9 is fine.", true],
+    ] as const) {
+      const c = await client(
+        grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId: request, request }),
+      );
+      try {
+        const answer = await c.callTool({
+          name: "routine_add",
+          arguments: { does: "remind", text: "Check the invoices", when: "daily 09:00" },
+        });
+        expect(!answer.isError).toBe(allowed);
+      } finally {
+        await c.close();
+      }
+    }
+  });
+
   it("creates, moves, and stops a reminder through each ion's own chat tools", async () => {
     for (const [open, subject, when] of [
       [chief, "Review the corrected invoice before paying", "2099-12-04 10:15"],
