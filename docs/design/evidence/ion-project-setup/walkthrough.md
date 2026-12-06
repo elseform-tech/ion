@@ -22,6 +22,8 @@ The follow-up permission check used the same real OpenCode CLI with Ion, lean pl
 
 A live synthetic reminder request about a failing build exposed a project worker scheduled on all failed chats. Scheduler and MCP tests now check that the user requests the actual chat event before Ion saves or changes that worker schedule. The tests also cover an independent Friday reminder in the same request.
 
+The worker handoff was checked against synthetic tasks on a development snapshot based on `eff4c5ad`, using `opencode-go/deepseek-v4.1-flash`. All 12 routing and memory-injection trials passed on an intermediate snapshot, including three requests spanning the payments service and docs. The recorded worker messages copied the user's complete task line in two single-project trials. The updated Ion instructions also produced verbatim worker messages on the first refund-approval and retry-limit trials. Both passed the calibrated brief grader. This covers the worker handoff path. The full orchestration gate is tracked in PR #119.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)

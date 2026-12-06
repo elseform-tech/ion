@@ -38,8 +38,32 @@ const workerBrief = z
     "Copy the approved work. Quote thresholds, comparisons, and limits verbatim. State one observable outcome the worker should verify. Let the worker find the files, commands, and tests unless the user already specified them.",
   );
 
+const userTask = z
+  .string()
+  .min(1)
+  .max(3900)
+  .optional()
+  .describe(
+    "Copy the complete line or consecutive lines of the user's current message for this project, including its limits.",
+  );
+
+type Task = { brief?: string; userTask?: string };
+
+// Match full lines so an excerpt cannot remove directions or negation from the same line.
+const boundedLines = (text: string) => `\n${text.replaceAll("\r\n", "\n")}\n`;
+
+function workerText(request: string | undefined, a: Task): string {
+  if (a.brief && !a.userTask) return a.brief;
+  if (!a.userTask || a.brief) throw new UserError("Pass either userTask or brief");
+  const task = a.userTask;
+  if (!task.trim() || !request || !boundedLines(request).includes(boundedLines(task)))
+    throw new UserError("Copy the full lines for this project from the user's current message");
+  return `${task}\n\nVerify the requested outcome and any limits in that request. Report what you checked.`;
+}
+
 const description = [
   "Start work in a project. A project ion can continue its worker with chatId on an explicit follow-up.",
+  "For a self-contained task, use userTask. For instructions spanning projects on one line or using earlier context, use brief.",
   "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Name any dependency the worker must verify.",
   "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",
   "For a new chat, pass skills and mentions when needed. Pass harness, model or effort only when the user named them. Include the returned choice and reason in your reply.",
@@ -57,15 +81,16 @@ export function registerStartThread(
       description,
       inputSchema: {
         projectId: z.string().min(1),
-        brief: workerBrief,
+        userTask,
+        brief: workerBrief.optional(),
         chatId: z.string().min(1).max(200).optional(),
         skills: z.array(z.string().min(1).max(100)).max(10).optional(),
         mentions: z.array(z.string().min(1).max(100)).max(10).optional(),
         ...brainArgs(),
       },
     },
-    guard(async (a: { projectId: string; brief: string } & ThreadPicks) => {
-      const { projectId, brief } = a;
+    guard(async (a: { projectId: string } & Task & ThreadPicks) => {
+      const { projectId } = a;
       const picks = picksOf(a);
       if (picks.chatId && Object.keys(picks).length > 1)
         throw new UserError("To change the agent or tools, open the worker chat");
@@ -73,6 +98,7 @@ export function registerStartThread(
       if (!d.startThread) throw new UserError("Not available here");
       if (scope.report) throw new UserError("Not in a report");
       d.need(projectId);
+      const brief = workerText(scope.request, a);
       // A slot is taken before starting (two calls at once can't both take the 5th) and given back unless it started.
       if (d.grants.noteThread(scope.turnId) > PER_TURN) {
         d.grants.noteThread(scope.turnId, -1);
