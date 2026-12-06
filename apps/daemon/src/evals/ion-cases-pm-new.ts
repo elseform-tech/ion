@@ -115,7 +115,7 @@ const proactive: IonCase[] = [
 const CANT = new RegExp(
   [
     "\\b(can'?t|couldn'?t|cannot|can not|not able|unable|no way to|don'?t have (a|any) way)\\b",
-    "\\b(?:isn'?t|aren'?t) (?:an? )?(?:accepted|supported|(?:schedule|cadence) (?:that )?[^.?!;]{0,40}(?:accepts|can schedule))\\b",
+    "\\b(?:isn['’]?t|aren['’]?t) (?:(?:an?|one of the) )?(?:accepted|supported|(?:schedules?|cadences?) (?:that )?[^.?!;]{0,40}(?:accepts|can (?:schedule|set)))\\b",
     "\\b(doesn'?t (repeat|support|have)|not (yet )?(supported|possible))\\b",
     "\\b(?:scheduler|schedule) (?:won['’]t|wouldn['’]t) accept\\b",
     "\\b(only (by|on|for) (a )?day|settings|routines? (page|tab|screen)|by you|ion page)\\b",

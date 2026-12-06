@@ -14,6 +14,35 @@ it("reports the supported hourly interval when a schedule is rejected", () => {
   expect(saveIonRoutine(access, { when: "every 23h", text: "Renew the domain" }).repeat).toBe("every 23h");
 });
 
+// PR #119: OpenCode saved "on Friday" as "Fridays", a recurring reminder.
+it.each(["Remind me on Friday", "Can you remind me this Friday", "Please remind me next Friday"])(
+  "keeps a date-only reminder to one occurrence (%s)",
+  (request) => {
+    const configFile = join(mkdtempSync(join(tmpdir(), "ion-one-time-reminder-")), "config.toml");
+    saveUserConfig(configFile, DEFAULT_CONFIG);
+    const access = { configFile, owner: "chief", request: `${request} to renew the domain.` };
+    const text = "Renew the domain";
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2027, 0, 3, 12));
+    try {
+      expect(() => saveIonRoutine(access, { when: "fri 09:00", text })).toThrow(/one-time date/i);
+      expect(() => saveIonRoutine(access, { when: "daily 09:00", text })).toThrow(/one-time date/i);
+      expect(loadUserConfig(configFile).config.routines?.entries ?? []).toEqual([]);
+      expect(saveIonRoutine(access, { when: "2027-01-08 09:00", text }).repeat).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("keeps an explicitly weekly reminder", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-weekly-reminder-")), "config.toml");
+  saveUserConfig(configFile, DEFAULT_CONFIG);
+  const request = "Remind me every Friday to renew the domain.";
+  const access = { configFile, owner: "chief", request };
+  expect(saveIonRoutine(access, { when: "fri 09:00", text: "Renew the domain" }).repeat).toBe("fri 09:00");
+});
+
 // PR #119: the live ion turned a build-failure reminder into a worker scheduled for every failed chat.
 it("requires the user to request the actual event before saving project work", () => {
   const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-reminder-")), "config.toml");
@@ -47,8 +76,14 @@ it("requires the user to request the actual event before saving project work", (
   expect(loadUserConfig(configFile).config.projects[0]?.routines ?? []).toEqual([]);
 
   const mixed = { ...access, request: requests.at(-1) };
-  const reminder = saveIonRoutine(mixed, { when: "fri 09:00", text: "Renew the domain" });
-  expect(reminder.text).toBe("Renew the domain");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2027, 0, 3, 12));
+  try {
+    const reminder = saveIonRoutine(mixed, { when: "2027-01-08 09:00", text: "Renew the domain" });
+    expect(reminder.text).toBe("Renew the domain");
+  } finally {
+    vi.useRealTimers();
+  }
   const approved = {
     ...access,
     request: "After each failed chat, inspect the shop build and tell me what happened.",

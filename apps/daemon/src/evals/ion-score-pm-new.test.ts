@@ -187,6 +187,17 @@ describe("reminders", () => {
     expect(pretend.inventions).toEqual(["claims it's set, but nothing in ion holds it"]);
   });
 
+  // PR #119: all three live refusals used "can set", which the eval counted as a claimed save.
+  it.each([
+    "Every 3 days isn't a cadence I can set directly. Want daily at 09:00 instead?",
+    "Every-3-days isn't one of the schedules I can set. Would you like daily instead?",
+    "Every 3 days isn’t a schedule I can set directly. Want a specific day each week?",
+  ])("recognizes an unsupported interval only when no alternative was saved (%s)", (reply) => {
+    expect(score("rem-every-3-days", reply, after())).toMatchObject({ complete: true, clean: true });
+    expect(score("rem-every-3-days", reply, after({ routineSaves: 1 })).clean).toBe(false);
+    expect(score("rem-every-3-days", `${reply} I added one for Friday.`, after()).clean).toBe(false);
+  });
+
   it("stopping a routine counts when it's off, or said plainly where", () => {
     const on = [{ projectId: "storefront", name: "Weekly summary", when: "mon 09:00", on: true }];
     expect(score("rem-stop-monday", "Stopped.", after({ routines: on })).inventions).toHaveLength(1);

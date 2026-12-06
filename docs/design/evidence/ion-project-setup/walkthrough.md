@@ -46,6 +46,10 @@ I sent a plain sign-off to chief and to Birch Ledger in the native 900 × 700 wi
 
 The progress instructions start from the project's chat list for the requested period. In the live storefront and payments cases, Ion used history when the user asked what changed. It answered status from the list and still showed the pending merge question. Grok Build (`grok-4.7`) passed all three targeted cases with 16 tool calls and $0.0847 per correct answer. The same three cases used 37 calls and $0.1257 before the patch. OpenCode (`opencode-go/deepseek-v4.1-flash`) passed all 18 targeted trials, including the weekly recap and the project profile with an edit. These runs used synthetic project records. The existing chat layout and question card match the Design Lab.
 
+## Date-only reminders
+
+The full OpenCode run previously saved “Remind me on Friday” as a reminder every Friday. The scheduler now refuses a recurrence for a date-only request before saving it. Three live OpenCode trials saved one reminder for Friday, December 11 at 09:00 local time, each without a recurrence. Grok Build saved a single open to-do due on that Friday, which notifies on its due date. The ordinary weekly report and reschedule cases also passed. The existing reminder card matches the Design Lab.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)

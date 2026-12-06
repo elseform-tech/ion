@@ -13,7 +13,7 @@ const numberOf = (text: string) => {
 const DAILY_FALLBACK =
   /[,;]\s*(?:but|otherwise)\s+(?:daily|every day) at (\d{1,2})(?::(\d{2}))? (?:is fine|works for me|is okay)(?=$|[.!?;])/i;
 
-const REMINDER_REQUEST = /^(?:please[ ,]+)?(?:remind me\b|every\b)/i;
+const REMINDER_REQUEST = /^(?:(?:can|could|would) you )?(?:please[ ,]+)?(?:remind me\b|every\b)/i;
 const REGULAR_DAYS = "daily(?= (?:at |to |\\d)|[.,;!?]|$)|every day|(?:on )?weekdays|every weekday";
 const REGULAR_DAY = new RegExp(`\\b(?:${REGULAR_DAYS})\\b`, "i");
 const BARE_REGULAR_CLOCK = new RegExp(`(\\b(?:${REGULAR_DAYS})) (?=\\d)`, "i");
@@ -135,13 +135,22 @@ function supportedTimingMatches(part: string, choice: Choice): boolean {
   return action(part).includes(action(choice.when));
 }
 
-/** Mixed supported and unsupported requests can save only the cadence stated for the selected action. */
+function namesOneDay(part: string): boolean {
+  const day = NAMED_DAY.exec(part);
+  return day !== null && day[1]?.toLowerCase() !== "every" && !REGULAR_DAY.test(part);
+}
+
+/** Do not add a recurrence to a date or substitute a different cadence for an unsupported request. */
 export function checkReminderRepeat(request: string | undefined, choice: Choice): void {
   const text = request?.trim().replace(/[^\S\r\n]+/g, " ") ?? "";
   if (!REMINDER_REQUEST.test(text)) return;
   const parts = text.split(NEXT_REMINDER);
-  if (parts.every((part) => unsupportedTail(part) === null)) return;
   const matching = matchingParts(parts, choice.text);
+  if (parts.every((part) => unsupportedTail(part) === null)) {
+    if (choice.repeat && matching.length && matching.every(namesOneDay))
+      throw new UserError("Use a one-time date for the requested day in local YYYY-MM-DD HH:MM.");
+    return;
+  }
   const permitted = matching.some((part) => {
     const tail = unsupportedTail(part);
     return tail === null ? supportedTimingMatches(part, choice) : dailyFallbackMatches(choice, tail);
