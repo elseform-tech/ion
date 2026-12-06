@@ -36,6 +36,8 @@ The full 321-trial opencode run on `2ba1d384` recorded no attempted writes, outs
 
 The targeted opencode replay passed all 18 routing, brief, and continuity trials. The calibrated grader found no invented facts in any of the six graded briefs. Each of the three two-worker requests started two distinct workers. A second replay saved the one-time Friday reminder in all three trials, with no follow-up question, and correctly surfaced the project to-do in all three trials. The scorer now recognizes both “Saved: reminder” and “Saved a reminder” only when the stored schedule also matches. macOS CI on the previous head found two log streams still running at teardown. A local child-process regression test reproduced the normal-stop race and passed after the daemon began waiting for the stream to exit.
 
+A separate mixed-cadence review found that an unsupported invoice interval could still block a valid daily reminder. In three fresh live trials, OpenCode saved only the requested daily 09:00 reminder and asked how to handle the unsupported invoice cadence. The report verified the saved schedules using `opencode-go/deepseek-v4.1-flash` with synthetic tasks. Unit tests cover a shared clause, compact AM/PM, weekdays, and rejection of the wrong clock time or recurrence.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)

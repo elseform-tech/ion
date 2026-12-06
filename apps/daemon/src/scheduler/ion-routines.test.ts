@@ -98,3 +98,45 @@ it.each([
     vi.useRealTimers();
   }
 });
+
+// PR #119 review: ordinary daily wording was rejected when an unrelated reminder used an unsupported interval.
+it.each([
+  ["Also remind me every day at 9am", "daily 09:00", "daily 21:00"],
+  ["and every day at 9:30pm", "daily 21:30", "daily 09:30"],
+  ["Also remind me daily 09:00", "daily 09:00", "daily 21:00"],
+  ["and on weekdays at 9am", "weekdays 09:00", "daily 09:00"],
+])("keeps an independent recurring reminder (%s)", (clause, repeat, wrong) => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-mixed-reminders-")), "config.toml");
+  saveUserConfig(configFile, DEFAULT_CONFIG);
+  const request = `Remind me every three days to submit invoices, ${clause} to take medicine.`;
+  const access = { configFile, owner: "chief", request };
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2027, 0, 3, 12));
+  try {
+    for (const when of [wrong, "2027-01-08 09:00"])
+      expect(() => saveIonRoutine(access, { when, text: "Take medicine" })).toThrow(/requested time/);
+    expect(() => saveIonRoutine(access, { when: repeat, text: "Submit invoices" })).toThrow(/every few days/);
+    expect(saveIonRoutine(access, { when: repeat, text: "Take medicine" }).repeat).toBe(repeat);
+    expect(loadUserConfig(configFile).config.routines?.entries).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// PR #119: "daily" in the work being reminded about is separate from the reminder's cadence.
+it("keeps a Friday reminder for a daily report as one occurrence", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-mixed-reminders-")), "config.toml");
+  saveUserConfig(configFile, DEFAULT_CONFIG);
+  const request =
+    "Remind me every three days to submit invoices. Also remind me on Friday at 9am to review the daily sales report.";
+  const access = { configFile, owner: "chief", request };
+  const text = "Review the daily sales report";
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2027, 0, 3, 12));
+  try {
+    expect(() => saveIonRoutine(access, { when: "daily 09:00", text })).toThrow(/requested time/);
+    expect(saveIonRoutine(access, { when: "2027-01-08 09:00", text }).repeat).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});

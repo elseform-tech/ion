@@ -14,8 +14,11 @@ const DAILY_FALLBACK =
   /[,;]\s*(?:but|otherwise)\s+(?:daily|every day) at (\d{1,2})(?::(\d{2}))? (?:is fine|works for me|is okay)(?=$|[.!?;])/i;
 
 const REMINDER_REQUEST = /^(?:please[ ,]+)?(?:remind me\b|every\b)/i;
+const REGULAR_DAYS = "daily(?= (?:at |to |\\d)|[.,;!?]|$)|every day|(?:on )?weekdays|every weekday";
+const REGULAR_DAY = new RegExp(`\\b(?:${REGULAR_DAYS})\\b`, "i");
+const BARE_REGULAR_CLOCK = new RegExp(`(\\b(?:${REGULAR_DAYS})) (?=\\d)`, "i");
 const NEXT_REMINDER = new RegExp(
-  `(?:[.!?;\\n,]|\\b(?:and|also)\\b) ?(?:(?:also|and) )?(?=(?:please[ ,] ?)?remind me\\b|(?:on|this|next|every) (?:${DAY_NAMES})\\b|today\\b|tomorrow\\b|in \\w+ (?:minutes?|hours?)\\b)`,
+  `(?:[.!?;\\n,]|\\b(?:and|also)\\b) ?(?:(?:also|and) )?(?=(?:please[ ,] ?)?remind me\\b|(?:on|this|next|every) (?:${DAY_NAMES})\\b|(?:${REGULAR_DAYS})\\b|today\\b|tomorrow\\b|in \\w+ (?:minutes?|hours?)\\b)`,
   "i",
 );
 const NAMED_DAY = new RegExp(`\\b(on|this|next|every) (${DAY_NAMES})\\b`, "i");
@@ -57,26 +60,26 @@ function dailyFallbackMatches(choice: Choice, tail: string): boolean {
   );
 }
 
-function namedClockMatches(part: string, next: Date): boolean {
+function namedClockMatches(part: string, hour: number, minute: number): boolean {
   const name = /\b(?:at )?(noon|midnight)\b/i.exec(part)?.[1]?.toLowerCase();
-  if (name) return next.getHours() === (name === "noon" ? 12 : 0) && next.getMinutes() === 0;
+  if (name) return hour === (name === "noon" ? 12 : 0) && minute === 0;
   return !/\bat \d/i.test(part);
 }
 
-function clockMatches(part: string, next: Date): boolean {
+function clockMatches(part: string, hour: number, minute: number): boolean {
   const time = AT_CLOCK.exec(part);
-  if (!time) return namedClockMatches(part, next);
-  const hour = Number(time[1]);
-  if (time[3] && (hour < 1 || hour > 12)) return false;
+  if (!time) return namedClockMatches(part, hour, minute);
+  const requestedHour = Number(time[1]);
+  if (time[3] && (requestedHour < 1 || requestedHour > 12)) return false;
   const afternoon = time[3]?.toLowerCase() === "p" ? 12 : 0;
-  const clock = time[3] ? (hour % 12) + afternoon : hour;
-  return next.getHours() === clock && next.getMinutes() === Number(time[2] ?? 0);
+  const clock = time[3] ? (requestedHour % 12) + afternoon : requestedHour;
+  return hour === clock && minute === Number(time[2] ?? 0);
 }
 
 function weekdayMatches(part: string, choice: Choice, match: RegExpExecArray): boolean {
   const day = WEEKDAYS.findIndex((key) => match[2]!.toLowerCase().startsWith(key));
   const next = new Date(choice.nextAt);
-  if (next.getDay() !== day || !clockMatches(part, next)) return false;
+  if (next.getDay() !== day || !clockMatches(part, next.getHours(), next.getMinutes())) return false;
   if (match[1]!.toLowerCase() === "every") return parseWhen(choice.repeat ?? "")?.kind === "weekly";
   if (choice.repeat) return false;
   const now = new Date();
@@ -106,16 +109,25 @@ function relativeTimingMatches(part: string, choice: Choice): boolean {
   const day = RELATIVE_DAY.exec(part)?.[1]?.toLowerCase();
   if (!day) return false;
   if (day === "tomorrow") now.setDate(now.getDate() + 1);
-  return now.toDateString() === next.toDateString() && clockMatches(part, next);
+  return now.toDateString() === next.toDateString() && clockMatches(part, next.getHours(), next.getMinutes());
+}
+
+function regularDayMatches(part: string, choice: Choice, wording: string): boolean {
+  const repeat = parseWhen(choice.repeat ?? "");
+  const kind = /weekday/i.test(wording) ? "weekdays" : "daily";
+  if (repeat?.kind !== kind) return false;
+  return clockMatches(part.replace(BARE_REGULAR_CLOCK, "$1 at "), repeat.hour, repeat.minute);
 }
 
 function supportedTimingMatches(part: string, choice: Choice): boolean {
   if (
-    /\b(?:not|never) (?:on|at|every|in|today|tomorrow)\b|\b(?:do not|don['’]t|never) (?:schedule|remind)\b/i.test(
+    /\b(?:not|never) (?:on|at|every|in|today|tomorrow|daily|weekdays)\b|\b(?:do not|don['’]t|never) (?:schedule|remind)\b/i.test(
       part,
     )
   )
     return false;
+  const recurring = REGULAR_DAY.exec(part);
+  if (recurring) return regularDayMatches(part, choice, recurring[0]);
   const day = NAMED_DAY.exec(part);
   if (day) return weekdayMatches(part, choice, day);
   if (RELATIVE_DAY.test(part) || WHEN_LATER.test(part)) return relativeTimingMatches(part, choice);
