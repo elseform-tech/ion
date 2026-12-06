@@ -30,6 +30,22 @@ export type StartThread = (
   picks?: ThreadPicks,
 ) => Promise<{ chatId: string; reason?: string } | { why: string } | { asked: string }>;
 
+const workerBrief = z
+  .string()
+  .min(1)
+  .max(4000)
+  .describe(
+    "Copy the approved work and add a concrete outcome check. Quote thresholds, comparisons, and limits verbatim. Leave implementation to the worker and include only confirmed repository details.",
+  );
+
+const description = [
+  "Start work in a project. A project ion can continue its worker with chatId on an explicit follow-up.",
+  "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Name any dependency the worker must verify.",
+  "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",
+  "For a new chat, pass skills and mentions when needed. Pass harness, model or effort only when the user named them. Include the returned choice and reason in your reply.",
+  `At most ${PER_TURN} per turn.`,
+].join(" ");
+
 export function registerStartThread(
   server: McpServer,
   d: { scope: IonScope; grants: Grants; need: (projectId: string) => unknown; startThread?: StartThread },
@@ -38,15 +54,10 @@ export function registerStartThread(
   server.registerTool(
     "start_thread",
     {
-      description: [
-        "Start work in a project, or continue an existing worker with its chatId on an explicit follow-up. Only its project ion can continue it.",
-        "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",
-        "For a new chat, pass skills and mentions when needed. Pass harness, model or effort only when the user named them. Include the returned choice and reason in your reply.",
-        `At most ${PER_TURN} per turn.`,
-      ].join(" "),
+      description,
       inputSchema: {
         projectId: z.string().min(1),
-        brief: z.string().min(1).max(4000),
+        brief: workerBrief,
         chatId: z.string().min(1).max(200).optional(),
         skills: z.array(z.string().min(1).max(100)).max(10).optional(),
         mentions: z.array(z.string().min(1).max(100)).max(10).optional(),

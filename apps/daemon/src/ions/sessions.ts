@@ -97,6 +97,7 @@ export function ownFolder(dataDir: string, ionId: string, turnId: string): strin
 /** What ion's own turn starts with in its folder: lean, and (Dream) its web off with its profile there. */
 export const ownStart = (dir: string, dream: boolean) => ({
   lean: dir,
+  ionTurn: true as const,
   ...(dream ? { noWeb: true, bareHome: dir } : {}),
 });
 

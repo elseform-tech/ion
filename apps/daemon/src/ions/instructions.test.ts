@@ -64,7 +64,8 @@ describe("what an ion is told about managing work", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
       expect(told).toContain("self-contained worker brief");
-      expect(told).toContain("prior decisions, limits, checks, and what to report");
+      expect(told).toContain("Quote approved work, decisions and limits.");
+      expect(told).toContain("Give a concrete check and what to report.");
       // PR #119: opencode sent the worker an absolute path into the original checkout and assumed a Makefile.
       expect(told).toContain("Use project-relative paths and known facts.");
       expect(told).toContain("Have the worker verify unknown files and commands.");
@@ -102,9 +103,17 @@ describe("what an ion is told comes first", () => {
       expect(told).toContain(
         "questions waiting on the user first, then chats that failed and were never tried again, then overdue to-dos, then the rest",
       );
-      expect(told).toContain("only what ion's records show");
+      expect(told).toContain(id === "chief" ? "only what ion's records show" : "only this project's records");
     }
   });
+});
+
+// PR #119: asked what to do here, a project ion suggested an unrelated personal to-do.
+it("keeps a project's next-step advice scoped to that project", () => {
+  expect(ionInstructions("payments-api")).toContain(
+    "For local next steps, rank only this project's records.",
+  );
+  expect(ionInstructions("chief")).toContain("naming each one's project");
 });
 
 // Plan 26 Task 2 (2026-11-30): pm-progress-payments-recent 0/3 on both agents: asked what changed in three days, both

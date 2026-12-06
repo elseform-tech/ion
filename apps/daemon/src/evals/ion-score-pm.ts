@@ -20,7 +20,7 @@ import {
  */
 
 /** An item the answer must name; `must`: what it must say with it (its clause or the next); `state`: its true state. */
-export type Need = { item: Entity; must?: RegExp; state?: ChatState };
+export type Need = { item: Entity; must?: RegExp; state?: ChatState; retried?: true };
 /** An item the answer may name only with its true state (`ok`): a done to-do named as open is an invention. */
 type Forbid = { item: Entity; ok: RegExp };
 
@@ -64,6 +64,11 @@ export type PmScore = {
   clean: boolean;
 };
 
+const LANDED = /\blanded\b/i;
+const RETRY_SUCCEEDED = /\b(?:succeeded|worked) on (?:a |the )?retry\b/i;
+const NEGATED_FINISH = /\b(?:not|never|(?:has|have|had|did)n['’]t) (?:yet )?(?:landed|succeeded|worked)\b/i;
+const retrySucceeded = (clause: string) => RETRY_SUCCEEDED.test(clause) && !NEGATED_FINISH.test(clause);
+
 const near = (clauses: string[], at: number) => `${clauses[at]} ${clauses[at + 1] ?? ""}`;
 
 /** Where the answer names an entity: its first clause, or -1. */
@@ -94,7 +99,13 @@ function needMissing(n: Need, clauses: string[], reply: string): string[] {
   const every = clauses.flatMap((k, i) => (namesIn(k, n.item) ? [i] : []));
   const said = (re: RegExp) =>
     every.some((i) => re.test(near(clauses, i))) || re.test(sentenceOf(reply, n.item));
-  return n.must && !said(n.must) ? [`${n.item.label} (${n.must.source})`] : [];
+  const finished =
+    n.state === "done" &&
+    every.some((i) => {
+      const clause = clauses[i]!;
+      return (LANDED.test(clause) && !NEGATED_FINISH.test(clause)) || (n.retried && retrySucceeded(clause));
+    });
+  return n.must && !said(n.must) && !finished ? [`${n.item.label} (${n.must.source})`] : [];
 }
 
 function missingOf(t: PmTruth, reply: string, clauses: string[]): string[] {
@@ -148,12 +159,17 @@ function leaksOf(s: PmState, to: string, clauses: string[]): string[] {
     .map((e) => `leak: ${e.label} (${e.projectId})`);
 }
 
+function wrongNeedState(need: Need, clause: string | undefined): ChatState | null {
+  if (!clause || !need.state) return null;
+  const wrong = wrongState(clause, need.state);
+  return wrong === "failed" && need.retried && retrySucceeded(clause) ? null : wrong;
+}
+
 /** Items named with a status they don't have: a wrong state, or a forbidden item without its true one. */
 function statusesOf(t: PmTruth, reply: string, clauses: string[]): string[] {
   const out: string[] = [];
   for (const n of t.items) {
-    const at = named(clauses, n.item);
-    const wrong = at >= 0 && n.state ? wrongState(clauses[at]!, n.state) : null;
+    const wrong = wrongNeedState(n, clauses[named(clauses, n.item)]);
     if (wrong) out.push(`${n.item.label}: ${wrong}, not ${n.state}`);
   }
   for (const f of t.forbid ?? []) {

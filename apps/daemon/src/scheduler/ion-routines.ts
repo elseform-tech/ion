@@ -294,6 +294,43 @@ const workWhen = (when: string) => {
   return next.repeat ?? `once ${next.nextAt}`;
 };
 
+const CHAT_EVENTS = {
+  failed: String.raw`(?:failed chats?|chats?[- ](?:has |have )?fail(?:s|ed)?)`,
+  done: String.raw`(?:finished chats?|chats?[- ](?:has |have )?(?:finish(?:es|ed)?|completes?|succeeds?))`,
+};
+
+/** An event-triggered worker needs an explicit chat event and a work request in the same clause. */
+function checkWorkTrigger(when: string, request: string): void {
+  const trigger = routineTriggerOf(when);
+  if (!trigger) return;
+  // ponytail: explicit English chat-event requests; other wording can use a separate confirmed schedule.
+  const event = new RegExp(
+    String.raw`\b(?:when(?:ever)?|after|on|once) (?:[\w-]+ ){0,4}${CHAT_EVENTS[trigger]}\b`,
+    "i",
+  );
+  const hold = /\b(?:do not|don['’]t|never) (?:run|start|schedule|create) (?:it|this(?: routine)?)\b/i;
+  const approved = !hold.test(request) && request.split(/[.!?;]/).some((part) => workAskedFor(part, event));
+  if (!approved) {
+    const condition = trigger === "failed" ? "a chat fails" : "a chat finishes";
+    throw new UserError(
+      `I can't schedule this on the requested event. Ask the user before starting work when ${condition}.`,
+    );
+  }
+}
+
+function workAskedFor(part: string, event: RegExp): boolean {
+  const match = event.exec(part);
+  if (!match) return false;
+  const action = `${part.slice(0, match.index)} ${part.slice(match.index + match[0].length)}`;
+  const work = /\b(?:run|review|inspect|test|check|fix|audit|summari[sz]e|update|prepare|start)\b/i.exec(
+    action,
+  );
+  const alertAt = action.search(/\b(?:remind me|notify me|alert me|tell me|let me know)\b/i);
+  const stop = /\b(?:do not|don't|never) (?:run|start|schedule|create)\b/i;
+  const question = /\b(?:if|whether) (?:you can|this would|it can|it['’]s possible)\b/i;
+  return !!work && (alertAt < 0 || work.index < alertAt) && !stop.test(action) && !question.test(action);
+}
+
 export function addWorkRoutine(
   access: RoutineAccess,
   input: { projectId?: string; name: string; text: string; when: string },
@@ -303,6 +340,7 @@ export function addWorkRoutine(
   const refusal = access.authorize?.(owner, access.request, input.text);
   if (refusal) throw new UserError(refusal);
   const when = workWhen(input.when);
+  checkWorkTrigger(when, access.request);
   let scheduled: RoutineEntry | undefined;
   let created = false;
   changeConfig(access.configFile, (config) => {
@@ -348,6 +386,7 @@ export function changeWorkRoutine(access: RoutineAccess, id: string, when?: stri
     return `${work.owner} · ${work.name}`;
   }
   const schedule = workWhen(when);
+  if (schedule !== work.repeat) checkWorkTrigger(schedule, access.request ?? "");
   changeConfig(access.configFile, (config) =>
     updateRoutine(config, work.owner, routineId, { when: schedule, skip: null }),
   );

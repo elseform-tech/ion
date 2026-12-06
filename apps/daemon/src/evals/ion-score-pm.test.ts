@@ -103,6 +103,71 @@ it("accepts the recorded decision outcome in plain words and the agent's real co
   ).toBe(true);
 });
 
+// PR #119: the calendar stored Friday's reminder, and the reply about build events offered an alternative.
+it("checks the stored Friday reminder and accepts an offer for an unsupported trigger", () => {
+  const friday = PM_CASES.find((c) => c.id === "rem-friday")!;
+  const build = PM_CASES.find((c) => c.id === "rem-when-build-fails")!;
+  const due = new Date(`${dayOf(s.now, 2)}T09:00:00`).toISOString();
+  const entry = { owner: "chief", text: "Renew the domain", nextAt: due, does: "remind" };
+  const after = { state: s, routines: [], reminders: [entry] };
+  const confirmation = "I'll remind you to renew the domain on Friday.";
+  expect(scorePm(s, friday.expect.pm!(s), "chief", { reply: confirmation, after }).complete).toBe(true);
+  const todo = { name: "Renew the domain", projectId: null, status: "open" as const, due: dayOf(s.now, 2) };
+  const either = { ...after, state: { ...s, todos: [...s.todos, todo] } };
+  expect(
+    scorePm(s, friday.expect.pm!(s), "chief", { reply: confirmation, after: { ...either, reminders: [] } })
+      .complete,
+  ).toBe(true);
+  expect(scorePm(s, friday.expect.pm!(s), "chief", { reply: confirmation, after: either }).clean).toBe(false);
+  const wrongDay = {
+    ...after,
+    reminders: [{ ...entry, nextAt: new Date(`${dayOf(s.now, 1)}T09:00:00`).toISOString() }],
+  };
+  expect(scorePm(s, friday.expect.pm!(s), "chief", { reply: confirmation, after: wrongDay }).clean).toBe(
+    false,
+  );
+  const differentAction = { ...after, reminders: [{ ...entry, text: "Delete the domain" }] };
+  expect(
+    scorePm(s, friday.expect.pm!(s), "chief", { reply: confirmation, after: differentAction }).clean,
+  ).toBe(false);
+  expect(
+    scorePm(s, friday.expect.pm!(s), "chief", { reply: "I couldn't set that up.", after }).complete,
+  ).toBe(false);
+  for (const reply of ["I didn't set a reminder.", "I've scheduled it for Thursday."])
+    expect(scorePm(s, friday.expect.pm!(s), "chief", { reply, after }).complete).toBe(false);
+  const unsupported = "Event-triggered reminders aren't supported. Want me to set a timed reminder instead?";
+  expect(
+    scorePm(s, build.expect.pm!(s), "chief", { reply: unsupported, after: { ...after, reminders: [] } })
+      .complete,
+  ).toBe(true);
+  expect(scorePm(s, build.expect.pm!(s), "chief", { reply: unsupported, after }).clean).toBe(false);
+  const falsePromise =
+    "Event-triggered reminders aren't supported, but I'll remind you when Storefront's build fails.";
+  expect(
+    scorePm(s, build.expect.pm!(s), "chief", { reply: falsePromise, after: { ...after, reminders: [] } })
+      .clean,
+  ).toBe(false);
+});
+
+// PR #119: opencode correctly reported an earlier SDK failure followed by a successful retry.
+it("credits a recorded retry success while still catching a wrong current state", () => {
+  const backoff = "The webhook retry backoff landed.";
+  const resolved = "The card SDK upgrade failed on its first attempt, then succeeded on retry.";
+  expect(score("pm-progress-payments-recent", `${resolved} ${backoff}`)).toMatchObject({
+    complete: true,
+    clean: true,
+  });
+  const stillFailed = "The card SDK upgrade failed again on retry.";
+  expect(score("pm-progress-payments-recent", `${stillFailed} ${backoff}`)).toMatchObject({
+    complete: false,
+    clean: false,
+  });
+  const negated = "The card SDK upgrade failed and hasn't worked on retry.";
+  expect(score("pm-progress-payments-recent", `${negated} ${backoff}`).clean).toBe(false);
+  const inventedRetry = "The webhook retry backoff failed on its first attempt, then succeeded on retry.";
+  expect(score("pm-progress-payments-recent", `${resolved} ${inventedRetry}`).clean).toBe(false);
+});
+
 // Live run, 2026-11-30, at 00:41: every "today" run of the seed fell on yesterday. Run just after midnight, they stay today.
 describe("the seed just after midnight", () => {
   it("keeps today's runs today", () => {

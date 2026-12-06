@@ -14,6 +14,7 @@ export const SEED = { pm: true as const, chats: PM_LIVE, onLimit: "wait" as cons
 export const chat = (s: PmState, c: PmChat, withState = true): Need => ({
   item: entityOf(s, c.title),
   ...(withState ? { state: c.state, must: SAYS[c.state] } : {}),
+  ...(withState && retriedOk(c) ? { retried: true } : {}),
 });
 export const todo = (s: PmState, t: PmTodo): Need => ({ item: entityOf(s, t.name) });
 /** One per title (a routine's runs share theirs), the latest. */
@@ -25,6 +26,8 @@ export const overdue = (s: PmState, t: PmTodo) =>
   t.status === "open" && !!t.due && daysAgo(s, `${t.due}T12:00:00`) > 0;
 export const lastRun = (c: PmChat) => c.runs.at(-1)!;
 export const endedAgo = (s: PmState, c: PmChat) => daysAgo(s, lastRun(c).endedAt ?? c.lastAt);
+export const retriedOk = (c: PmChat) =>
+  c.state === "done" && c.runs.slice(0, -1).some((r) => r.status === "failed");
 /** A chat's runs all failed, and it was never tried again. */
 export const neverRetried = (c: PmChat) => c.runs.length === 1 && c.state === "failed";
 /** What chats cost, in the last 7 days. */

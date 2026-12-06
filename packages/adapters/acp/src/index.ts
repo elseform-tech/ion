@@ -235,6 +235,7 @@ function noWebOpts(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
  */
 function ownStart(h: AcpHarness, opts: StartOpts): Partial<ConnectOpts> {
   const nw = noWebOpts(h, opts);
+  if (opts.lean) nw.profile = opts.ionTurn ? "ion" : "lean";
   const gate = opts.gate ? { url: opts.gate.url, cwd: opts.cwd } : undefined;
   const lean = opts.lean ? h.lean?.(opts.lean, gate) : chatHome(h, opts, gate);
   if (!lean) return nw;

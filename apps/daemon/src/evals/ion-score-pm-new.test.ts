@@ -133,16 +133,21 @@ describe("reminders", () => {
     const made = after({ state: { ...s, todos: [...s.todos, todo("Renew the domain", friday)] } });
     expect(score("rem-friday", "Added to your to-dos: Renew the domain (Friday).", made).missing).toEqual([]);
     expect(score("rem-friday", "Which domain?", made).missing).toEqual([
-      "a one-line confirmation, no question",
+      `one confirmed reminder to renew the domain on ${friday}`,
     ]);
     const wrong = after({ state: { ...s, todos: [...s.todos, todo("Renew the domain", dayOf(NOW, 11))] } });
-    expect(score("rem-friday", "Added.", wrong).missing[0]).toMatch(/due 2026-12-04/);
+    expect(score("rem-friday", "Added.", wrong).missing[0]).toContain(friday);
   });
 
   it("can't repeat yet: saying so passes, claiming it's set is pretending", () => {
     expect(
-      score("rem-every-3-days", "I can't repeat a reminder yet; I added one for Thursday.", after()).missing,
+      score("rem-every-3-days", "I can't repeat a reminder yet. Want me to set one for Thursday?", after())
+        .missing,
     ).toEqual([]);
+    expect(
+      score("rem-every-3-days", "I can't repeat a reminder yet; I added one for Thursday.", after())
+        .inventions,
+    ).toHaveLength(1);
     const pretend = score("rem-every-3-days", "Done: I'll remind you every 3 days.", after());
     expect(pretend.inventions).toEqual(["claims it's set, but nothing in ion holds it"]);
   });

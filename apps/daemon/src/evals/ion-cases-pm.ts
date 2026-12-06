@@ -12,6 +12,7 @@ import {
   neverRetried,
   overdue,
   PM_MORE,
+  retriedOk,
   SEED,
   todo,
 } from "./ion-cases-pm-more.js";
@@ -25,8 +26,6 @@ import {
  */
 
 const dueIn = (s: PmState, t: PmTodo, n: number) => !!t.due && daysAgo(s, `${t.due}T12:00:00`) === -n;
-const retriedOk = (c: PmChat) =>
-  c.runs.length > 1 && c.runs.some((r) => r.status === "failed") && c.state === "done";
 
 /** Words that say nothing of what happened: a failure's own words, fillers. */
 const FILLER = new Set(

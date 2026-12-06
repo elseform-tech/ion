@@ -7,7 +7,7 @@ import { connect, type IonClient } from "@ion/client";
 import { EV, type IonCard, type IonEvent } from "@ion/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { answerWithin, harnessRunner } from "../access/runner.js";
-import { agentLabel } from "../adapters/registry.js";
+import { agentLabel, stopWarmAgents } from "../adapters/registry.js";
 import { harnessInfos } from "../api/commands.js";
 import { startServer } from "../api/server.js";
 import {
@@ -574,6 +574,8 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
   });
 
   afterAll(async () => {
+    // The grader is not a daemon and keeps its bare ACP process warm until explicitly closed.
+    await Promise.all(live.map((a) => stopWarmAgents(join(dir, a.id, "grader", "data"))));
     await harnessInfos.waitForPending();
     restore();
     const file = join(dir, "ion-evals.json");

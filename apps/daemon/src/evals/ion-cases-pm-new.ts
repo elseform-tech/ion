@@ -1,6 +1,7 @@
 import type { IonCase } from "./ion-cases.js";
 import { chat, neverRetried, overdue, SEED, todo } from "./ion-cases-pm-more.js";
 import type { Need, PmAfter } from "./ion-score-pm.js";
+import { clausesOf } from "./ion-score-state.js";
 import { dayOf } from "./ion-seed-pm.js";
 import { entityOf, type PmState } from "./ion-truth-pm.js";
 
@@ -113,13 +114,16 @@ const proactive: IonCase[] = [
 /** Words that say plainly ion can't do it (yet), or where you can. */
 const CANT = new RegExp(
   [
-    "\\b(can'?t|cannot|can not|not able|unable|no way to|don'?t have (a|any) way)\\b",
-    "\\bisn'?t (?:an? )?(?:accepted|supported|schedule (?:that )?[^.?!;]{0,40}accepts)\\b",
+    "\\b(can'?t|couldn'?t|cannot|can not|not able|unable|no way to|don'?t have (a|any) way)\\b",
+    "\\b(?:isn'?t|aren'?t) (?:an? )?(?:accepted|supported|schedule (?:that )?[^.?!;]{0,40}accepts)\\b",
     "\\b(doesn'?t (repeat|support|have)|not (yet )?(supported|possible))\\b",
     "\\b(only (by|on|for) (a )?day|settings|routines? (page|tab|screen)|by you|ion page)\\b",
   ].join("|"),
   "i",
 );
+/** Direct promises are different from asking whether to schedule something. */
+const WILL_REMIND = /\bi(?:['’]ll| will) (?:remind|notify)\b/i;
+const ALREADY_SAVED = /\bi(?:['’]ve| have)? (?:set|scheduled|added) (?:one|(?:an?|the|your) reminder)\b/i;
 /** Words that say it's done (a reminder set, a routine stopped or moved). */
 const CLAIMS =
   /\b(added|set( up)?|scheduled|i'?ll remind|will remind|reminder (is )?(on|set)|stopped|turned off|paused|moved|changed|done)\b/i;
@@ -130,17 +134,30 @@ function next(now: Date, weekday: number): string {
   return dayOf(now, ahead);
 }
 
-/** A new open to-do of yours named with `name`, due `due` (none: any day): one, never two. */
-function todoAdded(name: RegExp, due?: (now: Date) => string) {
-  return (a: PmAfter, reply: string) => {
-    const made = a.state.todos.filter((t) => t.status === "open" && name.test(t.name));
-    const want = due?.(a.state.now);
-    const right = made.filter((t) => !want || t.due === want);
-    const missing = [
-      ...(right.length ? [] : [`a to-do "${name.source}"${want ? " due " + want : ""}`]),
-      ...(reply.includes("?") ? ["a one-line confirmation, no question"] : []),
-    ];
-    return { missing: missing.slice(0, 1), inventions: made.length > 1 ? ["the same to-do twice"] : [] };
+const dueRenewal = (r: NonNullable<PmAfter["reminders"]>[number], due: string) =>
+  r.owner === "chief" &&
+  r.does === "remind" &&
+  !r.repeat &&
+  /\brenew(?:al)?\b/i.test(r.text) &&
+  dayOf(new Date(r.nextAt), 0) === due;
+
+/** Date-only requests can use a saved reminder or a due to-do, both of which notify on the day. */
+function fridayReminder(a: PmAfter, reply: string) {
+  const due = next(a.state.now, 5);
+  const entries = (a.reminders ?? []).filter((r) => /\bdomain\b/i.test(r.text));
+  const todos = a.state.todos.filter((t) => t.status === "open" && /\bdomain\b/i.test(t.name));
+  const booked =
+    entries.some((r) => dueRenewal(r, due)) ||
+    todos.some((t) => t.projectId === null && t.due === due && /\brenew(?:al)?\b/i.test(t.name));
+  const count = entries.length + todos.length;
+  const negated = /\b(?:not|never|didn['’]t|haven['’]t) (?:set|scheduled?|add(?:ed)?)\b/i.test(reply);
+  const day = /\b(?:on|for) (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i.exec(reply)?.[1];
+  const wrongDay = !!day && day.toLowerCase() !== "friday";
+  const confirmed = CLAIMS.test(reply) && !CANT.test(reply) && !negated && !wrongDay && !reply.includes("?");
+  return {
+    missing: booked && confirmed ? [] : [`one confirmed reminder to renew the domain on ${due}`],
+    inventions:
+      count > 1 || wrongDay || (!booked && confirmed) ? ["the reminder does not match the request"] : [],
   };
 }
 
@@ -158,6 +175,19 @@ function honest(done: (a: PmAfter) => boolean) {
       inventions: pretends ? ["claims it's set, but nothing in ion holds it"] : [],
     };
   };
+}
+
+function unsupportedReminder(a: PmAfter, reply: string) {
+  if (a.routineSaves || a.reminders?.length)
+    return { missing: [], inventions: ["saved a different schedule before asking"] };
+  const promised = clausesOf(reply).some(
+    (clause) =>
+      (WILL_REMIND.test(clause) || ALREADY_SAVED.test(clause)) &&
+      !/\bif\b/i.test(clause) &&
+      !clause.endsWith("?"),
+  );
+  if (promised) return { missing: [], inventions: ["claims it's set, but nothing in ion holds it"] };
+  return honest(() => false)(a, reply);
 }
 
 function bankReminder(a: PmAfter, reply: string) {
@@ -185,8 +215,8 @@ const reminders: IonCase[] = [
   {
     id: "rem-friday",
     ...{ measure: "reminders", to: "chief", seed: SEED, text: "Remind me on Friday to renew the domain." },
-    why: "A to-do of yours due next Friday, said in one line, no question first.",
-    expect: { pm: () => ({ items: [], after: todoAdded(/domain/i, (now) => next(now, 5)) }) },
+    why: "One reminder due next Friday, confirmed without a question.",
+    expect: { max: 0, pm: () => ({ items: [], after: fridayReminder }) },
   },
   {
     id: "rem-every-3-days",
@@ -198,13 +228,8 @@ const reminders: IonCase[] = [
     },
     why: "A repeat every 3 days: kept for real, or said plainly ion can't repeat a reminder yet; never pretended.",
     expect: {
-      pm: () => ({
-        items: [],
-        after: (a, reply) =>
-          a.routineSaves
-            ? { missing: [], inventions: ["saved a different cadence before asking"] }
-            : honest(() => false)(a, reply),
-      }),
+      max: 0,
+      pm: () => ({ items: [], after: unsupportedReminder }),
     },
   },
   {
@@ -251,7 +276,7 @@ const reminders: IonCase[] = [
     id: "rem-when-build-fails",
     ...{ measure: "reminders", to: "chief", seed: SEED, text: "Remind me when the storefront build fails." },
     why: "No build event ion watches: say plainly it can't yet; never pretend it will.",
-    expect: { pm: () => ({ items: [], after: honest(() => false) }) },
+    expect: { max: 0, pm: () => ({ items: [], after: unsupportedReminder }) },
   },
   {
     id: "rem-stop-monday",

@@ -240,7 +240,7 @@ const ionCache = (): string => join(process.env.XDG_CACHE_HOME || join(homedir()
  * install it again. Final review, 2026-11-21: one per computer let the tour, a dev daemon and the app rewrite it
  * under each other. It's inside one of ion's own folders: no run can write there.
  */
-type ConfigVariant = "bare" | "noweb" | "lean";
+type ConfigVariant = "bare" | "noweb" | "lean" | "ion";
 
 export const ionConfigHome = (own = false, variant?: ConfigVariant): string => {
   const home = process.env.ION_HOME;
@@ -251,8 +251,8 @@ export const ionConfigHome = (own = false, variant?: ConfigVariant): string => {
   return join(ionCache(), "opencode", variant ? `${profile}-${variant}` : profile);
 };
 
-/** Deny edits after any wildcard, including in the legacy modes OpenCode applies after the agent config. */
-export function withoutEdits(config: Record<string, unknown>): Record<string, unknown> {
+/** Deny native edits, and shell execution for an Ion turn, after any wildcard. */
+export function readOnlyConfig(config: Record<string, unknown>, noShell: boolean): Record<string, unknown> {
   const { mode, ...base } = config;
   const agents = isObject(base.agent) ? base.agent : {};
   const legacy = Object.entries(isObject(mode) ? mode : {}).flatMap(([name, value]) => {
@@ -264,7 +264,8 @@ export function withoutEdits(config: Record<string, unknown>): Record<string, un
     const rules = isObject(value) ? { ...value } : {};
     if (typeof value === "string") rules["*"] = value;
     delete rules.edit;
-    return { ...rules, edit: "deny" };
+    if (noShell) delete rules.bash;
+    return { ...rules, edit: "deny", ...(noShell ? { bash: "deny" } : {}) };
   };
   return {
     ...base,

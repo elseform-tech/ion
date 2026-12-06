@@ -356,8 +356,17 @@ describe("ion tools", () => {
       expect((await c.callTool({ name: "routine_add", arguments: input })).isError).not.toBe(true);
       const id = "shop/audit-fixture-rows";
       expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).toContain(id);
-      const moved = await c.callTool({ name: "routine_change", arguments: { id, when: "on chat-failed" } });
-      expect(text(moved)).toContain("When a chat fails");
+      const change = { name: "routine_change", arguments: { id, when: "on chat-failed" } };
+      expect((await c.callTool(change)).isError).toBe(true);
+      const request = "Run the fixture audit when a chat fails.";
+      const move = await client(
+        grants.create({ kind: "ion", ionId: "shop", projects: ["shop"], turnId: "move", request }),
+      );
+      try {
+        expect(text(await move.callTool(change))).toContain("When a chat fails");
+      } finally {
+        await move.close();
+      }
       expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).toContain("When a chat fails");
       expect((await c.callTool({ name: "routine_stop", arguments: { id } })).isError).not.toBe(true);
       expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).not.toContain(id);
@@ -845,6 +854,18 @@ describe("ion tools", () => {
     const s = await shopIon();
     expect((await s.listTools()).tools.map((t) => t.name)).toContain("set_profile");
     await s.close();
+  });
+
+  // PR #119: chief turned the user's "$500 two-approver rule" into an unverified inclusive threshold.
+  it("tells the ion to keep the user's exact limits in the worker brief", async () => {
+    const c = await chief();
+    const tool = (await c.listTools()).tools.find((item) => item.name === "start_thread");
+    expect(tool?.inputSchema.properties?.brief).toMatchObject({
+      description: expect.stringContaining("Quote thresholds, comparisons, and limits verbatim"),
+    });
+    // The full live suite started the API work but dropped the separately requested docs deliverable.
+    expect(tool?.description).toContain("Start each project authorized to begin now");
+    await c.close();
   });
 
   it("refuses start_thread when ion can't start threads here", async () => {

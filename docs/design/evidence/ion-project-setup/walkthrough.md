@@ -18,6 +18,10 @@ The seeded browser tour also ran at 1440 × 900 and 900 × 700. Desktop and daem
 
 For the read-only adapter fix, `opencode 1.18.8 debug agent` resolved edit access for synthetic build, plan, and custom agents. In Ion turns all three resolved to `deny`, including a legacy mode with a wildcard permission. Worker turns resolved to the fixture's original `allow`, `ask`, and `allow` settings. This checked the real CLI's config resolution without making a model call.
 
+The follow-up permission check used the same real OpenCode CLI with Ion, lean plugin subagent, and worker profiles. All three profiles kept file reads available. Ion denied Edit and shell execution. Lean plugin subagents denied Edit and kept their gated shell policy. Workers kept their configured Edit and shell rules.
+
+A live synthetic reminder request about a failing build exposed a project worker scheduled on all failed chats. Scheduler and MCP tests now check that the user requests the actual chat event before Ion saves or changes that worker schedule. The tests also cover an independent Friday reminder in the same request.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)
