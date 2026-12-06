@@ -129,6 +129,23 @@ describe("a bare start (ion's judge) on an ACP agent", () => {
     }
   });
 
+  // PR #119: two unsandboxed OpenCode judges can have identical args and different daemons.
+  it("keeps warm agents with different bare homes separate even with identical args", async () => {
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
+    const log = join(cwd, "log");
+    process.env.FAKE_ACP_RECORD = log;
+    const h = { ...judge, bare: { ...judge.bare!, args: () => [AGENT] } };
+    await verdict(h, cwd, { bareHome: join(cwd, "one") });
+    await verdict(h, cwd, { bareHome: join(cwd, "two") });
+    expect(
+      new Set(
+        rows(log)
+          .filter((r) => r.cwd)
+          .map((r) => r.pid),
+      ).size,
+    ).toBe(2);
+  });
+
   // Task 3 review, 2026-11-28 (I1): the judge runs in a home of its own (Grok's GROK_HOME), but its sessions were
   // deleted in your home, where they aren't: they piled up in the judge's. They're deleted where they are.
   it("forgets each session in the judge's own home", async () => {

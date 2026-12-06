@@ -126,7 +126,8 @@ export async function stopDaemon(dataDir: string): Promise<"stopped" | "not-runn
   const { pid } = up.info;
   up.client.close();
   process.kill(pid, "SIGTERM");
-  for (let i = 0; i < 50 && isAlive(pid); i++) await sleep(100);
+  // Give warm agents time to exit and finish deleting their temporary sessions.
+  for (let i = 0; i < 100 && isAlive(pid); i++) await sleep(100);
   // Still there: it and the agents it started (its process group: it was started detached, leading one).
   if (isAlive(pid)) killGroup(pid);
   rmSync(join(dataDir, "daemon.json"), { force: true });

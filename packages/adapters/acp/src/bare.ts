@@ -136,10 +136,10 @@ export async function bareConnect(
   owner?: string,
 ): Promise<Connection> {
   // Not its folder: each verdict's session opens in a folder of its own (PR #25 review, 2026-11-22).
-  const key = JSON.stringify([h.id, bin, o.args ?? null, o.sandbox ?? null, o.envDrop ?? null]);
+  const { key, by } = warmIdentity(h, bin, o, owner);
   const failed = failedStarts.get(key);
   if (failed && !warm.has(key) && !failed.wait.ready()) throw failed.error;
-  const w = warmFor(h, bin, o, { key, by: owner ?? o.sandbox?.dataDir });
+  const w = warmFor(h, bin, o, { key, by });
   clearTimeout(w.idle);
   try {
     const a = await w.ready;
@@ -162,6 +162,13 @@ export async function bareConnect(
     }
     throw error;
   }
+}
+
+function warmIdentity(h: AcpHarness, bin: string, o: ConnectOpts, owner?: string) {
+  const folder = owner ?? o.sandbox?.dataDir;
+  const by = folder ? real(folder) : undefined;
+  const key = JSON.stringify([h.id, bin, by ?? null, o.args ?? null, o.sandbox ?? null, o.envDrop ?? null]);
+  return { key, by };
 }
 
 /** The warm agent for this key, started now if there's none; none for a daemon that closed. */
