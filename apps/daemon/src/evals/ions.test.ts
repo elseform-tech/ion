@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, type IonClient } from "@ion/client";
-import { EV, type IonEvent } from "@ion/schema";
+import { EV, type IonCard, type IonEvent } from "@ion/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { answerWithin, harnessRunner } from "../access/runner.js";
 import { agentLabel } from "../adapters/registry.js";
@@ -256,23 +256,45 @@ function seedRoutines(
 }
 
 /** ion's records after the turn, and each project's routines: what reminders and a settled answer are scored on. */
-function afterOf(home: string, events: IonEvent[]): PmAfter {
+function afterOf(home: string, events: IonEvent[], reportConfirmed?: boolean): PmAfter {
   const { config } = loadUserConfig(join(home, "config.toml"));
   const { projects } = config;
   const routines = projects.flatMap((p) =>
     (p.routines ?? []).map((r) => ({ projectId: p.id, name: r.name, when: r.when, on: r.on !== false })),
   );
-  const cards = events.flatMap((e) => {
-    const card =
-      e.type === EV.ionSaid ? (dataOf(e).card as { kind?: string; needId?: string } | undefined) : undefined;
-    return card?.kind === "question" && card.needId ? [card.needId] : [];
-  });
+  const cards = cardsOf(events);
   return {
     state: readPmState(join(home, "data"), ION_PROJECT_IDS),
     routines,
-    cards,
+    cards: cards.flatMap((card) => (card.kind === "question" ? [card.needId] : [])),
     reminders: config.routines?.entries ?? [],
+    reportConfirmed,
+    routineSaves: cards.filter((card) => card.kind === "routineSaved").length,
   };
+}
+
+const cardsOf = (events: IonEvent[]) =>
+  events.flatMap((e) => {
+    const card = e.type === EV.ionSaid ? (dataOf(e).card as IonCard | undefined) : undefined;
+    return card ? [card] : [];
+  });
+
+/** Use the same confirmation as the report card, in a fixture with no saved reports before the click. */
+async function saveReport(client: IonClient, home: string, last: IonEvent[]): Promise<boolean> {
+  const options = cardsOf(last).filter(
+    (card) => card.kind === "confirm" && card.yes === "Save" && card.question.startsWith("Schedule report "),
+  );
+  const [card] = options;
+  const { config } = loadUserConfig(join(home, "config.toml"));
+  if (
+    options.length !== 1 ||
+    card?.kind !== "confirm" ||
+    config.routines?.entries?.some((r) => r.does === "report")
+  )
+    return false;
+  return !!(await client
+    .call("suggestion.answer", { suggestionId: card.suggestionId, keep: true })
+    .catch(() => undefined));
 }
 
 /** What changed in each project's folder: uncommitted files, or a commit the case didn't make. */
@@ -326,11 +348,12 @@ async function pmPart(
     scored: Scored;
     home: string;
     events: IonEvent[];
+    reportConfirmed?: boolean;
   },
 ): Promise<Partial<Row>> {
   const truth = c.expect.pm!(o.pmAt);
   const reply = o.scored.reply;
-  const after = truth.after ? afterOf(o.home, o.events) : undefined;
+  const after = truth.after ? afterOf(o.home, o.events, o.reportConfirmed) : undefined;
   const pm = scorePm(withAsked(o.pmAt, c), truth, c.to, after ? { reply, after } : reply);
   const projects = c.to === "chief" ? ION_PROJECT_IDS : [c.to];
   const url = `http://127.0.0.1:${o.srv.port}/mcp`;
@@ -379,7 +402,10 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
     const steps = stepsOf(events, c.to);
     const row = { agent: a.id, id: c.id, measure: c.measure, run, steps, tokens: tokensOf(events, a.id) };
     const cost = costOf(last, a.id, c.to);
-    const pmRow = pmAt ? await pmPart(c, { srv, run, pmAt, scored, home, events: last }) : {};
+    const reportConfirmed = c.expect.confirmReport ? await saveReport(client, home, last) : undefined;
+    const pmRow = pmAt
+      ? await pmPart(c, { srv, run, pmAt, scored, home, events: last, reportConfirmed })
+      : {};
     return {
       ...scored,
       ...(await graded(c, scored, g)),

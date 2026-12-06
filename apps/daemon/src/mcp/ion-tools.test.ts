@@ -379,6 +379,31 @@ describe("ion tools", () => {
     }
   });
 
+  // PR #119 live eval: after rejecting an unsupported repeat, the model tried daily and six-hour reminders.
+  it("rejects substitute reminders for a request to repeat every few days", async () => {
+    const c = await client(
+      grants.create({
+        kind: "ion",
+        ionId: "chief",
+        projects: ALL,
+        turnId: "multi-day",
+        request: "Remind me every 3 days to check the invoices.",
+      }),
+    );
+    try {
+      for (const when of ["daily 09:00", "every 6h"]) {
+        const answer = await c.callTool({
+          name: "routine_add",
+          arguments: { does: "remind", text: "Check the invoices", when },
+        });
+        expect(answer.isError).toBe(true);
+      }
+      expect(loadUserConfig(configFile).config.routines?.entries ?? []).toEqual([]);
+    } finally {
+      await c.close();
+    }
+  });
+
   it("creates, moves, and stops a reminder through each ion's own chat tools", async () => {
     for (const [open, subject, when] of [
       [chief, "Review the corrected invoice before paying", "2099-12-04 10:15"],

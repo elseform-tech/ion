@@ -140,6 +140,29 @@ function matchingRoutine(all: IonRoutineEntry[], target: Omit<IonRoutineEntry, "
 
 type ScheduleInput = { routineId?: string; text?: string; when: string };
 
+const DAY_REPEAT = /^(?:please[\s,]+)?(?:remind me\s+)?every\s+(\w+)\s+days?\b/i;
+const MULTI_DAY_WORDS = new Set([
+  "other",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+]);
+
+/** An explicit multi-day repeat is unsupported. Do not silently schedule an alternative for it. */
+function checkReminderRepeat(request = ""): void {
+  const count = DAY_REPEAT.exec(request.trim())?.[1]?.toLowerCase();
+  if (count && (Number(count) >= 2 || MULTI_DAY_WORDS.has(count)))
+    throw new UserError(
+      "I can't repeat reminders every few days. Ask the user before choosing a different schedule.",
+    );
+}
+
 function routineDraft(
   access: RoutineAccess,
   input: ScheduleInput,
@@ -160,6 +183,7 @@ export function saveIonRoutine(
   input: ScheduleInput,
   does: IonRoutineEntry["does"] = "remind",
 ): IonRoutineEntry {
+  if (!input.routineId && does === "remind") checkReminderRepeat(access.request);
   const state = routinesFor(access);
   const old = input.routineId ? state.find(input.routineId) : undefined;
   const reminder = routineDraft(access, input, does, old);

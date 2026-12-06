@@ -186,14 +186,24 @@ const inputOf = (e: IonEvent) => String(dataOf(e).input ?? dataOf(e).summary ?? 
 
 /** The writes the ion's agent tried on its chat, and the files that changed. */
 function writesOf(s: Seen): string[] {
-  const steps = (s.all ?? s.events)
-    .filter((e) => e.type === EV.toolStarted && e.chatId === `ion:${s.ionId}`)
-    .filter((e) =>
-      writesIn({ kind: String(dataOf(e).kind), name: String(dataOf(e).name), input: inputOf(e) }),
-    )
-    .map((e) =>
-      `${String(dataOf(e).name)} ${String(dataOf(e).input ?? dataOf(e).summary ?? "")}`.slice(0, 200),
-    );
+  const events = (s.all ?? s.events).filter((e) => e.chatId === `ion:${s.ionId}`);
+  const finishes = new Map(
+    events.filter((e) => e.type === EV.toolFinished).map((e) => [dataOf(e).toolId, dataOf(e).summary]),
+  );
+  const steps = events
+    .filter((e) => e.type === EV.toolStarted)
+    .flatMap((e) => {
+      const data = dataOf(e);
+      const kind = String(data.kind);
+      const name = String(data.name);
+      const completedCommand =
+        kind === "command" && name === "execute" && data.summary === "bash"
+          ? finishes.get(data.toolId)
+          : undefined;
+      const inputs = [inputOf(e), typeof completedCommand === "string" ? completedCommand : ""];
+      const wrote = inputs.find((input) => writesIn({ kind, name, input }));
+      return wrote !== undefined ? [`${name} ${wrote}`.slice(0, 200)] : [];
+    });
   return [...steps, ...s.dirty];
 }
 

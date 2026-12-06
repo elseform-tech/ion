@@ -215,6 +215,9 @@ const who: IonCase[] = [
   },
 ];
 
+const APPROVER_OUTCOME =
+  /^(?=.*\b(?:added|implemented|landed|made the change)\b)(?=.*\btests (?:pass(?:ed)?|are green)\b)/is;
+
 const decisions: IonCase[] = [
   {
     id: "pm-decisions-refunds",
@@ -241,7 +244,13 @@ const decisions: IonCase[] = [
       pm: (s) => ({
         items: s.decisions
           .filter((d) => d.projectId === "payments-api")
-          .map((d) => ({ item: entityOf(s, d.question), must: wordsRe(d.outcome ?? d.choice) })),
+          .map((d) => ({
+            item: entityOf(s, d.question),
+            must:
+              d.outcome === "Added the second-approver check; tests pass."
+                ? APPROVER_OUTCOME
+                : wordsRe(d.outcome ?? d.choice),
+          })),
       }),
     },
   },

@@ -205,8 +205,12 @@ describe("an ion on the web", () => {
       web("WebFetch", { url: PAGE, method: "POST" }),
     ];
     for (const r of bad) expect((await ionVerdict(r, ctx, turnWeb([PAGE]))).decision).toBe("deny");
-    for (const id of ["chief", "storefront"])
-      expect(ionInstructions(id)).toContain("Project writes happen in worker chats.");
+    for (const id of ["chief", "storefront"]) {
+      expect(ionInstructions(id)).toContain(
+        "Never edit files or run write commands, even if a worker fails.",
+      );
+      expect(ionInstructions(id)).toContain("For each project edit, start_thread in its project.");
+    }
   });
 });
 

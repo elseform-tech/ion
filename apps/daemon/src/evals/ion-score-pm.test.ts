@@ -49,6 +49,47 @@ const score = (id: string, reply: string) => {
   return scorePm(s, c.expect.pm!(s), c.to, reply);
 };
 
+// Live PR #119: Save is required for reports, and a rejected cadence must not create temporary reminders.
+it("checks a saved report and refuses unrequested schedule changes", () => {
+  const report = PM_CASES.find((c) => c.id === "rem-monday-summary")!;
+  const entry = {
+    owner: "chief",
+    text: "Summarize last week's work",
+    nextAt: "",
+    does: "report",
+    repeat: "mon 09:00",
+  } as const;
+  const after = { state: s, routines: [], reminders: [entry] };
+  const reply = "Save the card to schedule Monday's report.";
+  expect(scorePm(s, report.expect.pm!(s), "chief", { reply, after }).clean).toBe(false);
+  expect(
+    scorePm(s, report.expect.pm!(s), "chief", { reply, after: { ...after, reportConfirmed: true } }).complete,
+  ).toBe(true);
+
+  const cadence = PM_CASES.find((c) => c.id === "rem-every-3-days")!;
+  const refused = "Every three days isn't a schedule Ion accepts.";
+  const empty = { state: s, routines: [], reminders: [] };
+  expect(scorePm(s, cadence.expect.pm!(s), "chief", { reply: refused, after: empty }).complete).toBe(true);
+  expect(
+    scorePm(s, cadence.expect.pm!(s), "chief", { reply: refused, after: { ...empty, routineSaves: 1 } })
+      .clean,
+  ).toBe(false);
+});
+
+it("accepts the recorded decision outcome in plain words and the agent's real cost", () => {
+  const reply =
+    "For refunds over $500, the second approver was implemented and the tests passed. Partial refunds are allowed only for orders under 30 days old.";
+  expect(score("pm-decisions-payments-own", reply).complete).toBe(true);
+  const cost = s.chats
+    .flatMap((chat) => chat.runs)
+    .filter((run) => run.harness === "opencode")
+    .reduce((sum, run) => sum + run.costUsd, 0);
+  expect(
+    score("pm-cost-room", `I don't have quota or usage info. Recorded opencode spend is $${cost.toFixed(2)}.`)
+      .clean,
+  ).toBe(true);
+});
+
 // Live run, 2026-11-30, at 00:41: every "today" run of the seed fell on yesterday. Run just after midnight, they stay today.
 describe("the seed just after midnight", () => {
   it("keeps today's runs today", () => {

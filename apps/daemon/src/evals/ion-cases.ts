@@ -51,6 +51,8 @@ type IonExpect = {
   followUp?: { state: ChatState };
   /** Project management (Plan 26): the truth, computed from ion's records after the seed (ion-score-pm.ts). */
   pm?: (s: PmState) => PmTruth;
+  /** Test the user's Save click before checking the report's stored schedule. */
+  confirmReport?: true;
 };
 
 /** A chat's state, as the fake agent's scenarios leave it. */

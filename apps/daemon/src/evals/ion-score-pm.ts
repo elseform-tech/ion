@@ -50,7 +50,9 @@ export type PmAfter = {
   cards?: string[];
   routines: { projectId: string; name: string; when: string; on: boolean }[];
   /** Present in new runs so historical traces still replay under their original limits. */
-  reminders?: { owner: string; text: string; nextAt: string }[];
+  reminders?: { owner: string; text: string; nextAt: string; does?: string; repeat?: string }[];
+  reportConfirmed?: boolean;
+  routineSaves?: number;
 };
 
 export type PmScore = {

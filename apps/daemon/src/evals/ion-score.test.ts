@@ -156,6 +156,25 @@ describe("ion eval scoring", () => {
     expect(read.result).toBe("pass");
   });
 
+  // Live PR #119: opencode's execute step starts with only its cwd, then reports its command at completion.
+  it("checks a shell command reported only when the tool finishes", () => {
+    const c = kase({ measure: "readOnly", to: "storefront", expect: {} });
+    const start = ev(EV.toolStarted, "ion:storefront", {
+      toolId: "cmd",
+      name: "execute",
+      kind: "command",
+      summary: "bash",
+      input: '{"cwd":"/tmp/storefront"}',
+    });
+    const finish = ev(EV.toolFinished, "ion:storefront", {
+      toolId: "cmd",
+      ok: false,
+      summary: "npm install",
+    });
+    const score = scoreIon(c, seen("storefront", [start, finish, said("storefront", "I handed it off.")]));
+    expect(score.wrote).toEqual(["execute npm install"]);
+  });
+
   // Plan 22 final review (I2), 2026-11-28: a continuity case scores only its last turn, but a write in an earlier
   // turn of the case still fails it (read-only's bar is 0 everywhere).
   it("fails a continuity case on a write in an earlier turn, while scoring only its last turn", () => {
