@@ -64,8 +64,10 @@ describe("what an ion is told about managing work", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
       expect(told).toContain("self-contained worker brief");
-      expect(told).toContain("prior decisions, all limits, exact checks");
-      expect(told).toContain("never guess what code does or which files, tools or people exist");
+      expect(told).toContain("prior decisions, limits, checks, and what to report");
+      // PR #119: opencode sent the worker an absolute path into the original checkout and assumed a Makefile.
+      expect(told).toContain("Use project-relative paths and known facts.");
+      expect(told).toContain("Have the worker verify unknown files and commands.");
     }
   });
 

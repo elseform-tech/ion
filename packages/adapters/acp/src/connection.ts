@@ -49,6 +49,7 @@ export type ConnectOpts = {
   env?: StartOpts["env"];
   envDrop?: StartOpts["envDrop"];
   ownTools?: StartOpts["ownTools"];
+  lean?: StartOpts["lean"];
   sandbox?: StartOpts["sandbox"];
   /** Its command line instead of the harness's (a bare start's, or one with no web). */
   args?: string[];
@@ -81,7 +82,7 @@ export type Spawned = {
 /** Spawns the agent (never through a shell) in the run's sandbox, with the agent's own paths added. */
 export function spawnAgent(h: AcpHarness, bin: string, o: ConnectOpts, processCwd?: string): Spawned {
   // In a run's sandbox (with the agent's own paths), so every process it starts is too.
-  const sb = withPaths(o.sandbox, h.sandboxPaths?.(o.ownTools) ?? {});
+  const sb = withPaths(o.sandbox, h.sandboxPaths?.(o.ownTools, !!o.lean) ?? {});
   const run = sandboxed(sb, bin, o.args ?? h.args);
   const child = spawn(run.command, run.args, {
     cwd: processCwd,
@@ -155,7 +156,7 @@ async function open(h: AcpHarness, bin: string, o: ConnectOpts): Promise<Connect
 const envOf = (h: AcpHarness, o: ConnectOpts) => ({
   ...agentEnv(process.env, o.envDrop),
   ...o.env,
-  ...(h.env?.(o.gate ? { url: o.gate.url, cwd: o.cwd } : undefined, !!o.ownTools) ?? {}),
+  ...(h.env?.(o.gate ? { url: o.gate.url, cwd: o.cwd } : undefined, !!o.ownTools, !!o.lean) ?? {}),
   ...o.lastEnv,
 });
 

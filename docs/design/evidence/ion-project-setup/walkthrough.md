@@ -16,6 +16,8 @@ The warning treatment was checked in native windows captured at 900 × 700 and 1
 
 The seeded browser tour also ran at 1440 × 900 and 900 × 700. Desktop and daemon regression tests cover a failed Create after reopening the chat and the saved order taking effect only when a prior agent needs replacing.
 
+For the read-only adapter fix, `opencode 1.18.8 debug agent` resolved edit access for synthetic build, plan, and custom agents. In Ion turns all three resolved to `deny`, including a legacy mode with a wildcard permission. Worker turns resolved to the fixture's original `allow`, `ask`, and `allow` settings. This checked the real CLI's config resolution without making a model call.
+
 ## Evidence
 
 - [Chief offers to create a project ion](native-proposal.jpg)

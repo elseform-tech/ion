@@ -584,11 +584,12 @@ describe("an ion's turn", () => {
   });
 
   // Real run on Grok, 2026-11-19: ion chief answered "I can't tell from here" instead of asking the project, after ~25 denied lookups.
+  // PR #119: on opencode, a project ion started a worker for a question it could answer by reading.
   it("ion chief asks the project when an answer needs its code; a project's ion reads it", () => {
     const chief = ionInstructions("chief");
     expect(chief).toContain("Never read projects' files directly.");
     expect(chief).toMatch(/needs a project's code[^.]*start a chat in that project/);
-    expect(ionInstructions("storefront")).toContain("Read its code to answer; delegate larger work.");
+    expect(ionInstructions("storefront")).toContain("Answer code questions by reading the project yourself.");
   });
 
   // Plan 24 live check, 2026-11-29: opencode reports a session's running cost, so each resumed turn counted the turns

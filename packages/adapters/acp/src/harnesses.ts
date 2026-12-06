@@ -33,6 +33,7 @@ import {
   precedenceInline,
   settingUp,
   userConfigHome,
+  withoutEdits,
   writeIonConfig,
 } from "./opencode-config.js";
 
@@ -63,7 +64,7 @@ export type AcpHarness = {
   /** About how many tokens its default model's context holds (HarnessAdapter.contextTokens). */
   contextTokens?: number;
   /** Extra environment for the agent (e.g. making it ask before editing); with a gate, its hook too. */
-  env?: (gate?: GateEnv, own?: boolean) => Record<string, string>;
+  env?: (gate?: GateEnv, own?: boolean, lean?: boolean) => Record<string, string>;
   /** The agent's gate-hook payload as one tool call. */
   toCall?: (payload: unknown) => GateCall | null;
   /** A call in Claude Code's names, for plugins' hooks (Plan 24). */
@@ -120,7 +121,7 @@ export type AcpHarness = {
     o?: Precedence,
   ) => { args?: string[]; env?: Record<string, string> };
   /** Its own paths in a run's sandbox: what of ion's it reads, and its config, which a run can't write. */
-  sandboxPaths?: (own?: boolean) => Partial<SandboxPaths>;
+  sandboxPaths?: (own?: boolean, lean?: boolean) => Partial<SandboxPaths>;
   /**
    * A bare start (ion's judge): its fast model and low effort (when ion's config names none), and its command line
    * with no tools, given the judge's folder (Grok: an agent profile there that allows none).
@@ -405,8 +406,8 @@ export const OPENCODE: AcpHarness = {
   // commands it runs: they can read that config too (docs/research/sandbox.md).
   prepare: (own) => !settingUp(own),
   skills: opencodeSkills,
-  sandboxPaths: (own) => ({
-    read: [ionConfigHome(own)],
+  sandboxPaths: (own, lean) => ({
+    read: [ionConfigHome(own, lean ? "lean" : undefined)],
     noWrite: [join(userConfigHome(), "opencode"), join(homedir(), ".opencode")],
   }),
   logFailure: opencodeFailure,
@@ -436,8 +437,9 @@ export const OPENCODE: AcpHarness = {
  * (opencode-config.ts). The config is a file in ion's folder, never the environment (task review, 2026-11-21: your
  * provider keys reached every process opencode started); only the gate's address is in env.
  */
-function opencodeAskEnv(gate?: GateEnv, own = false): Record<string, string> {
-  const home = writeIonConfig(opencodeConfig(own, { webfetch: "ask" }), own);
+function opencodeAskEnv(gate?: GateEnv, own = false, lean = false): Record<string, string> {
+  const config = opencodeConfig(own, { webfetch: "ask" });
+  const home = lean ? writeIonConfig(withoutEdits(config), own, "lean") : writeIonConfig(config, own);
   return {
     ...(gate ? { ION_GATE_URL: gate.url } : {}),
     // An inline config in ion's own environment is carried into the file, never passed on.
@@ -490,8 +492,8 @@ function opencodeSkills(
  */
 function opencodeNoWeb(own: boolean): { env: Record<string, string>; read: string[] } {
   const web = { webfetch: "deny", websearch: "deny" };
-  const config = { ...opencodeConfig(own, web), tools: { webfetch: false, websearch: false } };
-  const home = writeIonConfig(config, own, true);
+  const config = { ...withoutEdits(opencodeConfig(own, web)), tools: { webfetch: false, websearch: false } };
+  const home = writeIonConfig(config, own, "noweb");
   return { env: { XDG_CONFIG_HOME: home, ...noLegacy(home) }, read: [home] };
 }
 

@@ -176,10 +176,14 @@ export function precedenceInline(
 }
 
 /** Shallow merge, one level into objects (what opencode merges deeply, enough for its top-level sections). */
-function merge(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
-  const out = { ...a };
-  for (const [k, v] of Object.entries(b)) out[k] = isObject(out[k]) && isObject(v) ? { ...out[k], ...v } : v;
-  return out;
+function merge(a: Record<string, unknown>, b: Record<string, unknown>, depth = 1): Record<string, unknown> {
+  const overrides = Object.entries(b).map(([key, value]) => {
+    const previous = Object.hasOwn(a, key) ? a[key] : undefined;
+    const next =
+      depth > 0 && isObject(previous) && isObject(value) ? merge(previous, value, depth - 1) : value;
+    return [key, next];
+  });
+  return Object.fromEntries([...Object.entries(a), ...overrides]);
 }
 
 /** A path in your config that's relative (not absolute, not `~/…`, not a link): made whole against your folder. */
@@ -236,13 +240,43 @@ const ionCache = (): string => join(process.env.XDG_CACHE_HOME || join(homedir()
  * install it again. Final review, 2026-11-21: one per computer let the tour, a dev daemon and the app rewrite it
  * under each other. It's inside one of ion's own folders: no run can write there.
  */
-export const ionConfigHome = (own = false): string => {
+type ConfigVariant = "bare" | "noweb" | "lean";
+
+export const ionConfigHome = (own = false, variant?: ConfigVariant): string => {
   const home = process.env.ION_HOME;
   const key = home ? createHash("sha256").update(resolve(home)).digest("hex").slice(0, 12) : "default";
   // With your own tools, a folder of its own: chats and ion's judge (ion's tools only) start opencode at the same
   // time, and one file for both would be rewritten under the other's start.
-  return join(ionCache(), "opencode", own ? `${key}-own` : key);
+  const profile = own ? `${key}-own` : key;
+  return join(ionCache(), "opencode", variant ? `${profile}-${variant}` : profile);
 };
+
+/** Deny edits after any wildcard, including in the legacy modes OpenCode applies after the agent config. */
+export function withoutEdits(config: Record<string, unknown>): Record<string, unknown> {
+  const { mode, ...base } = config;
+  const agents = isObject(base.agent) ? base.agent : {};
+  const legacy = Object.entries(isObject(mode) ? mode : {}).flatMap(([name, value]) => {
+    if (!isObject(value)) return [];
+    const current = agents[name];
+    return [[name, { ...merge(isObject(current) ? current : {}, value, Infinity), mode: "primary" }]];
+  });
+  const permissions = (value: unknown) => {
+    const rules = isObject(value) ? { ...value } : {};
+    if (typeof value === "string") rules["*"] = value;
+    delete rules.edit;
+    return { ...rules, edit: "deny" };
+  };
+  return {
+    ...base,
+    permission: permissions(base.permission),
+    agent: Object.fromEntries(
+      Object.entries({ ...agents, ...Object.fromEntries(legacy) }).map(([name, value]) => [
+        name,
+        isObject(value) ? { ...value, permission: permissions(value.permission) } : value,
+      ]),
+    ),
+  };
+}
 
 const UNSAFE = "ion's folder for opencode isn't safe";
 /** What opencode itself keeps in its config folder for ion's plugin; everything else is removed at each start. */
@@ -305,12 +339,10 @@ function onlyPluginPackage(path: string): void {
 export function writeIonConfig(
   config: Record<string, unknown>,
   own = false,
-  noWeb: boolean | "bare" = false,
+  variant?: ConfigVariant,
 ): string {
-  // No web (ion's dream), or no tools at all (ion's judge): a folder of its own, so a chat starting at the same time
-  // keeps its own.
-  const suffix = noWeb === "bare" ? "-bare" : "-noweb";
-  const home = noWeb ? `${ionConfigHome(own)}${suffix}` : ionConfigHome(own);
+  // An ion or a judge starts with its own tools and permissions, even when a worker starts at the same time.
+  const home = ionConfigHome(own, variant);
   const cache = ionCache();
   mkdirSync(dirname(cache), { recursive: true, mode: 0o700 });
   for (const p of [cache, dirname(home), home, join(home, "opencode")]) ownFolder(p);
@@ -320,7 +352,7 @@ export function writeIonConfig(
   // The folder is opencode's home too (OPENCODE_TEST_HOME): a .opencode in it would load like ~/.opencode.
   rmSync(join(home, ".opencode"), { recursive: true, force: true });
   onlyPluginPackage(join(dir, "package.json"));
-  if (own || noWeb) takePluginPackage(dir, join(ionConfigHome(false), "opencode"));
+  if (own || variant) takePluginPackage(dir, join(ionConfigHome(false), "opencode"));
   writeWhole(join(dir, ".gitignore"), GITIGNORE);
   writeWhole(join(dir, "opencode.json"), `${JSON.stringify(config, null, 2)}\n`);
   if (installed(dir)) prepared.add(home);
