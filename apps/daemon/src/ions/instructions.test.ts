@@ -147,10 +147,20 @@ it("uses the morning reminder time for a future date without a time", () => {
 // Plan 26 Task 2 (2026-11-30): pm-progress-payments-recent 0/3 on both agents: asked what changed in three days, both
 // started a chat to read git history. What changed is answered from ion's records, never with a chat.
 describe("what an ion is told about what changed", () => {
+  // PR #119: the weekly recap listed finished chats but skipped a completed to-do.
+  it("looks up completed to-dos for finished-work recaps when memory is on", () => {
+    for (const id of ["chief", "shop"]) {
+      expect(ionInstructions(id)).toContain("For finished work, also check done to-dos (memory_index).");
+      expect(ionInstructions(id, { projects: [], memory: { you: false, projects: [] } })).not.toContain(
+        "memory_index",
+      );
+    }
+  });
+
   it("answers from the records and starts no chat", () => {
     for (const id of ["chief", "shop"])
       expect(ionInstructions(id)).toContain(
-        "Asked what changed or happened, answer from ion's records (chat_list, chat_history, decisions",
+        "Explain changes from chat_list, chat_history and decisions. Start no chat for this.",
       );
   });
 });
