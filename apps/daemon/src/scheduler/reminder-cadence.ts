@@ -4,7 +4,7 @@ import { tracesTo } from "../ions/trace.js";
 import { localTime } from "./requested-reminders.js";
 
 const DAY_NAMES = "sunday|monday|tuesday|wednesday|thursday|friday|saturday";
-const DAY_REPEAT = /\bevery (\w+) days?\b/i;
+const DAY_REPEAT = /\bevery (\w+) days?\b/gi;
 const NUMBER_WORDS = "one two three four five six seven eight nine ten".split(" ");
 const numberOf = (text: string) => {
   const index = NUMBER_WORDS.indexOf(text.toLowerCase());
@@ -22,14 +22,15 @@ const MONTHS = "january february march april may june july august september octo
   " ",
 );
 const MONTH_NAMES = MONTHS.join("|");
+const ONE_HOUR = String.raw`\b(?:every hour\b|hourly(?= to\b|[.!?;,]|$))`;
 const NEXT_REMINDER = new RegExp(
-  `(?:[.!?;\\n,]|\\b(?:and|also)\\b) ?(?:(?:also|and) )?(?=(?:please[ ,] ?)?remind me\\b|(?:on|this|next|every) (?:${DAY_NAMES})\\b|on (?:${MONTH_NAMES}|\\d{4}-\\d{2}-\\d{2})\\b|(?:${REGULAR_DAYS})\\b|today\\b|tomorrow\\b|in \\w+ (?:minutes?|hours?)\\b)`,
+  `(?:[.!?;\\n,]|\\b(?:and|also)\\b) ?(?:(?:also|and) )?(?=(?:please[ ,] ?)?remind me\\b|(?:on|this|next|every) (?:${DAY_NAMES})\\b|on (?:${MONTH_NAMES}|\\d{4}-\\d{2}-\\d{2})\\b|(?:${REGULAR_DAYS})\\b|${ONE_HOUR}|today\\b|tomorrow\\b|in \\w+ (?:minutes?|hours?)\\b)`,
   "i",
 );
 const NAMED_DAY = new RegExp(`\\b(on|this|next|every|each|remind me) (${DAY_NAMES})\\b`, "i");
 const WEEKLY = /\bweekly(?=[.!?]?$| (?:on |at |to |\d))/i;
 const WEEK_INTERVAL = /\b(?:each|every) week\b(?!['’])/i;
-const HOURLY_REPEAT = /\bevery (\w+?) ?(?:hours?|h)\b/i;
+const HOURLY_REPEAT = new RegExp(String.raw`\bevery (\w+?) ?(?:hours?|h)\b|${ONE_HOUR}`, "i");
 const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/;
 const MONTH_DATE = new RegExp(`\\b(${MONTH_NAMES}) (\\d{1,2})(?:st|nd|rd|th)?\\b`, "i");
 const AT_CLOCK = /\bat (\d{1,2})(?::(\d{2}))?(?: ?([ap])\.?m\b\.?)?(?![\w:])/i;
@@ -59,12 +60,22 @@ function reminderParts(text: string): string[] {
   return [parts.slice(0, firstReminder + 1).join(" "), ...parts.slice(firstReminder + 1)];
 }
 
+function reminderTiming(part: string): string {
+  const task = /\bremind me\b[^;.!?]*?\bto\s+/i.exec(part);
+  if (!task) return part;
+  const start = task.index + task[0].length;
+  if (!namesOneTime(part.slice(0, start))) return part;
+  // “On Friday to check the job that runs every three days” describes the job's cadence.
+  const taskInterval = /\b(?:that|which) (?:\w+ ){1,5}(?:every (?:\w+ )?(?:days?|hours?)|hourly)\b/gi;
+  return part.slice(0, start) + part.slice(start).replace(taskInterval, "");
+}
+
 function unsupportedTail(part: string): string | null {
-  const match = DAY_REPEAT.exec(part);
-  const count = match?.[1]?.toLowerCase();
-  return match && count && (numberOf(count) >= 2 || count === "other")
-    ? part.slice(match.index + match[0].length)
-    : null;
+  for (const match of part.matchAll(DAY_REPEAT)) {
+    const count = match[1]!.toLowerCase();
+    if (numberOf(count) >= 2 || count === "other") return part.slice(match.index + match[0].length);
+  }
+  return null;
 }
 
 function dailyFallbackMatches(choice: Choice, tail: string): boolean {
@@ -170,7 +181,7 @@ function supportedTimingMatches(part: string, choice: Choice): boolean {
   const hours = HOURLY_REPEAT.exec(part);
   if (hours) {
     const repeat = parseWhen(choice.repeat ?? "");
-    return repeat?.kind === "hours" && repeat.every === numberOf(hours[1]!);
+    return repeat?.kind === "hours" && repeat.every === numberOf(hours[1] ?? "one");
   }
   if (RELATIVE_DAY.test(part) || WHEN_LATER.test(part)) return relativeTimingMatches(part, choice);
   // A schedule stated in the same form as the tool can be checked without guessing the user's timing.
@@ -194,8 +205,9 @@ function unrequestedRepeat(parts: string[], choice: Choice): boolean {
 export function checkReminderRepeat(request: string | undefined, choice: Choice): void {
   const text = request?.trim().replace(/[^\S\r\n]+/g, " ") ?? "";
   if (!REMINDER_REQUEST.test(text)) return;
-  const parts = reminderParts(text);
-  const matching = matchingParts(parts, choice.text);
+  const clauses = reminderParts(text);
+  const parts = clauses.map(reminderTiming);
+  const matching = matchingParts(clauses, choice.text).map(reminderTiming);
   if (parts.every((part) => unsupportedTail(part) === null)) {
     if (unrequestedRepeat(matching.length ? matching : parts, choice))
       throw new UserError("Use a one-time date for the requested day in local YYYY-MM-DD HH:MM.");

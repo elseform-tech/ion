@@ -1,0 +1,6 @@
+PR #119 review fixes. Synthetic scheduler and MCP fixtures.
+
+pnpm --filter @ion/daemon exec vitest run src/scheduler/ion-routines.test.ts src/mcp/ion-answer-tool.test.ts src/mcp/ion-start-thread.test.ts
+
+ Test Files  3 passed (3)
+      Tests  103 passed (103)

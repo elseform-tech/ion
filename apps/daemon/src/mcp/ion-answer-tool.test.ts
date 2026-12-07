@@ -11,9 +11,12 @@ import { registerQuestionTool } from "./ion-answer-tool.js";
 // PR #119: chief showed the wrong approval for a named question, and cards displaced broader status replies.
 it.each([
   { request: "Yes, allow npm publish for the payments SDK.", shown: "payments" },
+  // PR #119 review: the named chat takes precedence over another question's summary.
+  { request: "Can you show me the question in the npm publish chat?", shown: "storefront" },
+  { request: "Show me the question in chat npm publish.", shown: "storefront", selected: "payments" },
   { request: "What’s stuck here, and why?", shown: null },
   { request: "What's still open here?", shown: null },
-])("only shows a card when appropriate for $request", async ({ request, shown }) => {
+])("only shows a card when appropriate for $request", async ({ request, shown, selected }) => {
   const db = openDb(":memory:");
   const store = new EventStore(db, allViews);
   const server = new McpServer({ name: "ion", version: "0" });
@@ -22,7 +25,7 @@ it.each([
   const projects = ["payments", "storefront"];
   try {
     for (const [projectId, summary] of [
-      ["storefront", "Should I merge the cart drawer?"],
+      ["storefront", "May I use full access?"],
       ["payments", "Allow npm publish for the payments SDK?"],
       ["private", "Allow npm publish for the payments SDK?"],
     ] as const) {
@@ -31,7 +34,7 @@ it.each([
         origin: "daemon",
         chatId: projectId,
         runId: null,
-        data: { title: projectId, projectId },
+        data: { title: projectId === "storefront" ? "npm publish" : "publish", projectId },
       });
       store.append({
         type: EV.needRaised,
@@ -58,7 +61,10 @@ it.each([
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     await client.connect(clientTransport);
-    const result = await client.callTool({ name: "show_question", arguments: { needId: "storefront" } });
+    const result = await client.callTool({
+      name: "show_question",
+      arguments: { needId: selected ?? "storefront" },
+    });
     if (shown) {
       expect(result).toMatchObject({ content: [{ text: "Shown: the user's click answers it." }] });
       expect(show).toHaveBeenCalledExactlyOnceWith("chief", shown);

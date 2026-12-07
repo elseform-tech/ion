@@ -179,6 +179,31 @@ it("keeps the approved event command when the brief ends with a period", () => {
   ]);
 });
 
+// PR #119 review: command punctuation belongs to the quoted command.
+it("keeps punctuation inside the approved event command", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-punctuation-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [{ id: "shop", path: "/p/shop", starred: false }],
+  });
+  const access = { configFile, owner: "shop" };
+  const when = "on chat-finished";
+  const command = 'Run `printf "A; B! C? D. E"; printf F`.';
+  const request = `When a chat finishes, ${command}`;
+  expect(() =>
+    addWorkRoutine(
+      { ...access, request: 'Run `printf "when a chat finishes; keep this text"`.' },
+      { name: "Print fixture", when, text: 'Run `printf "when a chat finishes; keep this text"`.' },
+    ),
+  ).toThrow(/chat finishes/i);
+  expect(() =>
+    addWorkRoutine({ ...access, request }, { name: "Print fixture", when, text: "Run `printf F`." }),
+  ).toThrow(/chat finishes/i);
+  expect(() =>
+    addWorkRoutine({ ...access, request }, { name: "Print fixture", when, text: command }),
+  ).not.toThrow();
+});
+
 // PR #119 review: a project name between the event and the action hid an explicit work request.
 it("keeps the chat event in the named project", () => {
   const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-project-")), "config.toml");
@@ -281,6 +306,16 @@ it("keeps the approved command and routine when scheduling from a chat event", (
   expect(loadUserConfig(configFile).config.projects[0]?.routines).toMatchObject([
     { when: "mon 09:00", text: buildChecks.text },
   ]);
+  // PR #119 review: natural timing connectors must leave the named routine and its brief intact.
+  for (const [request, when] of [
+    ["Reschedule the Build checks routine for when a chat fails.", "on chat-failed"],
+    ["Move the Build checks routine to when a chat finishes.", "on chat-finished"],
+  ] as const) {
+    changeWorkRoutine({ ...access, request }, "shop/build-checks", when);
+    expect(loadUserConfig(configFile).config.projects[0]?.routines).toMatchObject([
+      { when, text: buildChecks.text },
+    ]);
+  }
 });
 
 // PR #119 review: punctuation can distinguish two different routine titles.
@@ -304,6 +339,38 @@ it("keeps punctuation when matching the routine named in a request", () => {
   const access = { configFile, owner: "shop", request: "Run `check-rows` when a chat fails." };
   expect(() => changeWorkRoutine(access, "shop/row-audit", "on chat-failed")).toThrow(/chat fails/i);
   expect(() => changeWorkRoutine(access, "shop/row-check", "on chat-failed")).not.toThrow();
+});
+
+// PR #119 review: resolve a timing connector without selecting a similarly named routine.
+it("keeps literal suffixes in routine names and strips a separate timing connector", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-routine-name-")), "config.toml");
+  const routine = { when: "mon 09:00", text: "Run pnpm test", on: true };
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [
+      {
+        id: "shop",
+        path: "/p/shop",
+        starred: false,
+        routines: [
+          { ...routine, id: "build-checks", name: "Build checks" },
+          { ...routine, id: "build-checks-to", name: "Build checks to" },
+        ],
+      },
+    ],
+  });
+  const access = { configFile, owner: "shop", request: "Move Build checks to when a chat finishes." };
+  expect(() => changeWorkRoutine(access, "shop/build-checks-to", "on chat-finished")).toThrow();
+  changeWorkRoutine(access, "shop/build-checks", "on chat-finished");
+  changeWorkRoutine(
+    { ...access, request: 'Move "Build checks to" to when a chat fails.' },
+    "shop/build-checks-to",
+    "on chat-failed",
+  );
+  expect(loadUserConfig(configFile).config.projects[0]?.routines?.map(({ when }) => when)).toEqual([
+    "on chat-finished",
+    "on chat-failed",
+  ]);
 });
 
 // PR #119 review: an accepted offer was lost before the event trigger check.
@@ -394,6 +461,10 @@ it.each([
   ["and every day at 9:30pm", "daily 21:30", "daily 09:30"],
   ["Also remind me daily 09:00", "daily 09:00", "daily 21:00"],
   ["and on weekdays at 9am", "weekdays 09:00", "daily 09:00"],
+  // PR #119 review: natural hourly wording in a request with an unsupported interval.
+  ["Also remind me every hour", "every 1h", "every 2h"],
+  ["Also remind me hourly", "every 1h", "every 2h"],
+  ["and every hour", "every 1h", "every 2h"],
 ])("keeps an independent recurring reminder (%s)", (clause, repeat, wrong) => {
   const configFile = join(mkdtempSync(join(tmpdir(), "ion-mixed-reminders-")), "config.toml");
   saveUserConfig(configFile, DEFAULT_CONFIG);
@@ -424,6 +495,27 @@ it("keeps a Friday reminder for a daily report as one occurrence", () => {
   vi.setSystemTime(new Date(2027, 0, 3, 12));
   try {
     expect(() => saveIonRoutine(access, { when: "daily 09:00", text })).toThrow(/requested time/);
+    expect(saveIonRoutine(access, { when: "2027-01-08 09:00", text }).repeat).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// PR #119 review: the backup job's interval is part of the task, not the reminder timing.
+it.each([
+  ["on Friday", "every three days"],
+  ["on Friday, at 9am,", "every three days"],
+  ["on Friday", "every hour"],
+])("keeps a one-time %s reminder about a job that runs %s", (timing, cadence) => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-mixed-reminders-")), "config.toml");
+  saveUserConfig(configFile, DEFAULT_CONFIG);
+  const text = `Check the backup job that runs ${cadence}`;
+  const access = { configFile, owner: "chief", request: `Remind me ${timing} to ${text.toLowerCase()}.` };
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2027, 0, 3, 12));
+  try {
+    expect(() => saveIonRoutine(access, { when: "daily 09:00", text })).toThrow();
+    expect(() => saveIonRoutine(access, { when: "every 1h", text })).toThrow();
     expect(saveIonRoutine(access, { when: "2027-01-08 09:00", text }).repeat).toBeUndefined();
   } finally {
     vi.useRealTimers();

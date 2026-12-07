@@ -63,7 +63,7 @@ const requestPart = z
 type Task = { brief?: string; requestLines?: string; requestPart?: string };
 
 const MULTIPLE_CHATS =
-  /^(?:please[ ,]+)?(?:(?:start|open|create) )?(?:(?:two|three|four|five|[2-9]) (?:separate )?|multiple |separate )chats\b/im;
+  /^(?:please[ ,]+)?(?:(?:start|open|create) )?(?:(two|three|four|five|[2-9]) (?:separate )?|multiple |separate )chats\b/im;
 const DELEGATION = "(?:(?:also|and)[ ,]+)?(?:ask|get|have|tell) (\\S+) to\\b";
 const QUESTION_THEN_DELEGATION = new RegExp(`\\?\\s+${DELEGATION}`, "i");
 const DELEGATION_START = new RegExp(`^${DELEGATION}`, "i");
@@ -282,18 +282,46 @@ function reviewerSlot(request: string, picks: ThreadPicks): string | null {
   return slot;
 }
 
-function workerKey(projectId: string, task: string, picks: ThreadPicks, request?: string): string {
-  return JSON.stringify([projectId, picks.chatId ?? null, task, reviewerSlot(request ?? "", picks)]);
+function workerKeys(
+  projectId: string,
+  assignment: { brief: string; selectedTask?: string },
+  picks: ThreadPicks,
+  request = "",
+): string[] {
+  const slot = reviewerSlot(request, picks);
+  const count = MULTIPLE_CHATS.exec(request.trim())?.[1]?.toLowerCase();
+  if (
+    !slot &&
+    !picks.chatId &&
+    !assignment.selectedTask &&
+    count &&
+    /\bto (?:independently review|review [^.!?\n]+ independently)\b/i.test(request)
+  ) {
+    const named = ["two", "three", "four", "five"].indexOf(count);
+    const limit = Math.min(PER_TURN, named < 0 ? Number(count) : named + 2);
+    return Array.from({ length: limit }, (_, index) => JSON.stringify(["independent review", index]));
+  }
+  return [
+    JSON.stringify([
+      projectId,
+      picks.chatId ?? null,
+      assignment.selectedTask ?? assignment.brief.trim(),
+      slot,
+    ]),
+  ];
 }
 
-function reserveWorker(d: StartThreadTools, key: string): () => void {
+function reserveWorker(d: StartThreadTools, keys: string[]): () => void {
   const { turnId } = d.scope;
-  const release = d.grants.reserveThreadTask(turnId, key);
-  if (!release) throw new UserError("This task is already underway in that project or chat.");
-  if (d.grants.noteThread(turnId) <= PER_TURN) return release;
-  release();
-  d.grants.noteThread(turnId, -1);
-  throw new UserError("That's enough chats for one turn");
+  for (const key of keys) {
+    const release = d.grants.reserveThreadTask(turnId, key);
+    if (!release) continue;
+    if (d.grants.noteThread(turnId) <= PER_TURN) return release;
+    release();
+    d.grants.noteThread(turnId, -1);
+    throw new UserError("That's enough chats for one turn");
+  }
+  throw new UserError("This task is already underway in that project or chat.");
 }
 
 export function registerStartThread(server: McpServer, d: StartThreadTools): void {
@@ -322,11 +350,12 @@ export function registerStartThread(server: McpServer, d: StartThreadTools): voi
       if (!d.startThread) throw new UserError("Not available here");
       if (scope.report) throw new UserError("Not in a report");
       checkOverview(scope, projectId, d.need(projectId)?.profile);
-      const { brief, selectedTask } = workerAssignment(scope, a);
+      const assignment = workerAssignment(scope, a);
+      const { brief, selectedTask } = assignment;
       checkProjectQuestion(scope, projectId, selectedTask);
       // Reserve before starting so overlapping calls cannot start or confirm the same task twice.
-      const key = workerKey(projectId, selectedTask ?? brief.trim(), picks, scope.request);
-      const release = reserveWorker(d, key);
+      const keys = workerKeys(projectId, assignment, picks, scope.request);
+      const release = reserveWorker(d, keys);
       const r = await d
         .startThread(projectId, brief, scope.turnId, { ...picks, ...(selectedTask ? { selectedTask } : {}) })
         .catch((e: unknown) => {

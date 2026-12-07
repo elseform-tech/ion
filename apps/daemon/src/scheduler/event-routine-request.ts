@@ -33,6 +33,21 @@ const labelledNames = (label: string, names: (string | undefined)[]) =>
   );
 const qualifierNames = (project: ProjectEntry) => labelledNames("project", [project.id, project.name]);
 
+const QUOTED_TEXT = /(?<![\p{L}\p{N}])(["'\x60])(?:\\[^\r\n]|(?!\1)[^\\\r\n])*\1/gu;
+const EVENT_CLAUSE_TOKENS = new RegExp(QUOTED_TEXT.source + String.raw`|\.(?=\s|$)|[!?;]`, "gu");
+
+function eventClauses(text: string): string[] {
+  const clauses: string[] = [];
+  let start = 0;
+  for (const match of text.matchAll(EVENT_CLAUSE_TOKENS)) {
+    if (match[1]) continue;
+    clauses.push(text.slice(start, match.index));
+    start = match.index + 1;
+  }
+  clauses.push(text.slice(start));
+  return clauses;
+}
+
 /** An event-triggered worker needs an explicit chat event and a work request in the same clause. */
 export function checkWorkTrigger(
   when: string,
@@ -60,9 +75,7 @@ export function checkWorkTrigger(
   };
   const approves = (text: string, acceptedOffer = false) =>
     !hold.test(text) &&
-    text
-      .split(/\.(?=\s|$)|[!?;]/)
-      .some((part) => workAskedFor(part, event, { ...work, acceptedOffer }, matchesProject));
+    eventClauses(text).some((part) => workAskedFor(part, event, { ...work, acceptedOffer }, matchesProject));
   const approved = approves(access.request ?? "") || approves(access.acceptedOffer?.() ?? "", true);
   if (!approved) {
     const condition = trigger === "failed" ? "a chat fails" : "a chat finishes";
@@ -74,14 +87,16 @@ export function checkWorkTrigger(
 
 const commandOf = (subject: string) => /^([`'"])([^\r\n]+)\1\.?$/.exec(subject)?.[2] ?? subject;
 
+function namesRoutine(subject: string, routine: NonNullable<EventWork["routine"]>): boolean {
+  const exact = normalizeName(commandOf(subject));
+  const [match, other] = routine.all.filter((r) => labelledNames("routine", [r.id, r.name]).includes(exact));
+  return match?.id === routine.id && !other;
+}
+
 function workMatches(action: string, verb: string, work: EventWork): boolean {
   const subject = action.slice(verb.length).trim();
   if (work.routine && /^(?:run|start|schedule|reschedule|move)$/i.test(verb)) {
-    const name = normalizeName(commandOf(subject));
-    const [match, other] = work.routine.all.filter((r) =>
-      labelledNames("routine", [r.id, r.name]).includes(name),
-    );
-    return match?.id === work.routine.id && !other;
+    return namesRoutine(subject, work.routine);
   }
   const brief = work.brief.trim();
   if (!words(brief).startsWith(words(verb))) return false;
@@ -91,8 +106,13 @@ function workMatches(action: string, verb: string, work: EventWork): boolean {
   return !work.routine || words(brief).startsWith(words(action));
 }
 
-function eventAction(part: string, event: RegExp, matchesProject: (name: string) => boolean): string | null {
-  const match = event.exec(part);
+function eventAction(
+  part: string,
+  event: RegExp,
+  matchesProject: (name: string) => boolean,
+  retiming: boolean,
+): string | null {
+  const match = event.exec(part.replace(QUOTED_TEXT, (quoted) => "\0".repeat(quoted.length)));
   if (!match || (match.groups?.project && !matchesProject(match.groups.project))) return null;
   const lead = part
     .slice(0, match.index)
@@ -106,7 +126,8 @@ function eventAction(part: string, event: RegExp, matchesProject: (name: string)
   if (scope && !matchesProject(scope[1]!)) return null;
   const tail = afterEvent.slice(scope?.[0].length ?? 0).replace(/^[\s,:]+/, "");
   if (beforeEvent && tail) return null;
-  return `${beforeEvent} ${tail}`;
+  const leadAction = retiming ? beforeEvent.replace(/\s(?:for|to)$/i, "") : beforeEvent;
+  return `${leadAction} ${tail}`;
 }
 
 function workAskedFor(
@@ -115,7 +136,7 @@ function workAskedFor(
   expected: EventWork,
   matchesProject: (name: string) => boolean,
 ): boolean {
-  const request = eventAction(part, event, matchesProject);
+  const request = eventAction(part, event, matchesProject, !!expected.routine);
   if (!request) return false;
   const phrase = request
     .replace(/^[\s,]+/, "")

@@ -136,3 +136,11 @@ The focused OpenCode replay passed all 12 trials. Each Friday request saved one 
 Two mixed requests in the full `83ab987a` run started the requested Storefront edit and omitted the Docs overview. Chief now answers the overview from the saved profile before reporting the work it started. Project ions are also told to read the relevant file before each answer, including follow-ups. All nine focused OpenCode trials passed. They covered the mixed request, the file follow-up, and the direct project read. The existing chat and worker card design still applies.
 
 [Focused mixed-request and file follow-up results](mixed-request-eval.txt)
+
+## PR #119 review fixes
+
+The daemon regression tests cover the six remaining review findings. They check that Ion preserves punctuation in the approved command, opens the question from the chat named by the user, and allows two requested independent reviews without starting a third. The tests also check that the hourly reminder keeps its own timing, moving a routine changes only its trigger, and a backup job's cadence leaves a Friday reminder one-time.
+
+The existing question card, worker link, and Routines panel match the Design Lab. These results use synthetic data without model calls.
+
+[Focused regression test output](review-fixes-tests.txt)

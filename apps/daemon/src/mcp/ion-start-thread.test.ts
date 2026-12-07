@@ -385,30 +385,65 @@ it("starts a direct task once even when tool calls overlap", async () => {
 
 // PR #119 review: independent reviews on different agents had the same reservation key.
 it.each([
-  ["one on Codex and one on Grok", { harness: "codex" }, { harness: "grok-build" }],
-  [
-    "one on model A and one on model B",
-    { harness: "codex", model: "model-a" },
-    { harness: "codex", model: "model-b" },
-  ],
-])("keeps separate reviews distinct and rejects repeats: %s", async (choices, first, second) => {
-  const request = `Start two separate chats in app to review authentication, ${choices}.`;
+  {
+    choices: "one on Codex and one on Grok",
+    first: { harness: "codex" },
+    second: { harness: "grok-build" },
+    exactLines: false,
+  },
+  {
+    choices: "one on model A and one on model B",
+    first: { harness: "codex", model: "model-a" },
+    second: { harness: "codex", model: "model-b" },
+    exactLines: false,
+  },
+  {
+    choices: "one on Codex and one on Grok",
+    first: { harness: "codex" },
+    second: { harness: "grok-build" },
+    exactLines: true,
+  },
+])(
+  "keeps separate reviews distinct and rejects repeats: $choices (exact lines: $exactLines)",
+  async ({ choices, first, second, exactLines }) => {
+    const request = `Start two separate chats in app to review authentication, ${choices}.${exactLines ? "\nReview authentication." : ""}`;
+    const { call, startThread, close } = await workerTool(request);
+    const brief = {
+      projectId: "app",
+      ...(exactLines ? { requestLines: "2" } : { brief: "Review authentication." }),
+    };
+    try {
+      const results = await Promise.all([
+        call({ ...brief, ...first }),
+        call({ ...brief, ...second }),
+        call({ ...brief, ...first }),
+      ]);
+      expect(results.filter((result) => !result.isError)).toHaveLength(2);
+      expect(results.filter((result) => result.isError)).toHaveLength(1);
+      expect(startThread.mock.calls.map(([, , , picks]) => picks)).toEqual(
+        expect.arrayContaining([expect.objectContaining(first), expect.objectContaining(second)]),
+      );
+      expect((await call(brief)).isError).toBe(true);
+      expect((await call({ ...brief, harness: "codex", model: "unrequested-model" })).isError).toBe(true);
+      expect(startThread).toHaveBeenCalledTimes(2);
+    } finally {
+      await close();
+    }
+  },
+);
+
+// PR #119 review: two explicitly requested independent reviews may use the same agent and brief.
+it("reserves exactly two independent review chats without model picks", async () => {
+  const request =
+    "Start two separate chats in app to independently review authentication.\nUpdate the shipping README.";
   const { call, startThread, close } = await workerTool(request);
-  const brief = { projectId: "app", brief: "Review authentication." };
+  const review = { projectId: "app", brief: "Independently review authentication." };
   try {
-    const results = await Promise.all([
-      call({ ...brief, ...first }),
-      call({ ...brief, ...second }),
-      call({ ...brief, ...first }),
-    ]);
+    expect((await call({ projectId: "app", requestLines: "2" })).isError).not.toBe(true);
+    const results = await Promise.all([call(review), call(review), call(review)]);
     expect(results.filter((result) => !result.isError)).toHaveLength(2);
-    expect(results.filter((result) => result.isError)).toHaveLength(1);
-    expect(startThread.mock.calls.map(([, , , picks]) => picks)).toEqual(
-      expect.arrayContaining([first, second]),
-    );
-    expect((await call(brief)).isError).toBe(true);
-    expect((await call({ ...brief, harness: "codex", model: "unrequested-model" })).isError).toBe(true);
-    expect(startThread).toHaveBeenCalledTimes(2);
+    expect((await call({ ...review, brief: "Review authentication independently." })).isError).toBe(true);
+    expect(startThread).toHaveBeenCalledTimes(3);
   } finally {
     await close();
   }
