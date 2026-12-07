@@ -100,3 +100,7 @@ The weekly scheduling hint now shows one precise input, `mon 09:00` for Mondays.
 ## Priorities and overdue to-dos
 
 In an OpenCode full-suite trial, chief answered what to check first without reading the open to-dos. It gave the waiting merge decision and two failures, then missed the recorded TLS renewal. The instructions now ask both ions to consult the scoped open to-dos for priorities as well as open-work questions. In nine targeted OpenCode trials and three Codex GPT‑6 Luna trials, the priority replies named the pending decision first, then the unretried failures and the overdue renewal. The three OpenCode priority replies averaged $0.0018 per correct answer. The tests use synthetic records and the existing chat layout matches the Design Lab.
+
+## Commands in event routines
+
+Event routines accept a command in backticks or starting with an executable path. The scheduler check failed on both forms before the patch. The scheduler and MCP checks now verify that the routine keeps the requested command and arguments, refuses a substituted or added command, and changes only the uniquely named routine. The existing chat and Routines panel show the saved routine.

@@ -358,7 +358,8 @@ describe("ion tools", () => {
       expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).toContain(id);
       const change = { name: "routine_change", arguments: { id, when: "on chat-failed" } };
       expect((await c.callTool(change)).isError).toBe(true);
-      const request = "Run the fixture audit when a chat fails.";
+      // PR #119 review: quotes around the action's subject must not block an explicit event request.
+      const request = "Run `audit-fixture-rows` when a chat fails.";
       const move = await client(
         grants.create({ kind: "ion", ionId: "shop", projects: ["shop"], turnId: "move", request }),
       );

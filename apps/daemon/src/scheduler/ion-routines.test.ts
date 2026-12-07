@@ -126,21 +126,26 @@ it("requires the user to request the actual event before saving project work", (
   expect(() => addWorkRoutine(approved, work)).not.toThrow();
 });
 
-// PR #119 review: the event was explicit, but the worker's action fell outside the verb list.
-it.each(["build the documentation", "lint the docs", "generate the changelog", "deploy the preview"])(
-  "accepts explicit event work to %s",
-  (text) => {
-    const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-action-")), "config.toml");
-    saveUserConfig(configFile, {
-      ...DEFAULT_CONFIG,
-      projects: [{ id: "shop", path: "/p/shop", starred: false }],
-    });
-    const access = { configFile, owner: "shop", request: `When a chat finishes, ${text}.` };
-    expect(() =>
-      addWorkRoutine(access, { name: "Project work", when: "on chat-finished", text }),
-    ).not.toThrow();
-  },
-);
+// PR #119 review: explicit event work also accepts quoted commands and executable paths.
+it.each([
+  "build the documentation",
+  "lint the docs",
+  "generate the changelog",
+  "deploy the preview",
+  "run `pnpm test`",
+  "run ./scripts/check.sh",
+  "run 'bin/check'",
+])("accepts explicit event work to %s", (text) => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-action-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [{ id: "shop", path: "/p/shop", starred: false }],
+  });
+  const access = { configFile, owner: "shop", request: `When a chat finishes, ${text}.` };
+  expect(() =>
+    addWorkRoutine(access, { name: "Project work", when: "on chat-finished", text }),
+  ).not.toThrow();
+});
 
 // PR #119 review: a project name between the event and the action hid an explicit work request.
 it("keeps the chat event in the named project", () => {
@@ -214,6 +219,59 @@ it("keeps a notification from retiming an existing work routine", () => {
       when,
     ),
   ).not.toThrow();
+});
+
+// PR #119 review: accepting a quoted action must keep its command and the routine it names.
+it("keeps the approved command and routine when scheduling from a chat event", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-command-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [{ id: "shop", path: "/p/shop", starred: false }],
+  });
+  const access = { configFile, owner: "shop" };
+  const buildChecks = { name: "Build checks", when: "mon 09:00", text: "Run pnpm test" };
+  addWorkRoutine({ ...access, request: "Run pnpm test" }, buildChecks);
+  for (const text of ["Run pnpm lint", "Run pnpm test --watch", "Run `pnpm test`. Also run pnpm lint."]) {
+    expect(() =>
+      addWorkRoutine(
+        { ...access, request: "When a chat finishes, run `pnpm test`." },
+        { name: "Check tests", when: "on chat-finished", text },
+      ),
+    ).toThrow(/chat finishes/i);
+  }
+  expect(() =>
+    changeWorkRoutine(
+      { ...access, request: "Run `audit-fixture-rows` when a chat fails." },
+      "shop/build-checks",
+      "on chat-failed",
+    ),
+  ).toThrow(/chat fails/i);
+  expect(loadUserConfig(configFile).config.projects[0]?.routines).toMatchObject([
+    { when: "mon 09:00", text: buildChecks.text },
+  ]);
+});
+
+// PR #119 review: punctuation can distinguish two different routine titles.
+it("keeps punctuation when matching the routine named in a request", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-routine-name-")), "config.toml");
+  const routine = { when: "mon 09:00", text: "Run pnpm test", on: true };
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [
+      {
+        id: "shop",
+        path: "/p/shop",
+        starred: false,
+        routines: [
+          { ...routine, id: "row-audit", name: "check.rows" },
+          { ...routine, id: "row-check", name: "check-rows" },
+        ],
+      },
+    ],
+  });
+  const access = { configFile, owner: "shop", request: "Run `check-rows` when a chat fails." };
+  expect(() => changeWorkRoutine(access, "shop/row-audit", "on chat-failed")).toThrow(/chat fails/i);
+  expect(() => changeWorkRoutine(access, "shop/row-check", "on chat-failed")).not.toThrow();
 });
 
 // PR #119 review: an accepted offer was lost before the event trigger check.
