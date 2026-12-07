@@ -124,3 +124,11 @@ On the patched native runtime, Codex GPT‑6 Luna identified the two questions w
 A fresh Docs chat with no file path exposed a separate discovery gap. The read-only gate already allowed `ls` and `cat`. The project ion needed clear instructions for finding the file. With that guidance, live Codex GPT‑6 Luna listed the project, found `api/charges.md`, read it, and summarized the endpoint without asking for the path. The guard refused an attempted worker call and no worker launched. The existing worked-for section showed the listing and read commands. A gate test verifies the allowed commands and the project-only guidance.
 
 [Docs finds and reads the file without a path](docs-discovered-file.jpg)
+
+## Reminder and file follow-up checks
+
+The full `af417983` run saved a Friday reminder and a due to-do for the same renewal in two trials. A project follow-up also answered from an assumed threshold. The instructions now specify one alert per item and a file read for follow-up answers. The rolling recap trial asks for seven days, matching its existing expected records.
+
+The focused OpenCode replay passed all 12 trials. Each Friday request saved one alert, the two-hour reminder control passed, the file follow-ups returned the recorded threshold, and the recap used the seven-day window. These checks cover model behavior and persisted state using the existing chat and reminder card design.
+
+[Focused reminder, file, and recap results](reminder-followup-eval.txt)

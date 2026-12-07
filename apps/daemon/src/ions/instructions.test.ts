@@ -35,8 +35,9 @@ describe("what an ion is told about to-dos", () => {
       expect(told).toContain('"Added to your to-dos: <what> (<day>)"');
       // Task review, 2026-11-22: one wording, yours or a project's.
       expect(told).toContain(`"Added to <project>'s to-dos: <what> (<day>)" for a project's`);
-      expect(told).toContain("never add one nobody asked for");
-      expect(told).toContain("never mark one done yourself");
+      expect(told).toContain("Add a to-do only when the user clearly asks for one");
+      expect(told).toContain("Never mark one done yourself");
+      expect(told).toContain("Use one reminder or to-do per item.");
     }
   });
 });
@@ -141,6 +142,7 @@ describe("what an ion is told comes first", () => {
 // PR #119: after a failed search the project ion gave up and offered a worker instead of locating the file.
 it("retries project reads before giving up", () => {
   expect(ionInstructions("storefront")).toContain("Retry failed reads.");
+  expect(ionInstructions("storefront")).toContain("Read for answers, summaries, and follow-ups.");
 });
 
 // PR #119: the live blocker reply put a to-do due tomorrow under “Overdue.”

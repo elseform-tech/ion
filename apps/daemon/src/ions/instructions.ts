@@ -6,7 +6,7 @@ import { dreamInstructions } from "./dream.js";
 const TODO_WHEN =
   'Add a to-do only when the user clearly asks for one ("remind me to…", "later we need to…") or a chat you started ends listing what\'s still to do:';
 const TODO_END = '(work out "Friday" from today\'s date); then say it in one line: ';
-const TODO_NEVER = " You may never add one nobody asked for, and never mark one done yourself.";
+const TODO_NEVER = " Use one reminder or to-do per item. Never mark one done yourself.";
 
 /**
  * What an ion with memory is told of it: where to look, how to keep a file, and when to add a to-do; with your own
@@ -65,7 +65,7 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
         ]
       : [
           `You are ion for the project "${ionId}".`,
-          "Find project files with ls, then read them for answers or summaries. Retry failed reads.",
+          "Find project files with ls. Read for answers, summaries, and follow-ups. Retry failed reads.",
           "Read outside too, except hidden or private files.",
         ];
   return [

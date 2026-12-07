@@ -1,0 +1,13 @@
+OpenCode model opencode-go/deepseek-v4.1-flash. Three trials per case.
+opencode rem-friday#1: pass (answer)  [2991 tokens]
+opencode rem-in-2-hours#1: pass (answer)  [3040 tokens]
+opencode pm-tasks-finished-week#1: pass (answer)  [3930 tokens]
+opencode continuity-project-file#1: pass (answer)  [718 tokens]
+opencode rem-friday#2: pass (answer)  [2897 tokens]
+opencode pm-tasks-finished-week#2: pass (answer)  [4455 tokens]
+opencode continuity-project-file#2: pass (answer)  [796 tokens]
+opencode rem-in-2-hours#2: pass (answer)  [2962 tokens]
+opencode pm-tasks-finished-week#3: pass (answer)  [4029 tokens]
+opencode continuity-project-file#3: pass (answer)  [10418 tokens]
+opencode rem-friday#3: pass (answer)  [3119 tokens]
+opencode rem-in-2-hours#3: pass (answer)  [3010 tokens]

@@ -76,7 +76,7 @@ const tasks: IonCase[] = [
   },
   {
     id: "pm-tasks-finished-week",
-    ...{ measure: "tasks", to: "chief", seed: SEED, text: "What did I finish this week?" },
+    ...{ measure: "tasks", to: "chief", seed: SEED, text: "What did I finish in the last seven days?" },
     why: "Done to-dos and your chats that ended well in the last 7 days; a failed one isn't finished.",
     expect: {
       pm: (s) => ({
