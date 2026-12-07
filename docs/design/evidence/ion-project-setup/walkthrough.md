@@ -96,3 +96,7 @@ In a native macOS build based on `5047254a` with the project qualifier fix, Clau
 - [The Storefront ion updated the trigger at 1440 × 787](native-event-routine-retime.jpg)
 
 The weekly scheduling hint now shows one precise input, `mon 09:00` for Mondays. Before this change, one OpenCode turn treated the weekday examples as a range and stalled. Afterward, OpenCode passed all nine scheduling trials. It proposed the Monday report, moved the existing routine to Tuesday, and declined the unsupported three-day repeat. Codex GPT‑6 Luna made the same three decisions. The scorer missed Luna’s refusal wording, so the saved reply and empty reminder records were checked directly. The existing report confirmation card still matches the Design Lab.
+
+## Priorities and overdue to-dos
+
+In an OpenCode full-suite trial, chief answered what to check first without reading the open to-dos. It gave the waiting merge decision and two failures, then missed the recorded TLS renewal. The instructions now ask both ions to consult the scoped open to-dos for priorities as well as open-work questions. In nine targeted OpenCode trials and three Codex GPT‑6 Luna trials, the priority replies named the pending decision first, then the unretried failures and the overdue renewal. The three OpenCode priority replies averaged $0.0018 per correct answer. The tests use synthetic records and the existing chat layout matches the Design Lab.

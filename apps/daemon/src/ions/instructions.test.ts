@@ -170,10 +170,12 @@ it("names active agents with their tasks when asked who is working", () => {
     );
 });
 
-// PR #119: chief showed an approval card and skipped the open to-do list.
-it("checks all open to-dos in scope when asked what is open", () => {
+// PR #119: chief skipped the open to-do list in an overview and omitted an overdue item in a priorities reply.
+it("checks all open to-dos in scope for open work and priorities", () => {
   for (const id of ["chief", "shop"]) {
-    expect(ionInstructions(id)).toContain("For open work, list all scoped open to-dos from memory_index.");
+    expect(ionInstructions(id)).toContain(
+      "For open work or priorities, list all scoped open to-dos from memory_index.",
+    );
     expect(ionInstructions(id, { projects: [], memory: { you: false, projects: [] } })).not.toContain(
       "open to-dos",
     );
@@ -185,7 +187,7 @@ it("summarizes open work in prose and keeps cards for question-focused requests"
   for (const id of ["chief", "shop"]) {
     const told = ionInstructions(id);
     expect(told).toContain("In open-work overviews, summarize pending questions in prose.");
-    expect(told).toContain("For open work, list all scoped open to-dos from memory_index.");
+    expect(told).toContain("list all scoped open to-dos from memory_index.");
     expect(told).toContain("Show cards for question-focused requests");
   }
 });

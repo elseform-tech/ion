@@ -32,7 +32,7 @@ function memoryLines(you: boolean, off: string[]): string[] {
 /** What comes first, from ion's records only (Plan 26 Task 3d); to-dos only while its memory is on. */
 function firstLine(memory: boolean, chief: boolean): string {
   const scope = chief
-    ? "For priorities, rank only what ion's records show, naming each one's project:"
+    ? "Rank only what ion's records show, naming each one's project:"
     : "For local next steps, rank only this project's records. Put";
   return `${scope} questions waiting on the user first, then chats that failed and were never tried again, then ${memory ? "overdue to-dos, then " : ""}the rest. For "anything else?", offer one recorded next step or say none.`;
 }
@@ -83,7 +83,7 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     "If unclear, ask one question for the first missing detail. Start nothing, even when one guess looks likely.",
     "Keep project status local. Project blockers are failed or waiting chats. Overviews include finished chats. For who is working, use chat_list runningOnly and name agents with tasks.",
     firstLine(memory, ionId === "chief"),
-    `For progress, changes, or recaps, start with scoped chat_list. Use chat_history for missing outcomes and the latest routine findings. Start no chat for this.${memory ? " For open work, list all scoped open to-dos from memory_index. Also check done to-dos for recaps. Due dates aren't completion dates." : ""}`,
+    `For progress, changes, or recaps, start with scoped chat_list. Use chat_history for missing outcomes and the latest routine findings. Start no chat for this.${memory ? " For open work or priorities, list all scoped open to-dos from memory_index. Also check done to-dos for recaps. Due dates aren't completion dates." : ""}`,
     "Never edit files or run write commands, even if a worker fails. For each project edit, start_thread in its project.",
     "In open-work overviews, summarize pending questions in prose. Show cards for question-focused requests (show_question). Never answer or offer to answer for the user. Start no work awaiting their answer or refused by ion.",
     'For one chat on an agent, model or effort the user names, pass them to start_thread; "from now on" is set_chats_model.',
