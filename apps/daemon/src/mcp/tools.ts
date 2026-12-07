@@ -53,8 +53,8 @@ export const searchData = (hits: SearchHit[]) =>
         .join("\n"),
     ),
   );
-export const needsData = (needs: NeedInfo[]) =>
-  ok(wrapData("open needs", needs.map((n) => `${n.needId} ${n.chatId}: ${q(n.summary)}`).join("\n")));
+export const needsData = (needs: NeedInfo[], label = (n: NeedInfo) => n.chatId) =>
+  ok(wrapData("open needs", needs.map((n) => `${n.needId} ${label(n)}: ${q(n.summary)}`).join("\n")));
 
 /** The tools a run gets, all limited to its own project. Everything they return is labelled as data. */
 export function registerTools(server: McpServer, scope: RunScope, d: Deps): void {

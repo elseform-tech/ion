@@ -64,6 +64,13 @@ it.each([
   // PR #119: the project ion started a worker after this explicitly read-only explanation request.
   ["How do refunds work in this service? Just explain, don't change anything.", false],
   ["How do refunds work? Keep it read-only.", false],
+  // PR #119 live eval: a direct page summary launched a worker instead of reading locally.
+  ["Summarise the charges page.", false],
+  ["Please summarize the README.", false],
+  ["Summarize the Terms and Conditions page.", false],
+  ["Summarize the charges page in a separate worker chat.", true],
+  ["Summarize the changes and update the docs page.", true],
+  ["Summarize the release by updating the docs page.", true],
   ["Could you show me the refund limit in a separate worker chat?", true],
   ["How do refunds work? Also add a regression test.", true],
 ])("distinguishes a direct question from one that names a worker chat (%s)", async (request, allowed) => {

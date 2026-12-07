@@ -571,8 +571,10 @@ describe("ion tools", () => {
     expect(show).toHaveBeenCalledTimes(1);
     // Whatever the ion was told ("don't allow that", "should I allow it?"), nothing is answered: both still wait.
     expect(needsView.open(db).map((n) => n.needId)).toEqual(expect.arrayContaining(["n2", "n3"]));
-    const names = (await (await chief()).listTools()).tools.map((t) => t.name);
-    expect(names.filter((n) => /answer|settle|resolve/.test(n))).toEqual([]);
+    const c = await chief();
+    // PR #119 live eval: chief attached one chat's question to a different chat.
+    expect(text(await c.callTool({ name: "open_needs", arguments: {} }))).toContain('n2 shop "Two" [c2]');
+    expect((await c.listTools()).tools.some((t) => /answer|settle|resolve/.test(t.name))).toBe(false);
     srv.closeAllConnections();
     await new Promise((r) => srv.close(r));
   });

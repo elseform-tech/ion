@@ -104,6 +104,10 @@ const RESUMING = /\b(?:continue|resume) (?:that|the earlier|the previous)\b/i;
 const PROJECT_OVERVIEW = /^what(?:['’]s| is) in (?:the )?([^?\n]+?)(?: project)?\?/i;
 const DIRECT_QUESTION =
   /^(?:(?:what|which|where|when|who|why|how)(?:['’]s)? |(?:can|could|would) you (?:tell me|explain|show me) )[^?!\n]+\?$/i;
+const LOCAL_SUMMARY =
+  /^(?:please[ ,]+)?summari[sz]e [^?!:;,\n]+\b(?:page|file|document|readme(?:\.md)?)[.!?]?$/i;
+const SUMMARY_WORK =
+  /\b(?:into|(?:and|then|also|to) (?:edit|publish|post|save|send|update|write)|by (?:editing|publishing|posting|saving|sending|updating|writing))\b/i;
 const EXPLAIN_ONLY = /^(?:just|only) (?:explain|answer)(?:[,.!]\s*|$)/i;
 const READ_ONLY_CONTEXT = /^(?:keep (?:it|this) )?read[- ]only[.!]?$/i;
 const NO_CHANGES = /^(?:do not|don['’]t) (?:change|edit|modify) (?:anything|any files)[.!]?$/i;
@@ -233,13 +237,12 @@ function checkProjectQuestion(scope: IonScope, projectId: string, selectedTask?:
     .trim()
     .replace(EXPLAIN_ONLY, "")
     .replace(/^please\s+/i, "");
-  if (
-    scope.ionId === projectId &&
+  const question =
     DIRECT_QUESTION.test(task.slice(0, end)) &&
-    (!context || READ_ONLY_CONTEXT.test(context) || NO_CHANGES.test(context)) &&
-    !WORKER_CHAT.test(task)
-  )
-    throw new UserError("Answer this question in the project ion. Start a worker only if asked.");
+    (!context || READ_ONLY_CONTEXT.test(context) || NO_CHANGES.test(context));
+  const summary = LOCAL_SUMMARY.test(task) && !SUMMARY_WORK.test(task) && !hasJoinedTasks(task);
+  if (scope.ionId === projectId && (question || summary) && !WORKER_CHAT.test(task))
+    throw new UserError("List or read the project files and answer here. Start a worker only if asked.");
 }
 
 const description = [

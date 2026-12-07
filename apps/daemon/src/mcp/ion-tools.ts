@@ -280,12 +280,19 @@ function needsTools(server: McpServer, ion: Ion): void {
   server.registerTool(
     "open_needs",
     {
-      description: "What is waiting on the user, in one project or all yours.",
+      description: "What is waiting on the user, by project and chat. Keep each question with its chat.",
       inputSchema: { projectId: z.string().optional() },
     },
     guard(({ projectId }: { projectId?: string }) => {
       const mine = new Set(idsOf(ion, projectId));
-      return needsData(needsView.open(db).filter((n) => mine.has(n.projectId ?? "")));
+      const needs = needsView.open(db).filter((n) => mine.has(n.projectId ?? ""));
+      if (!needs.length) return needsData(needs);
+      const names = new Map(
+        rememberedChats(db)
+          .filter((c) => mine.has(c.projectId ?? ""))
+          .map((c) => [c.chatId, c.title]),
+      );
+      return needsData(needs, (n) => `${n.projectId} ${q(names.get(n.chatId) ?? "Chat")} [${n.chatId}]`);
     }),
   );
   server.registerTool(

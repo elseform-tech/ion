@@ -111,3 +111,12 @@ In a native build of `75f2620f` with the fix, live Codex GPT‑6 Luna scheduled 
 
 - [Chief’s saved command at 900 × 700](quoted-routine-chief-compact.jpg)
 - [Storefront’s failure-triggered command at 1440 × 787](quoted-routine-project-wide.jpg)
+
+## Direct file summaries and open questions
+
+The full OpenCode run on `609b41ae` started an unrequested worker for a Docs summary and misattributed a Payments API question to a Storefront chat in another trial. The project ion now keeps a simple document summary local while preserving explicit delegation or edits. Open questions include their recorded project and chat titles.
+
+On the patched native runtime, Codex GPT‑6 Luna identified the two questions with their respective chats. Docs tried to delegate the short request and the guard refused it. It then read `api/charges.md` locally when given the path and summarized the endpoint without starting work. The guard now points agents to the local read path. These checks used synthetic data and the existing chat design.
+
+- [Chief names both waiting chats in the wide window](local-read-status-wide.jpg)
+- [The Docs ion reads the project file in the compact window](local-read-docs-compact.jpg)
