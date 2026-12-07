@@ -60,7 +60,7 @@ function registerAdd(server: McpServer, access: RoutineAccess) {
   server.registerTool(
     "routine_add",
     {
-      description: `Schedule a reminder, project work or a read-only report. A report summarizes records in this ion's chat. The user saves the proposed report schedule on a card. For work supply a short name and a complete worker brief. For chat events, start the brief with the user's action verb. Put any explicit command in backticks and keep it exact. Use only a project named by the user, their selected project, or this project ion's own project. A profile match is not a selection. Ask if unclear. Work starts in a worker's worktree when due. ${selected}${ROUTINE_WHEN}${workTriggers}`,
+      description: `Schedule a reminder, project work or a read-only report. A report summarizes records in this ion's chat. The user saves the proposed report schedule on a card. For work supply a short name and a complete worker brief. For chat events, start the brief with the user's action verb. For an explicit command, the brief is only the verb and the exact command in backticks. Put the event in when. Use only a project named by the user, their selected project, or this project ion's own project. A profile match is not a selection. Ask if unclear. Work starts in a worker's worktree when due. ${selected}${ROUTINE_WHEN}${workTriggers}`,
       inputSchema,
     },
     guard((input: z.infer<z.ZodObject<typeof inputSchema>>) => {

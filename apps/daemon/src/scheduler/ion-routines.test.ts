@@ -147,6 +147,38 @@ it.each([
   ).not.toThrow();
 });
 
+// PR #119 native QA: Luna used a sentence as the command brief, including its final period.
+it("keeps the approved event command when the brief ends with a period", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-sentence-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [
+      { id: "storefront", path: "/p/storefront", starred: false },
+      { id: "docs", path: "/p/docs", starred: false },
+    ],
+  });
+  const work = {
+    projectId: "storefront",
+    name: "Project tests",
+    when: "on chat-finished",
+    text: "Run `pnpm test`.",
+  };
+  const access = { configFile, owner: "chief", routineProject: "storefront" };
+  expect(() =>
+    addWorkRoutine({ ...access, request: "In docs, when a chat finishes, run `pnpm test`." }, work),
+  ).toThrow(/chat finishes/i);
+  for (const request of [
+    "When a chat finishes, run `pnpm test`.",
+    "Yes. In storefront, when a chat finishes, run `pnpm test`.",
+    "In storefront, whenever a chat finishes successfully, run `pnpm test`.",
+  ]) {
+    expect(() => addWorkRoutine({ ...access, request }, work)).not.toThrow();
+  }
+  expect(loadUserConfig(configFile).config.projects[0]?.routines).toMatchObject([
+    { when: work.when, text: work.text },
+  ]);
+});
+
 // PR #119 review: a project name between the event and the action hid an explicit work request.
 it("keeps the chat event in the named project", () => {
   const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-project-")), "config.toml");

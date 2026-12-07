@@ -16,7 +16,7 @@ export function projectNamedIn(project: ProjectEntry, request: string): boolean 
 
 const CHAT_EVENTS = {
   failed: String.raw`(?:failed chats?|chats?[- ](?:has |have )?fail(?:s|ed)?)`,
-  done: String.raw`(?:finished chats?|chats?[- ](?:has |have )?(?:finish(?:es|ed)?|completes?|succeeds?))`,
+  done: String.raw`(?:finished chats?|chats?[- ](?:has |have )?(?:(?:finish(?:es|ed)?|completes?)(?: successfully)?|succeeds?))`,
 };
 
 type EventWork = {
@@ -72,7 +72,7 @@ export function checkWorkTrigger(
   }
 }
 
-const commandOf = (subject: string) => /^([`'"])([^\r\n]+)\1$/.exec(subject)?.[2] ?? subject;
+const commandOf = (subject: string) => /^([`'"])([^\r\n]+)\1\.?$/.exec(subject)?.[2] ?? subject;
 
 function workMatches(action: string, verb: string, work: EventWork): boolean {
   const subject = action.slice(verb.length).trim();
@@ -94,10 +94,13 @@ function workMatches(action: string, verb: string, work: EventWork): boolean {
 function eventAction(part: string, event: RegExp, matchesProject: (name: string) => boolean): string | null {
   const match = event.exec(part);
   if (!match || (match.groups?.project && !matchesProject(match.groups.project))) return null;
-  const beforeEvent = part
+  const lead = part
     .slice(0, match.index)
     .trim()
     .replace(/^please\b[\s,]*/i, "");
+  const leadingScope = /^in\s+([^,\s][^,]*),$/i.exec(lead);
+  if (leadingScope && !matchesProject(leadingScope[1]!)) return null;
+  const beforeEvent = leadingScope ? "" : lead;
   const afterEvent = part.slice(match.index + match[0].length);
   const scope = /^[\s,:(—–-]+in\b([^,:)]*)[,:)]?/i.exec(afterEvent);
   if (scope && !matchesProject(scope[1]!)) return null;

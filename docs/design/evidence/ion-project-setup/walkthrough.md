@@ -104,3 +104,10 @@ In an OpenCode full-suite trial, chief answered what to check first without read
 ## Commands in event routines
 
 Event routines accept a command in backticks or starting with an executable path. The scheduler check failed on both forms before the patch. The scheduler and MCP checks now verify that the routine keeps the requested command and arguments, refuses a substituted or added command, and changes only the uniquely named routine. The existing chat and Routines panel show the saved routine.
+
+A native replay on `75f2620f` rejected an explicit confirmation when the worker brief ended in a period outside the quoted command. The scheduler now accepts that punctuation, a leading project qualifier, and the wording “a chat finishes successfully.” The routine tool tells agents to put the event in the schedule and keep the quoted command exact in the brief.
+
+In a native build of `75f2620f` with the fix, live Codex GPT‑6 Luna scheduled `pnpm test` in Storefront after successful chats. The Storefront ion acknowledged an initial request for `./scripts/check.sh` without saving it. The explicit follow-up created the routine for failed chats. The Routines panel showed the two distinct triggers at 900 × 700 and at the display’s maximum native size of 1440 × 787. The runs used synthetic fixtures and no worker launched. The existing Routines panel and saved card match the Design Lab.
+
+- [Chief’s saved command at 900 × 700](quoted-routine-chief-compact.jpg)
+- [Storefront’s failure-triggered command at 1440 × 787](quoted-routine-project-wide.jpg)
