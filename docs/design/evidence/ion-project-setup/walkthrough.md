@@ -132,3 +132,7 @@ The full `af417983` run saved a Friday reminder and a due to-do for the same ren
 The focused OpenCode replay passed all 12 trials. Each Friday request saved one alert, the two-hour reminder control passed, the file follow-ups returned the recorded threshold, and the recap used the seven-day window. These checks cover model behavior and persisted state using the existing chat and reminder card design.
 
 [Focused reminder, file, and recap results](reminder-followup-eval.txt)
+
+Two mixed requests in the full `83ab987a` run started the requested Storefront edit and omitted the Docs overview. Chief now answers the overview from the saved profile before reporting the work it started. Project ions are also told to read the relevant file before each answer, including follow-ups. All nine focused OpenCode trials passed. They covered the mixed request, the file follow-up, and the direct project read. The existing chat and worker card design still applies.
+
+[Focused mixed-request and file follow-up results](mixed-request-eval.txt)

@@ -120,7 +120,7 @@ describe("what an ion is told about managing work", () => {
 
   it("ion chief answers from a profile when it answers the question (fanout-question-and-work started a chat)", () => {
     expect(ionInstructions("chief")).toContain(
-      "Use project profiles to answer what a project does, even alongside an edit.",
+      "Answer project overviews from profiles first, then say what work you started.",
     );
   });
 });
@@ -142,7 +142,9 @@ describe("what an ion is told comes first", () => {
 // PR #119: after a failed search the project ion gave up and offered a worker instead of locating the file.
 it("retries project reads before giving up", () => {
   expect(ionInstructions("storefront")).toContain("Retry failed reads.");
-  expect(ionInstructions("storefront")).toContain("Read for answers, summaries, and follow-ups.");
+  expect(ionInstructions("storefront")).toContain(
+    "Read before each answer or summary, including follow-ups.",
+  );
 });
 
 // PR #119: the live blocker reply put a to-do due tomorrow under “Overdue.”

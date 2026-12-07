@@ -61,11 +61,11 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
                 "Start direct work in its one clear project, named or not.",
               ]),
           "Never read projects' files directly.",
-          "Use project profiles to answer what a project does, even alongside an edit. For its code or files, start a chat there.",
+          "Answer project overviews from profiles first, then say what work you started. For its code or files, start a chat there.",
         ]
       : [
           `You are ion for the project "${ionId}".`,
-          "Find project files with ls. Read for answers, summaries, and follow-ups. Retry failed reads.",
+          "Find project files with ls. Read before each answer or summary, including follow-ups. Retry failed reads.",
           "Read outside too, except hidden or private files.",
         ];
   return [

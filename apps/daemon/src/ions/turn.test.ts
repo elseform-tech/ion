@@ -588,8 +588,8 @@ describe("an ion's turn", () => {
   it("ion chief asks the project when an answer needs its code; a project's ion reads it", () => {
     const chief = ionInstructions("chief");
     expect(chief).toContain("Never read projects' files directly.");
-    expect(chief).toMatch(/what a project does[^.]*\. For its code or files, start a chat there\./);
-    expect(ionInstructions("storefront")).toContain("Read for answers, summaries, and follow-ups.");
+    expect(chief).toContain("For its code or files, start a chat there.");
+    expect(ionInstructions("storefront")).toContain("Read before each answer or summary");
   });
 
   // Plan 24 live check, 2026-11-29: opencode reports a session's running cost, so each resumed turn counted the turns
