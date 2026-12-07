@@ -120,3 +120,7 @@ On the patched native runtime, Codex GPT‑6 Luna identified the two questions w
 
 - [Chief names both waiting chats in the wide window](local-read-status-wide.jpg)
 - [The Docs ion reads the project file in the compact window](local-read-docs-compact.jpg)
+
+A fresh Docs chat with no file path exposed a separate discovery gap. The read-only gate already allowed `ls` and `cat`. The project ion needed clear instructions for finding the file. With that guidance, live Codex GPT‑6 Luna listed the project, found `api/charges.md`, read it, and summarized the endpoint without asking for the path. The guard refused an attempted worker call and no worker launched. The existing worked-for section showed the listing and read commands. A gate test verifies the allowed commands and the project-only guidance.
+
+[Docs finds and reads the file without a path](docs-discovered-file.jpg)

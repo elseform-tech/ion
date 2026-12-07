@@ -35,6 +35,14 @@ describe("an ion's gate", () => {
     ).toBe("allow");
   });
 
+  // PR #119 native replay: the Docs ion claimed a listing was blocked without trying a local read.
+  it("points project ions to an allowed file lookup when no path is given", () => {
+    expect(decideForIon(cmd("ls && ls api"), ctx)).toBe("allow");
+    expect(decideForIon(cmd("cat api/charges.md"), ctx)).toBe("allow");
+    expect(ionInstructions("docs")).toContain("Find project files with ls");
+    expect(ionInstructions("chief")).not.toContain("Find project files with ls");
+  });
+
   it("an ion may never edit, write, install, push or reach outside", () => {
     const bad = [
       req({ toolName: "Write", kind: "edit", input: { file_path: "/Users/me/proj/a.ts", content: "x" } }),

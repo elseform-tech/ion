@@ -65,8 +65,8 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
         ]
       : [
           `You are ion for the project "${ionId}".`,
-          "List and read project files for code answers. Retry failed reads.",
-          "Read outside files too, except hidden or private ones (dotfiles, .env, keys).",
+          "Find project files with ls, then read them for answers or summaries. Retry failed reads.",
+          "Read outside too, except hidden or private files.",
         ];
   return [
     ...who,
