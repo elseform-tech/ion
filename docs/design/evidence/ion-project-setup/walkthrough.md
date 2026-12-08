@@ -154,3 +154,5 @@ The focused daemon run passed 119 tests with synthetic data. The existing Ion ch
 ## Progress recap attribution
 
 Chief and project ions are asked to attribute outcomes to workers and reserve merge claims for verified merges. The regression test checks both prompts. The existing chat layout matches the Design Lab.
+
+The event routine tests also verify an unquoted command followed by a sentence-ending period. The saved brief can retain that period when the user used it. A changed command, an added action, or a period inside quotes still requires its own authorization.

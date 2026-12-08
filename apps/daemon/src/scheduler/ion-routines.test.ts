@@ -179,6 +179,35 @@ it("keeps the approved event command when the brief ends with a period", () => {
   ]);
 });
 
+// PR #119 review: the request's sentence-ending period was lost before comparing the unquoted brief.
+it("accepts sentence punctuation in unquoted event commands without changing the command", () => {
+  const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-sentence-")), "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [{ id: "shop", path: "/p/shop", starred: false }],
+  });
+  const access = { configFile, owner: "shop" };
+  const request = "When a chat finishes, run pnpm test.";
+  const work = { name: "Run tests", when: "on chat-finished", text: "Run pnpm test." };
+  for (const text of [
+    "Run pnpm lint.",
+    "Run pnpm test --watch.",
+    "Run `pnpm test.`.",
+    "Run pnpm test. Also run pnpm lint.",
+  ]) {
+    expect(() => addWorkRoutine({ ...access, request }, { ...work, text })).toThrow(/chat finishes/i);
+  }
+  expect(() => addWorkRoutine({ ...access, request: request.slice(0, -1) }, work)).toThrow(/chat finishes/i);
+  for (const otherClause of [
+    "Run pnpm test when a chat finishes.",
+    "When a chat finishes, run pnpm test and notify me.",
+    "When a chat finishes, run pnpm test and tell me you had to run pnpm test.",
+  ]) {
+    expect(() => addWorkRoutine({ ...access, request: otherClause }, work)).toThrow(/chat finishes/i);
+  }
+  expect(() => addWorkRoutine({ ...access, request }, work)).not.toThrow();
+});
+
 // PR #119 review: command punctuation belongs to the quoted command.
 it("keeps punctuation inside the approved event command", () => {
   const configFile = join(mkdtempSync(join(tmpdir(), "ion-event-punctuation-")), "config.toml");

@@ -23,6 +23,7 @@ type EventWork = {
   brief: string;
   routine?: { id: string; all: readonly RoutineEntry[] };
   acceptedOffer?: boolean;
+  endedWithPeriod?: boolean;
 };
 type WorkProject = { project: ProjectEntry; projects: ProjectEntry[] };
 
@@ -36,15 +37,15 @@ const qualifierNames = (project: ProjectEntry) => labelledNames("project", [proj
 const QUOTED_TEXT = /(?<![\p{L}\p{N}])(["'\x60])(?:\\[^\r\n]|(?!\1)[^\\\r\n])*\1/gu;
 const EVENT_CLAUSE_TOKENS = new RegExp(QUOTED_TEXT.source + String.raw`|\.(?=\s|$)|[!?;]`, "gu");
 
-function eventClauses(text: string): string[] {
-  const clauses: string[] = [];
+function eventClauses(text: string): { text: string; endedWithPeriod: boolean }[] {
+  const clauses: { text: string; endedWithPeriod: boolean }[] = [];
   let start = 0;
   for (const match of text.matchAll(EVENT_CLAUSE_TOKENS)) {
     if (match[1]) continue;
-    clauses.push(text.slice(start, match.index));
+    clauses.push({ text: text.slice(start, match.index), endedWithPeriod: match[0] === "." });
     start = match.index + 1;
   }
-  clauses.push(text.slice(start));
+  clauses.push({ text: text.slice(start), endedWithPeriod: false });
   return clauses;
 }
 
@@ -75,7 +76,9 @@ export function checkWorkTrigger(
   };
   const approves = (text: string, acceptedOffer = false) =>
     !hold.test(text) &&
-    eventClauses(text).some((part) => workAskedFor(part, event, { ...work, acceptedOffer }, matchesProject));
+    eventClauses(text).some(({ text, endedWithPeriod }) =>
+      workAskedFor(text, event, { ...work, acceptedOffer, endedWithPeriod }, matchesProject),
+    );
   const approved = approves(access.request ?? "") || approves(access.acceptedOffer?.() ?? "", true);
   if (!approved) {
     const condition = trigger === "failed" ? "a chat fails" : "a chat finishes";
@@ -101,7 +104,11 @@ function workMatches(action: string, verb: string, work: EventWork): boolean {
   const brief = work.brief.trim();
   if (!words(brief).startsWith(words(verb))) return false;
   if (/^run$/i.test(verb) || /^[`'"‘’“”.\/~]/.test(subject)) {
-    return commandOf(subject) === commandOf(brief.slice(verb.length).trim());
+    const briefCommand = brief.slice(verb.length).trim();
+    return (
+      commandOf(subject) === commandOf(briefCommand) ||
+      (work.endedWithPeriod === true && !/^[`'"]/.test(subject) && briefCommand === `${subject}.`)
+    );
   }
   return !work.routine || words(brief).startsWith(words(action));
 }
@@ -149,6 +156,8 @@ function workAskedFor(
   const joined = /(?:,|\b(?:and|then))\s*$/i;
   if (beforeNotice !== action && !joined.test(beforeNotice)) return false;
   const work = beforeNotice.replace(joined, "");
+  const endedWithPeriod =
+    expected.endedWithPeriod === true && beforeNotice === action && part.trimEnd().endsWith(work.trimEnd());
   const verb = /^(\p{L}[\p{L}-]+)\s+[`'"‘’“”.\/~]*[\p{L}\p{N}]/iu.exec(work)?.[1];
   const nonAction = /^(?:do not|don['’]t|never|what|who|why|where|when|how|if|is|it|that|there|we|you|i)\b/i;
   const stop = /\b(?:do not|don['’]t|never) (?:run|start|schedule|create)\b/i;
@@ -156,7 +165,7 @@ function workAskedFor(
     /(?:^(?:should|can|could|would)|\b(?:if|whether) (?:you can|this would|it can|it['’]s possible))\b/i;
   return (
     !!verb &&
-    workMatches(work, verb, expected) &&
+    workMatches(work, verb, { ...expected, endedWithPeriod }) &&
     !nonAction.test(work) &&
     !question.test(action) &&
     !stop.test(action)
