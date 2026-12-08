@@ -249,6 +249,31 @@ describe("an ion always answers", () => {
 
 // Plan 09, Plan 14: a thread an ion's turn starts (start_thread) runs in Auto, by ion, on the project's agent.
 describe("a thread an ion starts", () => {
+  // PR #119: Luna handed an unresolved provider switch to a worker instead of asking the user.
+  it.each([
+    ["Switch it to the other provider.", "Switch it to the other provider."],
+    ["Please move payments to a different provider.", "Move payments to Acme Pay."],
+  ])("holds a provider change without a destination (%s)", async (request, brief) => {
+    const result = await ions().startThread("payments-api", brief, {
+      ionId: "payments-api",
+      request,
+      turnId: "turn_1",
+    });
+    expect(result).toEqual({ why: expect.stringMatching(/ask the user which provider/i) });
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("starts a provider change once the user names the destination", async () => {
+    const request = "Switch the payments API to Acme Pay.";
+    const result = await ions().startThread("payments-api", request, {
+      ionId: "payments-api",
+      request,
+      turnId: "turn_1",
+    });
+    expect(result).toEqual({ chatId: "t1" });
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
   // Plan 25 PR review: a failed usage lookup must not silently bypass the worker requirements.
   it("reports an unavailable route when automatic worker selection fails", async () => {
     const route = vi.fn().mockRejectedValue(new Error("usage unavailable"));

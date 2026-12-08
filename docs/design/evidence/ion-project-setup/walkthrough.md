@@ -144,3 +144,9 @@ The daemon regression tests cover the six remaining review findings. They check 
 The existing question card, worker link, and Routines panel match the Design Lab. These results use synthetic data without model calls.
 
 [Focused regression test output](review-fixes-tests.txt)
+
+## Provider switch clarification
+
+The daemon holds a worker start when the task asks to switch to an unspecified provider. It asks the project ion to get the provider name from the user. A name supplied only in the worker brief does not authorize the switch. When the user names the provider, the normal worker path still starts.
+
+The focused daemon run passed 119 tests with synthetic data. The existing Ion chat and worker card match the Design Lab.

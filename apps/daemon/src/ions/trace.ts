@@ -91,3 +91,23 @@ export function tracesTo(brief: string, said: string[]): boolean {
   const theirs = wordsOf(said.join("\n"));
   return [...mine].some((w) => theirs.has(w));
 }
+
+// ponytail: match explicit unresolved provider changes. Other ambiguous requests still use the ion's clarification prompt.
+const OTHER_PROVIDER =
+  /^(?:please[ ,]+)?(?:switch|move|migrate|change)(?: [^.!?\n]{1,120}?)? to (?:the other|another|a different) provider[.!?]?$/i;
+
+/** When the user needs to clarify a task before a worker can act on it. */
+export function workerRequestIssue(
+  projectId: string,
+  task: string,
+  work: { request: string; selectedTask?: string; chatId?: string },
+  said: string[],
+): string | null {
+  if (OTHER_PROVIDER.test((work.selectedTask ?? work.request).trim()))
+    return "Ask the user which provider to switch to before starting the work.";
+  if (tracesTo(task, said)) return null;
+  // The words may be a valid paraphrase. Ask the user to confirm the proposed brief.
+  return work.chatId
+    ? "Check with the user before continuing that work"
+    : `Not started yet: check with the user first. Ask them in one plain question whether to start this in ${projectId}: "${task.trim().slice(0, 200)}". Start it once they say yes.`;
+}
