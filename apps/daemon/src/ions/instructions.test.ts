@@ -113,9 +113,7 @@ describe("what an ion is told about managing work", () => {
   // PR #119 Grok confirmation: the docs ion inferred a clean routine from the successful run.
   it("checks a routine's recorded findings before recapping it", () => {
     for (const id of ["chief", "docs"])
-      expect(ionInstructions(id)).toContain(
-        "Use chat_history for missing outcomes and the latest routine findings.",
-      );
+      expect(ionInstructions(id)).toContain("Use chat_history for gaps or latest routine findings.");
   });
 
   it("ion chief answers from a profile when it answers the question (fanout-question-and-work started a chat)", () => {
@@ -226,12 +224,17 @@ it("uses the morning reminder time for a future date without a time", () => {
 // Plan 26 Task 2 (2026-11-30): pm-progress-payments-recent 0/3 on both agents: asked what changed in three days, both
 // started a chat to read git history. What changed is answered from ion's records, never with a chat.
 describe("what an ion is told about what changed", () => {
+  // PR #119: Sol described two worker-reported changes as landed without merge evidence.
+  it.each(["chief", "payments-api"])("keeps worker reports separate from verified merges for %s", (id) => {
+    expect(ionInstructions(id)).toContain("Attribute worker reports. Verify before saying merged or landed.");
+  });
+
   // PR #119: a weekly recap listed the completed to-do but omitted every completed chat.
   it("starts a recap with chats, then checks done to-dos without inferring completion dates", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
-      expect(told).toContain("For progress, changes, or recaps, start with scoped chat_list.");
-      expect(told).toContain("Also check done to-dos for recaps. Due dates aren't completion dates.");
+      expect(told).toContain("Progress recaps use scoped chat_list.");
+      expect(told).toContain("Check done to-dos in recaps. Due dates aren't completion dates.");
       expect(ionInstructions(id, { projects: [], memory: { you: false, projects: [] } })).not.toContain(
         "memory_index",
       );
@@ -242,9 +245,9 @@ describe("what an ion is told about what changed", () => {
   it("starts with the scoped chat list and checks other records only for missing details", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
-      expect(told).toContain("For progress, changes, or recaps, start with scoped chat_list.");
-      expect(told).toContain("Use chat_history for missing outcomes");
-      expect(told).toContain("Start no chat for this.");
+      expect(told).toContain("Progress recaps use scoped chat_list.");
+      expect(told).toContain("Use chat_history for gaps");
+      expect(told).toContain("Start no chat.");
     }
   });
 });

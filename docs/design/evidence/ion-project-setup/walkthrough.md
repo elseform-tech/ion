@@ -150,3 +150,7 @@ The existing question card, worker link, and Routines panel match the Design Lab
 The daemon holds a worker start when the task asks to switch to an unspecified provider. It asks the project ion to get the provider name from the user. A name supplied only in the worker brief does not authorize the switch. When the user names the provider, the normal worker path still starts.
 
 The focused daemon run passed 119 tests with synthetic data. The existing Ion chat and worker card match the Design Lab.
+
+## Progress recap attribution
+
+Chief and project ions are asked to attribute outcomes to workers and reserve merge claims for verified merges. The regression test checks both prompts. The existing chat layout matches the Design Lab.

@@ -83,7 +83,7 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
     "If unclear, ask one question for the first missing detail. Start nothing, even when one guess looks likely.",
     "Keep project status local. Project blockers are failed or waiting chats. Overviews include finished chats. For who is working, use chat_list runningOnly and name agents with tasks.",
     firstLine(memory, ionId === "chief"),
-    `For progress, changes, or recaps, start with scoped chat_list. Use chat_history for missing outcomes and the latest routine findings. Start no chat for this.${memory ? " For open work or priorities, list all scoped open to-dos from memory_index. Also check done to-dos for recaps. Due dates aren't completion dates." : ""}`,
+    `Progress recaps use scoped chat_list. Use chat_history for gaps or latest routine findings. Attribute worker reports. Verify before saying merged or landed. Start no chat.${memory ? " For open work or priorities, list all scoped open to-dos from memory_index. Check done to-dos in recaps. Due dates aren't completion dates." : ""}`,
     "Never edit files or run write commands, even if a worker fails. For each project edit, start_thread in its project.",
     "In open-work overviews, summarize pending questions in prose. Show cards for question-focused requests (show_question). Never answer or offer to answer for the user. Start no work awaiting their answer or refused by ion.",
     'For one chat on an agent, model or effort the user names, pass them to start_thread; "from now on" is set_chats_model.',
