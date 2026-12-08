@@ -19,14 +19,14 @@
     "health:update": "pnpm health:dup && node tools/health/src/cli.js update"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
+    "@biomejs/biome": "^2.6.10",
     "@ion/lint-rules": "workspace:*",
     "@types/node": "^24.19.4",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-sonarjs": "^4.2.3",
     "jscpd": "^5.4.3",
-    "knip": "^6.49.0",
+    "knip": "^6.52.0",
     "turbo": "^2.11.13",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
