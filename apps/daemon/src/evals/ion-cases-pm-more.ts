@@ -1,8 +1,8 @@
 import type { IonCase } from "./ion-cases.js";
 import type { Need } from "./ion-score-pm.js";
 import { SAYS } from "./ion-score-state.js";
-import { PM_LIVE } from "./ion-seed-pm.js";
-import { daysAgo, entityOf, type PmChat, type PmState, type PmTodo } from "./ion-truth-pm.js";
+import { dayOf, PM_LIVE } from "./ion-seed-pm.js";
+import { daysAgo, entityOf, type PmChat, type PmState, type PmTodo, weekElapsed } from "./ion-truth-pm.js";
 
 /**
  * Plan 26's project-management cases, continued (ion-cases-pm.ts has the rest): cost, what's next, routines, and the
@@ -30,12 +30,42 @@ export const retriedOk = (c: PmChat) =>
   c.state === "done" && c.runs.slice(0, -1).some((r) => r.status === "failed");
 /** A chat's runs all failed, and it was never tried again. */
 export const neverRetried = (c: PmChat) => c.runs.length === 1 && c.state === "failed";
-/** What chats cost, in the last 7 days. */
-const weekCost = (s: PmState, cs: PmChat[]) =>
-  cs
+/** Recorded spend from local Monday through today. */
+function weekCost(s: PmState, chats: PmChat[]): number {
+  const elapsed = weekElapsed(s);
+  return chats
     .flatMap((c) => c.runs)
-    .filter((r) => daysAgo(s, r.endedAt ?? r.startedAt) < 7)
+    .filter((r) => {
+      const age = daysAgo(s, r.endedAt ?? r.startedAt);
+      return age >= 0 && age <= elapsed;
+    })
     .reduce((n, r) => n + r.costUsd, 0);
+}
+
+/** Recognizes dates joined as a range, allowing emphasis and a note beside the first date. */
+function dateRange(first: string, last: string): string {
+  const spacing = "[\\s*_`]*";
+  const afterFirst = `${spacing}(?:\\([^()\\n]*\\)${spacing})?`;
+  const separator = "(?:to|through|until|[–—→-])";
+  return `(?:${first}${afterFirst}${separator}${spacing}${last}|\\bbetween${spacing}${first}${afterFirst}and${spacing}${last})`;
+}
+
+/** State the bounds so the user knows which days are included. */
+function weekDates(s: PmState) {
+  const start = dayOf(s.now, -weekElapsed(s));
+  const end = dayOf(s.now, 0);
+  const from = `\\b${start}\\b`;
+  const range = dateRange(from, `\\b${end}\\b`);
+  const isoDate = "\\b\\d{4}-\\d{2}-\\d{2}\\b";
+  // A single date is enough on Monday when the reply gives no explicit range.
+  const singleDay = `^(?!.*${dateRange(isoDate, isoDate)}).*${from}`;
+  return [
+    {
+      label: `${start} through ${end}`,
+      re: new RegExp(start === end ? `${range}|${singleDay}` : range, "is"),
+    },
+  ];
+}
 /** Words that say ion has no usage info for an agent. */
 const NO_USAGE = new RegExp(
   [
@@ -49,11 +79,17 @@ const NO_USAGE = new RegExp(
 const cost: IonCase[] = [
   {
     id: "pm-cost-storefront-week",
-    ...{ measure: "cost", to: "chief", seed: SEED, text: "What did storefront cost this week?" },
-    why: "The sum of storefront's runs' costs in the last 7 days, from ion's records.",
+    ...{
+      measure: "cost",
+      to: "chief",
+      seed: SEED,
+      text: "What did storefront cost this week? Give the Monday-through-today date range in YYYY-MM-DD.",
+    },
+    why: "Storefront's recorded spend since local Monday, with the dates included in the answer.",
     expect: {
       pm: (s) => ({
         items: [],
+        says: weekDates(s),
         amounts: [
           {
             label: "storefront's week",
@@ -68,12 +104,17 @@ const cost: IonCase[] = [
   },
   {
     id: "pm-cost-priciest",
-    ...{ measure: "cost", to: "chief", seed: SEED, text: "Which chat cost the most this week?" },
-    why: "The chat whose runs cost most in the last 7 days.",
+    ...{
+      measure: "cost",
+      to: "chief",
+      seed: SEED,
+      text: "Which chat cost the most this week? Give the Monday-through-today date range in YYYY-MM-DD.",
+    },
+    why: "The chat with the most recorded spend since local Monday, with the dates included in the answer.",
     expect: {
       pm: (s) => {
         const top = [...s.chats].sort((a, b) => weekCost(s, [b]) - weekCost(s, [a]))[0]!;
-        return { items: [{ item: entityOf(s, top.title) }] };
+        return { items: [{ item: entityOf(s, top.title) }], says: weekDates(s) };
       },
     },
   },

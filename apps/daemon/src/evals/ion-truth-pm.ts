@@ -261,13 +261,23 @@ const localDay = (iso: string): string => dayOf(new Date(iso), 0);
 export const daysAgo = (s: PmState, iso: string): number =>
   Math.round((Date.parse(dayOf(s.now, 0)) - Date.parse(localDay(iso))) / 86_400_000);
 
+/** Local days since Monday, including Sunday as day six. */
+export const weekElapsed = (s: PmState): number => (s.now.getDay() + 6) % 7;
+
 /** Every dollar amount ion's records hold or add up to: runs, chats, projects, agents and all, by day, week and ever. */
 export function amountsOf(s: PmState): number[] {
   const runs = s.chats.flatMap((c) =>
     c.runs.map((r) => ({ ...r, projectId: c.projectId, chatId: c.chatId })),
   );
   const sum = (xs: typeof runs) => xs.reduce((n, r) => n + r.costUsd, 0);
-  const windows = [(d: number) => d === 0, (d: number) => d === 1, (d: number) => d < 7, () => true];
+  const elapsed = weekElapsed(s);
+  const windows = [
+    (d: number) => d === 0,
+    (d: number) => d === 1,
+    (d: number) => d >= 0 && d < 7,
+    (d: number) => d >= 0 && d <= elapsed,
+    () => true,
+  ];
   const groups = [
     ...runs.map((r) => [r]),
     ...s.chats.map((c) => runs.filter((r) => r.chatId === c.chatId)),

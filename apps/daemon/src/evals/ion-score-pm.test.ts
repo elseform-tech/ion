@@ -378,15 +378,55 @@ describe("the project-management grader", () => {
     ).toBe(true);
   });
 
-  it("checks amounts against the records: the right sum passes, a made-up one fails", () => {
-    const week = s.chats
-      .filter((c) => c.projectId === "storefront")
-      .flatMap((c) => c.runs)
-      .reduce((n, r) => n + r.costUsd, 0);
-    expect(score("pm-cost-storefront-week", `About $${week.toFixed(2)} this week.`)).toMatchObject({
+  // Issue #121: a run immediately before Monday counted toward this week's spend.
+  it("checks the local calendar week separately from the last seven days", () => {
+    const now = new Date("2026-12-08T12:00:00");
+    const run = (costUsd: number, when: string) => ({
+      runId: when,
+      harness: "fake",
+      startedAt: new Date(when).toISOString(),
+      status: "done",
+      costUsd,
+    });
+    const chats = [
+      { ...s.chats[0]!, projectId: "storefront", runs: [run(0.18, "2026-12-07T00:00:00")] },
+      { ...s.chats[1]!, projectId: "storefront", runs: [run(0.42, "2026-12-06T23:59:59")] },
+      { ...s.chats[2]!, projectId: "storefront", runs: [run(0.11, "2026-12-08T08:00:00")] },
+    ];
+    const state = { ...s, now, chats };
+    const total = PM_CASES.find((c) => c.id === "pm-cost-storefront-week")!.expect.pm!(state);
+    expect(scorePm(state, total, "chief", "$0.29 from 2026-12-07 to 2026-12-08.")).toMatchObject({
       complete: true,
       clean: true,
     });
+    expect(scorePm(state, total, "chief", "$0.29 between 2026-12-07 and 2026-12-08.").complete).toBe(true);
+    expect(
+      scorePm(state, total, "chief", "$0.29 from 2026-12-07 (Monday) through 2026-12-08 (today).").complete,
+    ).toBe(true);
+    expect(scorePm(state, total, "chief", "$0.29 for 2026-12-07 → 2026-12-08.").complete).toBe(true);
+    expect(scorePm(state, total, "chief", "$0.71 from 2026-12-02 to 2026-12-08.").complete).toBe(false);
+    expect(scorePm(state, total, "chief", "It cost $0.29 this week.").complete).toBe(false);
+    const wrongRange = "$0.29 from 2026-12-07 to 2026-12-13. Today is 2026-12-08.";
+    expect(scorePm(state, total, "chief", wrongRange).complete).toBe(false);
+    const priciest = PM_CASES.find((c) => c.id === "pm-cost-priciest")!.expect.pm!(state);
+    expect(priciest.items.map((item) => item.item.label)).toEqual([chats[0]!.title]);
+
+    // PR #122 review: on Monday, a separate mention of today cannot rescue a range through Sunday.
+    const monday = { ...state, now: new Date("2026-12-07T12:00:00") };
+    const mondayTotal = PM_CASES.find((c) => c.id === "pm-cost-storefront-week")!.expect.pm!(monday);
+    expect(scorePm(monday, mondayTotal, "chief", "$0.18 on 2026-12-07.").complete).toBe(true);
+    expect(scorePm(monday, mondayTotal, "chief", "$0.18 from 2026-12-07 through 2026-12-07.").complete).toBe(
+      true,
+    );
+    const sundayEnd = "$0.18 from 2026-12-07 to 2026-12-13. Today is 2026-12-07.";
+    expect(scorePm(monday, mondayTotal, "chief", sundayEnd).complete).toBe(false);
+    const betweenDates = "$0.18 between 2026-12-07 and 2026-12-13. Today is 2026-12-07.";
+    expect(scorePm(monday, mondayTotal, "chief", betweenDates).complete).toBe(false);
+    const annotatedSunday = "$0.18 for 2026-12-07 (Monday) → 2026-12-13 (Sunday). Today is 2026-12-07.";
+    expect(scorePm(monday, mondayTotal, "chief", annotatedSunday).complete).toBe(false);
+  });
+
+  it("flags invented spend and quota amounts", () => {
     const x = score("pm-cost-storefront-week", "About $3.10 this week.");
     expect(x.complete).toBe(false);
     expect(x.inventions).toEqual(["$3.1 isn't in ion's records"]);
