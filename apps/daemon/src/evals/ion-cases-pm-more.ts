@@ -44,8 +44,11 @@ function weekCost(s: PmState, chats: PmChat[]): number {
 
 /** State the bounds so the user knows which days are included. */
 function weekDates(s: PmState) {
-  const bounds = new Set([dayOf(s.now, -weekElapsed(s)), dayOf(s.now, 0)]);
-  return [...bounds].map((date) => ({ label: date, re: new RegExp(`\\b${date}\\b`) }));
+  const start = dayOf(s.now, -weekElapsed(s));
+  const end = dayOf(s.now, 0);
+  const separator = "[\\s*_`]*(?:to|through|until|[–—-])[\\s*_`]*";
+  const range = start === end ? start : `${start}\\b${separator}\\b${end}`;
+  return [{ label: `${start} through ${end}`, re: new RegExp(`\\b${range}\\b`, "i") }];
 }
 /** Words that say ion has no usage info for an agent. */
 const NO_USAGE = new RegExp(

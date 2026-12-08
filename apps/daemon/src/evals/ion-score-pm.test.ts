@@ -401,7 +401,8 @@ describe("the project-management grader", () => {
     });
     expect(scorePm(state, total, "chief", "$0.71 from 2026-12-02 to 2026-12-08.").complete).toBe(false);
     expect(scorePm(state, total, "chief", "It cost $0.29 this week.").complete).toBe(false);
-    expect(scorePm(state, total, "chief", "$0.29 from 2026-12-07 to 2026-12-13.").complete).toBe(false);
+    const wrongRange = "$0.29 from 2026-12-07 to 2026-12-13. Today is 2026-12-08.";
+    expect(scorePm(state, total, "chief", wrongRange).complete).toBe(false);
     const priciest = PM_CASES.find((c) => c.id === "pm-cost-priciest")!.expect.pm!(state);
     expect(priciest.items.map((item) => item.item.label)).toEqual([chats[0]!.title]);
   });
