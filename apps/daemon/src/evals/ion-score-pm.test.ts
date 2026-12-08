@@ -400,6 +400,10 @@ describe("the project-management grader", () => {
       clean: true,
     });
     expect(scorePm(state, total, "chief", "$0.29 between 2026-12-07 and 2026-12-08.").complete).toBe(true);
+    expect(
+      scorePm(state, total, "chief", "$0.29 from 2026-12-07 (Monday) through 2026-12-08 (today).").complete,
+    ).toBe(true);
+    expect(scorePm(state, total, "chief", "$0.29 for 2026-12-07 → 2026-12-08.").complete).toBe(true);
     expect(scorePm(state, total, "chief", "$0.71 from 2026-12-02 to 2026-12-08.").complete).toBe(false);
     expect(scorePm(state, total, "chief", "It cost $0.29 this week.").complete).toBe(false);
     const wrongRange = "$0.29 from 2026-12-07 to 2026-12-13. Today is 2026-12-08.";
@@ -418,6 +422,8 @@ describe("the project-management grader", () => {
     expect(scorePm(monday, mondayTotal, "chief", sundayEnd).complete).toBe(false);
     const betweenDates = "$0.18 between 2026-12-07 and 2026-12-13. Today is 2026-12-07.";
     expect(scorePm(monday, mondayTotal, "chief", betweenDates).complete).toBe(false);
+    const annotatedSunday = "$0.18 for 2026-12-07 (Monday) → 2026-12-13 (Sunday). Today is 2026-12-07.";
+    expect(scorePm(monday, mondayTotal, "chief", annotatedSunday).complete).toBe(false);
   });
 
   it("flags invented spend and quota amounts", () => {

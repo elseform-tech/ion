@@ -42,11 +42,12 @@ function weekCost(s: PmState, chats: PmChat[]): number {
     .reduce((n, r) => n + r.costUsd, 0);
 }
 
-/** Recognizes dates joined as a range, with optional Markdown emphasis. */
+/** Recognizes dates joined as a range, allowing emphasis and a note beside the first date. */
 function dateRange(first: string, last: string): string {
   const spacing = "[\\s*_`]*";
-  const separator = "(?:to|through|until|[–—-])";
-  return `(?:${first}${spacing}${separator}${spacing}${last}|\\bbetween${spacing}${first}${spacing}and${spacing}${last})`;
+  const afterFirst = `${spacing}(?:\\([^()\\n]*\\)${spacing})?`;
+  const separator = "(?:to|through|until|[–—→-])";
+  return `(?:${first}${afterFirst}${separator}${spacing}${last}|\\bbetween${spacing}${first}${afterFirst}and${spacing}${last})`;
 }
 
 /** State the bounds so the user knows which days are included. */
