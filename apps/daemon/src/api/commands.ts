@@ -12,7 +12,7 @@ import { answerNeed, yourAgent } from "./answers.js";
 import type { AuthStatus } from "@ion/adapter-kit";
 import type { Dreams } from "../scheduler/index.js";
 import type { MemoryFiles } from "../memory/index.js";
-import { chatDiff, createProject } from "../workspace/index.js";
+import { chatDiff, createConfiguredProject } from "../workspace/index.js";
 import {
   DEFAULT_PROJECT,
   loadUserConfig,
@@ -38,6 +38,7 @@ import { AgentSignIns } from "./harness-auth.js";
 import { ModelLists } from "./model-lists.js";
 import { chatMemory, renameChat } from "../runs/ready.js";
 import { projectPath } from "../runs/projects.js";
+import { ionBrain } from "../ions/brain.js";
 import { ionsView } from "../views/ions.js";
 import { usageView } from "../views/usage.js";
 import type { Ions } from "../ions/service.js";
@@ -271,8 +272,16 @@ export const handlers: Handlers = {
     };
   },
   "projects.list": (_a, ctx) => loadUserConfig(ctx.configFile).config.projects,
-  "ions.list": (_a, ctx) =>
-    ionsView.list(ctx.db, loadUserConfig(ctx.configFile).config.projects, (ionId) => ctx.ions.busy(ionId)),
+  "ions.list": async (_a, ctx) => {
+    const { projects } = loadUserConfig(ctx.configFile).config;
+    const brain = projects.some((project) => project.id !== DEFAULT_PROJECT && !project.harness)
+      ? await ionBrain(
+          { configFile: ctx.configFile, db: ctx.db, agents: () => harnessInfos.soon(150), quiet: true },
+          "chief",
+        )
+      : null;
+    return ionsView.list(ctx.db, projects, (ionId) => ctx.ions.busy(ionId), brain?.harness);
+  },
   "ion.message": async (a, ctx) => {
     const text = String(a.text ?? "").trim();
     if (!text) throw new UserError("Say something");
@@ -299,15 +308,7 @@ export const handlers: Handlers = {
     return { ok: true as const };
   },
   "suggestions.list": (_a, ctx) => ctx.suggestions.list(),
-  "project.create": async (a, ctx) => {
-    const { config, error } = loadUserConfig(ctx.configFile);
-    if (error) throw new UserError(`Fix your config first. ${error}`);
-    const made = await createProject(config, String(a.name ?? "")).catch((e: Error) => {
-      throw new UserError(e.message);
-    });
-    saveUserConfig(ctx.configFile, made.config);
-    return made.config.projects.find((p) => p.id === made.id)!;
-  },
+  "project.create": (a, ctx) => createConfiguredProject(ctx.configFile, String(a.name ?? "")),
   "project.rename": (a, ctx) => {
     changeConfig(ctx.configFile, (c) => renameProject(c, String(a.projectId ?? ""), String(a.name ?? "")));
     return { ok: true as const };

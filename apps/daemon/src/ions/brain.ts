@@ -12,7 +12,6 @@ import {
   notAvoided,
   savingClaude,
 } from "../adapters/registry.js";
-import { noAgentLine } from "../runs/agent-steps.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import type { Db } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
@@ -138,17 +137,22 @@ export async function noAgentLeft(d: BrainDeps, otherwise?: string): Promise<str
  */
 async function noneReady(d: BrainDeps): Promise<string | null> {
   const all = (await d.agents?.().catch(() => [])) ?? [];
-  const ids = byPreference(
-    all.map((h) => h.id),
+  if (!all.length || all.some((h) => h.installed && h.signedIn)) return null;
+  const installed = all.filter((h) => h.installed);
+  const choices = installed.length ? installed : all;
+  const order = byPreference(
+    choices.map((h) => h.id),
     orderOf(d),
   );
-  return noAgentLine(ids.map((id) => all.find((h) => h.id === id)!));
+  const picked = quickAgent(d);
+  const suggested = choices.find((h) => h.id === picked) ?? choices.find((h) => h.id === order[0])!;
+  const step = suggested.installed ? "Sign in to" : "Set up";
+  return `I need an agent to answer. ${step} ${suggested.label} in Settings → Agents, then try again.`;
 }
 
 /**
  * The agent a chat an ion starts goes on when Automatic finds none: the project's own, else the one its last chat ran
- * on (while still ready: a key can expire; you set the project's own on purpose), else the first ready in your agent
- * order; never one you avoid unless the project names it.
+ * on, else the first ready. The saved order only replaces a prior agent. An avoided agent needs a project setting.
  */
 export async function projectAgent(d: BrainDeps, projectId: string): Promise<string | undefined> {
   const c = loadUserConfig(d.configFile).config;
@@ -157,7 +161,11 @@ export async function projectAgent(d: BrainDeps, projectId: string): Promise<str
   // Never one you avoid (PR #36 final review, 2026-11-24): that takes your click.
   const last = chatsView.lastAgent(d.db, projectId);
   if (last && !c.agents?.[last]?.avoid && (!d.agents || (await isReady(d, last)))) return last;
-  return defaultAgent(notAvoided(await readyAgents(d.agents), c), null, orderOf(d));
+  return defaultAgent(
+    notAvoided(await readyAgents(d.agents), c),
+    null,
+    last ? agentOrder(c.routing.order) : undefined,
+  );
 }
 
 /** This agent can start with its web off. */
@@ -289,7 +297,7 @@ async function offered(d: BrainDeps, b: IonBrain | null): Promise<IonBrain | nul
   return model === b.model ? b : { ...b, model };
 }
 
-/** ion's brain: [ion] quick while it's ready and not limited, else the strongest (saying it went past a limit). */
+/** ion's brain: [ion] quick while it's ready and not limited, else a ready backup (saying it went past a limit). */
 async function chiefBrain(d: BrainDeps, quick: string, effort: Effort): Promise<IonBrain | null> {
   if (!quick) return nextBrain(d, "chief", [], { effort });
   const [set, ...rest] = quick.split(":");
@@ -307,10 +315,8 @@ async function pastLimited(next: Promise<IonBrain | null>, limited?: string): Pr
 }
 
 /**
- * The strongest ready agent but these, for ion's brain when you picked none or yours isn't ready or failed: on its
- * strongest model, at `effort` (default: yours, else High); an explicit dream agent's fallback goes along your agent
- * order instead. `quiet`:
- * nothing said in the log (a read of Settings). Null when none is left.
+ * Picks the strongest ready agent by default. After a provider is ruled out, a saved order ranks the backups.
+ * Dream uses agent order and the agent's default model. With `quiet` the pick logs nothing.
  */
 export async function nextBrain(
   d: BrainDeps,
@@ -323,7 +329,10 @@ export async function nextBrain(
     const harness = await pick(d, { not, ...(o.own ? { own: o.own } : {}) });
     return harness ? { harness, model: null, effort: c.ion.quickEffort ?? null } : null;
   }
-  const harness = await strongest(d, not, o);
+  const harness =
+    not.length && c.routing.order.length
+      ? await pick(d, { not, ...(o.own ? { own: o.own } : {}) })
+      : await strongest(d, not, o);
   if (!harness) return null;
   return { harness, model: brainModel(harness), effort: o.effort ?? brainEffort(c.ion.quickEffort) };
 }

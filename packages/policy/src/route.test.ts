@@ -68,7 +68,7 @@ describe("pickAgent", () => {
     const all = [agent("claude"), agent("codex")];
     expect(pickAgent(all, task({ order: ["claude", "codex"], deepAgent: "claude" }))).toEqual({
       agent: "claude",
-      reason: "On Claude Code — first in your order",
+      reason: "On Claude Code — ready for this chat",
     });
   });
 
@@ -109,7 +109,7 @@ describe("pickAgent", () => {
     const all = [agent("opencode"), agent("grok"), agent("codex")];
     expect(pickAgent(all, task({ order: ["codex", "grok", "opencode"] }))).toEqual({
       agent: "codex",
-      reason: "On Codex — first in your order",
+      reason: "On Codex — ready for this chat",
     });
     expect(pickAgent(all, task({ order: ["grok"] })).agent).toBe("grok");
   });

@@ -1,7 +1,6 @@
 import { Avatar, GripVertical } from "@ion/design-system";
 import type { HarnessInfo } from "@ion/schema";
 import { type DragEvent, type KeyboardEvent, useState } from "react";
-import { More } from "./More.js";
 
 /** The agents in your order (the ones it doesn't name after, as listed). */
 export function inOrder(agents: HarnessInfo[], order: string[] | undefined): HarnessInfo[] {
@@ -63,47 +62,33 @@ function useAgentOrder(ids: string[], onOrder: (ids: string[]) => void) {
   return { rowProps, grip };
 }
 
-/**
- * Under More (the user, 2026-11-24): "Prefer in this order", a drag list of your agents (empty: Automatic decides;
- * once set, Automatic follows it), with Automatic to go back. Plan 21 Task 4: the page's More (it also shows each
- * agent's switches); an order you set shows without it.
- */
+/** The order Ion uses when an agent needs a replacement. */
 export function PreferOrder(p: {
   agents: HarnessInfo[];
   prefer: string[];
   onOrder: (ids: string[]) => void;
-  more: boolean;
-  onMore: (open: boolean) => void;
 }) {
   const order = useAgentOrder(
     p.agents.map((h) => h.id),
     p.onOrder,
   );
   return (
-    <div>
-      <More open={p.more} onOpen={p.onMore} />
-      {(p.more || p.prefer.length > 0) && (
-        <div className="group">
-          <div className="srow">
-            <div className="g">
-              Prefer in this order
-              {!p.prefer.length && <div className="s">Automatic decides</div>}
-            </div>
-            {p.prefer.length > 0 && (
-              <button className="btn" type="button" onClick={() => p.onOrder([])}>
-                Automatic
-              </button>
-            )}
-          </div>
-          {p.agents.map((h, i) => (
-            <div key={h.id} className="hrow ord" {...order.rowProps(i)}>
-              {order.grip(i, h.label)}
-              <Avatar harness={h.id} />
-              <div>{h.label}</div>
-            </div>
-          ))}
+    <div className="group">
+      <div className="srow">
+        <div className="g">Fallback order</div>
+        {p.prefer.length > 0 && (
+          <button className="btn" type="button" onClick={() => p.onOrder([])}>
+            Use default order
+          </button>
+        )}
+      </div>
+      {p.agents.map((h, i) => (
+        <div key={h.id} className="hrow ord" {...order.rowProps(i)}>
+          {order.grip(i, h.label)}
+          <Avatar harness={h.id} />
+          <div>{h.label}</div>
         </div>
-      )}
+      ))}
     </div>
   );
 }

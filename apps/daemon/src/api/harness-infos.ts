@@ -26,6 +26,7 @@ const RETRY_CAP_MS = 30 * 60_000;
  */
 export class HarnessInfos {
   private readonly answers = new Map<string, Entry>();
+  private readonly pending = new Set<Promise<HarnessInfo>>();
   /** First reads still going (nothing known yet), so a list waits on them instead of starting its own. */
   private readonly first = new Map<string, Promise<void>>();
   /** When each of those began: a limit waits on one from then, not from ion's start (Plan 26 Grok follow-up). */
@@ -69,6 +70,19 @@ export class HarnessInfos {
 
   private idList(): string[] {
     return typeof this.ids === "function" ? this.ids() : this.ids;
+  }
+
+  /** Waits for active probes before their isolated environment is torn down. */
+  async waitForPending(): Promise<void> {
+    await Promise.allSettled([...this.pending]);
+  }
+
+  private probe(id: string): Promise<HarnessInfo> {
+    const read = this.load(id);
+    this.pending.add(read);
+    const forget = () => this.pending.delete(read);
+    void read.then(forget, forget);
+    return read;
   }
 
   /** What's known, waiting for the first reads only just after ion starts (FIRST_WAIT_MS at most). */
@@ -158,7 +172,7 @@ export class HarnessInfos {
    */
   async refresh(id: string): Promise<void> {
     const n = this.next(id);
-    const read = this.load(id).then(
+    const read = this.probe(id).then(
       (info) => this.keep(id, n, info),
       () => {},
     );
@@ -210,7 +224,7 @@ export class HarnessInfos {
     const going = this.first.get(id);
     if (!e && going) return going;
     const n = this.next(id);
-    const reading = this.load(id).then(
+    const reading = this.probe(id).then(
       (info) => this.keep(id, n, info),
       () => {
         // The last answer stays, as old as it was: the wait decides when it's read again.

@@ -6,6 +6,7 @@ import { addProject, DEFAULT_CONFIG, saveUserConfig } from "@ion/config";
 import { EV } from "@ion/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserError } from "../api/errors.js";
+import { Ions } from "../ions/service.js";
 import { Decisions } from "../decisions/index.js";
 import { NeedsService } from "../needs/index.js";
 import { Handoffs } from "../runs/limit-handoff.js";
@@ -276,6 +277,32 @@ describe("the prompt queue", () => {
     expect(queue.list({ ionId: "chief" })).toEqual([]);
     expect(() => queue.take(third)).toThrow(new UserError("Already sent"));
     expect(() => queue.add({ ionId: "nobody" }, "hi", {})).toThrow(UserError);
+  });
+
+  // PR #119: a local sign-off completed during dispatch and left the next queued message waiting.
+  it("sends the next queued message after a local sign-off", async () => {
+    const result = { reply: "Done.", threads: [] };
+    const first = Promise.withResolvers<typeof result>();
+    const turn = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(result);
+    let busy = true;
+    const ions = new Ions({
+      store,
+      db,
+      configFile,
+      runs: { ask: vi.fn() },
+      turns: { turn, busy: () => busy },
+    });
+    makeQueue(ions);
+    const to = { ionId: "chief" };
+    const started = ions.message(to.ionId, "Check open work.");
+    queue.add(to, "Thanks, that's all for now.", {});
+    queue.add(to, "Check tomorrow's work.", {});
+    busy = false;
+    first.resolve(result);
+    await started;
+    await until(() => turn.mock.calls.length === 2, 1_000);
+    expect(turn).toHaveBeenLastCalledWith(to.ionId, "Check tomorrow's work.");
+    expect(queue.list(to)).toEqual([]);
   });
 
   // Task review, 2026-11-19: a run that ends by asking you a question got the queued message as its "answer", and

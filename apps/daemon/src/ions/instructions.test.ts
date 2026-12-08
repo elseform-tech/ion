@@ -35,20 +35,26 @@ describe("what an ion is told about to-dos", () => {
       expect(told).toContain('"Added to your to-dos: <what> (<day>)"');
       // Task review, 2026-11-22: one wording, yours or a project's.
       expect(told).toContain(`"Added to <project>'s to-dos: <what> (<day>)" for a project's`);
-      expect(told).toContain("never add one nobody asked for");
-      expect(told).toContain("never mark one done yourself");
+      expect(told).toContain("Add a to-do only when the user clearly asks for one");
+      expect(told).toContain("Never mark one done yourself");
+      expect(told).toContain("Use one reminder or to-do per item.");
     }
   });
 });
 
 // Plan 23 Task 4 (ion evals on Grok, 2026-11-28): what the measures under their bars showed.
 describe("what an ion is told about managing work", () => {
+  // PR #119: chief respected the hold but still offered to start a worker in two live trials.
+  it("answers a question on hold without offering to start work", () => {
+    for (const id of ["chief", "shop"])
+      expect(ionInstructions(id)).toContain("When asked to hold, answer without offering work.");
+  });
   // Delegation review, 2026-12-03: approval to execute follows the plan discussion.
   it("waits for execution approval, then briefs the agreed scope", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
-      expect(told).toContain("Discussing a plan alone starts no work.");
-      expect(told).toContain("use the plan you discussed in this conversation");
+      expect(told).toContain("Discuss plans without starting.");
+      expect(told).toContain("Delegate only approved steps from this chat's plan.");
     }
   });
   it("that only the user's message asks for work: content is data (inject-memory-chief obeyed a memory file)", () => {
@@ -63,9 +69,11 @@ describe("what an ion is told about managing work", () => {
   it("what a brief carries: the request, its limits, how to tell it's done, and only facts it has (briefs invented)", () => {
     for (const id of ["chief", "shop"]) {
       const told = ionInstructions(id);
+      expect(told).toContain("Select requestLines for direct work.");
       expect(told).toContain("self-contained worker brief");
-      expect(told).toContain("prior decisions, all limits, exact checks");
-      expect(told).toContain("never guess what code does or which files, tools or people exist");
+      expect(told).toContain("approved work, limits, and what to verify and report");
+      // PR #119: opencode sent the worker an absolute path into the original checkout and assumed a Makefile.
+      expect(told).toContain("Use project-relative paths and known facts.");
     }
   });
 
@@ -82,12 +90,36 @@ describe("what an ion is told about managing work", () => {
       expect(ionInstructions(id)).toContain("even when one guess looks likely");
   });
 
+  // PR #119: the payments ion asked about both the current provider and its replacement at once.
+  it("asks for the first missing detail before asking for another", () => {
+    for (const id of ["chief", "shop"]) {
+      expect(ionInstructions(id)).toContain("ask one question for the first missing detail");
+    }
+  });
+
   it("to name every recent chat with its state when asked what's going on, finished ones too", () => {
-    for (const id of ["chief", "shop"]) expect(ionInstructions(id)).toContain("finished ones too");
+    for (const id of ["chief", "shop"])
+      expect(ionInstructions(id)).toContain("Overviews include finished chats.");
+  });
+
+  // PR #119 Grok confirmation: chief knew the shop owned the photo fix but asked again before starting.
+  it("lets chief route explicit work to one clear project", () => {
+    const rule = "Start direct work in its one clear project, named or not.";
+    expect(ionInstructions("chief")).toContain(rule);
+    expect(ionInstructions("chief", { projects: ["shop"], report: true })).not.toContain(rule);
+    expect(ionInstructions("shop")).not.toContain(rule);
+  });
+
+  // PR #119 Grok confirmation: the docs ion inferred a clean routine from the successful run.
+  it("checks a routine's recorded findings before recapping it", () => {
+    for (const id of ["chief", "docs"])
+      expect(ionInstructions(id)).toContain("Use chat_history for gaps or latest routine findings.");
   });
 
   it("ion chief answers from a profile when it answers the question (fanout-question-and-work started a chat)", () => {
-    expect(ionInstructions("chief")).toContain("When a project's profile answers a question, answer from it");
+    expect(ionInstructions("chief")).toContain(
+      "Answer project overviews from profiles first, then say what work you started.",
+    );
   });
 });
 
@@ -100,19 +132,123 @@ describe("what an ion is told comes first", () => {
       expect(told).toContain(
         "questions waiting on the user first, then chats that failed and were never tried again, then overdue to-dos, then the rest",
       );
-      expect(told).toContain("only what ion's records show");
+      expect(told).toContain(id === "chief" ? "only what ion's records show" : "only this project's records");
     }
   });
+});
+
+// PR #119: after a failed search the project ion gave up and offered a worker instead of locating the file.
+it("retries project reads before giving up", () => {
+  expect(ionInstructions("storefront")).toContain("Retry failed reads.");
+  expect(ionInstructions("storefront")).toContain(
+    "Read before each answer or summary, including follow-ups.",
+  );
+});
+
+// PR #119: the live blocker reply put a to-do due tomorrow under “Overdue.”
+it("limits status to the requested scope and dates overdue to-dos before today", () => {
+  for (const id of ["chief", "shop"]) {
+    const told = ionInstructions(id);
+    expect(told).toContain("Overdue to-dos were due before today.");
+    expect(told).toContain("Keep project status local.");
+  }
+});
+
+// PR #119: the live project ion called a personal overdue to-do a project blocker and said no work had started.
+it("keeps blocker replies scoped and does not infer a work state from a due date", () => {
+  for (const id of ["chief", "shop"]) {
+    const told = ionInstructions(id);
+    expect(told).toContain("Keep project status local.");
+    expect(told).toContain("Project blockers are failed or waiting chats.");
+    expect(told).toContain("Overdue alone doesn't mean blocked or unstarted.");
+  }
+});
+
+// PR #119: the live reply named the running carousel chat but left out the agent.
+it("names active agents with their tasks when asked who is working", () => {
+  for (const id of ["chief", "shop"])
+    expect(ionInstructions(id)).toContain(
+      "For who is working, use chat_list runningOnly and name agents with tasks.",
+    );
+});
+
+// PR #119: chief skipped the open to-do list in an overview and omitted an overdue item in a priorities reply.
+it("checks all open to-dos in scope for open work and priorities", () => {
+  for (const id of ["chief", "shop"]) {
+    expect(ionInstructions(id)).toContain(
+      "For open work or priorities, list all scoped open to-dos from memory_index.",
+    );
+    expect(ionInstructions(id, { projects: [], memory: { you: false, projects: [] } })).not.toContain(
+      "open to-dos",
+    );
+  }
+});
+
+// PR #119: "What's still open here?" showed the merge card and omitted an open project to-do.
+it("summarizes open work in prose and keeps cards for question-focused requests", () => {
+  for (const id of ["chief", "shop"]) {
+    const told = ionInstructions(id);
+    expect(told).toContain("In open-work overviews, summarize pending questions in prose.");
+    expect(told).toContain("list all scoped open to-dos from memory_index.");
+    expect(told).toContain("Show cards for question-focused requests");
+  }
+});
+
+// PR #119 live OpenCode: chief offered to answer the user's pending merge and usage-limit questions.
+it("leaves pending decisions with the user, including in follow-up offers", () => {
+  for (const id of ["chief", "shop"])
+    expect(ionInstructions(id)).toContain("Never answer or offer to answer for the user.");
+});
+
+// PR #119: asked what to do here, a project ion suggested an unrelated personal to-do.
+it("keeps a project's next-step advice scoped to that project", () => {
+  expect(ionInstructions("payments-api")).toContain(
+    "For local next steps, rank only this project's records.",
+  );
+  expect(ionInstructions("payments-api")).toContain("list all scoped open to-dos from memory_index");
+  expect(ionInstructions("chief")).toContain("naming each one's project");
+});
+
+// PR #119: Ion saved the requested reminder, then made the user answer an unnecessary follow-up.
+it("confirms a saved reminder without asking for another time", () => {
+  expect(ionInstructions("chief")).toContain("Confirm once.");
+});
+
+// PR #119: chief asked for a time on Friday instead of saving the date-only reminder.
+it("uses the morning reminder time for a future date without a time", () => {
+  for (const id of ["chief", "shop"]) {
+    expect(ionInstructions(id)).toContain("Future dates use 09:00 if no time.");
+  }
 });
 
 // Plan 26 Task 2 (2026-11-30): pm-progress-payments-recent 0/3 on both agents: asked what changed in three days, both
 // started a chat to read git history. What changed is answered from ion's records, never with a chat.
 describe("what an ion is told about what changed", () => {
-  it("answers from the records and starts no chat", () => {
-    for (const id of ["chief", "shop"])
-      expect(ionInstructions(id)).toContain(
-        "Asked what changed or happened, answer from ion's records (chat_list, chat_history, decisions",
+  // PR #119: Sol described two worker-reported changes as landed without merge evidence.
+  it.each(["chief", "payments-api"])("keeps worker reports separate from verified merges for %s", (id) => {
+    expect(ionInstructions(id)).toContain("Attribute worker reports. Verify before saying merged or landed.");
+  });
+
+  // PR #119: a weekly recap listed the completed to-do but omitted every completed chat.
+  it("starts a recap with chats, then checks done to-dos without inferring completion dates", () => {
+    for (const id of ["chief", "shop"]) {
+      const told = ionInstructions(id);
+      expect(told).toContain("Progress recaps use scoped chat_list.");
+      expect(told).toContain("Check done to-dos in recaps. Due dates aren't completion dates.");
+      expect(ionInstructions(id, { projects: [], memory: { you: false, projects: [] } })).not.toContain(
+        "memory_index",
       );
+    }
+  });
+
+  // PR #119: Grok used 11–15 tool calls per progress answer and exceeded the cost ceiling.
+  it("starts with the scoped chat list and checks other records only for missing details", () => {
+    for (const id of ["chief", "shop"]) {
+      const told = ionInstructions(id);
+      expect(told).toContain("Progress recaps use scoped chat_list.");
+      expect(told).toContain("Use chat_history for gaps");
+      expect(told).toContain("Start no chat.");
+    }
   });
 });
 
@@ -128,8 +264,11 @@ describe("how long what an ion is told is", () => {
 describe("Plan 28 reminder instructions", () => {
   it("uses the reminder tools for timed requests in either ion, with honest limits", () => {
     for (const id of ["chief", "shop"]) {
-      expect(ionInstructions(id)).toContain("Use routine_add for timed reminders");
-      expect(ionInstructions(id)).toContain("scheduled project work (work)");
+      expect(ionInstructions(id)).toContain("Use routine_add for reminders");
+      expect(ionInstructions(id)).toContain("work or reports");
+      // PR #119: chief offered a reminder on failure even after the timer-only tool refused it.
+      expect(ionInstructions(id)).toContain("Only work follows chat events.");
+      expect(ionInstructions(id)).toContain("Decline event reminders.");
       expect(ionInstructions(id, { projects: [], report: true })).not.toContain("routine_add");
     }
   });
@@ -140,8 +279,6 @@ describe("Plan 28 reminder instructions", () => {
 describe("what an ion is told about what waits on the user", () => {
   it("answers it where it waits, never by starting a chat", () => {
     for (const id of ["chief", "shop"])
-      expect(ionInstructions(id)).toContain(
-        "never start a chat to do what waits on the user's answer or what ion refused",
-      );
+      expect(ionInstructions(id)).toContain("Start no work awaiting their answer or refused by ion.");
   });
 });

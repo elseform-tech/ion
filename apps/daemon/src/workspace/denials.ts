@@ -41,7 +41,7 @@ type Spawn = (command: string, args: string[]) => ChildProcess;
  * its own word to the shell (never text in its script).
  */
 const WATCH =
-  'p=$1; shift; "$@" & c=$!; while kill -0 "$p" 2>/dev/null; do sleep 1; done; kill "$c" 2>/dev/null';
+  'p=$1; shift; "$@" & c=$!; trap \'kill "$c" 2>/dev/null; wait "$c"; exit\' TERM; while kill -0 "$p" 2>/dev/null; do sleep 1; done; kill "$c" 2>/dev/null; wait "$c"';
 const watched: Spawn = (command, args) =>
   spawn("/bin/sh", ["-c", WATCH, "sh", String(process.pid), command, ...args], {
     stdio: ["ignore", "pipe", "ignore"],
@@ -74,6 +74,7 @@ const RAN_FINE_MS = 5 * 60_000;
 export class DenialReader implements DenialSource {
   private readonly watchers = new Map<string, Set<(d: Denial) => void>>();
   private child: ChildProcess | null = null;
+  private closing: Promise<void> | undefined;
   private stopped = false;
   private buf = "";
   private onReady: (() => void) | null = null;
@@ -165,18 +166,34 @@ export class DenialReader implements DenialSource {
   }
 
   /** ion stops: the stream goes (its watcher and the stream, as one process group). */
-  stop = (): void => {
+  stop = (): Promise<void> => {
     process.off("exit", this.stop);
     this.stopped = true;
-    const pid = this.child?.pid;
+    const child = this.child;
+    this.child = null;
+    this.closing ??= child?.pid ? this.closeStream(child) : Promise.resolve();
+    return this.closing;
+  };
+
+  private closeStream(child: ChildProcess): Promise<void> {
+    return new Promise((resolve) => {
+      const hard = setTimeout(() => this.signalStream(child, "SIGKILL"), 1000);
+      child.once("exit", () => {
+        clearTimeout(hard);
+        resolve();
+      });
+      this.signalStream(child, "SIGTERM");
+    });
+  }
+
+  private signalStream(child: ChildProcess, signal: NodeJS.Signals): void {
     try {
-      if (pid && !this.o.spawn) process.kill(-pid);
-      else this.child?.kill();
+      if (child.pid && !this.o.spawn) process.kill(-child.pid, signal);
+      else child.kill(signal);
     } catch {
       // Gone already.
     }
-    this.child = null;
-  };
+  }
 }
 
 /** The reader where the OS reports ion's denials (macOS, sandboxed with Seatbelt); none elsewhere. */

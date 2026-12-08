@@ -51,6 +51,13 @@ export function briefingPrompt(facts: string): string {
   ].join("\n\n");
 }
 
+/** A title without its closing stops or spaces ("Fix the cart." → "Fix the cart"), to quote it in a sentence. */
+export function reportTitle(title: string): string {
+  let end = title.length;
+  while (end > 0 && ".!?… ".includes(title[end - 1]!)) end--;
+  return title.slice(0, end);
+}
+
 /** Without the ion's agent: the agent's own reply when it finished, else what happened, in plain words. */
 export function plainReport(title: string, status: string, reply: string): string {
   if (status === "done") return reply.trim().slice(0, REPORT_MAX) || `“${title}” is done.`;

@@ -671,6 +671,17 @@ describe("acp adapter", () => {
     expect(createAcpAdapter(fake).leanFresh).toBeUndefined();
   });
 
+  // PR #119: the ACP adapter keeps an Ion turn separate from a lean plugin subagent.
+  it("passes the profile selected by the start options", async () => {
+    const h: AcpHarness = {
+      ...fake,
+      env: (_gate, _own, profile) => (profile ? { FAKE_ACP_ENV: profile } : {}),
+    };
+    expect((await whoSaid(h, { lean: "/ion/own", ionTurn: true })).env).toBe("ion");
+    expect((await whoSaid(h, { lean: "/ion/own" })).env).toBe("lean");
+    expect((await whoSaid(h, {})).env).toBeNull();
+  });
+
   // Real run, 2026-11-19: opencode's key had expired; over ACP it took the prompt and said nothing, and the chat
   // waited forever. An agent that sends nothing at all after a prompt fails the run, saying so.
   it("fails a run whose agent says nothing after the prompt", async () => {

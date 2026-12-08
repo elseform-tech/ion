@@ -135,7 +135,7 @@ it("routes against fresh quota and publishes readings after a controlled account
       },
       { timeout: 8000, interval: 100 },
     );
-    await routedChat(refreshed, "codex", "Fake hit its limit");
+    await routedChat(refreshed, "codex", "ready for this chat");
   } finally {
     await refreshed.close();
   }

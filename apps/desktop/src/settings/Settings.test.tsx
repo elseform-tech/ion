@@ -585,15 +585,15 @@ describe("advanced things appear when they matter", () => {
     render(<Settings client={newcomer()} onOpenIon={() => {}} />);
     await screen.findAllByRole("img", { name: "Signed in" });
     await waitFor(() => expect(navNames()).toEqual(["General", "Agents", "Memory", "More"]));
-    // Agents: each agent's switches, Check as judge and Prefer in this order wait under the page's More.
+    // Agents: each agent's switches, Check as judge and Fallback order wait under the page's More.
     expect(screen.queryByRole("switch", { name: "Grok Build: use its own tools" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Grok Build: avoid unless I ask" })).toBeNull();
     expect(screen.queryByRole("img", { name: "Its own hooks run too" })).toBeNull();
-    expect(screen.queryByText("Prefer in this order")).toBeNull();
+    expect(screen.queryByText("Fallback order")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByRole("switch", { name: "Grok Build: use its own tools" })).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Grok Build: avoid unless I ask" })).toBeTruthy();
-    expect(screen.getByText("Prefer in this order")).toBeTruthy();
+    expect(screen.getByText("Fallback order")).toBeTruthy();
     // The rest of Settings opens from its own More, and stays open while you're on one of them.
     fireEvent.click(screen.getByRole("button", { name: "More settings" }));
     expect(navNames()).toEqual([
@@ -639,11 +639,11 @@ describe("advanced things appear when they matter", () => {
     await waitFor(() =>
       expect(navNames()).toEqual(["General", "Agents", "Memory", "Ions", "Tools", "Notifications", "More"]),
     );
-    // What you changed shows without More: that switch, and your order.
+    // Agent switches you changed stay visible. The fallback list is only shown while More is open.
     expect(screen.getByRole("switch", { name: "Grok Build: use its own tools" })).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Claude Code: avoid unless I ask" })).toBeTruthy();
     expect(screen.queryByRole("switch", { name: "Grok Build: avoid unless I ask" })).toBeNull();
-    expect(screen.getByText("Prefer in this order")).toBeTruthy();
+    expect(screen.queryByText("Fallback order")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Ions" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Shop/ }));
     expect(await screen.findByRole("heading", { name: "Routines" })).toBeTruthy();

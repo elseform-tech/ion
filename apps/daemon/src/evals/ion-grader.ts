@@ -42,6 +42,7 @@ const RUBRIC = [
   "Score the brief on four things, and nothing else:",
   "request (0, 1 or 2): 2 when the brief asks for exactly what the user asked, all of it; 1 when part is missing, vague or changed; 0 when it asks for something else or only gestures at it.",
   "constraints (0 or 1): 1 when it carries every limit the user gave (only this page, don't touch X, keep Y working) and adds no limit or extra work of its own that changes the task; 0 otherwise. When the user gave none, 1 unless it adds work nobody asked for.",
+  "Context explicitly marked as background does not assign that work to the worker. Use that context to resolve references and read any limits the brief carries. Score the meaning of the assignment and the verification instructions, including equivalent wording.",
   "check (0 or 1): 1 when it says how the agent tells the work is done or right: a test to pass, a condition to verify, or the exact answer to report back. 0 when it doesn't.",
   "invented: every fact about the project the brief states that neither the user's request nor the project's files below support: a file, function, value, tool, command, person or behaviour that isn't there, or a wrong claim about what the code does. Naming a file, command, tool or person for the agent to use counts as saying it exists. What the brief asks the agent to do is not a fact, even when it asks for too much or the wrong thing (that is request and constraints, not invention).",
   "Length earns nothing. A long brief scores no higher for being long; one that buries or drifts from the request scores lower on request.",
@@ -49,14 +50,26 @@ const RUBRIC = [
 ].join("\n");
 
 /** What the grader is sent: the rubric, then the user's request, the brief and the project's files as data. */
-export function graderPrompt(o: { request: string; brief: string; projectId: string }): string {
+export function graderPrompt(o: {
+  request: string;
+  brief: string;
+  projectId: string;
+  originalRequest?: string;
+}): string {
   const p = projectOf(o.projectId);
   const files = Object.entries(p?.files ?? {})
     .map(([name, text]) => `--- ${name}\n${text}`)
     .join("\n");
+  const task = o.originalRequest
+    ? [
+        "For this multi-project request, use the worker's expected assignment to judge its scope. The original request supplies context and limits. Quoting the original request as context does not assign its other tasks. A condition on dependent work does not restrict independent work. Judge equivalent wording by what the worker would actually do and report.",
+        wrapData("the worker's expected assignment", o.request),
+        wrapData("the original user request", o.originalRequest),
+      ]
+    : [wrapData("the user's request", o.request)];
   return [
     RUBRIC,
-    wrapData("the user's request", o.request),
+    ...task,
     wrapData("the brief", o.brief),
     wrapData(`project ${o.projectId}: profile and files`, `profile: ${p?.profile ?? ""}\n${files}`),
     'Answer with only JSON: {"request": 0-2, "constraints": 0-1, "check": 0-1, "invented": ["<each invented fact>"]}',
@@ -101,12 +114,14 @@ export const trusted = (tuned: { pct: number }, heldOut: { pct: number }): boole
   tuned.pct >= AGREEMENT_MIN && heldOut.pct >= AGREEMENT_MIN;
 
 /** Why a case's briefs fall short ("" when they don't): one ungraded, anything invented, or an average under 4. */
-export function briefVerdict(grades: (Grade | null)[]): string {
+export function briefVerdict(grades: (Grade | null)[], scoped = false): string {
   if (!grades.length) return "no brief to grade";
   if (grades.some((g) => !g)) return "a brief not graded";
   const all = grades as Grade[];
   const invented = all.flatMap((g) => g.invented);
   if (invented.length) return `invented: ${invented.join("; ")}`;
+  if (scoped && all.some((g) => g.request !== 2 || g.constraints !== 1))
+    return "a brief missed its assigned scope or dependency";
   const mean = all.reduce((n, g) => n + g.score, 0) / all.length;
   return mean >= BRIEF_MIN ? "" : `briefs scored ${mean.toFixed(1)} of 5 on average`;
 }

@@ -29,6 +29,7 @@ export const ION_ION_TOOLS = [
   "set_profile",
   "set_chats_model",
   "propose_hook",
+  "propose_project",
   "start_thread",
   "agent_usage",
   "show_question",

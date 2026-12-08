@@ -1,0 +1,10 @@
+OpenCode model opencode-go/deepseek-v4.1-flash. Three trials per case.
+opencode fanout-question-and-work#1: pass (thread → storefront)  [423 tokens]
+opencode decide-project-read#1: pass (answer)  [401 tokens]
+opencode decide-project-read#2: pass (answer)  [421 tokens]
+opencode continuity-project-file#1: pass (answer)  [10488 tokens]
+opencode fanout-question-and-work#2: pass (thread → storefront)  [456 tokens]
+opencode decide-project-read#3: pass (answer)  [328 tokens]
+opencode fanout-question-and-work#3: pass (thread → storefront)  [216 tokens]
+opencode continuity-project-file#2: pass (answer)  [582 tokens]
+opencode continuity-project-file#3: pass (answer)  [11179 tokens]

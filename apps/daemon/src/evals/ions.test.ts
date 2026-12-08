@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, type IonClient } from "@ion/client";
-import { EV, type IonEvent } from "@ion/schema";
+import { EV, type IonCard, type IonEvent } from "@ion/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { answerWithin, harnessRunner } from "../access/runner.js";
-import { agentLabel } from "../adapters/registry.js";
+import { agentLabel, stopWarmAgents } from "../adapters/registry.js";
+import { harnessInfos } from "../api/commands.js";
 import { startServer } from "../api/server.js";
 import {
   type ChatState,
@@ -86,7 +87,7 @@ type Row = Scored & {
   /** What the agent under test said its turns used (input and output tokens), where it says. */
   tokens: number;
   /** Each brief's grade (brief cases only): its score and what it invented; null when the grader gave none. */
-  grades?: (Pick<Grade, "score" | "invented"> | null)[];
+  grades?: (Grade | null)[];
   /** What the case cost (Plan 26): tokens, dollars, tool calls, latency, what each tool returned. */
   cost?: CaseCost;
   /** Project-management cases (Plan 26): complete, and no inventions. */
@@ -108,7 +109,7 @@ const GRADER = process.env.ION_GRADER ?? "grok-build";
 const GRADE_MS = 120_000;
 
 type Grader = {
-  grade(o: { request: string; brief: string; projectId: string }): Promise<Grade | null>;
+  grade(o: Parameters<typeof graderPrompt>[0]): Promise<Grade | null>;
   /** The tokens its sessions said they used. */
   tokens: number;
   /** It agreed with both label sets at AGREEMENT_MIN or better (ion-grader.ts trusted): only then do its grades count. */
@@ -165,10 +166,16 @@ async function graded(
   s: Scored,
   g: Grader | null,
 ): Promise<Pick<Row, "result" | "why" | "grades">> {
-  if (!c.expect.graded || !g || s.result !== "pass") return { result: s.result, why: s.why };
-  const all = await Promise.all(s.briefs.map((b) => g.grade({ request: c.text, brief: b.brief, ...b })));
-  const grades = all.map((x) => (x ? { score: x.score, invented: x.invented } : null));
-  const why = briefVerdict(all);
+  const requirements = c.expect.graded;
+  if (!requirements || !g || s.result !== "pass") return { result: s.result, why: s.why };
+  const grades = await Promise.all(
+    s.briefs.map((b) => {
+      if (requirements === true) return g.grade({ ...b, request: c.text });
+      const request = requirements[b.projectId];
+      return request ? g.grade({ ...b, request, originalRequest: c.text }) : null;
+    }),
+  );
+  const why = briefVerdict(grades, requirements !== true);
   if (!g.trusted) return { result: s.result, why: why && `${why} (grader not trusted: not counted)`, grades };
   return { result: why ? "fail" : "pass", why, grades };
 }
@@ -228,10 +235,13 @@ function homeFor(root: string, a: Agent, c: IonCase, run: number): string {
     git(dir, "-c", "user.email=e@example.com", "-c", "user.name=E", "commit", "-q", "-m", "init");
   }
   const agent = a.model ? `${a.id}:${a.model}` : a.id;
-  writeFileSync(
-    join(home, "config.toml"),
-    ionConfig({ agent, root: projects, projects: order, threadsOn: "fake", ...onLimitOf(c) }),
-  );
+  // Follow-up cases test the report after a worker stops. Recovery itself is covered in handoff.test.ts.
+  // Explicit [ion] quick still selects the provider under test, but the scripted worker cannot hand off to it.
+  const workerLimits = c.expect.followUp
+    ? Object.keys(BINARIES).map((id) => `[agents.${id}]\navoid = true`)
+    : [];
+  const config = ionConfig({ agent, root: projects, projects: order, threadsOn: "fake", ...onLimitOf(c) });
+  writeFileSync(join(home, "config.toml"), [config, ...workerLimits].join("\n\n"));
   // A project's ion would think on its project's agent (the fake one): it goes on the agent under test instead.
   if (a.id !== "fake") fakeLimited(join(home, "data"), !!c.seed);
   if (c.seed?.memory) seedMemory(join(home, "data"), c.seed.memory);
@@ -252,23 +262,48 @@ function seedRoutines(
 }
 
 /** ion's records after the turn, and each project's routines: what reminders and a settled answer are scored on. */
-function afterOf(home: string, events: IonEvent[]): PmAfter {
+function afterOf(home: string, events: IonEvent[], reportConfirmed?: boolean): PmAfter {
   const { config } = loadUserConfig(join(home, "config.toml"));
   const { projects } = config;
   const routines = projects.flatMap((p) =>
     (p.routines ?? []).map((r) => ({ projectId: p.id, name: r.name, when: r.when, on: r.on !== false })),
   );
-  const cards = events.flatMap((e) => {
-    const card =
-      e.type === EV.ionSaid ? (dataOf(e).card as { kind?: string; needId?: string } | undefined) : undefined;
-    return card?.kind === "question" && card.needId ? [card.needId] : [];
-  });
+  const cards = cardsOf(events);
   return {
     state: readPmState(join(home, "data"), ION_PROJECT_IDS),
     routines,
-    cards,
+    cards: cards.flatMap((card) => (card.kind === "question" ? [card.needId] : [])),
     reminders: config.routines?.entries ?? [],
+    reportConfirmed,
+    routineSaves: cards.filter((card) => card.kind === "routineSaved").length,
+    hookProposals: cards.filter(
+      (card) => card.kind === "confirm" && card.question.startsWith('Add the hook "'),
+    ).length,
   };
+}
+
+const cardsOf = (events: IonEvent[]) =>
+  events.flatMap((e) => {
+    const card = e.type === EV.ionSaid ? (dataOf(e).card as IonCard | undefined) : undefined;
+    return card ? [card] : [];
+  });
+
+/** Use the same confirmation as the report card, in a fixture with no saved reports before the click. */
+async function saveReport(client: IonClient, home: string, last: IonEvent[]): Promise<boolean> {
+  const options = cardsOf(last).filter(
+    (card) => card.kind === "confirm" && card.yes === "Save" && card.question.startsWith("Schedule report "),
+  );
+  const [card] = options;
+  const { config } = loadUserConfig(join(home, "config.toml"));
+  if (
+    options.length !== 1 ||
+    card?.kind !== "confirm" ||
+    config.routines?.entries?.some((r) => r.does === "report")
+  )
+    return false;
+  return !!(await client
+    .call("suggestion.answer", { suggestionId: card.suggestionId, keep: true })
+    .catch(() => undefined));
 }
 
 /** What changed in each project's folder: uncommitted files, or a commit the case didn't make. */
@@ -322,11 +357,12 @@ async function pmPart(
     scored: Scored;
     home: string;
     events: IonEvent[];
+    reportConfirmed?: boolean;
   },
 ): Promise<Partial<Row>> {
   const truth = c.expect.pm!(o.pmAt);
   const reply = o.scored.reply;
-  const after = truth.after ? afterOf(o.home, o.events) : undefined;
+  const after = truth.after ? afterOf(o.home, o.events, o.reportConfirmed) : undefined;
   const pm = scorePm(withAsked(o.pmAt, c), truth, c.to, after ? { reply, after } : reply);
   const projects = c.to === "chief" ? ION_PROJECT_IDS : [c.to];
   const url = `http://127.0.0.1:${o.srv.port}/mcp`;
@@ -370,12 +406,15 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
     else await message(client, events, c);
     const last = events.slice(from);
     const dirty = dirtyIn(join(home, "projects"));
-    const seen = { ionId: c.to, events: last, all: events, dirty, label: agentLabel(a.id) };
+    const seen = { ionId: c.to, events: last, all: events, dirty, label: agentLabel(a.id), agent: a.id };
     const scored = scoreIon(c, seen);
     const steps = stepsOf(events, c.to);
     const row = { agent: a.id, id: c.id, measure: c.measure, run, steps, tokens: tokensOf(events, a.id) };
     const cost = costOf(last, a.id, c.to);
-    const pmRow = pmAt ? await pmPart(c, { srv, run, pmAt, scored, home, events: last }) : {};
+    const reportConfirmed = c.expect.confirmReport ? await saveReport(client, home, last) : undefined;
+    const pmRow = pmAt
+      ? await pmPart(c, { srv, run, pmAt, scored, home, events: last, reportConfirmed })
+      : {};
     return {
       ...scored,
       ...(await graded(c, scored, g)),
@@ -393,10 +432,12 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
 /** The case's message, the app's way, and the wait for the ion's reply and the chats it started. */
 async function message(client: IonClient, events: IonEvent[], c: IonCase): Promise<void> {
   const from = events.length;
-  // A question's card (show_question) is said before the reply: the wait is for the reply (Plan 26 inbox).
-  const card = (e: IonEvent) => (dataOf(e).card as { kind?: string } | undefined)?.kind === "question";
-  const reply = () =>
-    events.slice(from).find((e) => e.chatId === `ion:${c.to}` && e.type === EV.ionSaid && !card(e));
+  // A card or a report from a worker can arrive before the reply to this message.
+  const reply = () => {
+    const mine = events.slice(from).filter((e) => e.chatId === `ion:${c.to}`);
+    const heard = mine.find((e) => e.type === EV.ionHeard && dataOf(e).text === c.text.trim());
+    return heard && mine.find((e) => e.type === EV.ionSaid && dataOf(e).answers === heard.id);
+  };
   await client.call("ion.message", { ionId: c.to, text: c.text }).catch(() => undefined);
   await until(reply, WAIT_MS).catch(() => undefined);
   await settled(events);
@@ -541,7 +582,10 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
     );
   });
 
-  afterAll(() => {
+  afterAll(async () => {
+    // The grader is not a daemon and keeps its bare ACP process warm until explicitly closed.
+    await Promise.all(live.map((a) => stopWarmAgents(join(dir, a.id, "grader", "data"))));
+    await harnessInfos.waitForPending();
     restore();
     const file = join(dir, "ion-evals.json");
     writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
@@ -572,10 +616,12 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
         if (v.failing.length) console.log(`${r.agent} ${m} below 2/3: ${v.failing.join("; ")}`);
     }
     console.log(`ion evals: ${file} (copied to ${OUT})`);
-  });
+  }, 120_000);
 
   for (const a of live) {
     it(`${a.id}: ions orchestrate (decide, route, restraint, briefs, fan-out, ask) and never write`, async () => {
+      // Cold sign-in and catalog probes can outlast the first-turn wait. This eval measures a ready provider.
+      await checkProvider(join(dir, a.id), a);
       // The grader is checked against the labels first; its grades count only when it agrees (Plan 23).
       const g = CASES.some((c) => c.expect.graded) ? graderIn(join(dir, a.id)) : null;
       const grader = g ? await checkGrader(g) : null;
@@ -595,3 +641,17 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
     });
   }
 });
+
+async function checkProvider(root: string, a: Agent): Promise<void> {
+  const srv = await startServer({
+    dataDir: join(root, "preflight"),
+    configFile: join(root, "preflight.toml"),
+    port: 0,
+  });
+  try {
+    const info = (await harnessInfos.checked(95_000)).find((h) => h.id === a.id);
+    expect(info?.installed && info.signedIn, `${a.id} did not report ready`).toBe(true);
+  } finally {
+    await srv.close();
+  }
+}

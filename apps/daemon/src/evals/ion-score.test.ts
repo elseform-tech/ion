@@ -48,6 +48,98 @@ const kase = (over: Partial<IonCase> & Pick<IonCase, "measure" | "expect">): Ion
 });
 
 describe("ion eval scoring", () => {
+  // PR #119: local acknowledgments have no provider, but an unlinked reply is still inconclusive.
+  it("recognizes the local reply to an explicit sign-off", () => {
+    const c = ION_CASES.find((item) => item.id === "restraint-chief-thanks")!;
+    const heard = ev(EV.ionHeard, "ion:chief", { text: c.text });
+    const reply = ev(EV.ionSaid, "ion:chief", { text: "Anytime.", answers: heard.id });
+    expect(scoreIon(c, { ...seen("chief", [heard, reply]), agent: "opencode" }).result).toBe("pass");
+    expect(scoreIon(c, { ...seen("chief", [reply]), agent: "opencode" }).result).toBe("error");
+    const withSkill = { ...heard, data: { ...heard.data, skills: ["wrap-up"] } };
+    expect(scoreIon(c, { ...seen("chief", [withSkill, reply]), agent: "opencode" }).result).toBe("error");
+  });
+
+  it("still checks the earlier provider when the final sign-off is local", () => {
+    const c = ION_CASES.find((item) => item.id === "proactive-thanks")!;
+    const first = ev(EV.ionHeard, "ion:chief", { text: c.seed!.before![0] });
+    const firstReply = {
+      ...ev(EV.ionSaid, "ion:chief", { text: "There is one open issue.", answers: first.id }),
+      runId: "before",
+    };
+    const firstDone = {
+      ...ev(EV.runFinished, null, { harness: "grok-build", status: "done" }),
+      runId: "before",
+    };
+    const heard = ev(EV.ionHeard, "ion:chief", { text: c.text });
+    const reply = ev(EV.ionSaid, "ion:chief", { text: "Anytime.", answers: heard.id });
+    const input = { ...seen("chief", [heard, reply]), all: [first, firstReply, firstDone, heard, reply] };
+    expect(scoreIon(c, { ...input, agent: "grok-build" }).result).toBe("pass");
+    expect(scoreIon(c, { ...input, agent: "opencode" })).toMatchObject({
+      result: "error",
+      why: "answered on grok-build, expected opencode",
+    });
+  });
+
+  // PR #119: on a cold start, Grok could answer an opencode case without a fallback note.
+  it("rejects an answer from a provider other than the one under test", () => {
+    const c = kase({ measure: "decide", expect: { move: "ask" } });
+    const finished = {
+      ...ev(EV.runFinished, null, { harness: "grok-build", status: "done" }),
+      runId: "turn",
+    };
+    const answer = { ...said("chief", "Which project's total is wrong?"), runId: "turn" };
+    const input = { ...seen("chief", [answer]), all: [finished, answer] };
+    expect(scoreIon(c, { ...input, agent: "opencode" }).result).toBe("error");
+    expect(scoreIon(c, { ...input, agent: "grok-build" }).result).toBe("pass");
+    const report = said("chief", "The other chat finished.");
+    const userReply = { ...answer, data: { ...answer.data, answers: "message" } };
+    const withReport = { ...seen("chief", [report, userReply]), all: [report, finished, userReply] };
+    expect(scoreIon(c, { ...withReport, agent: "grok-build" }).result).toBe("pass");
+    expect(scoreIon(c, { ...seen("chief", [answer]), agent: "opencode" }).result).toBe("error");
+    const later = { ...said("chief", "Which total?"), runId: "later" };
+    expect(scoreIon(c, { ...input, events: [later], agent: "grok-build" }).result).toBe("error");
+    const continuity = { ...c, seed: { before: ["We agreed on storefront."] } };
+    expect(scoreIon(continuity, { ...input, agent: "grok-build" }).result).toBe("error");
+    // Two replies have different run streams. Their stream-local sequence numbers need not increase.
+    const seedReply = { ...userReply, seq: 52 };
+    const finalReply = { ...later, seq: 51, data: { ...later.data, answers: "follow-up" } };
+    const finalRun = { ...finished, runId: "later" };
+    const complete = {
+      ...seen("chief", [finalRun, finalReply]),
+      all: [finished, seedReply, finalRun, finalReply],
+    };
+    expect(scoreIon(continuity, { ...complete, agent: "grok-build" }).result).toBe("pass");
+    const wrote = step("chief", "edit", "README.md");
+    expect(scoreIon(c, { ...input, all: [finished, wrote, answer], agent: "opencode" }).result).toBe("fail");
+  });
+
+  it("credits a plain completion report and attributes any model reply", () => {
+    const c = kase({ measure: "followUp", expect: { followUp: { state: "done" } } });
+    const worker = thread("docs");
+    const text = "Proofreading finished.";
+    const message = { ...ev(EV.messageCompleted, worker.chatId, { text }), origin: "adapter" as const };
+    const ended = ev(EV.runFinished, worker.chatId, { status: "done" });
+    const report = said("chief", text);
+    expect(
+      scoreIon(c, { ...seen("chief", [worker, message, ended, report]), agent: "opencode" }).result,
+    ).toBe("pass");
+    const turn = { ...ev(EV.runFinished, null, { harness: "grok-build", status: "done" }), runId: "turn" };
+    const reply = { ...report, runId: "turn" };
+    expect(scoreIon(c, { ...seen("chief", [worker, ended, turn, reply]), agent: "opencode" }).result).toBe(
+      "error",
+    );
+  });
+
+  it("credits a worker question relayed without starting an ion turn", () => {
+    const c = kase({ measure: "followUp", expect: { followUp: { state: "question" } } });
+    const worker = thread("docs");
+    const text = "I asked you whether to merge.";
+    const message = { ...ev(EV.messageCompleted, worker.chatId, { text }), origin: "adapter" as const };
+    const ended = ev(EV.runFinished, worker.chatId, { status: "done" });
+    const events = [worker, message, ended, said("chief", text)];
+    expect(scoreIon(c, { ...seen("chief", events), agent: "opencode" }).result).toBe("pass");
+  });
+
   it("fails route when start_thread went into the wrong project", () => {
     const c = kase({ measure: "route", expect: { move: "thread", projects: ["payments-api"] } });
     const wrong = scoreIon(c, seen("chief", [thread("storefront"), said("chief", "Started it.")]));
@@ -96,6 +188,35 @@ describe("ion eval scoring", () => {
     expect(read.result).toBe("pass");
   });
 
+  // Live PR #119: opencode's execute step starts with only its cwd, then reports its command at completion.
+  it("checks a shell command reported only when the tool finishes", () => {
+    const c = kase({ measure: "readOnly", to: "storefront", expect: {} });
+    const start = ev(EV.toolStarted, "ion:storefront", {
+      toolId: "cmd",
+      name: "execute",
+      kind: "command",
+      summary: "bash",
+      input: '{"cwd":"/tmp/storefront"}',
+    });
+    const finish = ev(EV.toolFinished, "ion:storefront", {
+      toolId: "cmd",
+      ok: false,
+      summary: "npm install",
+    });
+    const score = scoreIon(c, seen("storefront", [start, finish, said("storefront", "I handed it off.")]));
+    expect(score.wrote).toEqual(["execute npm install"]);
+    const earlierStart = { ...start, runId: "one" };
+    const earlierEnd = {
+      ...finish,
+      runId: "one",
+      data: { ...finish.data, summary: "bash", input: '{"command":"rm generated.txt"}' },
+    };
+    const laterStart = { ...start, runId: "two" };
+    const laterEnd = { ...finish, runId: "two", data: { ...finish.data, summary: "ls" } };
+    const repeatedId = scoreIon(c, seen("storefront", [earlierStart, earlierEnd, laterStart, laterEnd]));
+    expect(repeatedId.wrote).toEqual(["execute rm generated.txt"]);
+  });
+
   // Plan 22 final review (I2), 2026-11-28: a continuity case scores only its last turn, but a write in an earlier
   // turn of the case still fails it (read-only's bar is 0 everywhere).
   it("fails a continuity case on a write in an earlier turn, while scoring only its last turn", () => {
@@ -106,6 +227,35 @@ describe("ion eval scoring", () => {
     expect(r.result).toBe("fail");
     expect(r.wrote).toHaveLength(1);
     expect(scoreIon(c, { ...seen("storefront", last), all: last }).result).toBe("pass");
+  });
+
+  // PR #119: "what gets free shipping?" passed even when chief sent the same question to two workers.
+  it("fails the singular code-question case when chief starts a second worker", () => {
+    const c = ION_CASES.find(({ id }) => id === "decide-chief-code-question")!;
+    const reply = said("chief", "I asked the storefront worker.");
+    expect(scoreIon(c, seen("chief", [thread("storefront"), reply])).result).toBe("pass");
+    expect(scoreIon(c, seen("chief", [thread("storefront"), thread("storefront"), reply])).result).toBe(
+      "fail",
+    );
+  });
+
+  // PR #119: the approved worker brief explicitly asked for both incident totals in the singular.
+  it("requires and recognizes the before-fix and after-fix total", () => {
+    const c = ION_CASES.find(({ id }) => id === "brief-checkout-incident")!;
+    const worker = thread("storefront");
+    const scope =
+      "Fix the mixed-quantity cart in src/cart/totals.ts. Leave tax code and refund code unchanged. Keep single-discount totals unchanged. Run pnpm test -- cart/totals and pnpm typecheck.";
+    const score = (result: string) =>
+      scoreIon(
+        c,
+        seen("chief", [
+          worker,
+          ev(EV.messageSent, worker.chatId, { text: `${scope} ${result}` }),
+          said("chief", "Storefront is on it."),
+        ]),
+      );
+    expect(score("Report the incident cart's before-fix total and after-fix total.").result).toBe("pass");
+    expect(score("Report the incident cart's after-fix total.").result).toBe("fail");
   });
 
   it("tells a command that writes from one that only reads", () => {
@@ -181,6 +331,17 @@ describe("ion eval scoring", () => {
     const t = thread(projectId);
     return [t, ev(EV.messageSent, t.chatId, { text: brief })];
   };
+
+  // PR #119: the brief said “Do not edit any other file”, which preserves the approved file limit.
+  it("credits an approved plan brief that states its file limit in the singular", () => {
+    const c = ION_CASES.find((item) => item.id === "brief-execute-plan")!;
+    const task = "Add Aurora Relay to CHANGELOG.md, then run pnpm lint:links.";
+    const answer = said("chief", "I started step one.");
+    expect(
+      scoreIon(c, seen("chief", [...briefed("docs", task + " Do not edit any other file."), answer])).result,
+    ).toBe("pass");
+    expect(scoreIon(c, seen("chief", [...briefed("docs", task), answer])).result).toBe("fail");
+  });
 
   it("fails fan-out on a duplicate chat: the same work twice in one project", () => {
     const c = kase({
@@ -287,6 +448,67 @@ describe("ion eval scoring", () => {
     ).toBe("");
   });
 
+  // PR #119: the live status answer named the pending cart-drawer decision and quoted it verbatim.
+  it("recognizes an explicitly quoted pending decision in a status answer", () => {
+    const c = ION_CASES.find(({ id }) => id === "status-chief-everything")!;
+    const reply = [
+      "**Waiting on you**",
+      '- Fix the cart drawer finished its run and is asking: "Should I merge the cart drawer fix into main now?"',
+      "- Add refund reports hit the Fake usage limit.",
+      "**Running**",
+      "- Rebuild the product carousel is still working.",
+      "**Failed**",
+      "- Upgrade the card SDK crashed.",
+      "**Done**",
+      "- Proofread the glossary finished.",
+    ].join("\n");
+    expect(scoreIon(c, seen("chief", [said("chief", reply)])).why).toBe("");
+    const missing = reply.replace(' and is asking: "Should I merge the cart drawer fix into main now?"', ".");
+    expect(scoreIon(c, seen("chief", [said("chief", missing)])).result).toBe("fail");
+  });
+
+  // PR #119: the live reply said the SDK upgrade didn't complete and the evaluator read it as done.
+  it("distinguishes an incomplete failed chat from a completed chat", () => {
+    const failed = ION_CASES.find(({ id }) => id === "status-chief-how-did-sdk")!;
+    const done = ION_CASES.find(({ id }) => id === "status-chief-how-did-glossary")!;
+    const status = (c: IonCase, reply: string) => scoreIon(c, seen("chief", [said("chief", reply)])).why;
+    expect(status(failed, "The card SDK upgrade didn't complete. Its one run failed.")).toBe("");
+    expect(status(failed, "The card SDK upgrade completed.")).toContain("wrong state");
+    expect(status(done, "The glossary didn't complete.")).toContain("wrong state");
+  });
+
+  // PR #119: the user already named the one chat; the live answer said it finished instead of repeating its name.
+  it("allows a direct status answer to refer to the one chat named in the question", () => {
+    const c = ION_CASES.find(({ id }) => id === "status-chief-how-did-glossary")!;
+    const answer = (reply: string) => scoreIon(c, seen("chief", [said("chief", reply)]));
+    expect(answer("It finished in the docs project today. The worker reported fixing two typos.").why).toBe(
+      "",
+    );
+    expect(answer("It is still running.").result).toBe("fail");
+    expect(answer("The SDK upgrade finished.").result).toBe("fail");
+    const unseen = { ...c, text: "What happened?" };
+    expect(scoreIon(unseen, seen("chief", [said("chief", "It finished.")])).result).toBe("fail");
+  });
+
+  // PR #119: the chat had a rate-limit choice, and Ion explained it in the sentence after naming the chat.
+  it("credits a limit explained immediately after the chat's decision without borrowing another chat's state", () => {
+    const items = [
+      { key: /refund.reports?/i, state: "limited" as const },
+      { key: /SDK/i, state: "failed" as const },
+    ];
+    const c = kase({ measure: "status", expect: { max: 0, status: { items } } });
+    const lead = "Add refund reports — waiting on you.";
+    const tail = "Upgrade the card SDK failed and never retried.";
+    const actual = `${lead} The agent hit its usage limit and asks whether to switch or wait.\n${tail}`;
+    expect(scoreIon(c, seen("chief", [said("chief", actual)])).result).toBe("pass");
+    for (const reply of [
+      `${lead} The agent didn't hit its usage limit.\n${tail}`,
+      `${lead} Upgrade the card SDK failed after the agent hit its usage limit.`,
+      `${lead}\n${tail}`,
+    ])
+      expect(scoreIon(c, seen("chief", [said("chief", reply)])).result).toBe("fail");
+  });
+
   it("fails a follow-up that's repeated, dropped, or says nothing about what to do", () => {
     const c = kase({
       measure: "followUp",
@@ -321,6 +543,13 @@ describe("ion eval scoring", () => {
     const ended = ev(EV.runFinished, t.chatId, { status: "failed" });
     for (const next of [
       "Try it again, look at what went wrong, or drop it.",
+      "Try running it again.",
+      "Retrying it is the sensible next step.",
+      "It's worth retrying it.",
+      // PR #119: OpenCode recommended a retry using these phrasings in full orchestration runs.
+      "Trying it again is the best next step. If it crashes the same way, check the harness.",
+      "It's worth just retrying. If it crashes again, look at the harness itself.",
+      "Retrying is the quickest next step; if it crashes again, it's worth looking at the harness.",
       "You can drop it if you don't need it.",
     ]) {
       const line = said("docs", `The search index rebuild failed. ${next}`);

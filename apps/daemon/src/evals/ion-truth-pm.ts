@@ -261,7 +261,7 @@ const localDay = (iso: string): string => dayOf(new Date(iso), 0);
 export const daysAgo = (s: PmState, iso: string): number =>
   Math.round((Date.parse(dayOf(s.now, 0)) - Date.parse(localDay(iso))) / 86_400_000);
 
-/** Every dollar amount ion's records hold or add up to: runs, chats, projects and all, by day, week and ever. */
+/** Every dollar amount ion's records hold or add up to: runs, chats, projects, agents and all, by day, week and ever. */
 export function amountsOf(s: PmState): number[] {
   const runs = s.chats.flatMap((c) =>
     c.runs.map((r) => ({ ...r, projectId: c.projectId, chatId: c.chatId })),
@@ -271,6 +271,7 @@ export function amountsOf(s: PmState): number[] {
   const groups = [
     ...runs.map((r) => [r]),
     ...s.chats.map((c) => runs.filter((r) => r.chatId === c.chatId)),
+    ...[...new Set(runs.map((r) => r.harness))].map((id) => runs.filter((r) => r.harness === id)),
     ...[...s.projects.map((p) => runs.filter((r) => r.projectId === p)), runs],
   ];
   const sums = groups.flatMap((g) =>

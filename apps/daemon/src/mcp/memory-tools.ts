@@ -6,7 +6,13 @@ import { wrapData } from "../context/index.js";
 import type { MemoryFiles } from "../memory/index.js";
 import { dayOf } from "../notify/clock.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
-import { type Caller, lineOf, type MemoryWrite, ScopedMemory } from "../memory/scoped.js";
+import {
+  type Caller,
+  lineOf,
+  MEMORY_INDEX_PAGE_SIZE,
+  type MemoryWrite,
+  ScopedMemory,
+} from "../memory/scoped.js";
 import type { MemoryRow } from "../views/memory.js";
 import type { Grants } from "./grants.js";
 import { guard, ok } from "./result.js";
@@ -117,10 +123,19 @@ function findTools(server: McpServer, m: ScopedMemory): void {
     "memory_index",
     {
       description:
-        "Every memory file you may see, one line each (open to-dos first, then the latest): path, name, description, type, whose.",
-      inputSchema: { type: z.enum(MEMORY_TYPES).optional(), status: z.enum(["open", "done"]).optional() },
+        "Visible memory files, one line each (open to-dos first, then the latest): path, name, description, type, whose. Use the same filters and the returned offset for more.",
+      inputSchema: {
+        type: z.enum(MEMORY_TYPES).optional(),
+        status: z.enum(["open", "done"]).optional(),
+        offset: z.number().int().min(0).max(1_000_000).optional(),
+      },
     },
-    guard((o: { type?: MemoryType; status?: "open" | "done" }) => lines("memory index", m.index(o))),
+    guard((o: { type?: MemoryType; status?: "open" | "done"; offset?: number }) => {
+      const page = MEMORY_INDEX_PAGE_SIZE;
+      const rows = m.index({ ...o, limit: page + 1 });
+      const more = rows.length > page ? `, more with offset ${(o.offset ?? 0) + page}` : "";
+      return lines("memory index" + more, rows.slice(0, page));
+    }),
   );
   server.registerTool(
     "memory_search",

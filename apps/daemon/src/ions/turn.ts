@@ -1,3 +1,4 @@
+import type { ThreadPicks } from "../mcp/ion-start-thread.js";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -51,7 +52,6 @@ const KEPT: ReadonlySet<string> = new Set([EV.toolStarted, EV.toolFinished, EV.t
 /** Skills and servers a thread starts with, by name ("/" and "@"; the user, 2026-11-21). */
 type Thread = { chatId: string; projectId: string };
 
-type Picks = { chatId?: string; skills?: string[]; mentions?: string[] };
 type TurnRef = { ionId: string; turnId: string };
 type TurnRoutine = { routineProject?: string; request?: string | null };
 
@@ -63,7 +63,7 @@ type StartIonThread = (
   projectId: string,
   brief: string,
   turn: { ionId: string; request: string; turnId: string },
-  picks?: Picks,
+  picks?: ThreadPicks,
 ) => Promise<{ chatId: string; reason?: string } | { why: string } | { asked: string }>;
 
 /**
@@ -202,7 +202,7 @@ export class IonTurns {
   }
 
   /** start_thread for a live turn (ion's MCP server): the thread joins the turn's reply. */
-  readonly startThread = async (projectId: string, brief: string, turnId: string, picks?: Picks) => {
+  readonly startThread = async (projectId: string, brief: string, turnId: string, picks?: ThreadPicks) => {
     const t = this.live.get(turnId);
     if (!t) return { why: "That turn is over" };
     if (t.request === null) return { why: "Not in a report" };

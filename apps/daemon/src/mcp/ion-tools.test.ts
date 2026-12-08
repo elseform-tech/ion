@@ -89,6 +89,7 @@ beforeEach(async () => {
   configFile = join(root, "config.toml");
   saveUserConfig(configFile, {
     ...DEFAULT_CONFIG,
+    folders: { ...DEFAULT_CONFIG.folders, projects: join(root, "projects") },
     projects: [
       { id: "app", path: "/p/app", starred: false, profile: "The mobile app" },
       { id: "shop", path: root, starred: false },
@@ -138,6 +139,38 @@ const NOT_ALLOWED = { isError: true, content: [{ text: "Not allowed" }] };
 
 // The user, 2026-11-19: ion chief and project ions get real tools, each only over what it may see.
 describe("ion tools", () => {
+  // December 6 live check: chief reported an untracked project without offering to add it.
+  it("lets only chief propose a project and creates it only on confirmation", async () => {
+    const c = await client(
+      grants.create({
+        kind: "ion",
+        ionId: "chief",
+        projects: ALL,
+        turnId: "new-project",
+        request: "What do we have in Ion for Juniper Press?",
+      }),
+    );
+    const shop = await shopIon();
+    const args = { name: "Juniper Press" };
+    const call = (connection: Client) => connection.callTool({ name: "propose_project", arguments: args });
+    const read = () => loadUserConfig(configFile).config.projects;
+    try {
+      expect((await shop.listTools()).tools.map((tool) => tool.name)).not.toContain("propose_project");
+      expect((await call(c)).isError).not.toBe(true);
+      expect(read().some((project) => project.id === "juniper-press")).toBe(false);
+      expect(confirm).toHaveBeenCalledOnce();
+      const [owner, card] = confirm.mock.calls[0]!;
+      expect(owner).toBe("chief");
+      expect(card.question).toContain(args.name);
+      await card.act();
+      expect(read()).toContainEqual(expect.objectContaining({ id: "juniper-press", name: args.name }));
+      expect(startThread).not.toHaveBeenCalled();
+    } finally {
+      await c.close();
+      await shop.close();
+    }
+  });
+
   // December 5 PR review: the model could save a different time from the one requested.
   it("waits for the user's click on the exact report schedule", async () => {
     const args = { does: "report", text: "Summarize refund exceptions", when: "daily 10:00" };
@@ -323,8 +356,18 @@ describe("ion tools", () => {
       expect((await c.callTool({ name: "routine_add", arguments: input })).isError).not.toBe(true);
       const id = "shop/audit-fixture-rows";
       expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).toContain(id);
-      const moved = await c.callTool({ name: "routine_change", arguments: { id, when: "on chat-failed" } });
-      expect(text(moved)).toContain("When a chat fails");
+      const change = { name: "routine_change", arguments: { id, when: "on chat-failed" } };
+      expect((await c.callTool(change)).isError).toBe(true);
+      // PR #119 review: quotes around the action's subject must not block an explicit event request.
+      const request = "Run `audit-fixture-rows` when a chat fails.";
+      const move = await client(
+        grants.create({ kind: "ion", ionId: "shop", projects: ["shop"], turnId: "move", request }),
+      );
+      try {
+        expect(text(await move.callTool(change))).toContain("When a chat fails");
+      } finally {
+        await move.close();
+      }
       expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).toContain("When a chat fails");
       expect((await c.callTool({ name: "routine_stop", arguments: { id } })).isError).not.toBe(true);
       expect(text(await c.callTool({ name: "routine_list", arguments: {} }))).not.toContain(id);
@@ -343,6 +386,53 @@ describe("ion tools", () => {
       expect(loadUserConfig(configFile).config.routines?.entries).toHaveLength(1);
     } finally {
       await c.close();
+    }
+  });
+
+  // PR #119 live eval: after rejecting an unsupported repeat, the model tried daily and six-hour reminders.
+  it("rejects substitute reminders for a request to repeat every few days", async () => {
+    const c = await client(
+      grants.create({
+        kind: "ion",
+        ionId: "chief",
+        projects: ALL,
+        turnId: "multi-day",
+        request: "Remind me every 3 days to check the invoices.",
+      }),
+    );
+    try {
+      for (const when of ["daily 09:00", "every 6h"]) {
+        const answer = await c.callTool({
+          name: "routine_add",
+          arguments: { does: "remind", text: "Check the invoices", when },
+        });
+        expect(answer.isError).toBe(true);
+      }
+      expect(loadUserConfig(configFile).config.routines?.entries ?? []).toEqual([]);
+    } finally {
+      await c.close();
+    }
+  });
+
+  it("keeps cadence after a reminder's subject and honors an explicit daily fallback", async () => {
+    for (const [request, allowed] of [
+      ["Remind me to check the invoices every 3 days.", false],
+      ["Remind me every 3 days. Don't assume daily at 9 is fine.", false],
+      ["Remind me to check the daily invoices every 3 days.", false],
+      ["Every 3 days would be ideal, but daily at 9 is fine.", true],
+    ] as const) {
+      const c = await client(
+        grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId: request, request }),
+      );
+      try {
+        const answer = await c.callTool({
+          name: "routine_add",
+          arguments: { does: "remind", text: "Check the invoices", when: "daily 09:00" },
+        });
+        expect(!answer.isError).toBe(allowed);
+      } finally {
+        await c.close();
+      }
     }
   });
 
@@ -481,8 +571,10 @@ describe("ion tools", () => {
     expect(show).toHaveBeenCalledTimes(1);
     // Whatever the ion was told ("don't allow that", "should I allow it?"), nothing is answered: both still wait.
     expect(needsView.open(db).map((n) => n.needId)).toEqual(expect.arrayContaining(["n2", "n3"]));
-    const names = (await (await chief()).listTools()).tools.map((t) => t.name);
-    expect(names.filter((n) => /answer|settle|resolve/.test(n))).toEqual([]);
+    const c = await chief();
+    // PR #119 live eval: chief attached one chat's question to a different chat.
+    expect(text(await c.callTool({ name: "open_needs", arguments: {} }))).toContain('n2 shop "Two" [c2]');
+    expect((await c.listTools()).tools.some((t) => /answer|settle|resolve/.test(t.name))).toBe(false);
     srv.closeAllConnections();
     await new Promise((r) => srv.close(r));
   });
@@ -765,6 +857,25 @@ describe("ion tools", () => {
     const s = await shopIon();
     expect((await s.listTools()).tools.map((t) => t.name)).toContain("set_profile");
     await s.close();
+  });
+
+  // PR #119: chief turned the user's "$500 two-approver rule" into an unverified inclusive threshold.
+  it("tells the ion to keep the user's exact limits in the worker brief", async () => {
+    const c = await chief();
+    const tool = (await c.listTools()).tools.find((item) => item.name === "start_thread");
+    const brief = tool?.inputSchema.properties?.brief as { description?: string } | undefined;
+    expect(brief?.description).toContain("Quote thresholds, comparisons, and limits verbatim");
+    // A worker can check the intended outcome without the ion inventing a test command.
+    expect(brief?.description).toContain(
+      "Give one observable check and leave test and file discovery to the worker",
+    );
+    const description = tool?.description;
+    expect(description).toContain("Start each project authorized to begin now");
+    // PR #119: chief either asked the user to design a routine endpoint or gave docs a made-up contract.
+    expect(description).toContain("Leave implementation details workers can resolve to them");
+    expect(description).toContain("Tell dependent workers to verify the actual result before acting");
+    expect(description).toContain("report the blocker if they cannot");
+    await c.close();
   });
 
   it("refuses start_thread when ion can't start threads here", async () => {

@@ -1,9 +1,12 @@
-import { DEFAULT_CONFIG, type UserConfig } from "@ion/config";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG, saveUserConfig, type UserConfig } from "@ion/config";
 import type { AgentUsage, NewEvent } from "@ion/schema";
 import { describe, expect, it } from "vitest";
 import { EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
-import { routeBy } from "./routing.js";
+import { routeBy, usualAgent } from "./routing.js";
 
 const NONE = { tokens: 0, costUsd: 0 };
 const usage = (harness: string, label: string, more: Partial<AgentUsage> = {}): AgentUsage => ({
@@ -45,7 +48,7 @@ function past(d: ReturnType<typeof db>, tokens: number[]) {
 
 // The user, 2026-11-24: two model settings and the rest automatic. Automatic (Pick by usage, always on) picks a chat's
 // agent when none is set: ready, not limited, with room left, free or subscription before pay-per-use, Claude Code
-// last unless it's the only one, never one you avoid, along "Prefer in this order" when you set one.
+// last unless it's the only one, never one you avoid.
 describe("Automatic", () => {
   // Review of fb615b0, 2026-11-23: the estimate it works out for its pick is handed back (the brain pill's hover).
   it("hands back what the request usually takes on the agent it picked", () => {
@@ -69,8 +72,31 @@ describe("Automatic", () => {
     const c = config({ order: ["codex", "opencode"] });
     expect(routeBy(c, list, { db: db(), now })).toEqual({
       harness: "opencode",
-      reason: "On opencode — Codex is near its limit",
+      reason: "On opencode — free and enough for this",
     });
+  });
+
+  // December 6: the fallback order should not select the primary agent for an Automatic chat.
+  it("uses the saved order for replacements, leaving the initial choice to Automatic", () => {
+    const list = [
+      usage("codex", "Codex", { models: [{ id: "local/codex", label: "Codex", tier: 90 }] }),
+      usage("opencode", "opencode", { models: [{ id: "local/fast", label: "Fast", tier: 90 }] }),
+      usage("grok-build", "Grok Build", { models: [{ id: "local/grok", label: "Grok", tier: 90 }] }),
+    ];
+    const saved = config({ order: ["grok-build", "opencode", "codex"] });
+    const auto = {
+      db: db(),
+      thread: true,
+      defaults: new Map([
+        ["codex", "local/codex"],
+        ["opencode", "local/fast"],
+        ["grok-build", "local/grok"],
+      ]),
+    };
+    expect(routeBy(saved, list, auto)?.harness).toBe(routeBy(DEFAULT_CONFIG, list, auto)?.harness);
+    expect(
+      routeBy(saved, list, { ...auto, rejected: { harness: "codex", model: "local/codex" } })?.harness,
+    ).toBe("grok-build");
   });
 
   it("puts Claude Code last unless it's the only one, and never picks one you avoid", () => {
@@ -262,4 +288,13 @@ it("keeps an unnamed default from outranking an available replacement", () => {
       rejected: { harness: "opencode", model: "local/gone" },
     }),
   ).toMatchObject({ harness: "grok-build", model: "local/current" });
+});
+
+// PR #119 review: when the router had no candidate, a brand-new chat still used the saved fallback order.
+it("uses the saved order only when replacing a chat's unavailable agent", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "ion-route-order-")), "config.toml");
+  saveUserConfig(file, config({ order: ["codex", "grok-build"] }));
+  const ready = ["grok-build", "codex"];
+  expect(usualAgent(file, ready, null)).toBe("grok-build");
+  expect(usualAgent(file, ready, "opencode")).toBe("codex");
 });

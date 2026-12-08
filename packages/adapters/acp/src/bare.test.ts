@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,6 +100,50 @@ describe("a bare start (ion's judge) on an ACP agent", () => {
         .map((r) => r.forgot)
         .sort(),
     ).toEqual(["s1", "s2"]);
+  });
+
+  // PR #119: the live eval closed the warm Grok agent but its session deletion process was still running.
+  it("waits for pending session deletion when its daemon closes", async () => {
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
+    const marker = join(cwd, "forgot");
+    const slow = {
+      ...judge,
+      forgetArgs: (id: string) => [
+        "-e",
+        'setTimeout(() => require("node:fs").writeFileSync(process.argv[1], process.argv[2]), 150)',
+        marker,
+        id,
+      ],
+    };
+    const sandbox = {
+      kind: "none" as const,
+      dataDir: cwd,
+      paths: { deny: [], read: [], write: [], noWrite: [] },
+    };
+    await verdict(slow, cwd, { sandbox });
+    try {
+      await closeWarm(cwd);
+      expect(readFileSync(marker, "utf8")).toBe("s1");
+    } finally {
+      await until(() => existsSync(marker));
+    }
+  });
+
+  // PR #119: two unsandboxed OpenCode judges can have identical args and different daemons.
+  it("keeps warm agents with different bare homes separate even with identical args", async () => {
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), "ion-bare-")));
+    const log = join(cwd, "log");
+    process.env.FAKE_ACP_RECORD = log;
+    const h = { ...judge, bare: { ...judge.bare!, args: () => [AGENT] } };
+    await verdict(h, cwd, { bareHome: join(cwd, "one") });
+    await verdict(h, cwd, { bareHome: join(cwd, "two") });
+    expect(
+      new Set(
+        rows(log)
+          .filter((r) => r.cwd)
+          .map((r) => r.pid),
+      ).size,
+    ).toBe(2);
   });
 
   // Task 3 review, 2026-11-28 (I1): the judge runs in a home of its own (Grok's GROK_HOME), but its sessions were

@@ -1,5 +1,5 @@
 import { goesOn } from "../runs/recover.js";
-import { waitingWhy } from "./answer.js";
+import { thankYouReply, waitingWhy } from "./answer.js";
 import type { ThreadPicks } from "../mcp/ion-start-thread.js";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
 import { type EffortLevel as Effort, EV, type HarnessInfo, type IonCard } from "@ion/schema";
@@ -11,13 +11,14 @@ import { queueView } from "../views/queue.js";
 import type { ChatsPick } from "./brain.js";
 import { Confirms } from "./confirms.js";
 import { pickLines, picksOf } from "./turn-picks.js";
-import { tracesTo, userSources } from "./trace.js";
+import { handoffText, tracesTo, userSources, workerRequestIssue } from "./trace.js";
 import { refusedPick, type RouteWorker, signedInPick, workerAgent, workerChoice } from "./project.js";
 import {
   briefingPrompt,
   capReport,
   plainReport,
   reportPrompt,
+  reportTitle,
   scheduledReportPrompt,
 } from "./report-text.js";
 import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
@@ -35,21 +36,6 @@ type Ask = (
   opts: { by: "ion"; request?: string; title?: string; routed?: string },
 ) => Promise<{ chatId: string; runId: string }>;
 
-/** A title without its closing stops or spaces ("Fix the cart." → "Fix the cart"), to quote it in a sentence. */
-function trimEnd(title: string): string {
-  let end = title.length;
-  while (end > 0 && ".!?… ".includes(title[end - 1]!)) end--;
-  return title.slice(0, end);
-}
-
-/**
- * Why a brief that doesn't trace to the user's words didn't start yet (final review, 2026-11-28): never "the user
- * didn't ask" (it may be their request in other words); the ion checks with them, and their yes then traces.
- */
-const checkFirst = (projectId: string, brief: string, continuing: boolean) =>
-  continuing
-    ? "Check with the user before continuing that work"
-    : `Not started yet: check with the user first. Ask them in one plain question whether to start this in ${projectId}: "${brief.trim().slice(0, 200)}". Start it once they say yes.`;
 /** A reply this short, after a run that went well and changed nothing, is said as it is (no report turn). */
 const PLAIN_MAX = 300;
 
@@ -169,6 +155,11 @@ export class Ions {
   async message(ionId: string, text: string, picks: ThreadPicks = {}): Promise<void> {
     if (!this.knows(ionId)) throw new UserError(`Unknown ion: ${ionId}`);
     const heardId = this.heard(ionId, text, picks);
+    const acknowledgment = thankYouReply(text);
+    if (acknowledgment && !picks.skills?.length && !picks.mentions?.length && !picks.routineProject) {
+      this.say(ionId, acknowledgment, undefined, { turnId: undefined, answers: heardId });
+      return this.ended(ionId);
+    }
     const answering = this.answer(ionId, text, heardId, picks);
     if (ionId === "chief") this.chiefAnswering = answering;
     await answering;
@@ -221,12 +212,17 @@ export class Ions {
     turn: { ionId: string; request: string; turnId: string },
     picks: ThreadPicks = {},
   ): Promise<{ chatId: string; reason?: string } | { why: string } | { asked: string }> {
+    const task = picks.selectedTask ?? handoffText(brief);
     const refused =
-      this.refusal(projectId, turn.ionId, brief) ?? (await refusedPick(this.d.agent, askedOf(picks)));
+      this.refusal(projectId, turn.ionId, task) ??
+      (await refusedPick(this.d.agent, askedOf(picks))) ??
+      workerRequestIssue(
+        projectId,
+        task,
+        { ...picks, request: turn.request },
+        this.userSaid(turn.ionId, turn.request, !picks.chatId),
+      );
     if (refused) return { why: refused };
-    // Only the user asks for work (Plan 23 Task 4): a brief that traces to nothing they said came from content.
-    if (!tracesTo(brief, this.userSaid(turn.ionId, turn.request, !picks.chatId)))
-      return { why: checkFirst(projectId, brief, !!picks.chatId) };
     const n = (this.perTurn.get(turn.turnId) ?? 0) + 1;
     if (n > PER_TURN) return { why: "That's enough chats for one turn" };
     // A confirm counts toward the turn's threads too (PR #36 final review, 2026-11-24).
@@ -235,7 +231,7 @@ export class Ions {
     const avoided = await this.avoidedAsk(projectId, brief, turn, picks);
     if (avoided) return { asked: avoided };
     const chief = turn.ionId === "chief";
-    if (chief) this.say(projectId, `From ion: ${brief.trim()}`);
+    if (chief) this.say(projectId, `From ion: ${task}`);
     const t = await this.thread(projectId, brief, { request: turn.request, ...picks });
     if ("why" in t) {
       this.counted(turn.turnId, (this.perTurn.get(turn.turnId) ?? 1) - 1);
@@ -468,7 +464,7 @@ export class Ions {
    * thread's line in its chat (repeated, not a turn of its own: the same words, no second session).
    */
   private async report(projectId: string, chat: { chatId: string; title: string }, status: string) {
-    const title = trimEnd(chat.title);
+    const title = reportTitle(chat.title);
     const reply = this.lastReply(chat.chatId);
     const changed = this.changedFiles(chat.chatId);
     // Little to say (it went well, changed nothing, said it briefly): the agent's own words, with no model.

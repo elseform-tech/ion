@@ -33,7 +33,7 @@ export type MemoryWrite = {
   path?: string;
 };
 
-const INDEX_MAX = 200;
+export const MEMORY_INDEX_PAGE_SIZE = 200;
 const FOUND_MAX = 20;
 /** How much of its index a chat's first message (or an ion's turn) starts with. */
 const UP_FRONT = 40;
@@ -198,8 +198,10 @@ export class ScopedMemory {
   }
 
   /** Open to-dos first, then the most recently changed. */
-  index(o: { type?: MemoryType; status?: "open" | "done"; limit?: number } = {}): MemoryRow[] {
-    return this.memory.find({ ...this.sight, ...o, limit: o.limit ?? INDEX_MAX });
+  index(
+    o: { type?: MemoryType; status?: "open" | "done"; limit?: number; offset?: number } = {},
+  ): MemoryRow[] {
+    return this.memory.find({ ...this.sight, ...o, limit: o.limit ?? MEMORY_INDEX_PAGE_SIZE });
   }
 
   /** The best matches for some words. */

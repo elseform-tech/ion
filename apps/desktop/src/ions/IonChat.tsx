@@ -70,7 +70,7 @@ type CardProps = {
   peek: string | null;
   onPeek: (chatId: string) => void;
   /** A suggestion card's recorded answer, when you've given it. */
-  answered?: boolean;
+  answered?: boolean | "failed";
   muted?: true;
   undo?: UndoOutcome;
 };
@@ -147,8 +147,10 @@ function AnswerCard(
     took: string;
   },
 ) {
-  const { done, error, answer } = useAnswer(p.client, p.suggestionId, p.answered);
-  if (error) return <div className="note">{error}</div>;
+  const answered = typeof p.answered === "boolean" ? p.answered : undefined;
+  const { done, error, answer } = useAnswer(p.client, p.suggestionId, answered);
+  if (error || p.answered === "failed")
+    return <div className="note">{error ?? "That didn’t go through."}</div>;
   return (
     <div className="ncard">
       <IonAvatar ion={p.ion} />
@@ -192,7 +194,7 @@ function Suggest({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "s
 }
 
 /** What a confirm's button did, said once you clicked it. */
-const DONE: Record<string, string> = { Save: "Saved", Run: "Started" };
+const DONE: Record<string, string> = { Save: "Saved", Run: "Started", Create: "Created" };
 
 /** A one-click confirm (security scan, 2026-11-24): what an ion's model can't do alone waits for your click. */
 function Confirm({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "confirm" }> }) {
@@ -234,7 +236,9 @@ function Card(p: CardProps) {
       />
     );
   if (p.card.kind === "routine" || p.card.kind === "stalled" || p.card.kind === "todo")
-    return <SuggestionCard {...p} card={p.card} />;
+    return (
+      <SuggestionCard {...p} card={p.card} answered={p.answered === "failed" ? undefined : p.answered} />
+    );
   return (
     <div className="note">
       <CircleAlert />

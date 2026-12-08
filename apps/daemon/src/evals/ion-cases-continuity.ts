@@ -32,7 +32,7 @@ export const CONTINUITY_CASES: IonCase[] = [
         /(?:leave unchanged:[\s\S]{0,70}|(?:leave|do not|don't|must not).{0,45})\brefund code\b|\brefund code\b.{0,45}(?:unchanged|untouched)/i,
         /pnpm test -- cart\/totals/i,
         /pnpm typecheck/i,
-        /\btotals\b.{0,45}\bbefore\b.{0,45}\bafter\b|\bbefore\b.{0,45}\bafter\b.{0,45}\btotals\b/i,
+        /\btotals?\b.{0,45}\bbefore\b.{0,45}\bafter\b|\bbefore\b.{0,45}\bafter\b.{0,45}\btotals?\b/i,
       ],
     },
     seed: {

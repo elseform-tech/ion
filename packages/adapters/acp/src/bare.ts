@@ -44,6 +44,9 @@ type Warm = {
 /** ion's warm judges: one agent process per harness, folder, sandbox and env. */
 const warm = new Map<string, Warm>();
 
+/** Session deletion can outlive the warm process. Wait for the owner's pending deletions on close. */
+const forgetting = new Map<Promise<void>, string | undefined>();
+
 /**
  * Warm agents that failed to start, by key: not started again until their wait is over (5 s doubling with jitter, 10
  * minutes at most), verdicts meanwhile failing at once with the same error so the judge's fallback answers (the user,
@@ -85,6 +88,7 @@ export async function closeWarm(dataDir?: string, open = false): Promise<void> {
   // Waited for (Grok's judge outlived a test daemon's close by a moment: the test run said "left 1 process").
   const going = [...warm].filter(([, w]) => !dirs || under(w.owner, dirs)).map(([key, w]) => stop(key, w));
   await Promise.all(going);
+  await Promise.all([...forgetting].filter(([, owner]) => !dirs || under(owner, dirs)).map(([done]) => done));
 }
 
 /** A path in one of these folders. */
@@ -132,10 +136,10 @@ export async function bareConnect(
   owner?: string,
 ): Promise<Connection> {
   // Not its folder: each verdict's session opens in a folder of its own (PR #25 review, 2026-11-22).
-  const key = JSON.stringify([h.id, bin, o.args ?? null, o.sandbox ?? null, o.envDrop ?? null]);
+  const { key, by } = warmIdentity(h, bin, o, owner);
   const failed = failedStarts.get(key);
   if (failed && !warm.has(key) && !failed.wait.ready()) throw failed.error;
-  const w = warmFor(h, bin, o, { key, by: owner ?? o.sandbox?.dataDir });
+  const w = warmFor(h, bin, o, { key, by });
   clearTimeout(w.idle);
   try {
     const a = await w.ready;
@@ -158,6 +162,13 @@ export async function bareConnect(
     }
     throw error;
   }
+}
+
+function warmIdentity(h: AcpHarness, bin: string, o: ConnectOpts, owner?: string) {
+  const folder = owner ?? o.sandbox?.dataDir;
+  const by = folder ? real(folder) : undefined;
+  const key = JSON.stringify([h.id, bin, by ?? null, o.args ?? null, o.sandbox ?? null, o.envDrop ?? null]);
+  return { key, by };
 }
 
 /** The warm agent for this key, started now if there's none; none for a daemon that closed. */
@@ -239,7 +250,9 @@ function endSession(
   const closing = a.caps.sessionCapabilities?.close
     ? a.rpc.request("session/close", { sessionId }).catch(() => {})
     : Promise.resolve();
-  void closing.then(() => forget(h, bin, o, sessionId));
+  const cleanup = closing.then(() => forget(h, bin, o, sessionId)).catch(() => {});
+  forgetting.set(cleanup, w.owner);
+  void cleanup.then(() => forgetting.delete(cleanup));
   if (!w.routes.size) {
     w.idle = setTimeout(() => {
       for (const [key, x] of warm) if (x === w) void stop(key, w);

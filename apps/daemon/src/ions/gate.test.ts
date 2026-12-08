@@ -35,6 +35,14 @@ describe("an ion's gate", () => {
     ).toBe("allow");
   });
 
+  // PR #119 native replay: the Docs ion claimed a listing was blocked without trying a local read.
+  it("points project ions to an allowed file lookup when no path is given", () => {
+    expect(decideForIon(cmd("ls && ls api"), ctx)).toBe("allow");
+    expect(decideForIon(cmd("cat api/charges.md"), ctx)).toBe("allow");
+    expect(ionInstructions("docs")).toContain("Find project files with ls");
+    expect(ionInstructions("chief")).not.toContain("Find project files with ls");
+  });
+
   it("an ion may never edit, write, install, push or reach outside", () => {
     const bad = [
       req({ toolName: "Write", kind: "edit", input: { file_path: "/Users/me/proj/a.ts", content: "x" } }),
@@ -205,8 +213,12 @@ describe("an ion on the web", () => {
       web("WebFetch", { url: PAGE, method: "POST" }),
     ];
     for (const r of bad) expect((await ionVerdict(r, ctx, turnWeb([PAGE]))).decision).toBe("deny");
-    for (const id of ["chief", "storefront"])
-      expect(ionInstructions(id)).toContain("Project writes happen in worker chats.");
+    for (const id of ["chief", "storefront"]) {
+      expect(ionInstructions(id)).toContain(
+        "Never edit files or run write commands, even if a worker fails.",
+      );
+      expect(ionInstructions(id)).toContain("For each project edit, start_thread in its project.");
+    }
   });
 });
 

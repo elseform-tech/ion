@@ -114,6 +114,8 @@ export type StartOpts = {
    * servers and hooks of its own) where it can, its own files in this daemon-only folder (Plan 22 Task 4).
    */
   lean?: string;
+  /** Starts an orchestrator turn, with native edit and shell tools off where the agent supports it. */
+  ionTurn?: true;
   /** ion's gate for this run: the harness's pre-tool hook sends every tool call here before it runs. */
   gate?: { url: string };
   /**

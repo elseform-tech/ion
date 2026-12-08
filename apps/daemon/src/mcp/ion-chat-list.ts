@@ -45,7 +45,7 @@ const runsLine = (runs: RunRow[]) =>
 function agentPart(last: RunRow | undefined): string[] {
   if (!last?.harness) return [];
   const model = last.model ? ", model " + last.model : "";
-  return [`on ${agentLabel(last.harness)}${model}`];
+  return [`agent: ${agentLabel(last.harness)}${model}`];
 }
 
 /** When it started and was last active. */
@@ -91,8 +91,10 @@ type ListDeps = {
   now?: () => Date;
 };
 
+type ListOptions = { projectId?: string; days?: number; runningOnly?: boolean; offset?: number };
+
 /** The chats of some projects, each project's newest first, as data. */
-export function chatList(d: ListDeps, o: { projectId?: string; days?: number }): string {
+export function chatList(d: ListDeps, o: ListOptions): string {
   const now = d.now?.() ?? new Date();
   const ids = d.ids(o.projectId);
   // days 1: today; 2: since yesterday's start (local days, as the user means them).
@@ -101,20 +103,22 @@ export function chatList(d: ListDeps, o: { projectId?: string; days?: number }):
     : 0;
   const runs = runsView.rows(d.db).sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
   const asking = new Set(needsView.open(d.db).map((n) => n.chatId));
+  const chats = d.chats();
+  const offset = o.offset ?? 0;
   const blocks = ids.map((p) => {
-    const mine = d
-      .chats()
+    const mine = chats
       .filter((c) => c.projectId === p && !c.archived && Date.parse(c.lastActivityAt ?? "") >= since)
-      .sort((a, b) => (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? ""))
-      .slice(0, LIST_MAX);
-    const lines = mine.map((c) =>
+      .filter((c) => !o.runningOnly || (c.lastRunStatus === "running" && !c.waiting && !asking.has(c.chatId)))
+      .sort((a, b) => (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? ""));
+    const lines = mine.slice(offset, offset + LIST_MAX).map((c) =>
       chatLine(
         c,
         runs.filter((r) => r.chatId === c.chatId),
         { asking: asking.has(c.chatId), now },
       ),
     );
-    return `${p}:\n${lines.join("\n") || "- no chats"}`;
+    const more = mine.length > offset + LIST_MAX ? `\nMore chats with offset ${offset + LIST_MAX}.` : "";
+    return `${p}:\n${lines.join("\n") || "- no chats"}${more}`;
   });
   return wrapData("chats", [`Now ${whenOf(now.toISOString(), now)}.`, ...blocks].join("\n"));
 }
@@ -124,9 +128,11 @@ export function registerChatList(server: McpServer, d: ListDeps): void {
     "chat_list",
     {
       description:
-        "Each chat in a project (or all yours), newest first: its state, agent and model, when it started and was last active, its runs and how they ended, the last error, and its cost. One call answers who's on what, what's stuck and what happened when.",
+        "Chats in a project (or all yours), newest first: state, agent and model, dates, run outcomes, last error, and cost. Use runningOnly without days for who's working now. Use the same filters and the returned offset for more.",
       inputSchema: {
         projectId: z.string().optional(),
+        runningOnly: z.boolean().optional(),
+        offset: z.number().int().min(0).max(1_000_000).optional(),
         days: z
           .number()
           .int()
@@ -136,9 +142,7 @@ export function registerChatList(server: McpServer, d: ListDeps): void {
           .describe("Only chats active in the last this many days (1: today)"),
       },
     },
-    guard(({ projectId, days }: { projectId?: string; days?: number }) =>
-      ok(chatList(d, { ...(projectId ? { projectId } : {}), ...(days ? { days } : {}) })),
-    ),
+    guard((o: ListOptions) => ok(chatList(d, o))),
   );
 }
 

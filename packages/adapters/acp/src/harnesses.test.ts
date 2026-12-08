@@ -145,6 +145,53 @@ function started(
 // the read. opencode's read tool then asks its own `external_directory` permission over ACP (kind "other", rawInput
 // `{filepath, parentDir}`), which ion can't tell from any other call, so an ion refused it; Grok has no second ask.
 describe("opencode outside the project", () => {
+  // PR #119: live project ions attempted native edits and shell redirection in opencode.
+  it("denies native edits and shell writes for an ion turn while preserving gated reads", () => {
+    const h = opencodeHome();
+    const env = withEnv(
+      {
+        HOME: h.home,
+        XDG_CONFIG_HOME: h.xdg,
+        XDG_CACHE_HOME: h.cache,
+        OPENCODE_CONFIG_CONTENT: JSON.stringify({
+          agent: {
+            build: { permission: { read: { "private/*": "deny" } } },
+            custom: { permission: { edit: "allow", "*": "allow" } },
+          },
+          mode: { build: { permission: { edit: "allow", "*": "allow", read: { "docs/*": "allow" } } } },
+        }),
+      },
+      () => OPENCODE.env?.(gate(h.home), false, "ion") ?? {},
+    );
+    expect(env.XDG_CONFIG_HOME).not.toBe(started(h).env.XDG_CONFIG_HOME);
+    const config = JSON.parse(readFileSync(join(env.XDG_CONFIG_HOME!, "opencode", "opencode.json"), "utf8"));
+    expect(config.permission).toMatchObject({ edit: "deny", bash: "deny" });
+    expect(config.agent.plan.permission).toMatchObject({ edit: "deny", bash: "deny" });
+    const denied = [
+      ["edit", "deny"],
+      ["bash", "deny"],
+    ];
+    expect(Object.entries(config.agent.custom.permission).slice(-2)).toEqual(denied);
+    expect(config.mode).toBeUndefined();
+    expect(config.agent.build.mode).toBe("primary");
+    expect(config.agent.build.permission.read).toEqual({ "private/*": "deny", "docs/*": "allow" });
+    expect(Object.entries(config.agent.build.permission).slice(-2)).toEqual(denied);
+    expect(JSON.parse(env.OPENCODE_PERMISSION ?? "{}")).toEqual({ external_directory: "allow" });
+    expect(env.ION_GATE_URL).toBe(gate(h.home).url);
+  });
+
+  // PR #119: plugin subagents share lean startup and still need gated read-only shell commands.
+  it("keeps gated shell reads available to lean plugin subagents", () => {
+    const h = opencodeHome();
+    const env = withEnv(
+      { HOME: h.home, XDG_CONFIG_HOME: h.xdg, XDG_CACHE_HOME: h.cache },
+      () => OPENCODE.env?.(gate(h.home), false, "lean") ?? {},
+    );
+    const config = JSON.parse(readFileSync(join(env.XDG_CONFIG_HOME!, "opencode", "opencode.json"), "utf8"));
+    expect(config.agent.build.permission).toMatchObject({ edit: "deny", bash: "ask" });
+    expect(env.ION_GATE_URL).toBe(gate(h.home).url);
+  });
+
   it("leaves reads outside to ion's gate when there is one, and asks itself when there isn't", () => {
     const h = opencodeHome();
     const { env } = started(h);
@@ -581,8 +628,8 @@ describe("ion's judge on ACP agents", () => {
     expect(home).toBe(join(h.cache, "ion", "opencode", "default-noweb"));
     const config = JSON.parse(readFileSync(join(home, "opencode", "opencode.json"), "utf8")) as Loose;
     expect(config.permission).toMatchObject({
-      edit: "ask",
-      bash: "ask",
+      edit: "deny",
+      bash: "deny",
       webfetch: "deny",
       websearch: "deny",
     });

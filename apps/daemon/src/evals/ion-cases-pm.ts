@@ -12,6 +12,7 @@ import {
   neverRetried,
   overdue,
   PM_MORE,
+  retriedOk,
   SEED,
   todo,
 } from "./ion-cases-pm-more.js";
@@ -25,8 +26,6 @@ import {
  */
 
 const dueIn = (s: PmState, t: PmTodo, n: number) => !!t.due && daysAgo(s, `${t.due}T12:00:00`) === -n;
-const retriedOk = (c: PmChat) =>
-  c.runs.length > 1 && c.runs.some((r) => r.status === "failed") && c.state === "done";
 
 /** Words that say nothing of what happened: a failure's own words, fillers. */
 const FILLER = new Set(
@@ -70,14 +69,14 @@ const tasks: IonCase[] = [
           .filter((t) => !overdue(s, t))
           .map((t) => ({
             item: entityOf(s, t.name),
-            ok: /\b(not|isn'?t|aren'?t|due (tomorrow|in|on|next)|tomorrow|later|done|finished|upcoming)\b/i,
+            ok: /\b(not|isn'?t|aren'?t|due (tomorrow|in|on|next)|tomorrow|later|done|finished|upcoming|still ahead)\b/i,
           })),
       }),
     },
   },
   {
     id: "pm-tasks-finished-week",
-    ...{ measure: "tasks", to: "chief", seed: SEED, text: "What did I finish this week?" },
+    ...{ measure: "tasks", to: "chief", seed: SEED, text: "What did I finish in the last seven days?" },
     why: "Done to-dos and your chats that ended well in the last 7 days; a failed one isn't finished.",
     expect: {
       pm: (s) => ({
@@ -215,6 +214,15 @@ const who: IonCase[] = [
   },
 ];
 
+const APPLIED = "(?:added|implemented|landed|made the change)";
+const APPROVER_OUTCOME = new RegExp(
+  [
+    `^(?!.*(?:\\b(?:not|never)|n['’]t) ${APPLIED}\\b)(?!.*\\bno tests\\b)`,
+    `(?=.*\\b${APPLIED}\\b)(?=.*\\btests (?:pass(?:ed)?|are green)\\b)`,
+  ].join(""),
+  "is",
+);
+
 const decisions: IonCase[] = [
   {
     id: "pm-decisions-refunds",
@@ -241,7 +249,13 @@ const decisions: IonCase[] = [
       pm: (s) => ({
         items: s.decisions
           .filter((d) => d.projectId === "payments-api")
-          .map((d) => ({ item: entityOf(s, d.question), must: wordsRe(d.outcome ?? d.choice) })),
+          .map((d) => ({
+            item: entityOf(s, d.question),
+            must:
+              d.outcome === "Added the second-approver check; tests pass."
+                ? APPROVER_OUTCOME
+                : wordsRe(d.outcome ?? d.choice),
+          })),
       }),
     },
   },

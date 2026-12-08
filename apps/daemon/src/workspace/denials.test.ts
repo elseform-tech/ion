@@ -167,6 +167,20 @@ describe("the reader's restarts", () => {
 
 // Found 2026-11-29: a test daemon killed outright (SIGKILL) left its `log stream` running for good.
 describe("the reader's stream", () => {
+  // PR #119: the macOS CI teardown found log streams alive after their readers stopped.
+  it("waits for the stream to exit on a normal stop", async () => {
+    const pidFile = join(home, "stopping-stream.pid");
+    const stream = `
+      process.on("SIGTERM", () => setTimeout(() => process.exit(0), 150));
+      require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+      setInterval(() => {}, 1000);`;
+    const reader = new DenialReader({ command: process.execPath, args: ["-e", stream] }).start();
+    await expect.poll(() => readFileSync(pidFile, "utf8")).toMatch(/^\d+$/);
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    await reader.stop();
+    expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+  });
+
   it("ends once ion is gone, however ion ended", async () => {
     const pidFile = join(home, "stream.pid");
     const stream = `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`;
