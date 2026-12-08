@@ -41,6 +41,8 @@ export function scheduledReportPrompt(topic: string): string {
 }
 
 export function briefingPrompt(facts: string): string {
+  if (!facts.trim())
+    return "Write today's quiet daily briefing in one conversational sentence. The records contain nothing that needs attention. Do not look anything up or suggest work.";
   return [
     "Write ion chief's daily briefing in your own words. Use the records below and check the relevant project or chat before drawing conclusions.",
     "Lead with the most important decision, blocker, or overdue task. Connect related work when useful. Suggest a concrete next step or improvement grounded in the records and say why it matters.",
@@ -63,7 +65,7 @@ export function plainReport(title: string, status: string, reply: string): strin
   if (status === "done") return reply.trim().slice(0, REPORT_MAX) || `“${title}” is done.`;
   if (status === "interrupted") return `“${title}” was stopped.`;
   if (status === "capped") return `“${title}” hit its limit before it finished.`;
-  return `I couldn't finish “${title}”.`;
+  return `“${title}” didn't finish.`;
 }
 
 /** A report short enough for a chat line: cut at its last sentence end within REPORT_MAX, else at REPORT_MAX. */
@@ -73,4 +75,9 @@ export function capReport(text: string): string {
   const head = t.slice(0, REPORT_MAX);
   const stop = Math.max(head.lastIndexOf(". "), head.lastIndexOf("! "), head.lastIndexOf("? "));
   return stop > 0 ? head.slice(0, stop + 1) : head;
+}
+
+/** A report is a single saved message, including any fallback attribution. */
+export function reportReply({ reply, fallbackNotice }: { reply: string; fallbackNotice?: string }): string {
+  return fallbackNotice ? `${reply}\n\n*${fallbackNotice}*` : reply;
 }

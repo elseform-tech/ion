@@ -164,7 +164,7 @@ function briefingText(d: BriefingDeps, c: UserConfig, since: string, now: Date):
   ].join("\n");
 }
 
-/** Starts one read-only synthesis when today's slot is due and has material. */
+/** Starts one read-only briefing when today's slot is due. */
 export function briefIfDue(
   d: BriefingDeps,
   c: UserConfig,
@@ -180,10 +180,6 @@ export function briefIfDue(
   const dayBack = new Date(now.getTime() - DAY_MS).toISOString();
   const since = last && last.ts > dayBack ? last.ts : dayBack;
   const facts = briefingText(d, c, since, now);
-  if (!facts) {
-    postBriefing(d.store, day, "Nothing needs your attention today.");
-    return "settled";
-  }
   if (!d.writeBriefing) return "settled";
   void d
     .writeBriefing(facts)

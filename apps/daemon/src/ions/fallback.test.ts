@@ -56,7 +56,10 @@ describe("an ion's agent at its limit", () => {
         now,
       },
     );
-    expect(r.reply).toBe("Done.\n\n*On Grok Build — Claude Code is limited until 16:00.*");
+    expect(r).toMatchObject({
+      reply: "Done.",
+      fallbackNotice: "On Grok Build — Claude Code is limited until 16:00.",
+    });
   });
 
   it("limited mid-turn: the next agent's reply says so", async () => {
@@ -72,7 +75,10 @@ describe("an ion's agent at its limit", () => {
       limitedUntil: (h) => (limited && h === "claude-code" ? until : null),
       now,
     });
-    expect(r.reply).toBe("Done.\n\n*On Grok Build — Claude Code is limited until 16:00.*");
+    expect(r).toMatchObject({
+      reply: "Done.",
+      fallbackNotice: "On Grok Build — Claude Code is limited until 16:00.",
+    });
   });
 });
 
@@ -105,7 +111,7 @@ describe("all agents limited", () => {
       },
     );
     expect(r).toMatchObject({
-      reply: "I couldn't reach my agent: free use ran out. Claude Code is set to Avoid",
+      reply: "Agent unavailable: free use ran out. Claude Code is set to Avoid",
       ionLine: "no-agent",
     });
   });
@@ -115,7 +121,7 @@ describe("all agents limited", () => {
 describe("no agent is ion's mark, not the reply's words", () => {
   it("is told from an answer by the mark alone", () => {
     expect(noAgent({ reply: "Codex is limited until Mon 00:34" })).toBe(false);
-    expect(noAgent({ reply: "I couldn't reach my agent: x" })).toBe(false);
+    expect(noAgent({ reply: "Agent unavailable: x" })).toBe(false);
     expect(noAgent({ reply: "anything", ionLine: "no-agent" })).toBe(true);
   });
 
@@ -128,6 +134,6 @@ describe("no agent is ion's mark, not the reply's words", () => {
         stay: () => false,
       },
     );
-    expect(r).toMatchObject({ reply: "I couldn't reach my agent: nope", ionLine: "no-agent" });
+    expect(r).toMatchObject({ reply: "Agent unavailable: nope", ionLine: "no-agent" });
   });
 });

@@ -79,7 +79,7 @@ or "ion"), `body` (a line), the `chatId` it opens, and `kind`: `urgent` (a call 
 `needs` (any other question), `update` (a run that finished), or `summary` (one, when quiet hours end, for what they
 held). Which kinds notify is the project's `notify` level. When enabled, ion chief writes a read-only daily briefing
 from open questions, to-dos in enabled memory scopes, upcoming routines and recent work with a concrete change or setback. On a quiet day
-it posts one plain line without calling a model. A failed briefing turn gets one retry while the schedule remains on.
+chief writes one plain sentence from the empty briefing records. A failed briefing turn gets one retry while the schedule remains on.
 `briefing.posted { day }` (local `YYYY-MM-DD`) keeps it to once a day. Task summaries belong to direct asks and scheduled reports.
 
 A queued message (your next message to a chat or an ion while it works) is its events on the chat's stream (an
@@ -101,7 +101,7 @@ and Undo.
 An ion's chat is its events on `ion:<ionId>`: `ion.heard` (your message) and `ion.said` (its words, with an
 optional `card`). Each turn an ion thinks is an agent session: its `tool.started`, `tool.finished` and
 `thinking.delta` are stored on its chat with the turn's id as `runId`, and `ion.session` (`ionId`, `harness`,
-`nativeId`) records the session it resumes next time. Card kinds: `threads` (the threads it started), `suggest` (a project ion's "always?"), `flag` (a
+`nativeId`) records the session it resumes next time. A briefing turn emits `ion.turnEnded` even if there is no reply to show. Card kinds: `threads` (the threads it started), `suggest` (a project ion's "always?"), `flag` (a
 decision whose runs keep failing), and ion chief's own suggestions (Plan 11): `routine` (`projectId`, `key`: your
 words normalised, `name`, `text`, `when`, `dates`: the days you asked) and `stalled` (`chatId`, `projectId`,
 `title`, `since`: the chat's last activity, `files` changed). `suggestion.answered` is your answer to any of them:

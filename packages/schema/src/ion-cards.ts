@@ -12,7 +12,7 @@ const WHEN_TEXT =
  * own suggestions (Plan 11): a routine for something you keep asking for, or a chat of yours that stalled; and an
  * ion's "Mark done?" for a to-do a chat's finished work matches (Plan 19).
  */
-export const IonCardSchema = z.discriminatedUnion("kind", [
+const IonCardSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("threads"),
     threads: z.array(z.object({ chatId: z.string(), projectId: z.string() })),
@@ -103,4 +103,12 @@ export const IonCardSchema = z.discriminatedUnion("kind", [
     name: z.string().min(1),
   }),
 ]);
+export const ionSaid = z.object({
+  text: z.string(),
+  card: IonCardSchema.optional(),
+  answers: z.string().optional(),
+  notice: z.literal(true).optional(),
+  questionTurn: z.string().optional(),
+});
+
 export type IonCard = z.infer<typeof IonCardSchema>;

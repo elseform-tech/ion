@@ -10,11 +10,9 @@ import { needsView } from "../views/needs.js";
  * item's own card, which your click answers where it waits; and it never starts a chat to do what waits on you.
  */
 
-/** A plain thank-you needs no model turn. Messages with anything else go through as usual. */
-export const thankYouReply = (text: string): string | undefined =>
-  /^(?:thanks|thank you)(?:[,!.]? that['’]s all for (?:now|today))?[.!]?$/i.test(text.trim())
-    ? "Anytime."
-    : undefined;
+/** These messages end the conversation without authorizing another action. */
+export const isSignOff = (text: string): boolean =>
+  /^(?:thanks|thank you)(?:[,!.]? that['’]s all for (?:now|today))?[.!]?$/i.test(text.trim());
 
 /** Words that say nothing of what an action is. */
 const COMMON = new Set(
@@ -76,9 +74,11 @@ export function questionCard(n: NeedInfo): Extract<IonCard, { kind: "question" }
 export const showQuestionOf =
   (c: {
     db: Db;
-    ions: { confirms: { show(ionId: string, card: Extract<IonCard, { kind: "question" }>): void } };
+    ions: {
+      confirms: { show(ionId: string, card: Extract<IonCard, { kind: "question" }>, turnId: string): void };
+    };
   }) =>
-  (ionId: string, needId: string): void => {
+  (ionId: string, needId: string, turnId: string): void => {
     const n = needsView.open(c.db).find((x) => x.needId === needId);
-    if (n) c.ions.confirms.show(ionId, questionCard(n));
+    if (n) c.ions.confirms.show(ionId, questionCard(n), turnId);
   };

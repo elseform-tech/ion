@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { runQueued } from "./activity.js";
-import { IonCardSchema, PICKED } from "./ion-cards.js";
+import { ionSaid, PICKED } from "./ion-cards.js";
 import { memoryEventSchemas } from "./memory.js";
 import { hookEventSchemas } from "./hook-events.js";
 import { routineEventSchemas } from "./routine-events.js";
@@ -37,6 +37,7 @@ export const DAEMON_EVENT_TYPES = [
   "chat.memory",
   "ion.heard",
   "ion.said",
+  "ion.turnEnded",
   "ion.session",
   "suggestion.answered",
   "message.sent",
@@ -105,6 +106,7 @@ export const EV = {
   chatMemory: "chat.memory",
   ionHeard: "ion.heard",
   ionSaid: "ion.said",
+  ionTurnEnded: "ion.turnEnded",
   ionSession: "ion.session",
   suggestionAnswered: "suggestion.answered",
   messageSent: "message.sent",
@@ -206,7 +208,7 @@ export const dataSchemas: Partial<Record<EventType, z.ZodType>> = {
   /** Your message to an ion, with what you picked with "/" and "@" (shown as chips). */
   "ion.heard": z.object({ text: z.string(), ...PICKED }),
   /** What an ion says in its chat, with a card when it has one; `answers`: your message (its id) it replies to. */
-  "ion.said": z.object({ text: z.string(), card: IonCardSchema.optional(), answers: z.string().optional() }),
+  "ion.said": ionSaid,
   /**
    * The agent session an ion thinks in, kept between its turns (resumed while its agent stays the same); both null:
    * forgotten (a turn on it failed), so its next turn starts fresh. `projects`: the projects its tools could see
