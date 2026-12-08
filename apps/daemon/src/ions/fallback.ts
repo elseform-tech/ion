@@ -3,9 +3,9 @@ import { clockOf } from "@ion/schema";
 import { looksLikeToken } from "../tools/shown.js";
 import type { IonBrain } from "./brain.js";
 
-export const NO_AGENT = "I couldn't reach my agent; try again.";
+export const NO_AGENT = "Agent unavailable. Try again.";
 /** NO_AGENT with the agent's own reason, when it gave one. */
-const NO_AGENT_WHY = "I couldn't reach my agent: ";
+const NO_AGENT_WHY = "Agent unavailable: ";
 /** The turn found no agent, or its agents failed (with or without their reason). */
 /**
  * A turn's reply that is ion's own line, not its agent's words: it found no agent (or its agents failed), ran past its
@@ -17,7 +17,7 @@ export type IonLine = "no-agent" | "late" | "stopped" | "skipped";
 export const noAgent = (r: { ionLine?: IonLine }): boolean => r.ionLine === "no-agent";
 /** Every ready agent is limited: which frees up first ("Claude Code is limited until 16:00"), the whole reply. */
 export const limitedLine = (label: string, clock: string): string => `${label} is limited until ${clock}`;
-export const TOO_LONG = "I couldn't finish that in time.";
+export const TOO_LONG = "The reply timed out.";
 /** What an ion says when you stopped its turn (Esc twice). */
 export const STOPPED = "Stopped.";
 
@@ -49,23 +49,16 @@ function whyNot(harnesses: string[], l: Limits): string {
   return [...limited, ...(quiet.length ? [`${quiet.join(", ")} didn't answer`] : [])].join("; ");
 }
 
-/**
- * The reply, with one quiet line: which agent answered, and which didn't or were limited (the user, 2026-11-22: "On
- * Grok Build — Claude Code is limited until 16:00").
- */
-function onOther(reply: string, harness: string, passed: string[], l: Limits): string {
-  const sep = passed.some((h) => l.limitedUntil?.(h)) ? " —" : ":";
-  return `${reply}\n\n*On ${labelOf(harness)}${sep} ${whyNot(passed, l)}.*`;
-}
-
-/** A reply from this agent, with that line when others failed or were passed over before it. */
+/** Attribute the fallback independently of the model's reply. */
 function answered<R extends { reply: string; ionLine?: IonLine }>(
   r: R,
   harness: string,
   passed: string[],
   l: Limits,
-): R {
-  return passed.length && !r.ionLine ? { ...r, reply: onOther(r.reply, harness, passed, l) } : r;
+): R & { fallbackNotice?: string } {
+  if (!passed.length || r.ionLine) return r;
+  const sep = passed.some((h) => l.limitedUntil?.(h)) ? " —" : ":";
+  return { ...r, fallbackNotice: `On ${labelOf(harness)}${sep} ${whyNot(passed, l)}.` };
 }
 
 const HIDDEN = "•••";
@@ -123,7 +116,7 @@ export async function onReadyAgents<R extends { reply: string; ionLine?: IonLine
      */
     none?: (otherwise: string) => Promise<string | null>;
   } & Limits,
-): Promise<R> {
+): Promise<R & { fallbackNotice?: string }> {
   const failed: Failed[] = [];
   let brain = first;
   for (;;) {

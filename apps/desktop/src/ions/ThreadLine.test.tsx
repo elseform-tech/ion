@@ -104,6 +104,25 @@ describe("a thread's estimate", () => {
 
 // The user, 2026-11-21: answered questions stay in the conversation, "the same in ion threads".
 describe("a thread open beside its ion's chat", () => {
+  // The user, 2026-12-06: the original chat's preview keeps the conversation beside Ion.
+  it("keeps a user's original prompt in the chat log instead of calling it a worker brief", async () => {
+    const message = ev(EV.messageSent, { text: "Check my coupon preview." }, "2026-12-06T10:00:00Z");
+    const subscribe = vi.fn(async (_query: unknown, fn: (e: IonEvent) => void) => {
+      fn(message);
+      return () => {};
+    });
+    const view = render(
+      <ThreadPeek
+        client={{ subscribe, call: vi.fn(async () => []) } as unknown as IonClient}
+        chat={{ ...chat("done"), by: null }}
+        onClose={() => {}}
+        onOpenChat={() => {}}
+      />,
+    );
+    expect(await view.findByText("Check my coupon preview.")).toBeTruthy();
+    expect(view.queryByText("Worker brief")).toBeNull();
+  });
+
   // PR #91: a nested viewport scrolled while ChatView tried to follow replies on its own log.
   it("places the scrolling conversation in the panel's own layout below the brief", async () => {
     const brief = ev(

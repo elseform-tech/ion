@@ -21,12 +21,21 @@ const optionsOf = (card: Question): QOption[] =>
         },
   );
 
+type Props = {
+  card: Question;
+  ion: IonInfo;
+  needs: NeedInfo[];
+  client: IonClient;
+  peek?: string | null | undefined;
+  onPeek?: ((chatId: string) => void) | undefined;
+};
+
 /**
  * A question waiting on you, shown in an ion's thread when you asked about it (Plan 26, 2026-11-30), drawn as its
  * chat's box draws it (the question box redesign, the user, 2026-11-30): your click, a number pressed twice, or your
  * own words answer it where it waits (need.answer). Once it no longer waits, the card says so. The ion never answers it.
  */
-export function QuestionCard(p: { card: Question; ion: IonInfo; needs: NeedInfo[]; client: IonClient }) {
+export function QuestionCard(p: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,15 +69,37 @@ export function QuestionCard(p: { card: Question; ion: IonInfo; needs: NeedInfo[
           onPick={answer}
         />
       ) : (
-        <div className="qbox done">
-          <p className="qtext">
-            <Rich text={question} />
-          </p>
-          <div className="qdone">
-            <Check />
-            {picked ?? "Answered"}
-          </div>
+        <AnsweredQuestion card={p.card} peek={p.peek} onPeek={p.onPeek} question={question} picked={picked} />
+      )}
+    </div>
+  );
+}
+
+function AnsweredQuestion(
+  p: Pick<Props, "card" | "peek" | "onPeek"> & { question: string; picked: string | null },
+) {
+  const { question, picked } = p;
+  return (
+    <div className="qbox done">
+      <p className="qtext">
+        <Rich text={question} />
+      </p>
+      <div className="qdone" role={picked === null ? undefined : "status"}>
+        <Check />
+        <div>
+          <div>{picked ?? "Answered"}</div>
+          {picked !== null && <div>Answer recorded for the original chat.</div>}
         </div>
+      </div>
+      {p.onPeek && (
+        <button
+          type="button"
+          className="btn"
+          aria-pressed={p.peek === p.card.chatId}
+          onClick={() => p.onPeek?.(p.card.chatId)}
+        >
+          Preview original chat
+        </button>
       )}
     </div>
   );

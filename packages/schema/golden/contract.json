@@ -24,6 +24,7 @@
     "chat.memory",
     "ion.heard",
     "ion.said",
+    "ion.turnEnded",
     "ion.session",
     "suggestion.answered",
     "message.sent",

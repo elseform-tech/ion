@@ -58,7 +58,7 @@ afterEach(() => {
 function boot(
   memory?: MemoryFiles,
   writeBriefing: (facts: string) => Promise<{ text: string; turnId?: string }> = async (facts) => ({
-    text: facts,
+    text: facts || "Nothing needs your attention today.",
   }),
 ): void {
   const x = new Notifier({ store, db, configFile, ...(memory ? { memory } : {}), writeBriefing });
@@ -167,19 +167,22 @@ describe("the daily briefing", () => {
     expect(posted()).toEqual(["2026-11-19"]);
   });
 
-  // A quiet day never invokes the writer. With a question waiting, the next day sends its facts to chief.
-  it("the briefing without news makes no model call", async () => {
-    const write = vi.fn(async (facts: string) => ({ text: facts }));
+  // The user, December 6: the quiet-day reply should come from chief as well.
+  it("uses chief's words on a quiet day and sends new facts the next day", async () => {
+    const write = vi.fn(async (facts: string) => ({
+      text: facts || "There’s nothing you need to pick up today.",
+      turnId: "chief-brief",
+    }));
     boot(undefined, write);
     await until(at(19, 12));
-    expect(briefings()).toEqual(["Nothing needs your attention today."]);
-    expect(write).not.toHaveBeenCalled();
+    expect(briefings()).toEqual(["There’s nothing you need to pick up today."]);
+    expect(write).toHaveBeenCalledWith("");
     chat("c1", "Preview");
     need("c1", "Approve the preview?");
     await until(at(20, 8, 31));
     expect(briefings()).toHaveLength(2);
     expect(briefings()[1]).toContain("Approve the preview?");
-    expect(write).toHaveBeenCalledOnce();
+    expect(write).toHaveBeenCalledTimes(2);
   });
 
   // The user, December 5: give chief the records and show its considered follow-up, instead of their raw wording.

@@ -564,7 +564,7 @@ describe("ion tools", () => {
     };
     const chiefKey = grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId: "a1" });
     expect(text(await call(chiefKey, { needId: "n2" }))).toContain("click");
-    expect(show).toHaveBeenCalledWith("chief", "n2");
+    expect(show).toHaveBeenCalledWith("chief", "n2", "a1");
     expect(await call(chiefKey, { needId: "n3" })).toMatchObject(NOT_ALLOWED);
     const report = grants.create({ kind: "ion", ionId: "chief", projects: ALL, turnId: "a2", report: true });
     expect((await call(report, { needId: "n2" })) as { isError?: boolean }).toMatchObject({ isError: true });

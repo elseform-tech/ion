@@ -9,7 +9,7 @@ import type { IonScope } from "./grants.js";
 import { guard, ok } from "./result.js";
 
 /** Shows a waiting question's own card in an ion's thread. */
-export type ShowQuestion = (ionId: string, needId: string) => void;
+export type ShowQuestion = (ionId: string, needId: string, turnId: string) => void;
 
 const WORK_OVERVIEW =
   /^what(?:['’]s| is| work is| (?:tasks|chats) are) (?:still )?(?:open|stuck|blocked)(?: (?:here|now|right now))?(?:,? and why)?[?!.]*$/i;
@@ -87,7 +87,8 @@ export function registerQuestionTool(
         throw new UserError(
           "Give the full overview in your reply. Include the pending question alongside the other work.",
         );
-      o.show(o.scope.ionId, questionToShow(open, request, needId, namedChats(o.db, projects, request)));
+      const selected = questionToShow(open, request, needId, namedChats(o.db, projects, request));
+      o.show(o.scope.ionId, selected, o.scope.turnId);
       return ok("Shown: the user's click answers it.");
     }),
   );

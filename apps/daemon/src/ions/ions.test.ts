@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, saveUserConfig } from "@ion/config";
 import { EV, type IonEvent } from "@ion/schema";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { UserError } from "../api/errors.js";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
@@ -17,15 +17,8 @@ let db: Db;
 let store: EventStore;
 let configFile: string;
 let ask: ReturnType<typeof vi.fn>;
-let turn: ReturnType<
-  typeof vi.fn<
-    (
-      ionId: string,
-      text: string,
-      o?: TurnOpts,
-    ) => Promise<{ reply: string; threads: Thread[]; turnId?: string }>
-  >
->;
+type TurnReply = { reply: string; threads: Thread[]; turnId?: string };
+let turn: Mock<(ionId: string, text: string, options?: TurnOpts) => Promise<TurnReply>>;
 let n = 0;
 
 function seedWorker(projectId: string, byIon: boolean) {
@@ -89,6 +82,8 @@ const said = (ionId: string) =>
     .filter((e: IonEvent) => e.type === EV.ionSaid)
     .map((e) => e.data as { text: string; card?: unknown });
 
+const notice = (text: string) => ({ text, notice: true });
+
 // The user, 2026-11-19: "ions require tools, reasoning and their harness power". An ion no longer decides with one
 // bare model call returning JSON: each message is a turn of its own agent session (IonTurns), with ion's tools.
 describe("an ion thinks through a turn", () => {
@@ -109,16 +104,17 @@ describe("an ion thinks through a turn", () => {
     ]);
   });
 
-  // PR #119: chief re-raised a merge question after the user said they were done for now.
-  it.each(["chief", "storefront"])("acknowledges a sign-off without a model on %s", async (ionId) => {
+  // Native feedback, 2026-12-06: short replies should come from the selected agent too.
+  it.each(["chief", "storefront"])("lets the agent answer a sign-off on %s", async (ionId) => {
+    turn.mockResolvedValueOnce({ reply: "You're welcome. I'll leave it here for today.", threads: [] });
     await ions().message(ionId, "Thanks, that's all for now.");
     const [heard, reply] = store.read({ chatId: `ion:${ionId}` });
     expect(reply).toMatchObject({
       type: EV.ionSaid,
       runId: null,
-      data: { text: "Anytime.", answers: heard!.id },
+      data: { text: "You're welcome. I'll leave it here for today.", answers: heard!.id },
     });
-    expect(turn).not.toHaveBeenCalled();
+    expect(turn).toHaveBeenCalledWith(ionId, "Thanks, that's all for now.");
     expect(ask).not.toHaveBeenCalled();
   });
 
@@ -184,23 +180,25 @@ describe("an ion thinks through a turn", () => {
 
 // Review, 2026-11-19: "Thinking" stayed forever when an ion's reply never came.
 describe("an ion always answers", () => {
-  const heard = (ionId: string, type: string, text: string) =>
-    store.append({ chatId: `ion:${ionId}`, runId: null, origin: "daemon", type, data: { text } });
+  const heard = (ionId: string, type: string, text: string, runId: string | null = null) =>
+    store.append({ chatId: `ion:${ionId}`, runId, origin: "daemon", type, data: { text } });
 
   it("says it couldn't reach its agent when anything goes wrong, and your mistake in its words", async () => {
     turn.mockRejectedValueOnce(new Error("disk full"));
     await ions().message("storefront", "fix it");
     turn.mockRejectedValueOnce(new UserError("Unknown ion: storefront"));
     await ions().message("storefront", "fix it");
-    expect(said("storefront")).toEqual([{ text: NO_AGENT }, { text: "Unknown ion: storefront" }]);
+    expect(said("storefront")).toEqual([notice(NO_AGENT), notice("Unknown ion: storefront")]);
   });
 
   it("answers, at the start, a message ion stopped before answering", () => {
     heard("storefront", EV.ionHeard, "x");
     heard("chief", EV.ionHeard, "y");
     heard("chief", EV.ionSaid, "ok");
+    // PR #120 review: a finished briefing with no visible reply must also survive restart quietly.
+    heard("chief", EV.ionTurnEnded, "", "briefing");
     ions().answerUnanswered();
-    expect(said("storefront")).toEqual([{ text: NO_AGENT }]);
+    expect(said("storefront")).toEqual([notice(NO_AGENT)]);
     expect(said("chief")).toEqual([{ text: "ok" }]);
   });
 
@@ -437,7 +435,8 @@ describe("a thread an ion starts", () => {
   });
 
   // Final review I3: the brief is ion chief's words, shown as ion's in the project's chat, never as yours.
-  it("from ion chief: the project's ion says the brief and the thread's line", async () => {
+  // Native two-worker walkthrough, 2026-12-06: the generic reply obscured the actual brief.
+  it("shows each chief handoff as one project message with its worker link", async () => {
     await ions().startThread("storefront", "Run the cart tests", {
       ionId: "chief",
       request: "Check the cart",
@@ -448,8 +447,10 @@ describe("a thread an ion starts", () => {
     expect(sf.some((e) => e.type === EV.ionHeard)).toBe(false);
     expect(said("storefront")).toEqual([
       // The user, 2026-11-19: in plain words, not a quoted string.
-      { text: "From ion: Run the cart tests" },
-      { text: "On it.", card: { kind: "threads", threads: [{ chatId: "t1", projectId: "storefront" }] } },
+      {
+        text: "From ion: Run the cart tests",
+        card: { kind: "threads", threads: [{ chatId: "t1", projectId: "storefront" }] },
+      },
     ]);
   });
 
@@ -1006,7 +1007,7 @@ describe("a thread's end", () => {
     turn.mockRejectedValueOnce(new Error("down"));
     end("failed");
     i.reportEnd("t1", "failed");
-    await vi.waitFor(() => expect(last()).toEqual({ text: "I couldn't finish “Fix the cart”." }));
+    await vi.waitFor(() => expect(last()).toEqual(notice("“Fix the cart” didn't finish.")));
   });
 });
 
@@ -1098,7 +1099,8 @@ describe("a routine's thread", () => {
     );
     expect(said("payments-api")).toEqual([
       {
-        text: "On schedule.",
+        text: "Morning check started on schedule.",
+        notice: true,
         card: { kind: "threads", threads: [{ chatId: "t1", projectId: "payments-api" }] },
       },
     ]);
@@ -1116,10 +1118,10 @@ describe("a routine's thread", () => {
 
   it("says it started when you run it now, and why when it can't", async () => {
     await ions().routine("payments-api", routine, "you");
-    expect(said("payments-api")[0]?.text).toBe("On it.");
+    expect(said("payments-api")[0]?.text).toBe("Morning check started.");
     ask.mockRejectedValueOnce(new UserError("No agent is ready"));
     expect(await ions().routine("payments-api", routine, "schedule")).toEqual({ why: "No agent is ready" });
-    expect(said("payments-api")[1]).toEqual({ text: "Morning check didn't start: No agent is ready" });
+    expect(said("payments-api")[1]).toEqual(notice("Morning check didn't start: No agent is ready"));
   });
 });
 

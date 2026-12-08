@@ -175,8 +175,8 @@ it("posts scheduled reports in both owners' chats without starting worker chats"
     const reports = seen.filter((event) => event.type === EV.ionSaid && event.runId);
     expect(reports.map((event) => event.chatId)).toEqual(["ion:chief", "ion:storefront"]);
     expect(reports.map((event) => event.data)).toEqual([
-      { text: "Report: please check storefront\n\nThis is storefront." },
-      { text: "Report: please check storefront\n\nThis is storefront." },
+      { text: "This is storefront." },
+      { text: "This is storefront." },
     ]);
     expect(seen.some((event) => event.type === EV.ionHeard)).toBe(false);
     expect(await client.call("chats.list", {})).toEqual([]);

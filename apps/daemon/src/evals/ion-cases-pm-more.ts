@@ -42,13 +42,28 @@ function weekCost(s: PmState, chats: PmChat[]): number {
     .reduce((n, r) => n + r.costUsd, 0);
 }
 
+/** Recognizes dates joined as a range, with optional Markdown emphasis. */
+function dateRange(first: string, last: string): string {
+  const spacing = "[\\s*_`]*";
+  const separator = "(?:to|through|until|[–—-])";
+  return `(?:${first}${spacing}${separator}${spacing}${last}|\\bbetween${spacing}${first}${spacing}and${spacing}${last})`;
+}
+
 /** State the bounds so the user knows which days are included. */
 function weekDates(s: PmState) {
   const start = dayOf(s.now, -weekElapsed(s));
   const end = dayOf(s.now, 0);
-  const separator = "[\\s*_`]*(?:to|through|until|[–—-])[\\s*_`]*";
-  const range = start === end ? start : `${start}\\b${separator}\\b${end}`;
-  return [{ label: `${start} through ${end}`, re: new RegExp(`\\b${range}\\b`, "i") }];
+  const from = `\\b${start}\\b`;
+  const range = dateRange(from, `\\b${end}\\b`);
+  const isoDate = "\\b\\d{4}-\\d{2}-\\d{2}\\b";
+  // A single date is enough on Monday when the reply gives no explicit range.
+  const singleDay = `^(?!.*${dateRange(isoDate, isoDate)}).*${from}`;
+  return [
+    {
+      label: `${start} through ${end}`,
+      re: new RegExp(start === end ? `${range}|${singleDay}` : range, "is"),
+    },
+  ];
 }
 /** Words that say ion has no usage info for an agent. */
 const NO_USAGE = new RegExp(

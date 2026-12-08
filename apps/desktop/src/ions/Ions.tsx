@@ -20,6 +20,7 @@ const ACTIVITY = "activity";
 const IONS_CHANGE = new Set<string>([
   EV.ionHeard,
   EV.ionSaid,
+  EV.ionTurnEnded,
   EV.chatCreated,
   EV.chatArchived,
   EV.runQueued,
