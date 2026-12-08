@@ -77,7 +77,7 @@ export type TurnOpts = { request?: string; noThreads?: true; dream?: DreamTurn; 
 export type DreamTurn = { pass: DreamPass; max: number; ms: number };
 
 /** A reply, the chats it started, and the turn whose work the app shows above the reply. */
-export type TurnResult = Said & { threads: Thread[]; turnId?: string };
+export type TurnResult = Said & { threads: Thread[]; turnId?: string; fallbackNotice?: string };
 
 export type IonTurnsDeps = {
   store: EventStore;

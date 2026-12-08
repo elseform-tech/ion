@@ -354,7 +354,9 @@ function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
                 <PickedText text={m.text} picked={m.picked} />
               </div>
             );
-          return <IonLine key={i} {...p} m={m} last={!ions(lines[i + 1])} />;
+          return (
+            <IonLine key={m.kind === "ion" ? m.id : m.work.runId} {...p} m={m} last={!ions(lines[i + 1])} />
+          );
         })}
         {(p.ion.thinking || (work && !work.work.ended)) && (
           <IonProgress key={lastMessage} ion={p.ion} work={work?.work} />

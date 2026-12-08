@@ -76,3 +76,8 @@ export function capReport(text: string): string {
   const stop = Math.max(head.lastIndexOf(". "), head.lastIndexOf("! "), head.lastIndexOf("? "));
   return stop > 0 ? head.slice(0, stop + 1) : head;
 }
+
+/** A report is a single saved message, including any fallback attribution. */
+export function reportReply({ reply, fallbackNotice }: { reply: string; fallbackNotice?: string }): string {
+  return fallbackNotice ? `${reply}\n\n*${fallbackNotice}*` : reply;
+}

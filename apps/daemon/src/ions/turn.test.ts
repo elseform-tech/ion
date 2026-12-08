@@ -1023,7 +1023,7 @@ describe("an ion's turn", () => {
     try {
       // opencode first (it ranks above the fake agent); it can't start here (real agents are off in tests).
       const r = await turns(undefined, { agents: both }).turn("storefront", "hello");
-      expect(r.reply).toBe("This is storefront.\n\n*On Fake: opencode didn't answer.*");
+      expect(r.fallbackNotice).toBe("On Fake: opencode didn't answer.");
       expect(log.mock.calls.map((x) => String(x[0]))).toEqual([
         "ion's agent (opencode): Error: real agents are off in tests",
       ]);

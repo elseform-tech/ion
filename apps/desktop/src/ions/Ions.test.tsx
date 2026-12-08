@@ -119,14 +119,10 @@ function client(events: IonEvent[] = [], thinking = false) {
 describe("ionTimeline", () => {
   it("turns an ion's chat into your messages, its lines and its cards, in order", () => {
     const card = { kind: "threads", threads: [{ chatId: "t1", projectId: "storefront" }] };
-    expect(
-      ionTimeline([
-        ev("ion:storefront", EV.ionHeard, { text: "Fix the cart" }),
-        ev("ion:storefront", EV.ionSaid, { text: "On it.", card }),
-      ]),
-    ).toEqual([
+    const reply = ev("ion:storefront", EV.ionSaid, { text: "On it.", card });
+    expect(ionTimeline([ev("ion:storefront", EV.ionHeard, { text: "Fix the cart" }), reply])).toEqual([
       { kind: "you", text: "Fix the cart" },
-      { kind: "ion", text: "On it.", card },
+      { kind: "ion", id: reply.id, text: "On it.", card },
     ]);
   });
 });

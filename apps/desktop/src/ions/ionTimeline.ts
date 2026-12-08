@@ -15,6 +15,7 @@ export type IonItem =
    */
   | {
       kind: "ion";
+      id: string;
       text: string;
       notice?: true;
       questionTurn?: string;
@@ -131,6 +132,7 @@ function line(
   const undo = d.card?.kind === "routineSaved" ? outcomes.get(d.card.undoId) : undefined;
   return {
     kind: "ion",
+    id: e.id,
     text: d.text ?? "",
     ...(d.notice ? { notice: true as const } : {}),
     ...turnLinks(d, e.runId),
@@ -168,6 +170,7 @@ export function ionTimeline(events: IonEvent[]): IonItem[] {
       };
     else if (reduce) acc = step(acc, e, reduce);
     else if (e.type === EV.ionSaid) acc = said(acc, e);
+    else if (e.type === EV.ionTurnEnded) acc.t = workEnded(acc.t, e);
   }
   const workOf = (runId: string | null) => (runId ? workAt(acc.t, runId)?.w : undefined);
   const replied = new Set(acc.raw.flatMap((r) => (r.kind === "said" && r.e.runId ? [r.e.runId] : [])));

@@ -12,7 +12,7 @@ const ACTIVITY: Record<string, readonly [string, string]> = {
   memory_index: ["Checking saved notes", "Checked saved notes"],
   memory_search: ["Searching saved notes", "Searched saved notes"],
   memory_read: ["Reading a saved note", "Read a saved note"],
-  start_thread: ["Starting a chat", "Started a chat"],
+  start_thread: ["Checking whether a chat can start", "Checked whether a chat can start"],
 };
 
 /** Only show an observed step. Its inputs and thinking text stay out of the transient status. */

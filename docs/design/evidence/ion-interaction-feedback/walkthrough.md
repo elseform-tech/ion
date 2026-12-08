@@ -41,3 +41,16 @@ Chief again delegated two independent README checks in one message. Each project
 - [Handoff in the 1440 × 787 window](project-handoff-wide.jpg)
 
 Review then tied echoed questions to the turn that opened their card and verified that an intervening status stays visible. The sign-off keeps the configured model and interrupt controls while using read-only tools. Progress can start from observed background work and returns to “Still working” after a quiet interval. Those changes were exercised in focused integration and desktop tests. The answer label now says “Answer recorded for the original chat” because a busy chat can queue the reply.
+
+## Native recheck after #119
+
+On December 8 the macOS debug build with the review fixes over merged main `f1e4e1f1` used an isolated tour profile. The native executable SHA-256 starts with `1ac5f0a96ab4d252`. The available wide area was 1440 × 789. The compact check was 900 × 700.
+
+- The synthetic question card showed once for its turn even though the reply repeated it. Clicking the non-recommended option showed the selected words and the receipt. The original chat preview showed the actual answer, including in the compact layout. [Receipt and preview](native-answer-preview.jpg) · [Compact preview](native-answer-compact.jpg)
+- The live Codex chief turn showed “Read chat history” during a tool call. It cleared when the response arrived, and the two status bullets matched the seeded records. [Live progress](native-chief-live-progress.jpg) · [Finished reply](native-chief-live-reply.jpg)
+- Chief with the storefront filter selected and the storefront Ion both answered a sign-off using the configured Codex model, with no worker start. [Compact chief](native-chief-signoff-compact.jpg) · [Wide project Ion](native-project-signoff-wide.jpg)
+- The live GPT-6.2 Sol workers read committed synthetic files and returned `# storefront QA` and `# payments-api QA`. Payments ran 21:55:37.740–21:55:47.660 UTC. Storefront ran 21:55:38.325–21:55:47.900 UTC. No tracked files in either source project changed. The storefront card opened a preview with its verified result, and chief displayed both results. [Project worker preview](native-live-project-handoff.jpg) · [Chief recap](native-live-handoff-chief-wide.jpg)
+
+The first delegation attempt exposed a fixture gap and an existing routing limitation. The tour repositories did not have a README and the broad brief made both workers try an unrelated CLI probe. I denied the probes, committed synthetic README files, and repeated the test with explicit per-project tasks. The retry succeeded. The existing delegation code still attaches the full request as context, even when the user asks for only the assigned task. Chief disclosed that in its recap. The QA app and its daemon were closed.
+
+The review also exercised a discarded briefing and a question answered before its model turn completed. Both have automated regressions. The existing Design Lab layout still matches the inline progress indicator, answer receipt, preview, and worker cards.

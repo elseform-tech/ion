@@ -24,3 +24,20 @@ export function chiefHasWorker(store: EventStore, chatId: string): boolean {
     return card?.kind === "threads" && card.threads.some((t) => t.chatId === chatId);
   });
 }
+
+/** A draft can finish without a visible reply, including when a briefing is discarded. */
+export function completeBriefing(
+  store: EventStore | null,
+  draft: { text: string; turnId: string | undefined; unavailable: boolean },
+) {
+  if (draft.turnId && store)
+    store.append({
+      chatId: "ion:chief",
+      runId: draft.turnId,
+      origin: "daemon",
+      type: EV.ionTurnEnded,
+      data: {},
+    });
+  if (draft.unavailable) throw new Error("Chief did not receive a reply");
+  return draft;
+}

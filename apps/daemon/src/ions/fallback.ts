@@ -49,23 +49,16 @@ function whyNot(harnesses: string[], l: Limits): string {
   return [...limited, ...(quiet.length ? [`${quiet.join(", ")} didn't answer`] : [])].join("; ");
 }
 
-/**
- * The reply, with one quiet line: which agent answered, and which didn't or were limited (the user, 2026-11-22: "On
- * Grok Build — Claude Code is limited until 16:00").
- */
-function onOther(reply: string, harness: string, passed: string[], l: Limits): string {
-  const sep = passed.some((h) => l.limitedUntil?.(h)) ? " —" : ":";
-  return `${reply}\n\n*On ${labelOf(harness)}${sep} ${whyNot(passed, l)}.*`;
-}
-
-/** A reply from this agent, with that line when others failed or were passed over before it. */
+/** Attribute the fallback independently of the model's reply. */
 function answered<R extends { reply: string; ionLine?: IonLine }>(
   r: R,
   harness: string,
   passed: string[],
   l: Limits,
-): R {
-  return passed.length && !r.ionLine ? { ...r, reply: onOther(r.reply, harness, passed, l) } : r;
+): R & { fallbackNotice?: string } {
+  if (!passed.length || r.ionLine) return r;
+  const sep = passed.some((h) => l.limitedUntil?.(h)) ? " —" : ":";
+  return { ...r, fallbackNotice: `On ${labelOf(harness)}${sep} ${whyNot(passed, l)}.` };
 }
 
 const HIDDEN = "•••";
@@ -123,7 +116,7 @@ export async function onReadyAgents<R extends { reply: string; ionLine?: IonLine
      */
     none?: (otherwise: string) => Promise<string | null>;
   } & Limits,
-): Promise<R> {
+): Promise<R & { fallbackNotice?: string }> {
   const failed: Failed[] = [];
   let brain = first;
   for (;;) {

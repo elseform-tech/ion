@@ -53,7 +53,7 @@ function daemon(events: IonEvent[], items: QueuedInfo[] = []) {
     }
     return () => {};
   });
-  return { call, subscribe };
+  return { call, subscribe, emit: (e: IonEvent) => push(e) };
 }
 
 /** The ion's chat; `thinking`: what ion says of its turn (the daemon's word, not a guess from the chat). */
@@ -139,6 +139,15 @@ describe("an ion's message box", () => {
       cleanup();
       vi.useRealTimers();
     }
+  });
+
+  // PR #120 review: a discarded briefing has progress events but no reply.
+  it("clears background progress when the briefing ends without a reply", async () => {
+    const d = daemon([ev(EV.thinkingDelta, { text: "Looking" }, "briefing")]);
+    show(d, false);
+    await screen.findByRole("status", { name: "Thinking" });
+    d.emit(ev(EV.ionTurnEnded, {}, "briefing"));
+    expect(screen.queryByRole("status", { name: "Thinking" })).toBeNull();
   });
 
   // The user, 2026-11-19: "there is no stop (double esc) for both plain chat and ions". Esc twice stops the ion's
@@ -301,10 +310,9 @@ describe("a question's card in an ion's chat", () => {
     };
     const echo = `“${card.question}”`;
     const d = daemon([
+      ev(EV.thinkingDelta, { text: "Looking" }, "turn1"),
       ev(EV.ionSaid, { text: "Waiting in storefront: …", card, questionTurn: "turn1" }),
       ev(EV.ionSaid, { text: "Morning check started.", notice: true }),
-      ev(EV.ionSaid, { text: echo, answers: "user-message" }, "turn1"),
-      ev(EV.ionSaid, { text: "The tests passed." }, "turn2"),
     ]);
     const open = vi.fn();
     render(
@@ -332,12 +340,15 @@ describe("a question's card in an ion's chat", () => {
     );
     expect(await screen.findByRole("button", { name: /Merge it/ })).toBeTruthy();
     expect(screen.queryByText("Answered")).toBeNull();
-    expect(screen.queryByText(echo)).toBeNull();
-    expect(screen.getByText("The tests passed.")).toBeTruthy();
     // The user, 2026-12-06: the selected answer needs visible confirmation that the original chat received it.
     fireEvent.click(screen.getByRole("button", { name: /Wait/ }));
     expect(d.call).toHaveBeenCalledWith("need.answer", { needId: "n7", choice: 2, scope: "chat" });
     expect(await screen.findByText("Answer recorded for the original chat.")).toBeTruthy();
+    // PR #120 review: removing the in-progress work row must not reset the card.
+    d.emit(ev(EV.ionSaid, { text: echo, answers: "user-message" }, "turn1"));
+    d.emit(ev(EV.ionSaid, { text: "The tests passed." }, "turn2"));
+    expect(screen.queryByText(echo)).toBeNull();
+    expect(screen.getByText("The tests passed.")).toBeTruthy();
     expect(screen.getByText("Wait")).toBeTruthy();
     // The user, 2026-12-06: preview the receiving chat beside this Ion conversation.
     fireEvent.click(screen.getByRole("button", { name: "Preview original chat" }));

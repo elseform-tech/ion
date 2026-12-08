@@ -56,7 +56,10 @@ describe("an ion's agent at its limit", () => {
         now,
       },
     );
-    expect(r.reply).toBe("Done.\n\n*On Grok Build — Claude Code is limited until 16:00.*");
+    expect(r).toMatchObject({
+      reply: "Done.",
+      fallbackNotice: "On Grok Build — Claude Code is limited until 16:00.",
+    });
   });
 
   it("limited mid-turn: the next agent's reply says so", async () => {
@@ -72,7 +75,10 @@ describe("an ion's agent at its limit", () => {
       limitedUntil: (h) => (limited && h === "claude-code" ? until : null),
       now,
     });
-    expect(r.reply).toBe("Done.\n\n*On Grok Build — Claude Code is limited until 16:00.*");
+    expect(r).toMatchObject({
+      reply: "Done.",
+      fallbackNotice: "On Grok Build — Claude Code is limited until 16:00.",
+    });
   });
 });
 

@@ -1,5 +1,5 @@
 import { goesOn } from "../runs/recover.js";
-import { chiefHasWorker, workerReportEvidence } from "./report-evidence.js";
+import { chiefHasWorker, completeBriefing, workerReportEvidence } from "./report-evidence.js";
 import { waitingWhy } from "./answer.js";
 import type { ThreadPicks } from "../mcp/ion-start-thread.js";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
@@ -18,6 +18,7 @@ import {
   briefingPrompt,
   capReport,
   plainReport,
+  reportReply,
   reportPrompt,
   reportTitle,
   scheduledReportPrompt,
@@ -181,12 +182,13 @@ export class Ions {
       // What you picked is said to the ion in ion's words; the judge reads only yours.
       const told = pickLines(picks);
       const message = told ? `${text}\n\n${told}` : text;
-      const { reply, threads, turnId, ionLine } =
+      const { reply, threads, turnId, ionLine, fallbackNotice } =
         told || picks.routineProject
           ? await this.d.turns.turn(ionId, message, { request: text, routineProject: picks.routineProject })
           : await this.d.turns.turn(ionId, message);
       // It records the message it answers: ion's summary tells its replies from its other lines (Task 4 scan).
       this.say(ionId, reply, threadsCard(threads), { turnId, answers: heardId, notice: !!ionLine });
+      if (fallbackNotice) this.say(ionId, fallbackNotice, undefined, { turnId: undefined, notice: true });
     } catch (e) {
       this.say(ionId, e instanceof UserError ? e.message : NO_AGENT, undefined, {
         turnId: undefined,
@@ -204,9 +206,11 @@ export class Ions {
   answerUnanswered(): void {
     for (const ionId of ["chief", ...this.projects().map((p) => p.id)]) {
       const events = this.d.store.read({ chatId: `ion:${ionId}` });
-      const replied = new Set(events.filter((e) => e.type === EV.ionSaid).map((e) => e.runId));
+      const settled = new Set(
+        events.filter((e) => e.type === EV.ionSaid || e.type === EV.ionTurnEnded).map((e) => e.runId),
+      );
       // Only a turn's work carries a run id on an ion's chat (its steps; its reply is an ion.said).
-      const open = new Set(events.flatMap((e) => (e.runId && !replied.has(e.runId) ? [e.runId] : [])));
+      const open = new Set(events.flatMap((e) => (e.runId && !settled.has(e.runId) ? [e.runId] : [])));
       for (const turnId of open) this.say(ionId, NO_AGENT, undefined, { turnId, notice: true });
       const talk = events.filter((e) => e.type === EV.ionHeard || e.type === EV.ionSaid);
       if (!open.size && talk.at(-1)?.type === EV.ionHeard)
@@ -456,8 +460,7 @@ export class Ions {
   async writeBriefing(facts: string): Promise<{ text: string; turnId?: string }> {
     try {
       const result = await this.draftReport("chief", briefingPrompt(facts));
-      if (result.unavailable) throw new Error("Chief did not receive a reply");
-      return result;
+      return completeBriefing(this.stopped ? null : this.d.store, result);
     } finally {
       this.ended("chief");
     }
@@ -466,7 +469,7 @@ export class Ions {
   private async draftReport(ionId: string, prompt: string) {
     const r = await this.d.turns.turn(ionId, prompt, { noThreads: true }).catch(() => null);
     return {
-      text: r?.reply.trim() && !r.ionLine ? capReport(r.reply) : "",
+      text: r?.reply.trim() && !r.ionLine ? capReport(reportReply(r)) : "",
       turnId: r?.turnId,
       unavailable: !r || r.ionLine === "no-agent" || r.ionLine === "late",
     };
@@ -492,7 +495,7 @@ export class Ions {
       .catch(() => null);
     // A report that was stopped (or found no agent, or ran too long) is the agent's own reply instead.
     const failed = !r || !!r.ionLine;
-    const text = failed ? plainReport(title, status, reply) : capReport(r.reply);
+    const text = failed ? plainReport(title, status, reply) : capReport(reportReply(r));
     await this.reported_(projectId, chat.chatId, text, {
       turnId: r?.turnId,
       notice: failed && (status !== "done" || !reply.trim()),
