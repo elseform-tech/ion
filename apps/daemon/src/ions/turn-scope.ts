@@ -1,4 +1,7 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
+import { UserError } from "../api/errors.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { ionMemory } from "../memory/switch.js";
 import type { IonScope } from "../mcp/index.js";
@@ -42,4 +45,16 @@ export function scopeOfTurn(
     ...dream,
     ...(memory ? { memory } : {}),
   };
+}
+
+/** ion chief (and its dream): an empty folder of its own (made now); a project's ion: its project's folder. */
+export function folderOfIon(d: { configFile: string; dataDir: string }, ionId: string): string {
+  if (ionId !== "chief" && ionId !== DREAM_ION) {
+    const p = loadUserConfig(d.configFile).config.projects.find((x) => x.id === ionId);
+    if (!p || ionId === DEFAULT_PROJECT) throw new UserError(`Unknown ion: ${ionId}`);
+    return p.path;
+  }
+  const dir = join(d.dataDir, "ions", ionId);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return dir;
 }

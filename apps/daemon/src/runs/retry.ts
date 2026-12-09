@@ -16,6 +16,8 @@ export type Retry = { attempt: number; delayS: number; reason: string; effort: E
 
 /** At most 4 tries in all for transient failures. */
 export const MAX_TRIES = 4;
+/** Node timers run immediately if the delay exceeds a signed 32-bit millisecond value. */
+const MAX_TIMER_S = 2_147_483;
 const LEVELS: Effort[] = ["low", "medium", "high", "max"];
 /** Failures more effort can't fix: the account, the limit, or the model itself. */
 const NOT_EFFORT = new Set([
@@ -36,14 +38,14 @@ const NOT_EFFORT = new Set([
 ]);
 
 /**
- * Full jitter: random(0, min(120 s, 2 s × 2^attempt)); the error's retry-after wins when it has one, with up to 20%
- * more at random (the user, 2026-11-30: chats told the same retry-after don't all try again at once).
+ * Full jitter for ordinary retries. A provider's retry-after is a minimum, with up to 20% added jitter.
  */
 export function backoffDelay(attempt: number, random: () => number, retryAfterS?: number): number {
-  // A harness's retry-after wins, capped at 120 s like our own delays; a nonsense one is ignored.
-  if (retryAfterS !== undefined && Number.isFinite(retryAfterS))
-    return withJitterAbove(Math.min(120, Math.max(0, retryAfterS)), random, 120);
-  // In seconds here: 2 s doubling, 120 s at most.
+  if (retryAfterS !== undefined && Number.isFinite(retryAfterS)) {
+    const wait = Math.max(0, retryAfterS);
+    const cap = wait <= 120 ? 120 : Math.max(wait, MAX_TIMER_S);
+    return withJitterAbove(wait, random, cap);
+  }
   return jitterDelay(attempt, { baseMs: 2, capMs: 120, random });
 }
 
@@ -62,9 +64,11 @@ export function retryPlan(s: RetryState, err: RunError | null, random: () => num
   if (!err || err.limit) return null;
   if (err.retryable) {
     if (s.tries >= MAX_TRIES) return null;
+    const delayS = backoffDelay(s.tries, random, err.retryAfterS);
+    if (delayS > MAX_TIMER_S) return null;
     return {
       attempt: s.tries,
-      delayS: backoffDelay(s.tries, random, err.retryAfterS),
+      delayS,
       reason: err.message,
       effort: s.effort,
     };
@@ -127,7 +131,7 @@ export function planRetry(
 export function pause(b: Between, delayS: number, stopping: boolean): Promise<boolean> {
   if (b.interrupt || stopping) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const t = setTimeout(() => resolve(true), delayS * 1000);
+    const t = setTimeout(() => resolve(true), Math.ceil(delayS * 1000));
     b.wake = () => {
       clearTimeout(t);
       resolve(false);

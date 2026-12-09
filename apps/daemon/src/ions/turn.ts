@@ -1,8 +1,6 @@
 import type { ThreadPicks } from "../mcp/ion-start-thread.js";
 import { isSignOff } from "./answer.js";
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 import {
   type ApprovalRequest,
   type HarnessAdapter,
@@ -10,11 +8,9 @@ import {
   type Session,
   type StartOpts,
 } from "@ion/adapter-kit";
-import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
 import { EV, type HarnessInfo } from "@ion/schema";
 import type { RuleCtx } from "../access/rules.js";
 import { getHarness } from "../adapters/registry.js";
-import { UserError } from "../api/errors.js";
 import type { GateAnswer } from "../gate/index.js";
 import type { Grants, IonScope } from "../mcp/index.js";
 import type { Db, EventStore } from "../store/index.js";
@@ -24,7 +20,7 @@ import { clearOwnFolders, forgetSession, ownFolder, ownStart, resumeOf, startSes
 import { errLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
 import { ionRules, ionVerdict } from "./gate.js";
 export { ionRules } from "./gate.js";
-import { scopeOfTurn } from "./turn-scope.js";
+import { folderOfIon, scopeOfTurn } from "./turn-scope.js";
 import { ionInstructions } from "./instructions.js";
 import { ionIndex, type MemoryFiles } from "../memory/index.js";
 import { ionCaller, sessionProjects } from "../memory/switch.js";
@@ -36,6 +32,7 @@ import { DREAM_ION } from "../memory/dream-rules.js";
 import { DREAM_SKIPPED, dreamVerdict } from "./dream.js";
 import type { DreamPass } from "../memory/dream-rules.js";
 import { CLOSE_MS, closeTurn, type Ended, NONE, note, type Said, settle } from "./turn-end.js";
+import { ionsView } from "../views/ions.js";
 import { ledgerEvent } from "../views/usage.js";
 import { agentGone } from "../runs/run-words.js";
 import { ledgerCostBefore, withSession } from "../runs/kept.js";
@@ -54,7 +51,7 @@ const KEPT: ReadonlySet<string> = new Set([EV.toolStarted, EV.toolFinished, EV.t
 type Thread = { chatId: string; projectId: string };
 
 type TurnRef = { ionId: string; turnId: string };
-type TurnRoutine = { routineProject?: string; request?: string | null };
+type TurnContext = { routineProject?: string; request?: string | null; fallbackScope?: string };
 
 /**
  * Starts a thread for an ion's turn: its chat, or why it couldn't. `turn.request` is your own message (what the
@@ -276,9 +273,9 @@ export class IonTurns {
   private async think(
     ionId: string,
     text: string,
-    o: Pick<Live, "request" | "dream"> & TurnRoutine,
+    o: Pick<Live, "request" | "dream"> & TurnContext,
   ): Promise<TurnResult> {
-    const cwd = this.folderOf(ionId);
+    const cwd = folderOfIon(this.d, ionId);
     // A turn nobody asked for (a report: no request of yours) is routine, Medium at most (PR #36 re-review).
     const brain = await ionBrain(this.d, ionId, { routine: o.request === null }).catch(() => null);
     if (this.stopAsked.delete(ionId)) return { reply: STOPPED, ionLine: "stopped", threads: [] };
@@ -290,8 +287,16 @@ export class IonTurns {
     }
     // Every try is one turn (security review, 2026-11-22): its id, and so its caps on memory and threads.
     const turnId = `turn_${randomUUID()}`;
+    // A failed attempt can forget the session. Keep its known scope to check before replaying history.
+    const fallbackScope = ionsView.session(this.d.db, ionId)?.projects?.join("\n");
     const r = await onReadyAgents(brain, {
-      once: (b) => this.once(ionId, text, { ...o, cwd, turnId }, b),
+      once: (b) =>
+        this.once(
+          ionId,
+          text,
+          { ...o, cwd, turnId, fallbackScope: b === brain ? undefined : fallbackScope },
+          b,
+        ),
       next: (not) => nextBrain(this.d, ionId, not, brain.effort ? { effort: brain.effort } : {}),
       limitedUntil: (h) => limitedUntil(this.d.db, h),
       none: (otherwise) => noAgentLeft(this.d, otherwise),
@@ -304,7 +309,7 @@ export class IonTurns {
   private async once(
     ionId: string,
     text: string,
-    o: Pick<Live, "request" | "dream"> & TurnRoutine & { cwd: string; turnId: string },
+    o: Pick<Live, "request" | "dream"> & TurnContext & { cwd: string; turnId: string },
     brain: IonBrain,
   ): Promise<Tried<TurnResult>> {
     const { request, cwd, turnId } = o;
@@ -374,25 +379,13 @@ export class IonTurns {
     return this.d.grants.used(turnId) || !!this.live.get(turnId)?.threads.length;
   }
 
-  /** ion chief (and its dream): an empty folder of its own (made now); a project's ion: its project's folder. */
-  private folderOf(ionId: string): string {
-    if (ionId !== "chief" && ionId !== DREAM_ION) {
-      const p = loadUserConfig(this.d.configFile).config.projects.find((x) => x.id === ionId);
-      if (!p || ionId === DEFAULT_PROJECT) throw new UserError(`Unknown ion: ${ionId}`);
-      return p.path;
-    }
-    const dir = join(this.d.dataDir, "ions", ionId);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    return dir;
-  }
-
   /**
    * Starts (or resumes) the ion's session with its keys, sends your message, and reads it to its end or limit; how
    * it ended, and the projects it saw.
    */
   private async session(
     t: TurnRef &
-      TurnRoutine & { text: string; cwd: string; rules: RuleCtx; report: boolean; dream?: DreamTurn },
+      TurnContext & { text: string; cwd: string; rules: RuleCtx; report: boolean; dream?: DreamTurn },
     brain: IonBrain,
     adapter: HarnessAdapter,
   ): Promise<{ end: Ended; projects: string[] }> {
@@ -427,7 +420,10 @@ export class IonTurns {
     const seen = sessionProjects(scope);
     // One whose history grew past its budget starts fresh, told ion's summary of what came before.
     const last = resumeOf(this.d.db, t.ionId, brain.harness, seen);
-    const go = goOn({ sizes: this.sizes, d: this.d, fresh: !!adapter.leanFresh }, scope, t.text, last);
+    const context = { sizes: this.sizes, d: this.d, fresh: !!adapter.leanFresh };
+    const canReplay = t.fallbackScope === undefined || t.fallbackScope === seen.join("\n");
+    const resume = t.fallbackScope === undefined ? last : null;
+    const go = canReplay ? goOn(context, scope, t.text, resume) : { text: t.text };
     const end = await this.within(abort, t.turnId, own, (e, hold) =>
       this.drive({ ...t, ...go, scope, adapter, opts }, e, hold),
     );

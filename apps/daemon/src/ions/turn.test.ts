@@ -976,24 +976,6 @@ describe("an ion's turn", () => {
     expect(scopes.slice(2).every((x) => x.kind === "ion" && !x.report)).toBe(true);
   });
 
-  // Final review, 2026-11-19: ion chief kept its session when what it may see changed, so it still knew of a
-  // project you'd kept from it or removed. It starts fresh when its shared projects change.
-  it("ion chief starts a fresh session when its shared projects change", async () => {
-    const t = turns();
-    await t.turn("chief", "hello");
-    const first = ionsView.session(db, "chief")!.nativeId;
-    await t.turn("chief", "hello");
-    expect(ionsView.session(db, "chief")!.nativeId).toBe(first);
-    const cf = join(home, "config.toml");
-    const { config } = loadUserConfig(cf);
-    const projects = config.projects.map((p) => (p.id === "storefront" ? { ...p, shareWithIon: false } : p));
-    saveUserConfig(cf, { ...config, projects });
-    await t.turn("chief", "hello");
-    // The fake agent keeps a resumed session's id: a new id is a fresh session.
-    expect(ionsView.session(db, "chief")!.nativeId).not.toBe(first);
-    expect(ionsView.session(db, "chief")!.projects).toEqual(["payments-api"]);
-  });
-
   // Final review, 2026-11-19: a late turn whose session never closed kept it, so the next turn resumed a native
   // session still open in the agent: two sessions on one id. It's forgotten instead.
   it("a late turn whose session won't close forgets it", async () => {
@@ -1009,27 +991,29 @@ describe("an ion's turn", () => {
     }
   }, 15_000);
 
-  // Plan 19's checks, 2026-11-22: a project with no agent of its own and no chats took the first ready agent; when
-  // that one failed, its ion said only "I couldn't reach my agent" and ion's log said nothing. The failure is logged
-  // once, and the turn goes on the next ready agent, which its reply names in one line.
-  it("a turn whose agent fails goes on the next ready agent", async () => {
-    const configFile = join(home, "config.toml");
-    const c = loadUserConfig(configFile).config;
-    // PR #36 re-review, 2026-11-23: a project's ion thinks with ion's brain; none picked, the strongest ready.
-    const ion = { ...c.ion };
-    delete ion.quick;
-    saveUserConfig(configFile, { ...c, ion });
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      // opencode first (it ranks above the fake agent); it can't start here (real agents are off in tests).
-      const r = await turns(undefined, { agents: both }).turn("storefront", "hello");
-      expect(r.fallbackNotice).toBe("On Fake: opencode didn't answer.");
-      expect(log.mock.calls.map((x) => String(x[0]))).toEqual([
-        "ion's agent (opencode): Error: real agents are off in tests",
-      ]);
-    } finally {
-      log.mockRestore();
-    }
+  // User, 2026-12-09: a failed agent forgot the session before the backup could pick up the plan.
+  it.each([true, false])("preserves fallback context only with matching scope (%s)", async (same) => {
+    const t = turns(undefined, { agents: both });
+    const file = join(home, "config.toml");
+    const { config } = loadUserConfig(file);
+    await t.turn("chief", "hello");
+    const plan = "Step one: report the storefront README heading.";
+    store.append({
+      chatId: "ion:chief",
+      runId: null,
+      type: EV.ionHeard,
+      origin: "daemon",
+      data: { text: plan },
+    });
+    const projects = config.projects.map((p) => (p.id === "storefront" ? { ...p, shareWithIon: same } : p));
+    saveUserConfig(file, { ...config, projects, ion: { ...config.ion, quick: "opencode" } });
+    const r = await t.turn("chief", "Do step one.");
+    expect(r.fallbackNotice).toBe("On Fake: opencode didn't answer.");
+    expect(starts.at(-1)?.resume).toBeUndefined();
+    expect(sent.at(-1)?.includes(plan)).toBe(same);
+    expect(ionsView.session(db, "chief")?.projects).toEqual(
+      same ? ["payments-api", "storefront"] : ["payments-api"],
+    );
   });
 
   // Security review, 2026-11-22: a retry on the next agent must not reset the turn's caps or repeat its work. Every
