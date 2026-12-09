@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { connect as tcp, Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxKind } from "@ion/adapter-kit";
+import { sandboxKind, seededRandom } from "@ion/adapter-kit";
 import { connect, type IonClient } from "@ion/client";
 import type { IonEvent } from "@ion/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -149,6 +150,42 @@ describe("daemon api", () => {
     await new Promise((r) => setTimeout(r, 100));
     sock.destroy();
     expect(await client.call("status", {})).toMatchObject({ projects: 0 });
+  });
+
+  it("rejects generated malformed requests and keeps serving on the same socket", async () => {
+    const seed = 42;
+    const random = seededRandom(seed);
+    const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/`, ["ion", `ion.token.${srv.token}`]);
+    const request = async (payload: string) => {
+      const reply = once(ws, "message");
+      ws.send(payload);
+      const [raw] = await reply;
+      return JSON.parse(String(raw));
+    };
+
+    try {
+      await once(ws, "open");
+      for (let i = 0; i < 32; i++) {
+        const command = { id: String(i), cmd: "project.create", args: { name: `fuzz-${i}` } };
+        const json = JSON.stringify(command);
+        const wrongType = i % 2 === 0 ? { ...command, id: random() } : { ...command, cmd: [command.cmd] };
+        const truncated = json.slice(0, 1 + Math.floor(random() * (json.length - 1)));
+        for (const payload of [truncated, JSON.stringify(wrongType)]) {
+          expect(await request(payload), `seed ${seed}, input ${JSON.stringify(payload)}`).toMatchObject({
+            id: "",
+            ok: false,
+            error: { code: "bad_request" },
+          });
+        }
+      }
+      expect(await request(JSON.stringify({ id: "status", cmd: "status", args: {} }))).toMatchObject({
+        id: "status",
+        ok: true,
+        result: { projects: 0 },
+      });
+    } finally {
+      ws.terminate();
+    }
   });
 
   // Plan 06: needs are agents' questions, answered by number with a scope.
