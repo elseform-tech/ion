@@ -51,9 +51,10 @@ jobs:
           name: ion-test-coverage
           if-no-files-found: error
           path: |
-            apps/**/coverage/**
-            packages/**/coverage/**
-            tools/**/coverage/**
+            apps/*/coverage/**
+            packages/*/coverage/**
+            packages/adapters/*/coverage/**
+            tools/*/coverage/**
 
   health:
     runs-on: ubuntu-latest
