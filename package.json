@@ -9,6 +9,7 @@
   "scripts": {
     "build": "turbo run build",
     "test": "turbo run test",
+    "test:coverage": "turbo run test --force -- --coverage --coverage.reporter=text --coverage.reporter=html --coverage.include='src/**/*.{js,jsx,ts,tsx}' --coverage.include='*.ts' --coverage.exclude='vitest.config.ts'",
     "typecheck": "turbo run typecheck",
     "lint": "eslint .",
     "format": "biome format --write .",
@@ -22,6 +23,7 @@
     "@biomejs/biome": "^2.6.10",
     "@ion/lint-rules": "workspace:*",
     "@types/node": "^24.19.4",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-sonarjs": "^4.2.3",

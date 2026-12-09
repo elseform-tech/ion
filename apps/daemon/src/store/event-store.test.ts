@@ -115,6 +115,30 @@ describe("EventStore", () => {
     expect(runsView.rows(db)).toEqual(before);
   });
 
+  it("applies each event to a view once as the replay log doubles", () => {
+    let applications = 0;
+    const countedRuns = {
+      ...runsView,
+      apply(db: Db, event: Parameters<typeof runsView.apply>[1]) {
+        applications++;
+        runsView.apply(db, event);
+      },
+    };
+    const replay = new EventStore(db, [countedRuns]);
+    let runs = 0;
+    for (const size of [64, 128]) {
+      while (runs < size) {
+        replay.append(
+          ev(`r${++runs}`, "run.started", { harness: "fake", model: "m", effort: null, authMethod: null }),
+        );
+      }
+      applications = 0;
+      replay.rebuildViews();
+      expect(applications, `view applications for ${size} events`).toBe(size);
+      expect(runsView.rows(db)).toHaveLength(size);
+    }
+  });
+
   it("notifies subscribers after commit, and stops after unsubscribe", () => {
     const seen: string[] = [];
     const off = store.onAppend((e) => seen.push(e.id));
