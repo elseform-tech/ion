@@ -246,6 +246,21 @@ it("gives concurrent workers only their assignment, shared constraints and selec
   }
 });
 
+// PR #131 review: a Markdown continuation applied only to the audit, but blocked the other worker's edit.
+it("keeps a task's indented read-only constraint with that task", async () => {
+  const request = "- Shop: Fix the checkout bug.\n- App: Audit the documentation.\n  Read-only.";
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    expect((await call({ projectId: "shop", requestLines: "1" })).isError ?? false).toBe(false);
+    expect((await call({ projectId: "app", requestLines: "2-3" })).isError ?? false).toBe(false);
+    const briefs = new Map(startThread.mock.calls.map(([project, brief]) => [project, brief]));
+    expect(briefs.get("shop")).not.toContain("Read-only.");
+    expect(briefs.get("app")).toContain("Audit the documentation.\n  Read-only.");
+  } finally {
+    await close();
+  }
+});
+
 // Preserve the model's scoped brief when the request actually needs a split or earlier details.
 it.each([
   "Two separate chats please: update the changelog and fix the typo.",

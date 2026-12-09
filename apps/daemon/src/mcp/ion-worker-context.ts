@@ -24,14 +24,10 @@ const SHARED_LIMIT =
 const NO_EDITS = /^no (?:edits|changes)[.!]?$/i;
 
 export function sharedContext(request: string): string[] {
-  return request
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(
-      (line) =>
-        SHARED_CONTEXT.test(line) ||
-        SHARED_LIMIT.test(line) ||
-        NO_EDITS.test(line) ||
-        isReadOnlyContext(line),
-    );
+  return request.split("\n").flatMap((raw) => {
+    const line = raw.trim();
+    if (SHARED_CONTEXT.test(line) || SHARED_LIMIT.test(line)) return [line];
+    // An indented bare constraint may belong to a Markdown list item.
+    return raw.startsWith(line) && (NO_EDITS.test(line) || isReadOnlyContext(line)) ? [line] : [];
+  });
 }

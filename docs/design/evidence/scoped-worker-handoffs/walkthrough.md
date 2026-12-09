@@ -34,6 +34,18 @@ concurrent CLI test during teardown.
 - [Birch Ledger worker brief, command and reply](birch-worker.jpg)
 - [Granite Catalog worker brief, command and reply](granite-worker.jpg)
 
+## Review follow-up
+
+A second native scenario paired a Birch Ledger edit with a Granite Catalog audit.
+The audit's indented read-only line stayed in the Granite worker's actual message.
+The Codex GPT-6.2-Sol workers overlapped for 12.785 seconds.
+An independent Git diff found exactly one added line in Birch's worker checkout.
+Granite's worker checkout and both source projects stayed clean.
+Ion's recap could see the worker's report but had no changed-file event for the shell edit.
+
+- [Birch Ledger edit assignment and result](review-birch.jpg)
+- [Granite Catalog audit with its own read-only constraint](review-granite.jpg)
+
 ## Design Lab
 
 The existing chat bubbles, work disclosure and Ion worker cards still show the same layout.
