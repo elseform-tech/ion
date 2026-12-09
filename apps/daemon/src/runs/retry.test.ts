@@ -29,9 +29,10 @@ describe("backoffDelay", () => {
     for (const d of draws) expect(d).toBeGreaterThanOrEqual(30);
   });
 
-  // Final review minors 5: a harness's retry-after is capped at 120 s; a nonsense one is ignored.
-  it("caps a retry-after at 120 s and ignores one that isn't a number", () => {
-    expect(backoffDelay(1, () => 0.5, 3600)).toBe(120);
+  // User, 2026-12-09: the ordinary backoff cap retried before the provider's recovery window.
+  it("honors a retry-after beyond the ordinary backoff cap and ignores invalid values", () => {
+    expect(backoffDelay(1, () => 0, 125)).toBe(125);
+    expect(backoffDelay(1, () => 0.5, 125)).toBeCloseTo(137.5);
     expect(backoffDelay(1, () => 0.5, -5)).toBe(0);
     expect(backoffDelay(1, () => 0.5, Number.POSITIVE_INFINITY)).toBe(2);
     expect(backoffDelay(1, () => 0.5, Number.NaN)).toBe(2);
@@ -61,6 +62,12 @@ describe("retryPlan", () => {
       retryPlan({ tries: MAX_TRIES, effortRetried: false, effort: null }, transient, () => 0),
     ).toBeNull();
     expect(MAX_TRIES).toBe(4);
+  });
+
+  // PR #132 review: a worker slot stays occupied while an attempt is waiting to retry.
+  it("stops without retrying when the provider asks for more than 15 minutes", () => {
+    const state = { tries: 1, effortRetried: false, effort: null };
+    expect(retryPlan(state, { ...transient, retryAfterS: 901 }, () => 0.5)).toBeNull();
   });
 
   it("retries a real failure once, one effort level higher", () => {

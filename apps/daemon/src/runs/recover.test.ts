@@ -179,6 +179,31 @@ describe("a worker chat that breaks goes on another agent", () => {
     expect(lines("c1")).toEqual(["Continued on opencode — Fake made no progress, so ion stopped it"]);
   });
 
+  // PR #132 review: a worker's advertised retry wait is not a stalled attempt.
+  it("only checks for stalls while a worker attempt is running", async () => {
+    chat("c1");
+    const id = run("c1", "fake", null);
+    put({
+      chatId: "c1",
+      runId: id,
+      type: EV.runRetrying,
+      data: { attempt: 1, delayS: 125, reason: "Rate limited", effort: null },
+    });
+    clock = 124_000;
+    await r.check();
+    expect(stopped).toEqual([]);
+    clock = 125_000;
+    put({
+      chatId: "c1",
+      runId: id,
+      type: EV.runStarted,
+      data: { harness: "fake", model: "m", effort: null, authMethod: null },
+    });
+    clock += 61_000;
+    await r.check();
+    expect(stopped).toEqual([id]);
+  });
+
   // Plan 26 Grok recovery finding, 2026-11-30: ion's sandbox question (the run never waits on it: what it allows
   // reaches the next run) kept a stalled run from being noticed; an agent's own question still does.
   it("a sandbox question doesn't keep a stalled run going; the agent's own question does", async () => {

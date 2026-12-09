@@ -3,7 +3,7 @@ import { EV, type IonEvent } from "@ion/schema";
 import { wrapData } from "../context/index.js";
 import type { MemoryFiles } from "../memory/index.js";
 import { ScopedMemory } from "../memory/scoped.js";
-import { ionCaller } from "../memory/switch.js";
+import { ionCaller, sessionProjects } from "../memory/switch.js";
 import { dayOf } from "../notify/clock.js";
 import type { Db, EventStore } from "../store/index.js";
 import type { IonScope } from "../mcp/index.js";
@@ -45,15 +45,42 @@ const quoted = (s: string, max = FIELD) => {
 
 const textOf = (e: { data: unknown }) => String((e.data as { text?: unknown }).text ?? "");
 
+/** Legacy sessions can mark a scope change long before the most recent dialogue. */
+function dialogueBoundary(store: EventStore, scope: Scope): string | null | undefined {
+  const limit = 2 * LAST_MESSAGES + 1;
+  const markers = store.read({
+    chatId: `ion:${scope.ionId}`,
+    types: [EV.ionSession],
+    limit,
+    newest: true,
+  });
+  const fingerprint = sessionProjects(scope).join("\n");
+  let first: string | undefined;
+  for (const event of markers.reverse()) {
+    const { projects, scopeChanged } = event.data as { projects?: string[]; scopeChanged?: boolean };
+    if (projects?.join("\n") !== fingerprint) return first ?? null;
+    if (scopeChanged) return event.id;
+    first = event.id;
+  }
+  return markers.length === limit ? first : undefined;
+}
+
 /**
  * The ion's last messages, oldest first; not the one this turn answers (it follows). Labelled by what was recorded
  * (Task 4 scan): "user": your message; "you": the ion's reply to one of yours (its line says which); "ion": any other
  * line there (a thread's report, a flag, an offer, the briefing), which may quote an agent.
  */
-function lastMessages(store: EventStore, ionId: string, current: string): string[] {
-  // Only the newest (final review, Minor 2): enough for the last few and the messages their replies answer.
-  const types = [EV.ionHeard, EV.ionSaid];
-  const talk = store.read({ chatId: `ion:${ionId}`, types, newest: true, limit: 2 * LAST_MESSAGES + 1 });
+function lastMessages(store: EventStore, scope: Scope, current: string): string[] {
+  const afterId = dialogueBoundary(store, scope);
+  if (afterId === null) return [];
+  // Only the newest: enough for the last few messages and the ones their replies answer.
+  const talk = store.read({
+    chatId: `ion:${scope.ionId}`,
+    types: [EV.ionHeard, EV.ionSaid],
+    afterId,
+    newest: true,
+    limit: 2 * LAST_MESSAGES + 1,
+  });
   const end = talk.at(-1);
   // Your message this turn answers, with or without ion's lines about your picks after it (final review, Minor 1).
   if (end?.type === EV.ionHeard && [current, current.split("\n\n")[0]].includes(textOf(end))) talk.pop();
@@ -213,10 +240,10 @@ export function goOn(
   // An agent whose lean start keeps nothing (security scan, 2026-11-28): never resumed; told what ion recorded.
   if (t.fresh || last === null) {
     // The ion's chat read once a turn (final review, Minor 2); nothing said before: no summary.
-    const said = lastMessages(t.d.store, scope.ionId, text);
+    const said = lastMessages(t.d.store, scope, text);
     const why = last === null ? SWITCH : EACH;
     return { text: (said.length ? ionSummary(t.d, scope, { said, why }) : "") + text };
   }
   if (!last || !t.sizes.long(scope.ionId, last)) return { ...(last ? { resume: last } : {}), text };
-  return { text: ionSummary(t.d, scope, { said: lastMessages(t.d.store, scope.ionId, text) }) + text };
+  return { text: ionSummary(t.d, scope, { said: lastMessages(t.d.store, scope, text) }) + text };
 }
