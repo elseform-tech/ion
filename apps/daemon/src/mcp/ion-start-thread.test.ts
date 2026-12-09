@@ -30,7 +30,7 @@ async function workerTool(request: string, projects = ["shop", "app"]) {
   await server.connect(serverTransport);
   await c.connect(clientTransport);
   return {
-    call: (args: Record<string, string>) => c.callTool({ name: "start_thread", arguments: args }),
+    call: (args: Record<string, string | string[]>) => c.callTool({ name: "start_thread", arguments: args }),
     startThread,
     close: async () => {
       await c.close();
@@ -125,7 +125,7 @@ it("forwards only the selected words of the user's project task", async () => {
       "t",
       { selectedTask: task },
     );
-    expect(startThread.mock.calls[0]![1]).toContain(request);
+    expect(startThread.mock.calls[0]![1]).not.toContain("review the navigation");
   } finally {
     await close();
   }
@@ -195,7 +195,52 @@ it("keeps shared limits as context when selecting one task line", async () => {
       "t",
       { selectedTask: task },
     );
-    expect(startThread.mock.calls[0]![1]).toContain(request);
+    expect(startThread.mock.calls[0]![1]).toContain("keep full refunds and generated files unchanged.");
+    expect(startThread.mock.calls[0]![1]).not.toContain("Document the endpoint in app.");
+  } finally {
+    await close();
+  }
+});
+
+// Native PR #120 walkthrough: the dispatcher appended the sibling task and chief's coordination instructions.
+it("gives concurrent workers only their assignment, shared constraints and selected prerequisites", async () => {
+  const request = [
+    "Start two separate chats now.",
+    "Shared context: Keep both worktrees unchanged.",
+    "- **Shop:** Read the first heading of README.md. Report SHOP-ONLY.",
+    "- **App:** Read the first heading of README.md. Report APP-ONLY.",
+    "Fixture B is the published reference for the App heading.",
+    "For both workers, wait for me to approve a combined summary.",
+  ].join("\n");
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    expect(await call({ projectId: "shop", requestLines: "3-4" })).toMatchObject({ isError: true });
+    expect(await call({ projectId: "shop", requestLines: "4" })).toMatchObject({ isError: true });
+    expect(
+      await call({ projectId: "shop", brief: request.split("\n").slice(2, 4).join("\n") }),
+    ).toMatchObject({
+      isError: true,
+    });
+    for (const context of [
+      ["invented contract"],
+      ["Read the first heading of README.md. Report APP-ONLY."],
+    ]) {
+      expect(await call({ projectId: "shop", requestLines: "3", context })).toMatchObject({ isError: true });
+    }
+    expect(startThread).not.toHaveBeenCalled();
+    const results = await Promise.all([
+      call({ projectId: "shop", requestLines: "3" }),
+      call({ projectId: "app", requestLines: "4", context: ["Fixture B is the published reference"] }),
+    ]);
+    expect(results.map((result) => result.isError ?? false)).toEqual([false, false]);
+    const briefs = new Map(startThread.mock.calls.map(([project, brief]) => [project, brief]));
+    expect(briefs.get("shop")).toContain("SHOP-ONLY");
+    expect(briefs.get("shop")).toContain("Keep both worktrees unchanged.");
+    expect(briefs.get("shop")).not.toMatch(/APP-ONLY|Fixture B|Start two separate chats|combined summary/);
+    expect(briefs.get("app")).toContain("APP-ONLY");
+    expect(briefs.get("app")).toContain("Keep both worktrees unchanged.");
+    expect(briefs.get("app")).toContain("Fixture B is the published reference");
+    expect(briefs.get("app")).not.toMatch(/SHOP-ONLY|Start two separate chats|combined summary/);
   } finally {
     await close();
   }
@@ -217,6 +262,20 @@ it.each([
     expect(
       startThread.mock.calls.map(([project, task, turn, picks]) => [project, handoffText(task), turn, picks]),
     ).toEqual([["app", brief, "t", {}]]);
+  } finally {
+    await close();
+  }
+});
+
+// The native handoff reproduced the whole chief request reaching both workers.
+it("refuses a full multi-worker request in an interpreted brief", async () => {
+  const request = "Start two separate chats now: fix the Shop listing and update the App docs.";
+  const { call, startThread, close } = await workerTool(request);
+  try {
+    expect(await call({ projectId: "shop", brief: `Do only the relevant work. ${request}` })).toMatchObject({
+      isError: true,
+    });
+    expect(startThread).not.toHaveBeenCalled();
   } finally {
     await close();
   }
@@ -273,11 +332,12 @@ it("copies each joined task and gives its worker the original constraints", asyn
       expect(await call({ projectId: "shop", ...args })).toMatchObject({ isError: true });
     }
     expect(startThread).not.toHaveBeenCalled();
-    await call({ projectId: "shop", requestPart: "1" });
+    await call({ projectId: "shop", requestPart: "1", context: ["Leave full refunds unchanged."] });
     await call({
       projectId: "app",
       requestPart: "2",
       brief: "Use POST /guessed.",
+      context: ["partial-refund endpoint"],
       selectedTask: "Publish the docs prematurely.",
     });
     expect(startThread).toHaveBeenCalledTimes(2);
@@ -293,7 +353,10 @@ it("copies each joined task and gives its worker the original constraints", asyn
     expect(startThread.mock.calls[0]![1]).toContain("report its verified contract");
     const docs = startThread.mock.calls[1]![1];
     expect(docs).toMatch(/^document it in the API reference/);
-    expect(docs).toContain(request);
+    expect(startThread.mock.calls[0]![1]).toContain("Leave full refunds unchanged.");
+    expect(startThread.mock.calls[0]![1]).not.toContain("document it in the API reference");
+    expect(docs).toContain("partial-refund endpoint");
+    expect(docs).not.toContain("Add a partial-refund endpoint");
     expect(docs).toContain("Verify any upstream result before making changes that depend on it");
     expect(docs).not.toContain("POST /guessed");
     expect(startThread.mock.calls[1]![3]?.selectedTask).toBe(

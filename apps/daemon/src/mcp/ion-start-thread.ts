@@ -6,6 +6,7 @@ import { acceptsOffer, tracesTo, WORKER_CHECK, WORKER_DEPENDENCY } from "../ions
 import { PER_TURN } from "../ions/turn.js";
 import type { Grants, IonScope } from "./grants.js";
 import { brainArgs } from "./ion-chats-tool.js";
+import { isReadOnlyContext, projectTasks, sharedContext } from "./ion-worker-context.js";
 import { guard, ok } from "./result.js";
 
 /** Skills and servers a thread starts with, by name (the user, 2026-11-21: "/" and "@" for ions too). */
@@ -60,7 +61,22 @@ const requestPart = z
     "For a single-line request with multiple tasks, select this worker's exact task by number, starting at 1.",
   );
 
-type Task = { brief?: string; requestLines?: string; requestPart?: string };
+const workerContext = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(400)
+      .regex(/^[^\r\n]+$/),
+  )
+  .max(4)
+  .optional()
+  .describe(
+    "With requestLines or requestPart, quote only facts, constraints or prerequisites this worker needs from the user's current message. Use short exact excerpts, never the full request, another worker's assignment, or coordination instructions. Explicit shared constraints are copied automatically.",
+  );
+
+type Task = { brief?: string; requestLines?: string; requestPart?: string; context?: string[] };
 
 const MULTIPLE_CHATS =
   /^(?:please[ ,]+)?(?:(?:start|open|create) )?(?:(two|three|four|five|[2-9]) (?:separate )?|multiple |separate )chats\b/im;
@@ -109,8 +125,6 @@ const LOCAL_SUMMARY =
 const SUMMARY_WORK =
   /\b(?:into|(?:and|then|also|to) (?:edit|publish|post|save|send|update|write)|by (?:editing|publishing|posting|saving|sending|updating|writing))\b/i;
 const EXPLAIN_ONLY = /^(?:just|only) (?:explain|answer)(?:[,.!]\s*|$)/i;
-const READ_ONLY_CONTEXT = /^(?:keep (?:it|this) )?read[- ]only[.!]?$/i;
-const NO_CHANGES = /^(?:do not|don['’]t) (?:change|edit|modify) (?:anything|any files)[.!]?$/i;
 const WORKER_CHAT =
   /\b(?:in|using|with) (?:a|another|the) (?:(?:separate|new) )?(?:worker chat|worker|chat)\b/i;
 
@@ -156,6 +170,14 @@ function needsBrief(request: string, projects: string[]): boolean {
   return namedProjects(clean, projects) > 1;
 }
 
+function copiesMultiTaskRequest(scope: IonScope, brief: string): boolean {
+  const request = scope.request?.trim();
+  if (!request || !brief.includes(request)) return false;
+  return (
+    MULTIPLE_CHATS.test(request) || hasJoinedTasks(request) || namedProjects(request, scope.projects) > 1
+  );
+}
+
 function directWorkerText(task: string, projects: string[]): string {
   const clean = task.trim();
   if (!clean || task.length + WORKER_CHECK.length > MAX_BRIEF)
@@ -172,18 +194,36 @@ function directWorkerText(task: string, projects: string[]): string {
 function workerText(scope: IonScope, a: Task): string {
   const { request } = scope;
   const joined = !!request && mayNeedSplit(request, scope.projects);
-  if (a.brief && !a.requestLines && (!request || joined || needsBrief(request, scope.projects)))
+  if (a.brief && !a.requestLines && (!request || joined || needsBrief(request, scope.projects))) {
+    if (request && copiesMultiTaskRequest(scope, a.brief))
+      throw new UserError("Pass only this worker's task and the context it needs.");
     return joined ? `${a.brief}${WORKER_DEPENDENCY}` : a.brief;
+  }
   if (!request || (!a.requestLines && !a.brief))
     throw new UserError("Select requestLines for direct work or pass a brief for work that needs context");
   return directWorkerText(request, scope.projects);
 }
 
-const PART_CONTEXT =
-  "\n\nOnly perform the assigned task above. Check that your assigned change works and report the details the next worker needs, including what you verified and what is still uncertain. If another worker depends on an interface you change, report its verified contract. Use the full request below for context and limits.\n\n";
+const PART_CHECK =
+  "\n\nOnly perform the assigned task above. Check that your assigned change works and report the details the next worker needs, including what you verified and what is still uncertain. If another worker depends on an interface you change, report its verified contract.";
 
-function scopedAssignment(request: string, selectedTask: string): { brief: string; selectedTask: string } {
-  const brief = `${selectedTask}${PART_CONTEXT}${request}${WORKER_DEPENDENCY}`;
+function scopedAssignment(scope: IonScope, selectedTask: string, context: string[] = []) {
+  const request = scope.request ?? "";
+  const siblings = taskParts(request).concat(projectTasks(request, scope.projects).map(({ task }) => task));
+  for (const quote of context) {
+    if (
+      !request.includes(quote) ||
+      quote === request.trim() ||
+      MULTIPLE_CHATS.test(quote) ||
+      siblings.some((task) => task && !selectedTask.includes(task) && quote.includes(task))
+    )
+      throw new UserError("Quote only relevant context from the current request, without other assignments.");
+  }
+  const limits = [...new Set([...sharedContext(request), ...context])].filter(
+    (line) => !selectedTask.includes(line),
+  );
+  const supplied = limits.length ? `\n\nRelevant context from the user:\n${limits.join("\n")}` : "";
+  const brief = `${selectedTask}${PART_CHECK}${supplied}${WORKER_DEPENDENCY}`;
   if (brief.length > MAX_BRIEF) throw new UserError("Pass a scoped brief with the task and its limits");
   return { selectedTask, brief };
 }
@@ -193,10 +233,10 @@ function workerAssignment(scope: IonScope, a: Task): { brief: string; selectedTa
   if (request && a.requestLines && a.requestLines !== "all" && !a.requestPart) {
     const task = selectedLines(request, a.requestLines);
     const brief = directWorkerText(task, scope.projects);
-    return task === request ? { brief } : scopedAssignment(request, task);
+    return task === request ? { brief } : scopedAssignment(scope, task, a.context);
   }
   const parts = mayNeedSplit(request, scope.projects) ? taskParts(request) : [];
-  const overhead = request.length + PART_CONTEXT.length + WORKER_DEPENDENCY.length;
+  const overhead = PART_CHECK.length + WORKER_DEPENDENCY.length;
   if (parts.length < 2 || parts.some((part) => part.length + overhead > MAX_BRIEF)) {
     if (a.requestPart)
       throw new UserError("Use whole lines or a scoped brief when the tasks cannot be copied separately");
@@ -205,7 +245,7 @@ function workerAssignment(scope: IonScope, a: Task): { brief: string; selectedTa
   const selectedTask = a.requestPart && parts[Number(a.requestPart) - 1];
   if (!selectedTask || a.requestLines)
     throw new UserError("Pick this worker's task with requestPart, counting the tasks from 1");
-  return scopedAssignment(request, selectedTask);
+  return scopedAssignment(scope, selectedTask, a.context);
 }
 
 function overviewOnly(scope: IonScope, projectId: string): boolean {
@@ -237,17 +277,25 @@ function checkProjectQuestion(scope: IonScope, projectId: string, selectedTask?:
     .trim()
     .replace(EXPLAIN_ONLY, "")
     .replace(/^please\s+/i, "");
-  const question =
-    DIRECT_QUESTION.test(task.slice(0, end)) &&
-    (!context || READ_ONLY_CONTEXT.test(context) || NO_CHANGES.test(context));
+  const question = DIRECT_QUESTION.test(task.slice(0, end)) && (!context || isReadOnlyContext(context));
   const summary = LOCAL_SUMMARY.test(task) && !SUMMARY_WORK.test(task) && !hasJoinedTasks(task);
   if (scope.ionId === projectId && (question || summary) && !WORKER_CHAT.test(task))
     throw new UserError("List or read the project files and answer here. Start a worker only if asked.");
 }
 
+function checkProjectAssignment(
+  scope: IonScope,
+  projectId: string,
+  { brief, selectedTask }: ReturnType<typeof workerAssignment>,
+): void {
+  if (projectTasks(brief, scope.projects).some(({ project }) => project !== projectId.toLowerCase()))
+    throw new UserError("Pass only the task assigned to this project.");
+  checkProjectQuestion(scope, projectId, selectedTask);
+}
+
 const description = [
   "Start work in a project. A project ion can continue its worker with chatId on an explicit follow-up.",
-  "For a single direct task, use requestLines 'all' and omit brief. Use whole line ranges for tasks on separate lines and requestPart for tasks on one line. Use a brief when a task depends on earlier conversation.",
+  "For a single direct task, use requestLines 'all' and omit brief. For multiple tasks use whole line ranges or requestPart, with exact context excerpts only where needed. Use a scoped brief when work depends on earlier conversation or cannot be selected exactly.",
   "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Leave implementation details workers can resolve to them. Tell dependent workers to verify the actual result before acting and report the blocker if they cannot. Never use a guessed result, even as an assumption. If the user allows a dependent project to start now, start its worker for preparation and verification.",
   "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",
   "For a new chat, pass skills and mentions when needed. Pass harness, model or effort only when the user named them. Include the returned choice and reason in your reply.",
@@ -334,6 +382,7 @@ export function registerStartThread(server: McpServer, d: StartThreadTools): voi
         projectId: z.string().min(1),
         requestLines,
         requestPart,
+        context: workerContext,
         brief: workerBrief,
         chatId: z.string().min(1).max(200).optional(),
         skills: z.array(z.string().min(1).max(100)).max(10).optional(),
@@ -352,7 +401,7 @@ export function registerStartThread(server: McpServer, d: StartThreadTools): voi
       checkOverview(scope, projectId, d.need(projectId)?.profile);
       const assignment = workerAssignment(scope, a);
       const { brief, selectedTask } = assignment;
-      checkProjectQuestion(scope, projectId, selectedTask);
+      checkProjectAssignment(scope, projectId, assignment);
       // Reserve before starting so overlapping calls cannot start or confirm the same task twice.
       const keys = workerKeys(projectId, assignment, picks, scope.request);
       const release = reserveWorker(d, keys);

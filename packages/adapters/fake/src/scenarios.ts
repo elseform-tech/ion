@@ -95,8 +95,7 @@ function endOf(message: string): string | null {
 /** The projects a message names: "please check <a> and <b> for …", each the first word of its part. */
 function namedIn(message: string): string[] {
   return (message.split("please check ")[1] ?? "")
-    .replaceAll(" and ", ",")
-    .split(",")
+    .split(/ and |,/)
     .map((p) => p.trim().split(/\s+/)[0]!)
     .filter(Boolean);
 }
@@ -107,21 +106,28 @@ const BLOCK_END = /<\/ion-data id="\w+">\n\n/;
 /** Your own message: what follows any block ion put before it. */
 export const ownText = (text: string) => text.split(BLOCK_END).at(-1) ?? text;
 
+async function startNamedWorkers(s: Script, server: IonServer, message: string): Promise<number> {
+  let started = 0;
+  const projects = namedIn(message);
+  const singleTask = projects.length === 1 ? ownText(message) : undefined;
+  for (const projectId of projects) {
+    const brief = singleTask ?? `Check ${projectId}.`;
+    if (await ionTool(s, server, "start_thread", { projectId, brief })) started++;
+  }
+  return started;
+}
+
 /** An ion's turn on your message (see SCENARIOS.ion). */
 async function ionTurn(s: Script): Promise<"done" | "failed" | "interrupted"> {
   const server = ionServer(s);
   if (!server) return "failed";
   const message = s.text();
-  const listed = await ionTool(s, server, "projects", {});
-  const first = /^(\S+): /m.exec(listed)?.[1] ?? "nothing";
+  const first = /^(\S+): /m.exec(await ionTool(s, server, "projects", {}))?.[1] ?? "nothing";
   const edit = message.includes("try-edit") && !(await tryEdit(s)) ? "I couldn't edit notes.md. " : "";
   if (message.includes("take-your-time") && (await s.wait(30_000)) === "interrupted") return "interrupted";
-  let started = 0;
-  for (const projectId of namedIn(message))
-    if (await ionTool(s, server, "start_thread", { projectId, brief: ownText(message) })) started++;
+  const started = await startNamedWorkers(s, server, message);
   const asked = `Asked ${started} project${started === 1 ? "" : "s"}.`;
-  const added = await remindMe(s, server, message);
-  say(s, added ?? edit + (started ? asked : `This is ${first}.`));
+  say(s, (await remindMe(s, server, message)) ?? edit + (started ? asked : `This is ${first}.`));
   return "done";
 }
 
