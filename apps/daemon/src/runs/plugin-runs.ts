@@ -14,12 +14,12 @@ import type { Between } from "./retry.js";
 export type PluginRunState = { prompt?: string; tried?: true };
 
 /** A run as they see it: its chat, run and project, agent, access, folder, and what you asked. */
-type Run = EventRun & { request: string; noIonTools?: true };
+type Run = EventRun & { request: string; prompt?: string; noIonTools?: true };
 
 /** UserPromptSubmit, once per run: a block's reason (the run ends there), else null and its context kept. */
 export async function promptHooks(ev: PluginEvents | undefined, l: Run, b: Between): Promise<string | null> {
   if (!ev || l.noIonTools) return null;
-  const said = await ev.prompt(l, l.request).catch(() => ({}));
+  const said = await ev.prompt(l, l.prompt ?? l.request).catch(() => ({}));
   if ("block" in said) return said.block;
   if ("context" in said && said.context) b.plugins = { ...b.plugins, prompt: said.context };
   return null;

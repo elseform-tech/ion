@@ -136,6 +136,29 @@ describe("plugins' hooks on a message, a session's start and a turn's end", () =
     expect(told.at(-1)).toContain("MARK-SS");
   });
 
+  // Scoped handoffs: plugin context must not echo the chief's request back to a worker.
+  it("passes the worker message to prompt hooks and keeps the original request for approval", async () => {
+    const { ev, asked } = events();
+    const runs = manager(ev);
+    const original = "Start one worker for the catalog and another for the refunds documentation.";
+    const task = "Check the catalog.";
+    const { chatId, runId } = await runs.ask(
+      { text: task, projectId: "repo", harness: "fake" },
+      { by: "ion", request: original },
+    );
+    await until(() => (asked.prompt.length ? asked.prompt : undefined));
+    expect(runs.requestOf(runId)).toBe(original);
+    await finished(runId);
+    await until(() => (runs.requestOf(runId) === null ? true : undefined));
+    const retry = "Continue the catalog check.";
+    const resumed = await runs.ask(
+      { text: retry, chatId, harness: "fake" },
+      { request: original, handoff: true },
+    );
+    await finished(resumed.runId);
+    expect(asked.prompt).toEqual([task, retry]);
+  });
+
   it("SessionStart runs once per new agent session, not per run or a retry that resumes; its context goes in once", async () => {
     const { ev, asked } = events({ session: "MARK-SS" });
     const runs = manager(ev);

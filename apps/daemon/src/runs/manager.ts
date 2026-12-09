@@ -174,6 +174,7 @@ export class RunManager {
     const l = {
       ...{ h, harness: h.adapter.id, args: a, chatId, runId, cwd: wt.path, history, projectId, access },
       ...{ request: args.text, ...long, ...(handoff ? { handoff } : {}) },
+      ...(ionThread ? { prompt: args.text } : {}),
     };
     // The judge is told what you picked, in ion's words.
     const picked = shownPicks(picks).skills;
