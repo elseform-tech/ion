@@ -287,7 +287,7 @@ describe("an ion's turn", () => {
     // No skills or mentions were named (the user, 2026-11-21: start_thread takes them).
     expect(startThread).toHaveBeenCalledWith(
       "storefront",
-      text,
+      "Check storefront.",
       { ionId: "chief", request: text, turnId: expect.stringMatching(/^turn_/) },
       undefined,
     );

@@ -89,6 +89,8 @@ export type Launch = {
   access: "auto" | "full";
   /** What you asked in this run, as you wrote it (the judge sees this, never the replayed history). */
   request: string;
+  /** The scoped worker message for prompt hooks when ion starts the chat. */
+  prompt?: string;
   /** This run's skills plugin (ion's data folder), when its agent takes skills from ion and some are on. */
   pluginDir?: string;
   /** The skills you picked with "/" (the judge is told, in ion's words). */
