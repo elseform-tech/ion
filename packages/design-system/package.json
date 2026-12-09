@@ -17,7 +17,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "lucide-react": "^1.83.0"
+    "lucide-react": "^1.89.0"
   },
   "peerDependencies": {
     "react": "^19.3.1"
