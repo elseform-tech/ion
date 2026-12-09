@@ -31,8 +31,8 @@ describe("backoffDelay", () => {
 
   // User, 2026-12-09: the ordinary backoff cap retried before the provider's recovery window.
   it("honors a retry-after beyond the ordinary backoff cap and ignores invalid values", () => {
-    expect(backoffDelay(1, () => 0, 3600)).toBe(3600);
-    expect(backoffDelay(1, () => 0.5, 3600)).toBeCloseTo(3960);
+    expect(backoffDelay(1, () => 0, 125)).toBe(125);
+    expect(backoffDelay(1, () => 0.5, 125)).toBeCloseTo(137.5);
     expect(backoffDelay(1, () => 0.5, -5)).toBe(0);
     expect(backoffDelay(1, () => 0.5, Number.POSITIVE_INFINITY)).toBe(2);
     expect(backoffDelay(1, () => 0.5, Number.NaN)).toBe(2);
@@ -64,10 +64,10 @@ describe("retryPlan", () => {
     expect(MAX_TRIES).toBe(4);
   });
 
-  // Node's timers fire immediately on overflow, so this retry must stop instead.
-  it("does not schedule a retry when the provider wait exceeds the timer range", () => {
+  // PR #132 review: a worker slot stays occupied while an attempt is waiting to retry.
+  it("stops without retrying when the provider asks for more than 15 minutes", () => {
     const state = { tries: 1, effortRetried: false, effort: null };
-    expect(retryPlan(state, { ...transient, retryAfterS: 3_000_000 }, () => 0.5)).toBeNull();
+    expect(retryPlan(state, { ...transient, retryAfterS: 901 }, () => 0.5)).toBeNull();
   });
 
   it("retries a real failure once, one effort level higher", () => {

@@ -16,8 +16,8 @@ export type Retry = { attempt: number; delayS: number; reason: string; effort: E
 
 /** At most 4 tries in all for transient failures. */
 export const MAX_TRIES = 4;
-/** Node timers run immediately if the delay exceeds a signed 32-bit millisecond value. */
-const MAX_TIMER_S = 2_147_483;
+/** A retry holds a worker slot, so stop rather than hold it beyond a full stall window. */
+const MAX_RETRY_WAIT_S = 15 * 60;
 const LEVELS: Effort[] = ["low", "medium", "high", "max"];
 /** Failures more effort can't fix: the account, the limit, or the model itself. */
 const NOT_EFFORT = new Set([
@@ -43,7 +43,7 @@ const NOT_EFFORT = new Set([
 export function backoffDelay(attempt: number, random: () => number, retryAfterS?: number): number {
   if (retryAfterS !== undefined && Number.isFinite(retryAfterS)) {
     const wait = Math.max(0, retryAfterS);
-    const cap = wait <= 120 ? 120 : Math.max(wait, MAX_TIMER_S);
+    const cap = wait <= 120 ? 120 : Math.max(wait, MAX_RETRY_WAIT_S);
     return withJitterAbove(wait, random, cap);
   }
   return jitterDelay(attempt, { baseMs: 2, capMs: 120, random });
@@ -65,7 +65,7 @@ export function retryPlan(s: RetryState, err: RunError | null, random: () => num
   if (err.retryable) {
     if (s.tries >= MAX_TRIES) return null;
     const delayS = backoffDelay(s.tries, random, err.retryAfterS);
-    if (delayS > MAX_TIMER_S) return null;
+    if (delayS > MAX_RETRY_WAIT_S) return null;
     return {
       attempt: s.tries,
       delayS,

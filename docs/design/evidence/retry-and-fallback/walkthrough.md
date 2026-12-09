@@ -32,6 +32,20 @@ Regression tests also cover withholding the earlier plan if the sharing scope ch
 
 The isolated app and daemon were closed after capture.
 
+## Review follow-up
+
+Reused the native app with the revised daemon and an isolated profile. In chief, sent a made-up
+reference phrase while the synthetic project was shared. Disabled sharing in the test config,
+ran a fresh turn, then sent a distinct phrase under the narrower scope. After the simulated
+primary failure, live Codex returned `Lilac-heron-823` and reported the old phrase unavailable.
+The event log recorded the scope change before the new session and showed the switch to Codex.
+
+Regression tests cover the cutoff after a later session is saved, including older conversations whose
+scope records predate the summary window, and keep the worker watchdog
+from interrupting a scheduled retry. In-run retries stop when the minimum exceeds 15 minutes
+because sleeping attempts occupy worker slots. Claude SDK quota resets continue to go through
+the quota path, and the long transient retry evidence uses an injected Retry-After.
+
 ## Checks
 
 `pnpm check` and `pnpm build` passed. The retry policy suite passed 11 tests and the Ion turn suite passed 57.
@@ -40,6 +54,7 @@ The isolated app and daemon were closed after capture.
 
 - Grok Build passed the failed-worker follow-up on its single confirming run. It recorded zero writes and zero tools outside Ion.
 - OpenCode Go returned a usage-limit error in all three attempts. OpenCode's default free model passed the continuity case three times, with zero writes and zero tools outside Ion.
+- After review, OpenCode's default free model passed the continuity case three more times and Grok Build passed its one confirming continuity run. OpenCode Go again hit its usage limit.
 
 ## Evidence
 
@@ -47,6 +62,7 @@ The isolated app and daemon were closed after capture.
 - [Successful second attempt](retry-complete.jpg)
 - [Ion chief's reply after switching to live Codex](chief-fallback.jpg)
 - [Project Ion's reply after switching to live Codex](project-fallback.jpg)
+- [Chief's fallback reply after project sharing was removed](scope-fallback.jpg)
 
 ## Design Lab
 

@@ -234,6 +234,10 @@ export class Recoveries {
   private heard(e: IonEvent): void {
     if (e.chatId && (e.type === EV.chatArchived || yours(e))) this.cancel(e.chatId);
     if (!e.chatId || !e.runId) return;
+    if (e.type === EV.runRetrying) {
+      this.seen.delete(e.runId);
+      return;
+    }
     if (e.type === EV.runFinished) {
       this.seen.delete(e.runId);
       const status = String(dataOf(e).status);

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
 import { goOn, SessionSizes } from "./fresh.js";
+import { keepSession, resumeOf } from "./sessions.js";
 
 let db: Db;
 let store: EventStore;
@@ -99,6 +100,35 @@ describe("ion's summary for a fresh turn", () => {
     expect(text).toContain("storefront: 1 waiting");
     expect(text).toContain('an agent asked "Postgres?"; the user chose "SQLite"');
     expect(text.indexOf("Questions waiting")).toBeLessThan(text.indexOf("The last messages"));
+  });
+
+  // PR #132 review: a later provider switch could resurrect conversation from before a sharing change.
+  it("only summarizes dialogue since the scope changed, even after another session is saved", () => {
+    const say = (text: string) => put({ chatId: "ion:chief", runId: null, type: EV.ionSaid, data: { text } });
+    const d = { db, store };
+    const scope = ["storefront"];
+    keepSession(d, "chief", { harness: "fake", nativeId: "old", projects: [...scope, "other"] });
+    say("A confidential storefront summary.");
+    expect(resumeOf(d, "chief", "fake", scope)).toBeUndefined();
+    say("A payments summary.");
+    keepSession(d, "chief", { harness: "fake", nativeId: "new", projects: scope });
+    const text = fresh("chief", "Continue");
+    expect(text).toContain("A payments summary.");
+    expect(text).not.toContain("A confidential storefront summary.");
+  });
+
+  // PR #132 follow-up: a legacy scope record can be older than every message read for the summary.
+  it("finds a legacy sharing change outside the dialogue window", () => {
+    const d = { db, store };
+    const scope = ["storefront"];
+    const say = (text: string) => put({ chatId: "ion:chief", runId: null, type: EV.ionSaid, data: { text } });
+    keepSession(d, "chief", { harness: "fake", nativeId: "old", projects: [...scope, "other"] });
+    for (let i = 0; i < 30; i++) say("Details from the old scope.");
+    keepSession(d, "chief", { harness: "fake", nativeId: "new", projects: scope });
+    say("Details from the current scope.");
+    const text = fresh("chief", "Continue");
+    expect(text).toContain("Details from the current scope.");
+    expect(text).not.toContain("Details from the old scope.");
   });
 
   // Plan 22 final review (Minor 1), 2026-11-28: with picks the turn's text is your message plus ion's lines about them,

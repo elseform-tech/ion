@@ -16,7 +16,15 @@ import type { Grants, IonScope } from "../mcp/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { type IonBrain, ionBrain, limitedUntil, nextBrain, noAgentLeft } from "./brain.js";
 import { goOn, SessionSizes } from "./fresh.js";
-import { clearOwnFolders, forgetSession, ownFolder, ownStart, resumeOf, startSession } from "./sessions.js";
+import {
+  clearOwnFolders,
+  forgetSession,
+  ownFolder,
+  ownStart,
+  recordedScope,
+  resumeOf,
+  startSession,
+} from "./sessions.js";
 import { errLine, NO_AGENT, noAgent, onReadyAgents, STOPPED, type Tried } from "./fallback.js";
 import { ionRules, ionVerdict } from "./gate.js";
 export { ionRules } from "./gate.js";
@@ -32,7 +40,6 @@ import { DREAM_ION } from "../memory/dream-rules.js";
 import { DREAM_SKIPPED, dreamVerdict } from "./dream.js";
 import type { DreamPass } from "../memory/dream-rules.js";
 import { CLOSE_MS, closeTurn, type Ended, NONE, note, type Said, settle } from "./turn-end.js";
-import { ionsView } from "../views/ions.js";
 import { ledgerEvent } from "../views/usage.js";
 import { agentGone } from "../runs/run-words.js";
 import { ledgerCostBefore, withSession } from "../runs/kept.js";
@@ -51,7 +58,7 @@ const KEPT: ReadonlySet<string> = new Set([EV.toolStarted, EV.toolFinished, EV.t
 type Thread = { chatId: string; projectId: string };
 
 type TurnRef = { ionId: string; turnId: string };
-type TurnContext = { routineProject?: string; request?: string | null; fallbackScope?: string };
+type TurnContext = { routineProject?: string; request?: string | null; fallbackScope?: string | null };
 
 /**
  * Starts a thread for an ion's turn: its chat, or why it couldn't. `turn.request` is your own message (what the
@@ -288,15 +295,11 @@ export class IonTurns {
     // Every try is one turn (security review, 2026-11-22): its id, and so its caps on memory and threads.
     const turnId = `turn_${randomUUID()}`;
     // A failed attempt can forget the session. Keep its known scope to check before replaying history.
-    const fallbackScope = ionsView.session(this.d.db, ionId)?.projects?.join("\n");
+    const fallbackScope = recordedScope(this.d, ionId) ?? null;
+    const turn = { ...o, cwd, turnId };
     const r = await onReadyAgents(brain, {
       once: (b) =>
-        this.once(
-          ionId,
-          text,
-          { ...o, cwd, turnId, fallbackScope: b === brain ? undefined : fallbackScope },
-          b,
-        ),
+        this.once(ionId, text, { ...turn, fallbackScope: b === brain ? undefined : fallbackScope }, b),
       next: (not) => nextBrain(this.d, ionId, not, brain.effort ? { effort: brain.effort } : {}),
       limitedUntil: (h) => limitedUntil(this.d.db, h),
       none: (otherwise) => noAgentLeft(this.d, otherwise),
@@ -419,7 +422,7 @@ export class IonTurns {
     // A session started with other memory (its instructions, its index) isn't resumed.
     const seen = sessionProjects(scope);
     // One whose history grew past its budget starts fresh, told ion's summary of what came before.
-    const last = resumeOf(this.d.db, t.ionId, brain.harness, seen);
+    const last = resumeOf(this.d, t.ionId, brain.harness, seen);
     const context = { sizes: this.sizes, d: this.d, fresh: !!adapter.leanFresh };
     const canReplay = t.fallbackScope === undefined || t.fallbackScope === seen.join("\n");
     const resume = t.fallbackScope === undefined ? last : null;

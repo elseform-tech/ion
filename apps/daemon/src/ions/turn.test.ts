@@ -619,7 +619,11 @@ describe("an ion's turn", () => {
     await t.turn("storefront", "hello again");
     expect(ionsView.session(db, "storefront")).toEqual(first);
     // Recorded once: a resumed session is the same one.
-    expect(onIon("storefront").filter((e: IonEvent) => e.type === EV.ionSession)).toHaveLength(1);
+    expect(
+      onIon("storefront").filter(
+        (e: IonEvent) => e.type === EV.ionSession && (e.data as { nativeId?: string }).nativeId,
+      ),
+    ).toHaveLength(1);
   });
 
   // Live plan delegation, 2026-12-03: switching from Grok to opencode dropped the plan the user had just discussed.
@@ -895,7 +899,11 @@ describe("an ion's turn", () => {
     const lastOfFirst = work.findLastIndex((e) => e.runId === firstTurn);
     const firstOfSecond = work.findIndex((e) => e.runId !== firstTurn);
     expect(lastOfFirst).toBeLessThan(firstOfSecond);
-    expect(onIon("storefront").filter((e: IonEvent) => e.type === EV.ionSession)).toHaveLength(1);
+    expect(
+      onIon("storefront").filter(
+        (e: IonEvent) => e.type === EV.ionSession && (e.data as { nativeId?: string }).nativeId,
+      ),
+    ).toHaveLength(1);
   }, 10_000);
 
   // Review Focus 4: nothing hangs on "Thinking". Plan 21 audit, 2026-11-23: the line was "I couldn't reach my agent;

@@ -10,19 +10,45 @@ import { ionsView } from "../views/ions.js";
 export type Kept = { harness: string; nativeId: string; projects: string[] };
 type Deps = { db: Db; store: EventStore };
 
+type SessionRecord = { projects?: string[] };
+
+function recordedSession(d: Deps, ionId: string): SessionRecord | undefined {
+  return d.store.read({ chatId: `ion:${ionId}`, types: [EV.ionSession], limit: 1, newest: true })[0]?.data as
+    | SessionRecord
+    | undefined;
+}
+
+export const recordedScope = (d: Deps, ionId: string) => recordedSession(d, ionId)?.projects?.join("\n");
+
+/** Record a scope before any provider sees its contents, even if the attempt never saves a session. */
+function keepScope(d: Deps, ionId: string, projects: string[]): void {
+  const prior = recordedSession(d, ionId);
+  if (prior?.projects?.join("\n") === projects.join("\n")) return;
+  const chatId = `ion:${ionId}`;
+  const hasHistory = !!prior || d.store.read({ chatId, types: [EV.ionSaid], limit: 1 }).length > 0;
+  d.store.append({
+    chatId,
+    runId: null,
+    origin: "daemon",
+    type: EV.ionSession,
+    data: { ionId, harness: null, nativeId: null, projects, ...(hasHistory ? { scopeChanged: true } : {}) },
+  });
+}
+
 /**
  * The native session to resume, or null when the same scope switched agents and needs a summary. No matching
  * scope returns undefined: a project kept from ion chief or removed is forgotten with the session that knew it.
  */
 export function resumeOf(
-  db: Db,
+  d: Deps,
   ionId: string,
   harness: string,
   projects: string[],
 ): string | null | undefined {
   // Each dream starts afresh, and keeps no session.
   if (ionId === DREAM_ION) return undefined;
-  const s = ionsView.session(db, ionId);
+  keepScope(d, ionId, projects);
+  const s = ionsView.session(d.db, ionId);
   const same = s?.projects?.join("\n") === projects.join("\n");
   if (!s || !same) return undefined;
   return s.harness === harness ? s.nativeId : null;
@@ -50,13 +76,14 @@ export async function startSession(
 
 /** Forgets the ion's session (when it has one), so its next turn starts a fresh one. */
 export function forgetSession(d: Deps, ionId: string): void {
-  if (!ionsView.session(d.db, ionId)) return;
+  const s = ionsView.session(d.db, ionId);
+  if (!s) return;
   d.store.append({
     chatId: `ion:${ionId}`,
     runId: null,
     origin: "daemon",
     type: EV.ionSession,
-    data: { ionId, harness: null, nativeId: null },
+    data: { ionId, harness: null, nativeId: null, ...(s.projects ? { projects: s.projects } : {}) },
   });
 }
 
