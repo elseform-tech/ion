@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as procs from "./procs.js";
 import { tempRun } from "./setup.js";
 
 const alive = (pid: number) => {
@@ -39,13 +40,18 @@ describe("a test run's temp folder", () => {
     return { real, base: real };
   };
 
-  it("doesn't fail on another run's folder made while it ran, and removes its own", () => {
+  // macOS CI on main, 2026-12-09: slow host process scans can push this filesystem test past its timeout.
+  it("keeps another run's folder and removes its own", () => {
+    using cleanup = vi.spyOn(procs, "killUnder").mockReturnValue([]);
     const o = env();
     const end = tempRun(o);
     const mine = process.env.TMPDIR;
-    mkdirSync(join(o.real, "ion-test-run-other"));
+    const other = join(o.real, "ion-test-run-other");
+    mkdirSync(other);
     end();
+    expect(cleanup).toHaveBeenCalledWith(mine);
     expect(existsSync(mine)).toBe(false);
+    expect(existsSync(other)).toBe(true);
     expect(process.env.TMPDIR).not.toBe(mine);
   });
 
