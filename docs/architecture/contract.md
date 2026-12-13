@@ -109,6 +109,20 @@ words normalised, `name`, `text`, `when`, `dates`: the days you asked) and `stal
 that kind for that project). ion chief's suggestions live on `ion:chief`; the commands are `suggestions.list` and
 `suggestion.answer`. A confirmed action that fails records `keep: false` and `failed: true`.
 
+A project ion reviews a finished worker chat against the worker's brief, recorded tool results and available worktree changes. A
+`projectReport` card links the report to its `projectId` and worker `chatId`. In chief's chat, `answerId` also
+links the report to the delegation that started the work. Once each worker on that delegation has a report, a read-only
+chief turn compares their findings and records a `chiefReview` card with the same `answerId`. Results from projects
+that are no longer shared are kept out of a new chief review. Chief's active delegation progress is keyed by
+`answerId` in `ions.list`. The app counts visible reports for that delegation. A queued review becomes reviewing
+when its turn starts and records `ion.reviewStarted`. Chief’s opening message acknowledges the chats it started.
+Project reports and the combined review retain their full text. The desktop can fold the details of a long review
+below its opening paragraph, and the worker panel opens with the delivered brief visible.
+
+`ion.verify` accepts a user's question from one project for another project shared with chief. The upstream ion
+answers in its own read-only turn. Its answer is posted with a `verification` card in the source and chief chats.
+A verification question is separate from the automatic review of a delegation.
+
 A `need.raised` with `kind: "ask"` is an agent's question with `choices`; its `need.resolved` has
 `decision: "answered"`, the `choice` and its `scope`. Old allow/deny needs still read.
 

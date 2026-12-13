@@ -1,28 +1,123 @@
-import { EV, type IonCard } from "@ion/schema";
-import type { EventStore } from "../store/index.js";
+import { existsSync } from "node:fs";
+import { loadUserConfig } from "@ion/config";
+import { EV, type IonCard, type IonEvent } from "@ion/schema";
+import type { Db, EventStore } from "../store/index.js";
+import { chatsView } from "../views/chats.js";
+import { chatDiff } from "../workspace/diff.js";
 
-/** The agent's last whole reply and each file its chat changed. */
-export function workerReportEvidence(
-  store: EventStore,
-  chatId: string,
-): { reply: string; changed: string[] } {
+type ToolEnd = { toolId: string; ok: boolean; exitCode?: number; background?: true; summary?: string | null };
+type ToolStart = { toolId: string; kind: string; summary: string };
+type ToolOutput = { toolId: string; text: string };
+
+function toolOutcome(finish: ToolEnd): string {
+  if (finish.background) return "still running";
+  if (finish.exitCode !== undefined) return `exit ${finish.exitCode}`;
+  return finish.ok ? "tool completed" : "tool failed";
+}
+
+function recordedChecks(events: IonEvent[]): string {
+  const starts = new Map<string, ToolStart>();
+  const output = new Map<string, string>();
+  const checks: string[] = [];
+  for (const event of events) {
+    if (event.type === EV.toolStarted) {
+      const start = event.data as ToolStart;
+      starts.set(start.toolId, start);
+    }
+    if (event.type === EV.toolOutput) {
+      const part = event.data as ToolOutput;
+      output.set(part.toolId, ((output.get(part.toolId) ?? "") + part.text).slice(-600));
+    }
+    if (event.type !== EV.toolFinished) continue;
+    const finish = event.data as ToolEnd;
+    const start = starts.get(finish.toolId);
+    if (!start || !["command", "read", "search"].includes(start.kind)) continue;
+    const summary = (finish.summary ?? start.summary).slice(0, 240);
+    const result = output.get(finish.toolId);
+    checks.push([`${summary} (${toolOutcome(finish)})`, result].filter(Boolean).join("\n"));
+  }
+  return checks.slice(-6).join("\n\n");
+}
+
+/** Worker claims and independent records from the specific run under review. */
+export function workerReportEvidence(store: EventStore, chatId: string, runId: string | null) {
   const events = store.read({ chatId });
-  const reply = events.findLast((e) => e.type === EV.messageCompleted && e.origin === "adapter");
-  const paths = events
-    .filter((e) => e.type === EV.fileChanged)
-    .map((e) => String((e.data as { path?: unknown }).path ?? ""));
+  const run = runId === null ? [] : events.filter((event) => event.runId === runId);
+  const completed = run.findLast((event) => event.type === EV.messageCompleted && event.origin === "adapter");
+  const boundary = run.findLast((event) => event.type === EV.runFinished) ?? completed;
+  const brief = (boundary ? events.filter((event) => event.id < boundary.id) : []).findLast((event) => {
+    if (event.type !== EV.messageSent) return false;
+    const data = event.data as { handoff?: boolean; plugin?: unknown; answers?: string };
+    return !data.handoff && !data.plugin && !data.answers;
+  });
   return {
-    reply: String((reply?.data as { text?: unknown } | undefined)?.text ?? ""),
-    changed: [...new Set(paths)].filter(Boolean),
+    reply: (completed?.data as { text: string } | undefined)?.text ?? "",
+    brief: (brief?.data as { text: string } | undefined)?.text ?? "",
+    changed: [
+      ...new Set(
+        run
+          .filter((event) => event.type === EV.fileChanged)
+          .map((event) => (event.data as { path: string }).path),
+      ),
+    ],
+    checks: recordedChecks(run),
   };
 }
 
-/** A chief handoff is kept on the card, including after the daemon restarts. */
-export function chiefHasWorker(store: EventStore, chatId: string): boolean {
-  return store.read({ chatId: "ion:chief", types: [EV.ionSaid] }).some((e) => {
-    const card = (e.data as { card?: IonCard }).card;
-    return card?.kind === "threads" && card.threads.some((t) => t.chatId === chatId);
+/** Verify reported file changes against the worker's own Git worktree. Only paths and counts are sent to the model. */
+export async function workerDiffEvidence(
+  d: { db: Db; configFile: string },
+  projectId: string,
+  chatId: string,
+) {
+  const worktree = chatsView.worktree(d.db, chatId);
+  const project = loadUserConfig(d.configFile).config.projects.find(({ id }) => id === projectId);
+  if (!project || !worktree || !existsSync(worktree)) return "No Git worktree is available.";
+  const diff = await chatDiff(project.path, worktree).catch(() => null);
+  if (!diff || !existsSync(worktree)) return "The worker worktree diff could not be read.";
+  const files = diff.files.slice(0, 20).map(({ path, added, removed }) => `${path}: +${added}/-${removed}`);
+  const omitted = (diff.omitted ?? 0) + diff.files.length - files.length;
+  return (
+    [...files, ...(omitted ? [`${omitted} more files`] : [])].join("\n") || "No changes in the worktree diff."
+  );
+}
+
+type ChiefLine = { text: string; card?: IonCard; answers?: string };
+type Report = Extract<IonCard, { kind: "projectReport" }>;
+
+export function chiefDelegation(store: EventStore, chatId: string) {
+  return store.read({ chatId: "ion:chief", types: [EV.ionSaid] }).findLast((event) => {
+    const { card } = event.data as ChiefLine;
+    return card?.kind === "threads" && card.threads.some((thread) => thread.chatId === chatId);
   });
+}
+
+/** Read the persisted reports for one chief delegation, even if they arrived in different sessions. */
+export function chiefReviewEvidence(store: EventStore, answerId: string, shared: ReadonlySet<string>) {
+  const answer = store.get(answerId);
+  const delegation = answer?.data as ChiefLine | undefined;
+  if (delegation?.card?.kind !== "threads") return null;
+  const lines = store
+    .read({ chatId: "ion:chief", types: [EV.ionSaid] })
+    .map((event) => event.data as ChiefLine);
+  if (lines.some(({ card }) => card?.kind === "chiefReview" && card.answerId === answerId)) return null;
+
+  const reports = new Map<string, { card: Report; text: string }>();
+  for (const { card, text } of lines) {
+    if (card?.kind === "projectReport" && card.answerId === answerId)
+      reports.set(card.chatId, { card, text });
+  }
+  const sources = delegation.card.threads.flatMap(({ chatId, projectId }) => {
+    const report = reports.get(chatId);
+    if (!shared.has(projectId) || report?.card.projectId !== projectId) return [];
+    return [{ projectId, text: report.text }];
+  });
+  if (sources.length !== delegation.card.threads.length) return null;
+  const request = delegation.answers ? store.get(delegation.answers) : null;
+  return {
+    request: (request?.data as { text?: string } | undefined)?.text ?? delegation.text,
+    reports: sources,
+  };
 }
 
 /** A draft can finish without a visible reply, including when a briefing is discarded. */

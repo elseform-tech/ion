@@ -1,5 +1,3 @@
-import { goesOn } from "../runs/recover.js";
-import { chiefHasWorker, completeBriefing, workerReportEvidence } from "./report-evidence.js";
 import { waitingWhy } from "./answer.js";
 import type { ThreadPicks } from "../mcp/ion-start-thread.js";
 import { DEFAULT_PROJECT, loadUserConfig } from "@ion/config";
@@ -8,21 +6,12 @@ import { UserError } from "../api/errors.js";
 import { agentOrder, byPreference } from "../adapters/registry.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
-import { queueView } from "../views/queue.js";
+import { IonReports } from "./reports.js";
 import type { ChatsPick } from "./brain.js";
 import { Confirms } from "./confirms.js";
 import { pickLines, picksOf } from "./turn-picks.js";
 import { handoffText, tracesTo, userSources, workerRequestIssue } from "./trace.js";
 import { refusedPick, type RouteWorker, signedInPick, workerAgent, workerChoice } from "./project.js";
-import {
-  briefingPrompt,
-  capReport,
-  plainReport,
-  reportReply,
-  reportPrompt,
-  reportTitle,
-  scheduledReportPrompt,
-} from "./report-text.js";
 import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
 
 type Ask = (
@@ -37,9 +26,6 @@ type Ask = (
   },
   opts: { by: "ion"; request?: string; title?: string; routed?: string },
 ) => Promise<{ chatId: string; runId: string }>;
-
-/** A reply this short, after a run that went well and changed nothing, is said as it is (no report turn). */
-const PLAIN_MAX = 300;
 
 export type IonsDeps = {
   store: EventStore;
@@ -56,7 +42,7 @@ export type IonsDeps = {
   route?: RouteWorker;
 };
 
-type Thread = { chatId: string; projectId: string; reason?: string };
+export type Thread = { chatId: string; projectId: string; reason?: string };
 
 /**
  * The ions: ion chief, and one per project (never `default`). Each message to an ion is a turn of its own agent
@@ -64,17 +50,13 @@ type Thread = { chatId: string; projectId: string; reason?: string };
  * thread ends, its ion says what came of it. No ion edits code. Each ion's chat is its events on "ion:<ionId>".
  */
 /** Where an ion's line belongs: its turn (whose work goes above it), and your message it answers, if it's a reply. */
-type At = { turnId: string | undefined; answers?: string; notice?: boolean; questionTurn?: string };
+export type At = { turnId: string | undefined; answers?: string; notice?: boolean; questionTurn?: string };
 
 export class Ions {
-  /** Threads ion chief started while ion runs (its card is said only when its turn ends, maybe after the thread). */
-  private readonly fromChief = new Set<string>();
   /** ion chief's answer being made: what came of a thread it started is passed on after it, never before. */
   private chiefAnswering: Promise<void> = Promise.resolve();
   /** Threads each turn started (or is starting), for PER_TURN. */
   private readonly perTurn = new Map<string, number>();
-  /** Outcomes already reported ("<chat>:<run>"): each is reported once. */
-  private readonly reported = new Set<string>();
   /** ion is stopping: nothing more is said. */
   private stopped = false;
   /** Told when an ion's turn ends and it has said its line (its queue sends the next). */
@@ -86,7 +68,17 @@ export class Ions {
   /** One-click confirms in ions' threads (security scan, 2026-11-24). */
   readonly confirms: Confirms;
 
+  private readonly reports: IonReports;
+
   constructor(private readonly d: IonsDeps) {
+    this.reports = new IonReports(d, {
+      say: (ionId, text, card, at) => this.say(ionId, text, card, at),
+      heard: (ionId, text) => this.heard(ionId, text),
+      ended: (ionId) => this.ended(ionId),
+      stopped: () => this.stopped,
+      chiefAnswering: () => this.chiefAnswering,
+      projects: () => this.projects(),
+    });
     this.confirms = new Confirms({
       store: d.store,
       say: (ionId, text, card, questionTurn) =>
@@ -98,7 +90,7 @@ export class Ions {
     });
   }
 
-  private projects(): { id: string; harness?: string; shareWithIon?: boolean }[] {
+  private projects() {
     return loadUserConfig(this.d.configFile).config.projects.filter((p) => p.id !== DEFAULT_PROJECT);
   }
 
@@ -110,6 +102,10 @@ export class Ions {
   /** Whether the ion is thinking (a turn going, or waiting for one). */
   busy(ionId: string): boolean {
     return this.d.turns.busy?.(ionId) ?? false;
+  }
+
+  chiefReviewProgress() {
+    return this.reports.chiefReviewProgress();
   }
 
   /** Esc twice: stops the ion's turn (it says it stopped); whether one was going. */
@@ -187,7 +183,14 @@ export class Ions {
           ? await this.d.turns.turn(ionId, message, { request: text, routineProject: picks.routineProject })
           : await this.d.turns.turn(ionId, message);
       // It records the message it answers: ion's summary tells its replies from its other lines (Task 4 scan).
-      this.say(ionId, reply, threadsCard(threads), { turnId, answers: heardId, notice: !!ionLine });
+      const opening =
+        ionId === "chief" && threads.length && !ionLine ? delegationOpening(threads.length) : reply;
+      const answerId = this.say(ionId, opening, threadsCard(threads), {
+        turnId,
+        answers: heardId,
+        notice: !!ionLine,
+      });
+      if (ionId === "chief" && answerId && threads.length) this.reports.wait(answerId, threads);
       if (fallbackNotice) this.say(ionId, fallbackNotice, undefined, { turnId: undefined, notice: true });
     } catch (e) {
       this.say(ionId, e instanceof UserError ? e.message : NO_AGENT, undefined, {
@@ -255,7 +258,7 @@ export class Ions {
       return t;
     }
     if (chief) {
-      this.fromChief.add(t.chatId);
+      this.reports.started(t.chatId);
       this.say(projectId, `From ion: ${task}`, threadsCard([t]));
     }
     return { chatId: t.chatId, ...(t.reason ? { reason: t.reason } : {}) };
@@ -421,95 +424,30 @@ export class Ions {
     }
   }
 
-  /** When one of an ion's threads ends, its ion tells you what came of it, in its own words. */
   watch(): void {
-    this.d.store.onAppend((e) => {
-      if (e.type !== EV.runFinished || !e.chatId) return;
-      const chat = chatsView.list(this.d.db).find((c) => c.chatId === e.chatId);
-      if (chat?.by !== "ion" || !chat.projectId) return;
-      const status = (e.data as { status: string }).status;
-      // On its agent's limit (final review, 2026-11-23) or broken (Plan 26 Task 3g), it goes on: the run after reports.
-      if (goesOn(this.d, { chatId: e.chatId, runId: e.runId ?? "", status })) return;
-      // Once per outcome, and not while a follow-up waits for the chat (PR #36 final review, 2026-11-24: cost).
-      const outcome = `${e.chatId}:${e.runId ?? ""}`;
-      if (this.reported.has(outcome) || queueView.waiting(this.d.db, { chatId: e.chatId }).length) return;
-      this.reported.add(outcome);
-      // The report takes a turn; one that ends after ion stopped is dropped, never an error. It starts once every
-      // listener has heard the thread's end: a plain one said here came first to those after ion (Plan 24 live check,
-      // 2026-11-29: the app and the evals saw the report before the thread ended).
-      const projectId = chat.projectId;
-      queueMicrotask(() => void this.report(projectId, chat, status).catch(() => {}));
-    });
+    this.reports.watch();
   }
 
-  /** A thread no other agent could take on (Plan 26 Task 3g): its ion says how it ended. */
   reportEnd(chatId: string, status: string): void {
-    const chat = chatsView.list(this.d.db).find((c) => c.chatId === chatId);
-    if (chat?.projectId) void this.report(chat.projectId, chat, status).catch(() => {});
+    this.reports.reportEnd(chatId, status);
   }
 
-  /** A user-scheduled summary uses the same read-only turn as an ion's report on a finished chat. */
-  async scheduledReport(ionId: string, topic: string): Promise<{ why?: string }> {
-    const { text, turnId } = await this.draftReport(ionId, scheduledReportPrompt(topic));
-    const why = text ? undefined : "Couldn't write the scheduled report";
-    this.say(ionId, why ? `${why}: ${topic}` : text, undefined, { turnId, notice: !!why });
-    this.ended(ionId);
-    return why ? { why } : {};
+  scheduledReport(ionId: string, topic: string) {
+    return this.reports.scheduledReport(ionId, topic);
   }
 
-  async writeBriefing(facts: string): Promise<{ text: string; turnId?: string }> {
-    try {
-      const result = await this.draftReport("chief", briefingPrompt(facts));
-      return completeBriefing(this.stopped ? null : this.d.store, result);
-    } finally {
-      this.ended("chief");
-    }
+  writeBriefing(facts: string) {
+    return this.reports.writeBriefing(facts);
   }
 
-  private async draftReport(ionId: string, prompt: string) {
-    const r = await this.d.turns.turn(ionId, prompt, { noThreads: true }).catch(() => null);
-    return {
-      text: r?.reply.trim() && !r.ionLine ? capReport(reportReply(r)) : "",
-      turnId: r?.turnId,
-      unavailable: !r || r.ionLine === "no-agent" || r.ionLine === "late",
-    };
+  verify(request: Parameters<IonReports["verify"]>[0]) {
+    return this.reports.verify(request);
   }
+}
 
-  /**
-   * A turn of the project's ion says what came of the thread (it reads the thread with its tools); without its
-   * agent, the thread agent's own reply. You asked ion chief: it passes its project ion's words on, under the
-   * thread's line in its chat (repeated, not a turn of its own: the same words, no second session).
-   */
-  private async report(projectId: string, chat: { chatId: string; title: string }, status: string) {
-    const title = reportTitle(chat.title);
-    const { reply, changed } = workerReportEvidence(this.d.store, chat.chatId);
-    // Little to say (it went well, changed nothing, said it briefly): the agent's own words, with no model.
-    if (status === "done" && !changed.length && reply.trim().length <= PLAIN_MAX)
-      return this.reported_(projectId, chat.chatId, plainReport(title, status, reply), {
-        turnId: undefined,
-        notice: !reply.trim(),
-      });
-    // A report starts no threads: nothing in it is your request.
-    const r = await this.d.turns
-      .turn(projectId, reportPrompt(chat, { status, reply, changed }), { noThreads: true })
-      .catch(() => null);
-    // A report that was stopped (or found no agent, or ran too long) is the agent's own reply instead.
-    const failed = !r || !!r.ionLine;
-    const text = failed ? plainReport(title, status, reply) : capReport(reportReply(r));
-    await this.reported_(projectId, chat.chatId, text, {
-      turnId: r?.turnId,
-      notice: failed && (status !== "done" || !reply.trim()),
-    });
-  }
-
-  /** Says the report in its ion's chat, and in ion chief's when ion chief started the thread. */
-  private async reported_(projectId: string, chatId: string, text: string, at: At): Promise<void> {
-    this.say(projectId, text, undefined, at);
-    this.ended(projectId);
-    if (!this.fromChief.has(chatId) && !chiefHasWorker(this.d.store, chatId)) return;
-    await this.chiefAnswering;
-    this.say("chief", text, undefined, { turnId: undefined, notice: at.notice ?? false });
-  }
+function delegationOpening(count: number) {
+  const chats = count === 1 ? "one chat" : `${count} chats`;
+  return `I started ${chats}. I’ll review the project reports when they’re ready.`;
 }
 
 /** What you asked an ion to run this chat on (only what was given). */

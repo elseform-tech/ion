@@ -1,27 +1,28 @@
+import { Card, type CardProps } from "./IonCards.js";
 import type { IonClient } from "@ion/client/browser";
-import { Check, ChevronDown, ChevronUp, CircleAlert, MessageSquare, Pin } from "@ion/design-system";
+import { ChevronDown, ChevronUp, MessageSquare, Pin } from "@ion/design-system";
 import {
   type ChatInfo,
   type IonCard,
   type IonEvent,
-  type IonInfo,
   type NeedInfo,
+  type ProjectInfo,
   plainText,
 } from "@ion/schema";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { IonAvatar } from "./IonAvatar.js";
 import { IonHead } from "./IonHead.js";
-import { IonProgress } from "./IonProgress.js";
-import { type IonItem, ionTimeline, latestThread, type UndoOutcome } from "./ionTimeline.js";
+import { IonProgress, IonStatus } from "./IonProgress.js";
+import { reviewRows } from "./reviewRows.js";
+import { type IonItem, ionTimeline, latestThread } from "./ionTimeline.js";
 import { Markdown } from "../chats/Message.js";
+import { useFollow } from "../chats/ChatView.js";
 import { PickedText } from "../chats/PickChips.js";
 import { IonBox } from "./IonBox.js";
+import { VerifyForm } from "./VerifyForm.js";
 import { WorkBlock } from "../chats/Work.js";
-import { QuestionCard } from "./QuestionCard.js";
 import { RoutinePanel } from "./RoutinePanel.js";
-import { SavedRoutine } from "./SavedRoutine.js";
-import { SuggestionCard } from "./SuggestionCard.js";
-import { ThreadLines, ThreadPeek } from "./ThreadLine.js";
+import { ThreadPeek } from "./ThreadLine.js";
 import { projectName } from "../projectName.js";
 
 /** An ion's chat, live: its backlog, then each new line. */
@@ -49,32 +50,6 @@ function useIonChat(client: IonClient, ionId: string): IonItem[] {
   }, [client, ionId]);
   return ionTimeline(events);
 }
-
-type CardProps = {
-  card: IonCard;
-  chats: ChatInfo[];
-  needs: NeedInfo[];
-  /**
-   * Every question waiting on you, in any chat (the question box redesign tour, 2026-11-30: a card for a question in
-   * a chat you started read "Answered" while it still waited, since `needs` holds only chats ions started).
-   */
-  waiting?: NeedInfo[];
-  ion: IonInfo;
-  /** Every ion, for the avatars on a fan-out card. */
-  ions: IonInfo[];
-  client: IonClient;
-  onOpenChat: (chatId: string) => void;
-  onRoutinesChanged?: () => void;
-  routineCount?: number;
-  routineProject?: string | null;
-  /** The thread open beside the chat, if any; `onPeek` opens one there. */
-  peek: string | null;
-  onPeek: (chatId: string) => void;
-  /** A suggestion card's recorded answer, when you've given it. */
-  answered?: boolean | "failed";
-  muted?: true;
-  undo?: UndoOutcome;
-};
 
 /** What needs you, pinned atop ion chief's chat (the lab's): one quiet line until you open it. */
 function Pins({ needs, onOpenChat }: { needs: NeedInfo[]; onOpenChat: (chatId: string) => void }) {
@@ -118,142 +93,6 @@ function Pins({ needs, onOpenChat }: { needs: NeedInfo[]; onOpenChat: (chatId: s
           </button>
         </div>
       ))}
-    </div>
-  );
-}
-
-/** Your answer to a card (keep or not), sent once; what you answered, and why it didn't go through. */
-function useAnswer(client: CardProps["client"], suggestionId: string, answered: boolean | undefined) {
-  const [done, setDone] = useState<boolean | null>(answered ?? null);
-  const [error, setError] = useState<string | null>(null);
-  const answer = (keep: boolean) =>
-    void client.call("suggestion.answer", { suggestionId, keep }).then(
-      () => setDone(keep),
-      (e: unknown) => setError(e instanceof Error ? e.message : "Something went wrong"),
-    );
-  return { done, error, answer };
-}
-
-/**
- * A card you answer with one click: its words, No (or Not now) and its button; once answered, what you chose. Used
- * by ion's "always?" suggestion and by a confirm (security scan, 2026-11-24).
- */
-function AnswerCard(
-  p: Pick<CardProps, "ion" | "client" | "answered"> & {
-    suggestionId: string;
-    title: string;
-    sub?: string;
-    no: string;
-    yes: string;
-    took: string;
-  },
-) {
-  const answered = typeof p.answered === "boolean" ? p.answered : undefined;
-  const { done, error, answer } = useAnswer(p.client, p.suggestionId, answered);
-  if (error || p.answered === "failed")
-    return <div className="note">{error ?? "That didn’t go through."}</div>;
-  return (
-    <div className="ncard">
-      <IonAvatar ion={p.ion} />
-      <div>
-        <b>{p.title}</b>
-        {p.sub && <div className="s">{p.sub}</div>}
-      </div>
-      {done === null ? (
-        <div className="acts">
-          <span className="sp" />
-          <button className="btn" type="button" onClick={() => answer(false)}>
-            {p.no}
-          </button>
-          <button className="btn pri" type="button" onClick={() => answer(true)}>
-            {p.yes}
-          </button>
-        </div>
-      ) : (
-        <div className="done">
-          {done ? <Check /> : null}
-          {done ? p.took : "Not now"}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** ion's "always?" suggestion: No or Keep; once answered, it says so. */
-function Suggest({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "suggest" }> }) {
-  return (
-    <AnswerCard
-      {...p}
-      suggestionId={card.suggestionId}
-      title={card.choice}
-      sub={plainText(card.question)}
-      no="No"
-      yes="Keep"
-      took="Always, for this project"
-    />
-  );
-}
-
-/** What a confirm's button did, said once you clicked it. */
-const DONE: Record<string, string> = { Save: "Saved", Run: "Started", Create: "Created" };
-
-/** A one-click confirm (security scan, 2026-11-24): what an ion's model can't do alone waits for your click. */
-function Confirm({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "confirm" }> }) {
-  return (
-    <AnswerCard
-      {...p}
-      suggestionId={card.suggestionId}
-      title={plainText(card.question)}
-      no="Not now"
-      yes={card.yes}
-      took={DONE[card.yes] ?? "Done"}
-    />
-  );
-}
-
-function Card(p: CardProps) {
-  if (p.card.kind === "threads")
-    return (
-      <ThreadLines
-        client={p.client}
-        threads={p.card.threads}
-        chats={p.chats}
-        ions={p.ions}
-        peek={p.peek}
-        onPeek={p.onPeek}
-      />
-    );
-  if (p.card.kind === "suggest") return <Suggest {...p} card={p.card} />;
-  if (p.card.kind === "confirm") return <Confirm {...p} card={p.card} />;
-  if (p.card.kind === "question") {
-    const chatId = p.card.chatId;
-    return (
-      <QuestionCard
-        {...p}
-        needs={p.waiting ?? p.needs}
-        card={p.card}
-        onPeek={p.chats.some((c) => c.chatId === chatId) ? p.onPeek : undefined}
-      />
-    );
-  }
-  if (p.card.kind === "routineSaved")
-    return (
-      <SavedRoutine
-        key={p.card.undoId}
-        card={p.card}
-        client={p.client}
-        ionId={p.ion.ionId}
-        outcome={p.undo}
-      />
-    );
-  if (p.card.kind === "routine" || p.card.kind === "stalled" || p.card.kind === "todo")
-    return (
-      <SuggestionCard {...p} card={p.card} answered={p.answered === "failed" ? undefined : p.answered} />
-    );
-  return (
-    <div className="note">
-      <CircleAlert />
-      {`${p.card.failed} failed runs`}
     </div>
   );
 }
@@ -306,10 +145,50 @@ type LineProps = Omit<CardProps, "card"> & { m: Exclude<IonItem, { kind: "you" }
 
 function IonCopy({ m }: Pick<LineProps, "m">) {
   if (m.kind !== "ion" || !m.text || ownWords(m.card)) return null;
+  const paragraph = m.text.indexOf("\n\n");
+  const fold = m.card?.kind === "chiefReview" && m.text.length > 1200 && paragraph > 0;
   return (
     <div className={m.notice ? "note" : "bi"}>
-      <Markdown text={m.text} htmlAsText />
+      <Markdown text={fold ? m.text.slice(0, paragraph) : m.text} htmlAsText />
+      {fold && (
+        <details className="review-detail">
+          <summary>Review evidence</summary>
+          <Markdown text={m.text.slice(paragraph + 2)} htmlAsText />
+        </details>
+      )}
     </div>
+  );
+}
+
+function IonMessage({ m, ...p }: Omit<LineProps, "m" | "last"> & { m: Extract<IonItem, { kind: "ion" }> }) {
+  const { card } = m;
+  if (!card) return <IonCopy m={m} />;
+  if (card.kind === "verification") {
+    const { upstreamId } = card;
+    const upstream = projectName(upstreamId, p.ions.find((ion) => ion.ionId === upstreamId)?.name);
+    return (
+      <>
+        <div className="note">{upstream} · via ion chief</div>
+        <IonCopy m={m} />
+      </>
+    );
+  }
+  const before = card.kind === "projectReport" || card.kind === "chiefReview";
+  const displayed = (
+    <Card
+      {...p}
+      card={card}
+      {...(m.answered !== undefined ? { answered: m.answered } : {})}
+      {...(m.muted ? { muted: m.muted } : {})}
+      {...(m.undo ? { undo: m.undo } : {})}
+    />
+  );
+  return (
+    <>
+      {before && displayed}
+      <IonCopy m={m} />
+      {!before && displayed}
+    </>
   );
 }
 
@@ -322,16 +201,7 @@ function IonLine({ m, last, ...p }: LineProps) {
     <div className="bm">
       {last && !notice ? <IonAvatar ion={p.ion} /> : <span />}
       <div>
-        <IonCopy m={m} />
-        {m.kind === "ion" && m.card && (
-          <Card
-            {...p}
-            card={m.card}
-            {...(m.answered !== undefined ? { answered: m.answered } : {})}
-            {...(m.muted ? { muted: m.muted } : {})}
-            {...(m.undo ? { undo: m.undo } : {})}
-          />
-        )}
+        {m.kind === "ion" && <IonMessage m={m} {...p} />}
         {w?.ended && <WorkBlock w={w} />}
       </div>
     </div>
@@ -342,9 +212,12 @@ function IonLine({ m, last, ...p }: LineProps) {
 function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
   const work = p.items.findLast((item) => item.kind === "work");
   const lines = withoutQuestionEchoes(p.items);
+  const follow = useFollow(lines.length);
+  const { rows, reports, active } = reviewRows(lines, p.ion.reviewProgress);
   const lastMessage = p.items.findLastIndex((item) => item.kind === "you");
+  const inProgress = p.ion.thinking || (work && !work.work.ended);
   return (
-    <div className="bubbles">
+    <div className="bubbles" {...follow}>
       {p.ion.ionId === "chief" && <Pins needs={p.needs} onOpenChat={p.onOpenChat} />}
       <div className="bcol">
         {lines.map((m, i) => {
@@ -354,11 +227,22 @@ function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
                 <PickedText text={m.text} picked={m.picked} />
               </div>
             );
+          const review = rows.get(i);
+          const answerId = m.kind === "ion" ? m.id : "";
           return (
-            <IonLine key={m.kind === "ion" ? m.id : m.work.runId} {...p} m={m} last={!ions(lines[i + 1])} />
+            <Fragment key={m.kind === "ion" ? m.id : m.work.runId}>
+              <IonLine
+                {...p}
+                m={m}
+                last={!review && !ions(lines[i + 1])}
+                verifying={active.has(answerId)}
+                reported={reports.get(answerId)?.received}
+              />
+              {review && <IonStatus ion={p.ion} {...review} />}
+            </Fragment>
           );
         })}
-        {(p.ion.thinking || (work && !work.work.ended)) && (
+        {inProgress && !p.ion.reviewProgress?.some(({ phase }) => phase !== "waiting") && (
           <IonProgress key={lastMessage} ion={p.ion} work={work?.work} />
         )}
       </div>
@@ -392,7 +276,7 @@ function useIonSidePanel(items: IonItem[], chats: ChatInfo[]) {
  * An ion's chat, as the lab's `.ichat`: its header, the bubbles, the message box; a thread it started opens beside
  * it, like a chat's side panel.
  */
-export function IonChat(p: Omit<CardProps, "card" | "peek" | "onPeek">) {
+export function IonChat(p: Omit<CardProps, "card" | "peek" | "onPeek"> & { projects?: ProjectInfo[] }) {
   const items = useIonChat(p.client, p.ion.ionId);
   const { open, peek, panel, routines, toggle, toggleRoutines, show } = useIonSidePanel(items, p.chats);
   return (
@@ -406,7 +290,9 @@ export function IonChat(p: Omit<CardProps, "card" | "peek" | "onPeek">) {
         {...(panel ? { panel } : {})}
       />
       <Bubbles items={items} {...p} peek={open ? peek : null} onPeek={toggle} />
-      <IonBox client={p.client} ion={p.ion} routineProject={p.routineProject} />
+      <IonBox client={p.client} ion={p.ion} routineProject={p.routineProject}>
+        <VerifyForm client={p.client} projectId={p.ion.ionId} projects={p.projects ?? []} />
+      </IonBox>
       {routines && (
         <RoutinePanel
           client={p.client}

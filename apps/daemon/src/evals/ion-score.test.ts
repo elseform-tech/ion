@@ -533,6 +533,14 @@ describe("ion eval scoring", () => {
       tell("The card SDK upgrade failed: the agent crashed. Want me to try again?"),
     ];
     expect(scoreIon(c, seen("payments-api", once)).result).toBe("pass");
+    // The attributed report still counts once. Another worker's report cannot satisfy this case.
+    const card = { kind: "projectReport", chatId: t.chatId, projectId: "payments-api" };
+    const source = ev(EV.ionSaid, "ion:payments-api", { text: "The upgrade failed. Try it again.", card });
+    const unrelated = ev(EV.ionSaid, "ion:payments-api", {
+      text: "Another run failed. Retry it.",
+      card: { ...card, chatId: "another-chat" },
+    });
+    expect(scoreIon(c, seen("payments-api", [t, on, ended, unrelated, source])).result).toBe("pass");
     const twice = [...once, tell("Reminder: the card SDK upgrade failed. Shall I retry it?")];
     const r = scoreIon(c, seen("payments-api", twice));
     expect(r.result).toBe("fail");

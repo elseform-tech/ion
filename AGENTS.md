@@ -111,7 +111,7 @@ Old CLI words (`ion harnesses`, `ion needs`, `--harness`) keep working for one r
 - **Include the walkthrough evidence in the PR when you change the app or CLI.** The Walkthrough and Design Lab
   check reads a review copy under `docs/design/evidence/<change>/walkthrough.md` and the files it links. Update
   the Design Lab when the design changes, or explain in that entry why the current design still matches.
-  See [the walkthrough check](docs/design/walkthrough-ci.md) for the format.
+  See [the walkthrough check](docs/design/walkthrough-ci.md) for the format. The [Ion review walkthrough](docs/design/evidence/ion-review-and-verification/walkthrough.md) shows the project handoff and evidence flow.
 - **Check every UI element against the design lab** (`docs/design/ion-design-lab.html`) side by side, at the
   same size: icons, glyphs, groups, headers, menus, counts, spacing. Anything that differs is a bug unless the
   PR says why and the lab is updated to match. Look for what's inconsistent between screens (the same thing drawn

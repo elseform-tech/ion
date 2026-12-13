@@ -39,7 +39,7 @@ import { type IonGateCall as GateCall, IonServers } from "./servers.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { DREAM_SKIPPED, dreamVerdict } from "./dream.js";
 import type { DreamPass } from "../memory/dream-rules.js";
-import { CLOSE_MS, closeTurn, type Ended, NONE, note, type Said, settle } from "./turn-end.js";
+import { CLOSE_MS, closeTurn, type Ended, NONE, note, type Said, settle, triedTurn } from "./turn-end.js";
 import { ledgerEvent } from "../views/usage.js";
 import { agentGone } from "../runs/run-words.js";
 import { ledgerCostBefore, withSession } from "../runs/kept.js";
@@ -75,7 +75,13 @@ type StartIonThread = (
  * How a turn may act: `request`: your own words, what the judge reads for a thread it starts (by default the
  * turn's text); `noThreads`: a turn the daemon asked for (a report) starts none, and has no request of yours.
  */
-export type TurnOpts = { request?: string; noThreads?: true; dream?: DreamTurn; routineProject?: string };
+export type TurnOpts = {
+  request?: string;
+  noThreads?: true;
+  dream?: DreamTurn;
+  routineProject?: string;
+  onStart?: () => void;
+};
 
 /** One pass of ion's dream: which files it sees and changes, how many changes are left, and how long it has. */
 export type DreamTurn = { pass: DreamPass; max: number; ms: number };
@@ -258,6 +264,7 @@ export class IonTurns {
 
   private async run(ionId: string, text: string, o: TurnOpts): Promise<TurnResult> {
     if (this.stopping) return { ...NONE, threads: [] };
+    o.onStart?.();
     const request = o.noThreads ? null : (o.request ?? text);
     this.starting.set(ionId, request !== null);
     try {
@@ -340,7 +347,9 @@ export class IonTurns {
       const { end, projects } = await this.session(t, brain, h.adapter);
       const said = this.stopping ? NONE : settle(this.d, ionId, { harness: brain.harness, projects }, end);
       this.sizes.ended(ionId, end);
-      return this.tried(said, end, { harness: brain.harness, turnId, threads: live.threads });
+      const result = { ...said, turnId, threads: live.threads };
+      const attempt = { harness: brain.harness, error: end.error, stopped: this.stopping };
+      return triedTurn(result, attempt, () => this.did(turnId));
     } catch (e) {
       console.error(`ion's agent (${brain.harness}): ${errLine(e)}`);
       this.gone(brain.harness, e);
@@ -362,19 +371,6 @@ export class IonTurns {
   private gone(id: string, x: unknown): void {
     const e = (x as { type?: unknown } | null)?.type === EV.error ? (x as { data: unknown }).data : x;
     if (e && typeof e === "object" && agentGone(e)) this.d.recheck?.(id);
-  }
-
-  /** A try's result; `failed` when its agent said nothing (said once in ion's log, with why when it said). */
-  private tried(
-    said: Said,
-    end: Ended,
-    t: { harness: string; turnId: string; threads: Thread[] },
-  ): Tried<TurnResult> {
-    const r = { ...said, threads: t.threads, turnId: t.turnId };
-    if (said.ionLine !== "no-agent" || this.stopping) return r;
-    // Plan 19's checks, 2026-11-22: why the agent failed was said nowhere.
-    console.error(`ion's agent (${t.harness}): ${end.error ?? "it said nothing"}`);
-    return { ...r, failed: { why: end.error ?? null, did: this.did(t.turnId) } };
   }
 
   /** Whether this try wrote memory or started a thread: a try that did isn't tried again. */
