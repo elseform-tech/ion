@@ -47,7 +47,7 @@ function daemon(events: IonEvent[], items: QueuedInfo[] = []) {
     return { ok: true };
   });
   const subscribe = vi.fn(async (q: { chatId?: string; fromNow?: boolean }, fn: (e: IonEvent) => void) => {
-    if (q.chatId && !q.fromNow) {
+    if (q.chatId?.startsWith("ion:") && !q.fromNow) {
       push = (e) => act(() => fn(e));
       for (const e of events) fn(e);
     }
@@ -119,6 +119,116 @@ describe("an ion's message box", () => {
       cleanup();
       vi.useRealTimers();
     }
+  });
+
+  // The user, 2026-12-12: the review animation must follow the visible project reports.
+  it("counts visible reports, waits for the review to start and clears on the final reply", () => {
+    const threads = ["first", "second"].map((projectId) => ({ projectId, chatId: projectId }));
+    const answer = ev(EV.ionSaid, { text: "Checking both projects.", card: { kind: "threads", threads } });
+    const report = (projectId: string) =>
+      ev(EV.ionSaid, {
+        text: "Verified.",
+        card: { kind: "projectReport", projectId, chatId: projectId, answerId: answer.id },
+      });
+    const d = daemon([answer]);
+    const chief = { ...ion, ionId: "chief" };
+    const chat = (phase: "waiting" | "ready" | "reviewing") => (
+      <IonChat
+        client={d as unknown as IonClient}
+        ion={{ ...chief, reviewProgress: [{ answerId: answer.id, phase }] }}
+        ions={[chief]}
+        chats={threads.map((thread) => ({
+          ...thread,
+          title: thread.projectId,
+          branch: null,
+          archived: false,
+          lastRunStatus: "done",
+          lastActivityAt: null,
+          preview: null,
+          by: "ion",
+        }))}
+        needs={[]}
+        onOpenChat={() => {}}
+      />
+    );
+    const view = render(chat("waiting"));
+    const status = (name: string) => screen.getByRole("status", { name });
+    const scroll = status("Waiting for project reports · 0 of 2 reports received").closest<HTMLDivElement>(
+      ".bubbles",
+    )!;
+    Object.defineProperties(scroll, { clientHeight: { value: 320 }, scrollHeight: { value: 960 } });
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+    const delegation = within(screen.getByRole("group", { name: "Delegated projects" }));
+    expect(delegation.getAllByText("Verifying")).toHaveLength(2);
+    d.emit(report("first"));
+    expect(status("Waiting for project reports · 1 of 2 reports received")).toBeTruthy();
+    expect(scroll.scrollTop).toBe(960);
+    scroll.scrollTop = 90;
+    fireEvent.scroll(scroll);
+    expect(delegation.getByRole("button", { name: /first\s*Reported/ })).toBeTruthy();
+    expect(delegation.getByRole("button", { name: /second\s*Verifying/ })).toBeTruthy();
+    view.rerender(chat("ready"));
+    d.emit(report("second"));
+    expect(status("2 of 2 reports received").querySelector("i")).toBeNull();
+    expect(scroll.scrollTop).toBe(90);
+    view.rerender(chat("reviewing"));
+    expect(status("Reviewing project reports").querySelector("i")).toBeTruthy();
+    const detail =
+      "Payments replay ID is unverified. " + "The full release evidence stays available. ".repeat(40);
+    d.emit(
+      ev(EV.ionSaid, {
+        text: `Hold the launch.\n\n${detail}`,
+        card: { kind: "chiefReview", answerId: answer.id },
+      }),
+    );
+    expect(screen.getByText("Hold the launch.")).toBeTruthy();
+    const evidence = screen.getByText("Review evidence").closest("details");
+    expect(evidence?.open).toBe(false);
+    expect(evidence?.textContent).toContain(detail.trim());
+    expect(screen.queryByRole("status", { name: "Reviewing project reports" })).toBeNull();
+  });
+
+  // Three-project audit, 2026-12-12: the verification answer must be attributable in the downstream thread.
+  it("asks the selected shared project through chief and shows the upstream answer", async () => {
+    const d = daemon([]);
+    render(
+      <IonChat
+        client={d as unknown as IonClient}
+        ion={ion}
+        ions={[ion, { ...ion, ionId: "payments-api", name: "Payments" }]}
+        projects={[
+          { id: "storefront", path: "/p/storefront", starred: false },
+          { id: "payments-api", path: "/p/payments", starred: false, name: "Payments" },
+          { id: "private", path: "/p/private", starred: false, shareWithIon: false },
+        ]}
+        chats={[]}
+        needs={[]}
+        onOpenChat={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByText("Verify with another project"));
+    const upstream = screen.getByLabelText("Upstream project");
+    expect(within(upstream).queryByText("private")).toBeNull();
+    fireEvent.change(upstream, { target: { value: "payments-api" } });
+    fireEvent.change(screen.getByLabelText("Question"), {
+      target: { value: "Does replay preserve the event ID?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask through chief" }));
+    await waitFor(() =>
+      expect(d.call).toHaveBeenCalledWith("ion.verify", {
+        projectId: "storefront",
+        upstreamId: "payments-api",
+        question: "Does replay preserve the event ID?",
+      }),
+    );
+    d.emit(
+      ev(EV.ionSaid, {
+        text: "The fixture does not establish a stable ID.",
+        card: { kind: "verification", projectId: "storefront", upstreamId: "payments-api" },
+      }),
+    );
+    expect(screen.getByText("Payments · via ion chief")).toBeTruthy();
+    expect(screen.getByText("The fixture does not establish a stable ID.")).toBeTruthy();
   });
 
   // Scheduled briefings have no user message to refresh Ion's busy indicator.

@@ -1,6 +1,6 @@
 import type { AdapterEvent, Session } from "@ion/adapter-kit";
 import { EV } from "@ion/schema";
-import { cleanWhy, type IonLine, NO_AGENT, STOPPED, TOO_LONG } from "./fallback.js";
+import { cleanWhy, type IonLine, type Tried, NO_AGENT, STOPPED, TOO_LONG } from "./fallback.js";
 import { forgetSession, type Kept, keepSession, settleOwnFolder } from "./sessions.js";
 
 /**
@@ -102,4 +102,15 @@ export async function closeTurn(
   };
   settleOwnFolder(own, { closed, started, close });
   return closed === false;
+}
+
+/** A failed turn can be retried if it did not write memory or start a chat. */
+export function triedTurn<T extends Said>(
+  reply: T,
+  { harness, error, stopped }: { harness: string; error?: string; stopped: boolean },
+  did: () => boolean,
+): Tried<T> {
+  if (reply.ionLine !== "no-agent" || stopped) return reply;
+  console.error(`ion's agent (${harness}): ${error ?? "it said nothing"}`);
+  return { ...reply, failed: { why: error ?? null, did: did() } };
 }

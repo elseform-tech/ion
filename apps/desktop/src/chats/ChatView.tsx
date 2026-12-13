@@ -217,7 +217,7 @@ function subagentGroup(timeline: Timeline, start: number): SubagentRun[] {
 }
 
 /** Keeps the newest at the bottom in view, unless you've scrolled up to read. */
-function useFollow(count: number | null) {
+export function useFollow(count: number | null) {
   const ref = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   useLayoutEffect(() => {

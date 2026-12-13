@@ -1,0 +1,18 @@
+Live Codex GPT-6.2 Sol | 12 December 2026 | disposable project fixtures
+Selected event-store records. Elapsed time starts at the release request.
+Events retain their original order. Project names replace internal chat IDs.
+
+ Seconds  Event                      Where / detail
+   0.000  ion.heard                  chief received the release request
+  78.116  run.finished               Payments worker finished
+  96.664  ion.said                   Payments report posted by project ion
+ 114.536  run.finished               Storefront worker finished
+ 117.063  run.finished               Fulfillment worker finished
+ 129.665  ion.said                   Storefront report posted by project ion
+ 139.264  ion.said                   Fulfillment report posted by project ion
+ 159.428  ion.said                   chief posted the delegation
+ 159.432  ion.said                   Payments report shown in chief
+ 159.434  ion.said                   Storefront report shown in chief
+ 159.436  ion.said                   Fulfillment report shown in chief
+ 159.439  ion.reviewStarted          chief started the combined review
+ 181.193  ion.said                   chief posted the combined review

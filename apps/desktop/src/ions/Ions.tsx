@@ -21,8 +21,10 @@ const IONS_CHANGE = new Set<string>([
   EV.ionHeard,
   EV.ionSaid,
   EV.ionTurnEnded,
+  EV.ionReviewStarted,
   EV.chatCreated,
   EV.chatArchived,
+  EV.chatMemory,
   EV.runQueued,
   EV.runStarted,
   EV.runFinished,
@@ -254,7 +256,7 @@ export function Ions({
           chats={live.chats}
           needs={live.needs.filter((n) => live.chats.some((c) => c.chatId === n.chatId && c.by === "ion"))}
           waiting={live.needs}
-          ions={ions}
+          {...{ ions, projects: live.projects }}
           onOpenChat={onOpenChat}
           onRoutinesChanged={() => {
             readActivity();

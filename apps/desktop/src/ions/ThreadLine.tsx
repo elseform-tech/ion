@@ -37,6 +37,9 @@ type LineProps = {
   projectId: string;
   chat?: ChatInfo;
   ion?: IonInfo;
+  evidence?: boolean;
+  verifying?: boolean | undefined;
+  reported?: boolean | undefined;
   /** Its thread is open beside the chat. */
   on: boolean;
   onOpen: () => void;
@@ -47,7 +50,8 @@ type LineProps = {
  */
 export function ThreadLine(p: LineProps) {
   const t = useTimeline(p.client, p.chatId);
-  const s = threadStatus(t, p.chat);
+  const worker = threadStatus(t, p.chat);
+  const s = reportStatus(worker, p);
   // What such a task usually takes: asked on the first hover, and only while the thread is at work.
   const [hovered, setHovered] = useState(false);
   const atWork = s.state === "working" || s.state === "waiting";
@@ -65,14 +69,30 @@ export function ThreadLine(p: LineProps) {
     >
       {p.ion ? <IonAvatar ion={p.ion} state={s.state} /> : null}
       <span className="tl-label">
-        <b>{projectName(p.projectId)}</b>
-        <span className={`tt ${s.failed ? "failed" : s.state}`}>
-          {s.failed && <CircleAlert />}
-          {s.say}
-        </span>
+        <b>{projectName(p.projectId, p.evidence ? p.ion?.name : undefined)}</b>
+        {p.evidence ? <span className="tt">Worker evidence</span> : <ThreadStatus status={s} />}
       </span>
       <ChevronRight />
     </button>
+  );
+}
+
+function reportStatus(
+  worker: ReturnType<typeof threadStatus>,
+  p: LineProps,
+): ReturnType<typeof threadStatus> {
+  if (p.reported) return { state: "done", say: "Reported" };
+  if (p.verifying && (worker.state === "done" || worker.failed || worker.say === "Stopped"))
+    return { state: "working", say: "Verifying" };
+  return worker;
+}
+
+function ThreadStatus({ status }: { status: ReturnType<typeof threadStatus> }) {
+  return (
+    <span className={`tt ${status.failed ? "failed" : status.state}`}>
+      {status.failed && <CircleAlert />}
+      {status.say}
+    </span>
   );
 }
 
@@ -80,19 +100,29 @@ export function ThreadLine(p: LineProps) {
 export function ThreadLines(p: {
   client: IonClient;
   threads: { chatId: string; projectId: string }[];
+  evidence?: boolean;
+  verifying?: boolean | undefined;
+  reported?: ReadonlySet<string> | undefined;
   chats: ChatInfo[];
   ions: IonInfo[];
   peek: string | null;
   onPeek: (chatId: string) => void;
 }) {
   return (
-    <div className="tls" role="group" aria-label="Delegated projects">
+    <div
+      className="tls"
+      role="group"
+      aria-label={p.evidence ? "Project report source" : "Delegated projects"}
+    >
       {p.threads.map((t) => (
         <ThreadLine
           key={t.chatId}
           client={p.client}
           chatId={t.chatId}
           projectId={t.projectId}
+          evidence={p.evidence}
+          verifying={p.verifying}
+          reported={p.reported?.has(t.chatId)}
           chat={p.chats.find((c) => c.chatId === t.chatId)}
           ion={p.ions.find((i) => i.ionId === t.projectId)}
           on={p.peek === t.chatId}
@@ -137,7 +167,7 @@ export function ThreadPeek(p: {
         </button>
       </header>
       {brief?.kind === "you" && (
-        <details className="worker-brief">
+        <details className="worker-brief" open>
           <summary>Worker brief</summary>
           <Markdown text={brief.text} htmlAsText />
         </details>

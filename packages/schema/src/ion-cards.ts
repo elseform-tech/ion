@@ -18,6 +18,22 @@ const IonCardSchema = z.discriminatedUnion("kind", [
     threads: z.array(z.object({ chatId: z.string(), projectId: z.string() })),
   }),
   z.object({
+    kind: z.literal("projectReport"),
+    projectId: z.string(),
+    chatId: z.string(),
+    /** The delegation in chief's chat, when this report belongs to one. */
+    answerId: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal("verification"),
+    projectId: z.string(),
+    upstreamId: z.string(),
+  }),
+  z.object({
+    kind: z.literal("chiefReview"),
+    answerId: z.string(),
+  }),
+  z.object({
     kind: z.literal("suggest"),
     suggestionId: z.string(),
     question: z.string(),
@@ -103,7 +119,7 @@ const IonCardSchema = z.discriminatedUnion("kind", [
     name: z.string().min(1),
   }),
 ]);
-export const ionSaid = z.object({
+const ionSaid = z.object({
   text: z.string(),
   card: IonCardSchema.optional(),
   answers: z.string().optional(),
@@ -112,3 +128,11 @@ export const ionSaid = z.object({
 });
 
 export type IonCard = z.infer<typeof IonCardSchema>;
+
+export const ionConversationSchemas = {
+  /** Your message to an ion, with what you picked with "/" and "@" (shown as chips). */
+  "ion.heard": z.object({ text: z.string(), ...PICKED }),
+  /** What an ion says in its chat, with a card when it has one; `answers`: your message (its id) it replies to. */
+  "ion.said": ionSaid,
+  "ion.reviewStarted": z.object({ answerId: z.string() }),
+};

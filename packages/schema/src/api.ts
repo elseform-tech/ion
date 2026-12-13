@@ -271,6 +271,7 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
     args: { ionId: string; text: string; skills?: string[]; mentions?: string[]; routineProject?: string };
     result: { ok: true };
   };
+  "ion.verify": { args: { projectId: string; upstreamId: string; question: string }; result: { ok: true } };
   /**
    * Stops the ion's turn answering your message (Stop, Esc twice; a report goes on): it says it stopped, and what's
    * queued waits ("Stopped") until you send one now, change the queue or send a message. `stopped`: one was going.
@@ -433,6 +434,8 @@ export type IonInfo = {
   working: boolean;
   /** Its own turn is going (or waiting): Enter queues, Esc twice stops it. */
   thinking: boolean;
+  /** Chief's background review of a delegation, separate from a turn answering the composer. */
+  reviewProgress?: { answerId: string; phase: "waiting" | "ready" | "reviewing" }[];
   /** Its project is starred (Starred first); ion chief never is. */
   starred: boolean;
 };
@@ -492,6 +495,7 @@ export const COMMANDS = [
   "chat.remember",
   "ions.list",
   "ion.message",
+  "ion.verify",
   "ion.stop",
   "queue.list",
   "queue.add",

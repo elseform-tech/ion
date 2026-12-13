@@ -1,4 +1,4 @@
-import { EV, type IonEvent } from "@ion/schema";
+import { EV, type IonCard, type IonEvent } from "@ion/schema";
 import type { ChatState, IonCase } from "./ion-cases.js";
 
 /**
@@ -123,13 +123,15 @@ function endOf(events: IonEvent[]): { at: number; chatId: string | null } {
   };
 }
 
-/** The project's ion's own lines after its thread ended (not its cards). */
+/** The project's report for this worker, including plain reports from older builds. */
 function reportsAfter(events: IonEvent[], ionId: string): IonEvent[] {
-  const { at } = endOf(events);
+  const { at, chatId } = endOf(events);
   if (at < 0) return [];
-  return events
-    .slice(at + 1)
-    .filter((e) => e.type === EV.ionSaid && e.chatId === `ion:${ionId}` && !dataOf(e).card);
+  return events.slice(at + 1).filter((event) => {
+    if (event.type !== EV.ionSaid || event.chatId !== `ion:${ionId}`) return false;
+    const { card } = dataOf(event) as { card?: IonCard };
+    return !card || (card.kind === "projectReport" && card.chatId === chatId && card.projectId === ionId);
+  });
 }
 
 /** A follow-up case's reply: the ion's first report after its chat ended. */

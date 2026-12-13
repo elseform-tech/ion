@@ -1,3 +1,4 @@
+import { ionHandlers } from "./ion-commands.js";
 import { homedir } from "node:os";
 import type { IonServers } from "../ions/servers.js";
 import {
@@ -280,21 +281,13 @@ export const handlers: Handlers = {
           "chief",
         )
       : null;
-    return ionsView.list(ctx.db, projects, (ionId) => ctx.ions.busy(ionId), brain?.harness);
+    const ions = ionsView.list(ctx.db, projects, (ionId) => ctx.ions.busy(ionId), brain?.harness);
+    const reviewProgress = ctx.ions.chiefReviewProgress();
+    return reviewProgress.length
+      ? ions.map((ion) => (ion.ionId === "chief" ? { ...ion, reviewProgress } : ion))
+      : ions;
   },
-  "ion.message": async (a, ctx) => {
-    const text = String(a.text ?? "").trim();
-    if (!text) throw new UserError("Say something");
-    const ionId = String(a.ionId ?? "");
-    // You sent a message: what you queued for the ion (held after a stop) goes on after it.
-    ctx.queue.goOn({ ionId });
-    await ctx.ions.message(ionId, text, {
-      ...(a.skills ? { skills: a.skills } : {}),
-      ...(a.mentions ? { mentions: a.mentions } : {}),
-      ...(typeof a.routineProject === "string" ? { routineProject: a.routineProject } : {}),
-    });
-    return { ok: true as const };
-  },
+  ...ionHandlers,
   // ion chief's own suggestions (a routine, a stalled chat), else a project ion's "always?".
   "suggestion.answer": async (a, ctx) => {
     // Yours only, whatever it is (security scan, 2026-11-24): never a chat's agent.

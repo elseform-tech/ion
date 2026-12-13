@@ -312,7 +312,10 @@ describe("daemon api", () => {
     await c2.subscribe({ chatId: "ion:app" }, (e) => seen.push(e));
     // The first look at which agents are ready (each one's CLI) is slow while the whole suite runs.
     await until(() => seen.some((e) => e.type === "ion.said"), 25_000);
-    expect(seen.find((e) => e.type === "ion.said")!.data).toEqual({ text: "It didn't finish." });
+    expect(seen.find((e) => e.type === "ion.said")!.data).toEqual({
+      text: "It didn't finish.",
+      card: { kind: "projectReport", projectId: "app", chatId: "c" },
+    });
     expect(seen.some((e) => e.type === "tool.started")).toBe(true);
     c2.close();
     await s2.close();
@@ -539,10 +542,11 @@ describe("daemon api", () => {
         .filter((e) => e.chatId === `ion:${ionId}` && e.type === "ion.said")
         .map((e) => e.data as { text: string; card?: { kind: string; threads: { chatId: string }[] } });
     await client.call("ion.message", { ionId: "chief", text: "please check app" });
-    // Its own line, found by its card (full check, 2026-11-24: the thread's short report, said as-is, can already
-    // follow it): ion chief's "Asked 1 project." comes first, the thread's report after.
     const chief = ionSaid("chief").find((m) => m.card?.kind === "threads")!;
-    expect(chief).toMatchObject({ text: "Asked 1 project.", card: { kind: "threads" } });
+    expect(chief).toMatchObject({
+      text: "I started one chat. I’ll review the project reports when they’re ready.",
+      card: { kind: "threads" },
+    });
     // Its turn used ion's tools: its work is on its chat.
     const tools = seen.filter((e) => e.chatId === "ion:chief" && e.type === "tool.started");
     expect(tools.map((e) => (e.data as { name: string }).name)).toEqual([
@@ -556,13 +560,16 @@ describe("daemon api", () => {
       chatId: chief.card!.threads[0]!.chatId,
     });
     expect(ionSaid("app")[0]).toEqual({ text: "From ion: please check app", card: chief.card });
-    // The thread ends: app's ion says what came of it, and ion chief passes it on. PR #36 final review, 2026-11-24:
-    // the thread changed nothing and said little, so that's its own reply, with no report turn.
-    await until(() => ionSaid("app").length === 2, 15_000);
-    expect(ionSaid("app").at(-1)).toEqual({ text: "Hi from the fake agent." });
-    await until(() => ionSaid("chief").at(-1)?.text === "Hi from the fake agent.", 15_000);
-    const order = ionSaid("chief").map((m) => m.text);
-    expect(order.indexOf("Asked 1 project.")).toBeLessThan(order.indexOf("Hi from the fake agent."));
+    // Handoff review, 2026-12-13: chief forwards the local review before starting its combined review.
+    await until(() => ionSaid("chief").some((m) => m.card?.kind === "chiefReview"), 15_000);
+    const local = ionSaid("app").find((m) => m.card?.kind === "projectReport");
+    expect(local).toMatchObject({
+      text: expect.stringMatching(/\S/),
+      card: { projectId: "app", chatId: thread?.chatId },
+    });
+    const chiefCards = ionSaid("chief").filter((m) => m.card);
+    expect(chiefCards.map((m) => m.card?.kind)).toEqual(["threads", "projectReport", "chiefReview"]);
+    expect(chiefCards[1]?.text).toBe(local?.text);
   }, 20_000);
 
   // The user, 2026-11-19 (Settings): ion's quick model, and a project ion's setup.

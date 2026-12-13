@@ -34,14 +34,23 @@ export function IonProgress({ ion, work }: { ion: IonInfo; work?: Work | undefin
     const timer = setTimeout(() => setQuietStep(step), 12_000);
     return () => clearTimeout(timer);
   }, [step]);
-  const label = quietStep === step ? "Still working" : activityOf(tool);
+  const activity = quietStep === step ? "Still working" : activityOf(tool);
+  return <IonStatus ion={ion} label={activity} moving />;
+}
+
+export function IonStatus(p: { ion: IonInfo; label: string | undefined; moving: boolean }) {
+  const { ion, label, moving } = p;
   return (
     <div className="bm">
       <IonAvatar ion={ion} state="working" />
       <span className="typing ion-progress" role="status" aria-label={label ?? "Thinking"}>
-        <i aria-hidden="true" />
-        <i aria-hidden="true" />
-        <i aria-hidden="true" />
+        {moving && (
+          <>
+            <i aria-hidden="true" />
+            <i aria-hidden="true" />
+            <i aria-hidden="true" />
+          </>
+        )}
         {label && <span>{label}</span>}
       </span>
     </div>

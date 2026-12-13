@@ -1211,6 +1211,11 @@ button.arow:hover{background:var(--hover)}
 .tpeek .head .muted{color:var(--muted);font-size:12.5px;white-space:nowrap}
 .worker-brief{grid-row:2;min-height:0;overflow:auto;margin:12px 18px 0;padding:8px 11px;background:var(--side);border:1px solid var(--line);border-radius:9px;color:var(--muted);overflow-wrap:anywhere}
 .worker-brief summary{cursor:pointer;color:var(--ink)}.worker-brief[open] summary{margin-bottom:8px}
+.review-detail{margin-top:8px}.review-detail summary,.verify-form summary{cursor:pointer;color:var(--muted)}
+.verify-form{margin-bottom:8px;padding:4px 8px;font-size:13px}
+.verify-form form,.verify-form label{display:grid;gap:6px}.verify-form form{margin-top:8px;gap:10px}
+.verify-form select,.verify-form textarea{padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--side);color:var(--ink);font:inherit}
+.verify-form button{justify-self:start;padding:5px 10px}.verify-form p{margin:0;color:var(--muted)}
 .tpeek .msgs{grid-row:3;min-height:0;overflow:auto;padding:16px 0 12px}
 .tpeek .foot{grid-row:4}
 .tpeek .msgs .col,.tpeek .foot .fcol{max-width:none;padding:0 18px;grid-template-columns:minmax(0,1fr)} .tpeek .qd .why{overflow-wrap:anywhere}
@@ -2157,6 +2162,7 @@ storefront % ▋</pre></div></div>
     <div class="concept-stages" role="group" aria-label="Conversation stage">
       <button type="button" aria-pressed="false" data-concept-stage="thinking">Thinking</button>
       <button type="button" aria-pressed="true" data-concept-stage="delegated">Delegated</button>
+      <button type="button" aria-pressed="false" data-concept-stage="reviewing">Reviewing</button>
       <button type="button" aria-pressed="false" data-concept-stage="report">Follow-up</button>
     </div>
     <div class="concept-room">
@@ -2179,7 +2185,7 @@ storefront % ▋</pre></div></div>
               <span><b>Storefront</b><small class="concept-working" data-concept-show="delegated">Working</small><small class="done" data-concept-show="report" hidden>Done</small></span>
             </button>
             <button type="button" data-concept-brief="payments" aria-controls="concept-brief-payments" aria-expanded="false">
-              <canvas class="av" data-ion="payments-api" data-state="done" aria-hidden="true"></canvas><span><b>Payments</b><small class="done">Done · read-only</small></span>
+              <canvas class="av" data-ion="payments-api" data-state="done" aria-hidden="true"></canvas><span><b>Payments</b><small class="done">Reported</small></span>
             </button>
             <button type="button" data-concept-brief="support" aria-controls="concept-brief-support" aria-expanded="false">
               <canvas class="av" data-ion="docs" data-state="working" data-concept-show="delegated" aria-hidden="true"></canvas>
@@ -2202,11 +2208,24 @@ storefront % ▋</pre></div></div>
             <p>Draft an internal note with the confirmed symptom, known scope, and what remains under review. Leave out customer identifiers and unverified impact claims. Return the draft in the worker chat for review. Don’t post it or contact anyone.</p>
           </div>
         </div>
+        <div class="bm" data-concept-show="delegated">
+          <canvas class="av concept-mark" data-ion="lead" data-state="working" aria-hidden="true"></canvas>
+          <span class="typing ion-progress" role="status" aria-label="Waiting for project reports · 1 of 3 reports received"><span>Waiting for project reports · 1 of 3 reports received</span></span>
+        </div>
+        <div class="bm" data-concept-show="reviewing" hidden>
+          <canvas class="av concept-mark" data-ion="lead" data-state="working" aria-hidden="true"></canvas>
+          <span class="typing ion-progress" role="status" aria-label="Reviewing project reports"><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><span>Reviewing project reports</span></span>
+        </div>
         <div class="concept-message" data-concept-show="report" hidden>
           <canvas class="av concept-mark" data-ion="lead" aria-hidden="true"></canvas>
           <p class="bi">The checkout regression now passes, and Payments found that ordinary refunds use the saved amount. I’d hold off on merging until we check delayed capture: it recalculates totals, and neither worker verified that path. The Docs draft is ready for your review.</p>
+          <details class="review-detail"><summary>Review evidence</summary><p>Payments checked the saved amount. Verify delayed capture against the checkout total before merging.</p></details>
         </div>
       </div>
+      <details class="verify-form" data-concept-show="report" hidden>
+        <summary>Verify with another project</summary>
+        <form><label>Upstream project<select><option>Payments</option></select></label><label>Question<textarea rows="2">Does delayed capture reuse the saved total?</textarea></label><button type="button">Ask through chief</button></form>
+      </details>
       <div class="concept-reply" aria-hidden="true">Message ion…</div>
     </div>
   </section>

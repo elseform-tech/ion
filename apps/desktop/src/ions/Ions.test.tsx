@@ -272,7 +272,7 @@ describe("Ions", () => {
     fireEvent.click(line);
     expect(container.querySelector("aside.tpeek .title")?.textContent).toBe("Fix the cart");
     const brief = screen.getByText("Worker brief");
-    expect(brief.closest("details")?.open).toBe(false);
+    expect(brief.closest("details")?.open).toBe(true);
     expect(brief.closest("details")?.textContent).toContain("pnpm test -- cart/totals");
     expect(onOpenChat).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Open in Chats" }));
@@ -339,6 +339,26 @@ describe("Ions", () => {
     const row = await screen.findByRole("group", { name: "Delegated projects" });
     expect(row.querySelectorAll("button")).toHaveLength(2);
   });
+  // The user, 2026-12-12: chief's received results need a visible project source and a link to the worker.
+  it("labels the project report and opens its worker evidence", async () => {
+    const c = client([
+      ev("ion:chief", EV.ionSaid, {
+        text: "The contract calls for v2.",
+        card: { kind: "projectReport", projectId: "storefront", chatId: "t1", answerId: "delegation" },
+      }),
+      ev("ion:chief", EV.ionSaid, {
+        text: "Hold the release.",
+        card: { kind: "chiefReview", answerId: "delegation" },
+      }),
+    ]);
+    const { container } = render(<Ions client={c} onOpenChat={() => {}} />);
+    const source = await screen.findByRole("group", { name: "Project report source" });
+    fireEvent.click(within(source).getByRole("button", { name: /storefront.*worker evidence/i }));
+    expect(container.querySelector("aside.tpeek .title")?.textContent).toBe("Fix the cart");
+    expect(screen.getByText("ion chief’s review")).toBeTruthy();
+    expect(screen.getByText("Hold the release.")).toBeTruthy();
+  });
+
   // Final review I6: a suggestion you answered stays answered when you come back.
   it("shows a suggestion you already answered as answered", async () => {
     const c = client([
