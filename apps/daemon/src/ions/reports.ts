@@ -311,7 +311,7 @@ export class IonReports {
         if (!this.sharedProjects().has(projectId)) throw new UserError("This project is no longer shared");
       },
     });
-    if (text) this.io.say(projectId, text, undefined, { turnId });
+    this.io.say(projectId, text || "I couldn’t review your answer.", undefined, { turnId, notice: !text });
     this.io.ended(projectId);
   }
 

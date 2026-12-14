@@ -348,7 +348,11 @@ describe("a thread's end", () => {
   });
 
   // Dec 13: when chief needs you, use the specific durable question and accept the answer only once.
-  it("asks the user in chief and relays an explicit answer back to the requesting project", async () => {
+  // PR #136 review: a follow-up that produces no reply must still close its work block.
+  it.each([
+    { reply: "I’ll use 24 hours in this review.", outcome: "I’ll use 24 hours in this review." },
+    { reply: "", outcome: "I couldn’t review your answer." },
+  ])("relays the user’s answer and closes the follow-up with $outcome", async ({ reply, outcome }) => {
     const i = ions();
     turn.mockResolvedValueOnce({ reply: "ASK_USER\nWhich retry window should the team use?", threads: [] });
     await expect(
@@ -367,7 +371,7 @@ describe("a thread's end", () => {
         clarification: "question",
       },
     });
-    turn.mockResolvedValueOnce({ reply: "I’ll use 24 hours in this review.", threads: [] });
+    turn.mockResolvedValueOnce({ reply, threads: [], turnId: "follow-turn" });
     await i.answerClarification(prompt.id, "Use 24 hours.");
     expect(said("storefront")).toContainEqual({
       text: "Use 24 hours.",
@@ -378,6 +382,10 @@ describe("a thread's end", () => {
         clarification: "answer",
         requestId: prompt.id,
       },
+    });
+    expect(store.read({ chatId: "ion:storefront", types: [EV.ionSaid] }).at(-1)).toMatchObject({
+      runId: "follow-turn",
+      data: { text: outcome },
     });
     await expect(i.answerClarification(prompt.id, "Use 48 hours.")).rejects.toThrow("already answered");
   });
