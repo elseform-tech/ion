@@ -1,0 +1,20 @@
+Native macOS Apple Silicon build, packaging source e9c088cc.
+Command: bash scripts/package-desktop.sh 0.2.0 <new output directory> --updates
+./ion_0.2.0_aarch64.dmg: OK
+./ion.app.tar.gz.sig: OK
+./ion.app.tar.gz: OK
+tech.elseform.ion
+0.2.0
+Verified artifact signature and signed version 0.2.0 for ion.app.tar.gz
+
+Computer accessibility capture from the mounted production disk image
+standard window Install Ion
+  image ion
+  image Applications
+  image Open Ion on macOS.rtf
+This build is ad hoc signed and has not been notarized.
+Scroll to Security. Next to the message about ion, click Open Anyway.
+
+Native signed-update fixture
+Update ion to 0.1.1 → Downloading ion update → Restart ion to finish update → Start here
+Verified: the installed bundle is now ion 0.1.1.
