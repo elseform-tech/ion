@@ -4,7 +4,13 @@ import { UserError } from "../api/errors.js";
 import type { EventStore } from "../store/index.js";
 
 /** What waits for your click: the question, its button, and what Save (or Run) does, with the one line it says. */
-export type Confirm = { question: string; yes: string; act: () => Promise<string> };
+export type Confirm = {
+  question: string;
+  detail?: string;
+  yes: string;
+  verificationTarget?: { id: string; name: string };
+  act: () => Promise<string | void>;
+};
 
 /**
  * One-click confirms in an ion's thread (security scan, 2026-11-24): what an ion's model can't do alone (save where
@@ -26,13 +32,32 @@ export class Confirms {
     // Can't be guessed (security scan, 2026-11-24).
     const suggestionId = `k${randomBytes(16).toString("hex")}`;
     this.waiting.set(suggestionId, { ...c, ionId });
-    this.d.say(ionId, c.question, { kind: "confirm", suggestionId, question: c.question, yes: c.yes });
+    const { question, detail, yes } = c;
+    this.d.say(ionId, question, {
+      kind: "confirm",
+      suggestionId,
+      question,
+      yes,
+      ...(detail ? { detail } : {}),
+    });
     return suggestionId;
   }
 
   /** A question waiting on you, as its own card in the ion's thread (Plan 26): your click answers it where it waits. */
   show(ionId: string, card: Extract<IonCard, { kind: "question" }>, turnId: string): void {
     this.d.say(ionId, `Waiting on you in ${card.projectId} — ${card.question}`, card, turnId);
+  }
+
+  verificationMatches(ionId: string, text: string): string[] {
+    const input = text.trim();
+    const prefix = /^yes[,!.]?\s+ask\s+/i.exec(input)?.[0];
+    if (!prefix) return [];
+    const target = input.slice(prefix.length).replace(/\.$/, "").toLowerCase();
+    return [...this.waiting].flatMap(([id, pending]) => {
+      const project = pending.verificationTarget;
+      const matches = project && [project.id, project.name].some((name) => name.toLowerCase() === target);
+      return pending.ionId === ionId && matches ? [id] : [];
+    });
   }
 
   owns(id: string): boolean {
@@ -46,7 +71,8 @@ export class Confirms {
     this.waiting.delete(id);
     let failed = false;
     try {
-      if (keep) this.d.say(c.ionId, await c.act());
+      const reply = keep ? await c.act() : undefined;
+      if (reply) this.d.say(c.ionId, reply);
     } catch (error) {
       failed = true;
       throw error;

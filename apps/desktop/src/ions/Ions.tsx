@@ -256,7 +256,7 @@ export function Ions({
           chats={live.chats}
           needs={live.needs.filter((n) => live.chats.some((c) => c.chatId === n.chatId && c.by === "ion"))}
           waiting={live.needs}
-          {...{ ions, projects: live.projects }}
+          ions={ions}
           onOpenChat={onOpenChat}
           onRoutinesChanged={() => {
             readActivity();

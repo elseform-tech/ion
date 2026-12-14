@@ -76,6 +76,24 @@ const thinking = [
   ev(EV.thinkingDelta, { text: "Looking" }, "turn1"),
 ];
 
+// PR #136 review: typing approval must update the original confirmation card in the live chat.
+it("marks an open verification card as sent when typed approval arrives", () => {
+  const d = daemon([
+    ev(EV.ionSaid, {
+      text: "",
+      card: { kind: "confirm", suggestionId: "verify-payments", question: "Ask Payments?", yes: "Ask" },
+    }),
+  ]);
+  show(d, false);
+  expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+
+  d.emit(ev(EV.suggestionAnswered, { suggestionId: "verify-payments", keep: true }));
+
+  expect(screen.getByText("Sent", { exact: true })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Ask" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
+});
+
 describe("an ion's message box", () => {
   // Native walkthrough, 2026-12-06: app status must not read like an Ion reply.
   it("shows a system notice outside the conversational bubble", async () => {
@@ -188,37 +206,27 @@ describe("an ion's message box", () => {
     expect(screen.queryByRole("status", { name: "Reviewing project reports" })).toBeNull();
   });
 
-  // Three-project audit, 2026-12-12: the verification answer must be attributable in the downstream thread.
-  it("asks the selected shared project through chief and shows the upstream answer", async () => {
+  // Dec 13: project ions initiate these checks. Show the exchange without asking the user to fill a form.
+  it("shows a project ion’s verification request and the attributed reply", () => {
     const d = daemon([]);
     render(
       <IonChat
         client={d as unknown as IonClient}
         ion={ion}
-        ions={[ion, { ...ion, ionId: "payments-api", name: "Payments" }]}
-        projects={[
-          { id: "storefront", path: "/p/storefront", starred: false },
-          { id: "payments-api", path: "/p/payments", starred: false, name: "Payments" },
-          { id: "private", path: "/p/private", starred: false, shareWithIon: false },
+        ions={[
+          { ...ion, name: "Storefront" },
+          { ...ion, ionId: "payments-api", name: "Payments" },
         ]}
         chats={[]}
         needs={[]}
         onOpenChat={() => {}}
       />,
     );
-    fireEvent.click(screen.getByText("Verify with another project"));
-    const upstream = screen.getByLabelText("Upstream project");
-    expect(within(upstream).queryByText("private")).toBeNull();
-    fireEvent.change(upstream, { target: { value: "payments-api" } });
-    fireEvent.change(screen.getByLabelText("Question"), {
-      target: { value: "Does replay preserve the event ID?" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Ask through chief" }));
-    await waitFor(() =>
-      expect(d.call).toHaveBeenCalledWith("ion.verify", {
-        projectId: "storefront",
-        upstreamId: "payments-api",
-        question: "Does replay preserve the event ID?",
+    expect(screen.queryByText("Verify with another project")).toBeNull();
+    d.emit(
+      ev(EV.ionSaid, {
+        text: "Does replay preserve the event ID?",
+        card: { kind: "verification", projectId: "storefront", upstreamId: "payments-api", request: true },
       }),
     );
     d.emit(
@@ -227,8 +235,74 @@ describe("an ion's message box", () => {
         card: { kind: "verification", projectId: "storefront", upstreamId: "payments-api" },
       }),
     );
+    expect(screen.getByText("Storefront asked Payments · via ion chief")).toBeTruthy();
     expect(screen.getByText("Payments · via ion chief")).toBeTruthy();
     expect(screen.getByText("The fixture does not establish a stable ID.")).toBeTruthy();
+  });
+
+  // Dec 13: human input appears only when chief explicitly needs a decision.
+  it("submits a reply to chief’s particular question and clears the question after delivery", async () => {
+    const card = { kind: "verification", projectId: "storefront", upstreamId: "chief" };
+    const question = {
+      ...ev(EV.ionSaid, {
+        text: "Which retry window should the team use?",
+        card: { ...card, clarification: "question" },
+      }),
+      id: "question-1",
+    };
+    const d = daemon([question]);
+    render(
+      <IonChat
+        client={d as unknown as IonClient}
+        ion={{ ...ion, ionId: "chief" }}
+        ions={[ion]}
+        chats={[]}
+        needs={[]}
+        onOpenChat={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Your answer"), { target: { value: "Use 24 hours." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    expect(d.call).toHaveBeenCalledWith("ion.message", {
+      ionId: "chief",
+      text: "Use 24 hours.",
+      clarificationId: "question-1",
+    });
+    d.emit({
+      ...ev(EV.ionSaid, {
+        text: "I sent your answer to the project ion.",
+        card: { ...card, clarification: "answer", requestId: "question-1" },
+      }),
+      id: "answer-1",
+    });
+    expect(screen.queryByLabelText("Your answer")).toBeNull();
+  });
+
+  // Dec 14: show the exact question before a project chosen by Ion can be contacted.
+  it("shows a proposed project and question and approves that card alone", async () => {
+    const d = daemon([
+      ev(EV.ionSaid, {
+        text: "Ask Payments to verify?",
+        card: {
+          kind: "confirm",
+          suggestionId: "verify-1",
+          question: "Ask Payments to verify?",
+          detail: "Does replay preserve event_id?",
+          yes: "Ask",
+        },
+      }),
+    ]);
+    show(d, false);
+    expect(screen.getByText("Ask Payments to verify?")).toBeTruthy();
+    expect(screen.getByText("Does replay preserve event_id?")).toBeTruthy();
+    expect(d.call).not.toHaveBeenCalledWith("suggestion.answer", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    await waitFor(() =>
+      expect(d.call).toHaveBeenCalledWith("suggestion.answer", {
+        suggestionId: "verify-1",
+        keep: true,
+      }),
+    );
   });
 
   // Scheduled briefings have no user message to refresh Ion's busy indicator.

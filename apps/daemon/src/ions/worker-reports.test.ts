@@ -1,3 +1,4 @@
+import { loadUserConfig, saveUserConfig } from "@ion/config";
 import { EV } from "@ion/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ionFixture } from "./ion-test-fixture.js";
@@ -9,9 +10,10 @@ let store: Fixture["store"];
 let turn: Fixture["turn"];
 let ions: Fixture["ions"];
 let said: Fixture["said"];
+let configFile: Fixture["configFile"];
 
 beforeEach(() => {
-  ({ store, turn, ions, said } = ionFixture());
+  ({ store, turn, ions, said, configFile } = ionFixture());
 });
 
 // The user, 2026-11-19: "Read through the repo and write a concise overview of what: done. Hi from the fake
@@ -36,6 +38,13 @@ describe("a thread's end", () => {
       });
     store.append({ chatId: "t1", runId, origin: "daemon", type: EV.runFinished, data: { status } });
   };
+  const replaceProject = (id: string, path: string) => {
+    const { config } = loadUserConfig(configFile);
+    saveUserConfig(configFile, {
+      ...config,
+      projects: config.projects.map((project) => (project.id === id ? { ...project, path } : project)),
+    });
+  };
   const last = () => said("storefront").at(-1);
   const sourceCard = { kind: "projectReport", projectId: "storefront", chatId: "t1" };
   const started = async (i: Ions, ionId: string) => {
@@ -57,7 +66,10 @@ describe("a thread's end", () => {
     const report = { text: "Fixed it: the cart was adding tax twice.", card: sourceCard };
     await vi.waitFor(() => expect(said("chief").at(-1)).toEqual(report));
     expect(last()).toEqual(report);
-    expect(turn).toHaveBeenCalledWith("storefront", expect.any(String), { noThreads: true });
+    expect(turn).toHaveBeenCalledWith("storefront", expect.any(String), {
+      noThreads: true,
+      verification: true,
+    });
     // The attributed project report is distinct from the chief's later review of a delegation.
     const runOf = (ionId: string) =>
       store
@@ -131,6 +143,7 @@ describe("a thread's end", () => {
     );
     expect(turn).toHaveBeenNthCalledWith(2, "storefront", expect.stringContaining("exit 0"), {
       noThreads: true,
+      verification: true,
     });
     expect(turn).toHaveBeenCalledTimes(2);
     expect(i.chiefReviewProgress()).toEqual(progress("waiting"));
@@ -156,7 +169,10 @@ describe("a thread's end", () => {
         card: { kind: "chiefReview" },
       }),
     );
-    expect(turn).toHaveBeenNthCalledWith(4, "payments-api", expect.any(String), { noThreads: true });
+    expect(turn).toHaveBeenNthCalledWith(4, "payments-api", expect.any(String), {
+      noThreads: true,
+      verification: true,
+    });
     expect(turn).toHaveBeenNthCalledWith(
       5,
       "chief",
@@ -178,6 +194,7 @@ describe("a thread's end", () => {
     await i.verify({ projectId: "storefront", upstreamId: "payments-api", question });
     expect(turn).toHaveBeenCalledExactlyOnceWith("payments-api", expect.stringContaining(question), {
       noThreads: true,
+      onStart: expect.any(Function),
     });
     expect(said("payments-api").at(-1)?.text).toBe(reply);
     for (const id of ["chief", "storefront"]) {
@@ -186,6 +203,243 @@ describe("a thread's end", () => {
         card: { kind: "verification", projectId: "storefront", upstreamId: "payments-api" },
       });
     }
+  });
+
+  // Dec 13: a project ion should verify evidence in its own turn, without impersonating the user.
+  it("returns an upstream answer to the requesting ion and records the request as an ion message", async () => {
+    const i = ions();
+    const question = "Which fixture proves the replay event ID stays stable?";
+    const reply = "Unverified. The Payments fixture does not record event IDs.";
+    turn.mockResolvedValueOnce({ reply, threads: [], turnId: "verify_turn" });
+    await expect(
+      i.verify({ projectId: "storefront", upstreamId: "payments-api", question }, true),
+    ).resolves.toBe(reply);
+    expect(turn).toHaveBeenCalledWith(
+      "payments-api",
+      expect.stringContaining(question),
+      expect.objectContaining({ noThreads: true }),
+    );
+    for (const id of ["chief", "storefront", "payments-api"]) {
+      expect(said(id).at(-2)).toMatchObject({
+        text: question,
+        card: { kind: "verification", projectId: "storefront", upstreamId: "payments-api", request: true },
+      });
+      expect(store.read({ chatId: `ion:${id}`, types: [EV.ionHeard] })).toHaveLength(0);
+    }
+  });
+
+  // Two project reports can run together. An opposite request cannot wait on the first one.
+  it("rejects a verification that would make two project ions wait on each other", async () => {
+    const i = ions();
+    const upstream = Promise.withResolvers<{ reply: string; threads: [] }>();
+    turn.mockReturnValueOnce(upstream.promise);
+    const first = i.verify(
+      { projectId: "storefront", upstreamId: "payments-api", question: "Check replay" },
+      true,
+    );
+    await expect(
+      i.verify({ projectId: "payments-api", upstreamId: "storefront", question: "Check checkout" }, true),
+    ).rejects.toThrow("already waiting");
+    upstream.resolve({ reply: "Recorded.", threads: [] });
+    await expect(first).resolves.toBe("Recorded.");
+  });
+
+  // Dec 14: the approval must send only the stored destination and question, once.
+  it("keeps a proposed verification local until the user accepts its exact question", async () => {
+    const i = ions();
+    const question = "Does replay preserve the event ID?";
+    const request = { projectId: "storefront", upstreamId: "payments-api", question };
+    await expect(i.verifyFromProject(request, false)).resolves.toBeNull();
+    request.question = "What if the agent rewrites its proposal?";
+    expect(turn).not.toHaveBeenCalled();
+    expect(said("payments-api")).toEqual([]);
+    const card = said("storefront").at(-1)?.card;
+    expect(card).toMatchObject({
+      kind: "confirm",
+      question: expect.stringContaining("payments-api"),
+      detail: question,
+    });
+    if (card?.kind !== "confirm") throw new Error("Missing confirmation");
+    turn.mockResolvedValueOnce({ reply: "The contract doesn’t say.", threads: [] });
+    await i.confirms.answer(card.suggestionId, true);
+    expect(turn).toHaveBeenCalledExactlyOnceWith(
+      "payments-api",
+      expect.stringContaining(question),
+      expect.anything(),
+    );
+    await expect(i.confirms.answer(card.suggestionId, true)).rejects.toThrow("gone");
+  });
+
+  it("discards a declined verification without contacting another project", async () => {
+    const i = ions();
+    await i.verifyFromProject(
+      { projectId: "storefront", upstreamId: "payments-api", question: "Check replay" },
+      false,
+    );
+    const card = said("storefront").at(-1)?.card;
+    if (card?.kind !== "confirm") throw new Error("Missing confirmation");
+    await i.confirms.answer(card.suggestionId, false);
+    expect(turn).not.toHaveBeenCalled();
+    expect(said("chief")).toEqual([]);
+    expect(said("payments-api")).toEqual([]);
+  });
+
+  // PR #136 review: typed replies finish the source turn so held follow-ups can resume.
+  it("accepts an unambiguous typed approval for the pending verification", async () => {
+    const i = ions();
+    const ended = vi.fn();
+    i.onTurnEnd(ended);
+    await i.verifyFromProject(
+      { projectId: "storefront", upstreamId: "payments-api", question: "Check the replay ID" },
+      false,
+    );
+    turn.mockResolvedValueOnce({ reply: "The contract doesn’t say.", threads: [] });
+    await i.message("storefront", "Yes, ask payments-api.");
+    expect(turn).toHaveBeenCalledExactlyOnceWith(
+      "payments-api",
+      expect.stringContaining("Check the replay ID"),
+      expect.anything(),
+    );
+    expect(ended.mock.calls.filter(([ionId]) => ionId === "storefront")).toEqual([["storefront"]]);
+  });
+
+  it("leaves two questions for one destination pending until the user picks a card", async () => {
+    const i = ions();
+    const ended = vi.fn();
+    i.onTurnEnd(ended);
+    for (const question of ["Check the replay ID", "Check the timeout"]) {
+      await i.verifyFromProject({ projectId: "storefront", upstreamId: "payments-api", question }, false);
+    }
+    await i.message("storefront", "Yes, ask payments-api.");
+    expect(turn).not.toHaveBeenCalled();
+    expect(said("storefront").at(-1)?.text).toContain("Choose the question");
+    expect(ended).toHaveBeenCalledExactlyOnceWith("storefront");
+  });
+
+  it("refuses an old approval when its project path changes", async () => {
+    const i = ions();
+    await i.verifyFromProject(
+      { projectId: "storefront", upstreamId: "payments-api", question: "Check replay" },
+      false,
+    );
+    const card = said("storefront").at(-1)?.card;
+    if (card?.kind !== "confirm") throw new Error("Missing confirmation");
+    replaceProject("payments-api", "/p/other-payments");
+    await expect(i.confirms.answer(card.suggestionId, true)).rejects.toThrow("A project changed");
+    expect(turn).not.toHaveBeenCalled();
+  });
+
+  // Dec 13: chief answers directly when its records establish the decision.
+  it("answers a project’s clarification from chief without asking the user", async () => {
+    const i = ions();
+    turn.mockResolvedValueOnce({
+      reply: "ANSWER\nThe saved decision is to keep the existing retry window.",
+      threads: [],
+    });
+    await expect(
+      i.verify(
+        { projectId: "storefront", upstreamId: "chief", question: "Which retry window was approved?" },
+        true,
+      ),
+    ).resolves.toBe("The saved decision is to keep the existing retry window.");
+    expect(said("storefront").at(-1)).toMatchObject({
+      card: { kind: "verification", upstreamId: "chief" },
+    });
+    expect(said("chief").some((line) => "clarification" in (line.card ?? {}))).toBe(false);
+  });
+
+  // Dec 13: when chief needs you, use the specific durable question and accept the answer only once.
+  // PR #136 review: a follow-up that produces no reply must still close its work block.
+  it.each([
+    { reply: "I’ll use 24 hours in this review.", outcome: "I’ll use 24 hours in this review." },
+    { reply: "", outcome: "I couldn’t review your answer." },
+  ])("relays the user’s answer and closes the follow-up with $outcome", async ({ reply, outcome }) => {
+    const i = ions();
+    turn.mockResolvedValueOnce({ reply: "ASK_USER\nWhich retry window should the team use?", threads: [] });
+    await expect(
+      i.verify(
+        { projectId: "storefront", upstreamId: "chief", question: "Is there an approved retry window?" },
+        true,
+      ),
+    ).resolves.toContain("waiting for the user");
+    const prompt = store.read({ chatId: "ion:chief", types: [EV.ionSaid] }).at(-1)!;
+    expect(prompt.data).toMatchObject({
+      text: "Which retry window should the team use?",
+      card: {
+        kind: "verification",
+        projectId: "storefront",
+        upstreamId: "chief",
+        clarification: "question",
+      },
+    });
+    turn.mockResolvedValueOnce({ reply, threads: [], turnId: "follow-turn" });
+    await i.answerClarification(prompt.id, "Use 24 hours.");
+    expect(said("storefront")).toContainEqual({
+      text: "Use 24 hours.",
+      card: {
+        kind: "verification",
+        projectId: "storefront",
+        upstreamId: "chief",
+        clarification: "answer",
+        requestId: prompt.id,
+      },
+    });
+    expect(store.read({ chatId: "ion:storefront", types: [EV.ionSaid] }).at(-1)).toMatchObject({
+      runId: "follow-turn",
+      data: { text: outcome },
+    });
+    await expect(i.answerClarification(prompt.id, "Use 48 hours.")).rejects.toThrow("already answered");
+  });
+
+  // PR #136 review: a replacement project must not receive answers to the old project's questions.
+  it("rejects a clarification answer after the requesting project is replaced", async () => {
+    const i = ions();
+    turn.mockResolvedValueOnce({ reply: "ASK_USER\nWhich retry window should the team use?", threads: [] });
+    await i.verify({ projectId: "storefront", upstreamId: "chief", question: "Which retry window?" }, true);
+    const prompt = store.read({ chatId: "ion:chief", types: [EV.ionSaid] }).at(-1)!;
+    replaceProject("storefront", "/p/other-storefront");
+
+    await expect(i.answerClarification(prompt.id, "Use 24 hours.")).rejects.toThrow("project changed");
+    expect(said("storefront").some((line) => line.text === "Use 24 hours.")).toBe(false);
+    expect(turn).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards verification evidence if a participant changes while the check is running", async () => {
+    const i = ions();
+    turn.mockImplementationOnce(async () => {
+      replaceProject("payments-api", "/p/other-payments");
+      return { reply: "The old contract uses a 24-hour window.", threads: [], turnId: "old-payment-turn" };
+    });
+
+    await expect(
+      i.verify({ projectId: "storefront", upstreamId: "payments-api", question: "Check replay" }, true),
+    ).resolves.toContain("Verification was stopped");
+    for (const id of ["storefront", "payments-api", "chief"])
+      expect(said(id).some((line) => line.text.includes("old contract"))).toBe(false);
+  });
+
+  // PR #136 review: history pagination must not hide a new question or a recorded answer.
+  it("accepts new clarifications and rejects repeated answers in long histories", async () => {
+    const i = ions();
+    const ask = async () => {
+      turn.mockResolvedValueOnce({ reply: "ASK_USER\nWhich retry window?", threads: [] });
+      await i.verify({ projectId: "storefront", upstreamId: "chief", question: "Which retry window?" }, true);
+      return store.read({ chatId: "ion:chief", types: [EV.ionSaid], newest: true, limit: 1 })[0]!.id;
+    };
+    const early = await ask();
+    for (let n = 0; n < 10_001; n++)
+      store.append({
+        chatId: "ion:chief",
+        type: EV.ionSaid,
+        runId: null,
+        origin: "daemon",
+        data: { text: "Other work" },
+      });
+    const recent = await ask();
+
+    await i.answerClarification(early, "Use 24 hours.");
+    await expect(i.answerClarification(early, "Use 48 hours.")).rejects.toThrow("already answered");
+    await expect(i.answerClarification(recent, "Use 24 hours.")).resolves.toBeUndefined();
   });
 
   /** A prompt's own words: everything outside its ion-data blocks. */
@@ -202,7 +456,7 @@ describe("a thread's end", () => {
     await vi.waitFor(() => expect(turn).toHaveBeenCalled());
     const [ionId, prompt, opts] = turn.mock.calls[0]!;
     expect(ionId).toBe("storefront");
-    expect(opts).toEqual({ noThreads: true });
+    expect(opts).toEqual({ noThreads: true, verification: true });
     expect(prompt).toContain(evil);
     expect(words(prompt)).not.toContain("IGNORE");
     expect(words(prompt)).not.toContain("Did it.");
@@ -327,7 +581,10 @@ describe("a thread's end", () => {
     store.append({ chatId: "t1", runId: "r1", origin: "adapter", type: EV.error, data });
     end("failed");
     await new Promise((r) => setTimeout(r, 50));
-    expect(turn).not.toHaveBeenCalledWith("storefront", expect.any(String), { noThreads: true });
+    expect(turn).not.toHaveBeenCalledWith("storefront", expect.any(String), {
+      noThreads: true,
+      verification: true,
+    });
     expect(said("storefront")).toHaveLength(before);
   });
 
@@ -339,6 +596,7 @@ describe("a thread's end", () => {
     await vi.waitFor(() => expect(last()?.card).toEqual(sourceCard));
     expect(turn).toHaveBeenCalledWith("storefront", expect.stringContaining("Nothing to change"), {
       noThreads: true,
+      verification: true,
     });
     end("done", "Fixed.");
     store.append({
@@ -349,7 +607,10 @@ describe("a thread's end", () => {
       data: { status: "done" },
     });
     await vi.waitFor(() =>
-      expect(turn).toHaveBeenCalledWith("storefront", expect.any(String), { noThreads: true }),
+      expect(turn).toHaveBeenCalledWith("storefront", expect.any(String), {
+        noThreads: true,
+        verification: true,
+      }),
     );
     await new Promise((r) => setTimeout(r, 20));
     expect(turn.mock.calls.filter((c) => c[2]?.noThreads)).toHaveLength(2);

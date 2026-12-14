@@ -28,6 +28,11 @@ const IonCardSchema = z.discriminatedUnion("kind", [
     kind: z.literal("verification"),
     projectId: z.string(),
     upstreamId: z.string(),
+    request: z.literal(true).optional(),
+    clarification: z.enum(["question", "answer"]).optional(),
+    /** Binds a clarification question to its original project without storing its path in the card. */
+    projectPathHash: z.string().length(64).optional(),
+    requestId: z.string().optional(),
   }),
   z.object({
     kind: z.literal("chiefReview"),
@@ -81,6 +86,7 @@ const IonCardSchema = z.discriminatedUnion("kind", [
     kind: z.literal("confirm"),
     suggestionId: z.string(),
     question: z.string().min(1),
+    detail: z.string().optional(),
     yes: z.string().min(1),
   }),
   // Plan 26 eval finding, 2026-11-30: a question waiting on you, shown in an ion's thread when you ask about it, with

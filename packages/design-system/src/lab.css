@@ -304,7 +304,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .ncard canvas{width:44px;height:44px}
 .ncard b{font-weight:600}
 .ncard .tag{font-size:11px;font-weight:500;color:var(--accent);margin-left:6px}
-.ncard .s{font-size:12.5px;color:var(--muted)}
+.ncard .s{font-size:12.5px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .ncard .meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin-top:4px}
 .ncard .meta span{display:inline-flex;align-items:center;gap:4px}
 .ncard .meta .lucide{width:12px;height:12px}
@@ -815,11 +815,8 @@ button.arow:hover{background:var(--hover)}
 .tpeek .head .muted{color:var(--muted);font-size:12.5px;white-space:nowrap}
 .worker-brief{grid-row:2;min-height:0;overflow:auto;margin:12px 18px 0;padding:8px 11px;background:var(--side);border:1px solid var(--line);border-radius:9px;color:var(--muted);overflow-wrap:anywhere}
 .worker-brief summary{cursor:pointer;color:var(--ink)}.worker-brief[open] summary{margin-bottom:8px}
-.review-detail{margin-top:8px}.review-detail summary,.verify-form summary{cursor:pointer;color:var(--muted)}
-.verify-form{margin-bottom:8px;padding:4px 8px;font-size:13px}
-.verify-form form,.verify-form label{display:grid;gap:6px}.verify-form form{margin-top:8px;gap:10px}
-.verify-form select,.verify-form textarea{padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--side);color:var(--ink);font:inherit}
-.verify-form button{justify-self:start;padding:5px 10px}.verify-form p{margin:0;color:var(--muted)}
+.clarification-answer{display:grid;gap:8px;margin-top:8px}.clarification-answer textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--side);color:var(--ink);font:inherit}.clarification-answer button{justify-self:start}
+.review-detail{margin-top:8px}.review-detail summary{cursor:pointer;color:var(--muted)}
 .tpeek .msgs{grid-row:3;min-height:0;overflow:auto;padding:16px 0 12px}
 .tpeek .foot{grid-row:4}
 .tpeek .msgs .col,.tpeek .foot .fcol{max-width:none;padding:0 18px;grid-template-columns:minmax(0,1fr)} .tpeek .qd .why{overflow-wrap:anywhere}

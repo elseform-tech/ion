@@ -39,14 +39,21 @@ export type CardProps = {
 
 /** Your answer to a card (keep or not), sent once; what you answered, and why it didn't go through. */
 function useAnswer(client: CardProps["client"], suggestionId: string, answered: boolean | undefined) {
-  const [done, setDone] = useState<boolean | null>(answered ?? null);
+  const [done, setDone] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const answer = (keep: boolean) =>
-    void client.call("suggestion.answer", { suggestionId, keep }).then(
-      () => setDone(keep),
-      (e: unknown) => setError(e instanceof Error ? e.message : "Something went wrong"),
-    );
-  return { done, error, answer };
+  const [pending, setPending] = useState(false);
+  const answer = (keep: boolean) => {
+    if (pending) return;
+    setPending(true);
+    void client
+      .call("suggestion.answer", { suggestionId, keep })
+      .then(
+        () => setDone(keep),
+        (e: unknown) => setError(e instanceof Error ? e.message : "Something went wrong"),
+      )
+      .finally(() => setPending(false));
+  };
+  return { done: answered ?? done, error: answered === undefined ? error : null, answer, pending };
 }
 
 /**
@@ -64,7 +71,7 @@ function AnswerCard(
   },
 ) {
   const answered = typeof p.answered === "boolean" ? p.answered : undefined;
-  const { done, error, answer } = useAnswer(p.client, p.suggestionId, answered);
+  const { done, error, answer, pending } = useAnswer(p.client, p.suggestionId, answered);
   if (error || p.answered === "failed")
     return <div className="note">{error ?? "That didn’t go through."}</div>;
   return (
@@ -77,10 +84,10 @@ function AnswerCard(
       {done === null ? (
         <div className="acts">
           <span className="sp" />
-          <button className="btn" type="button" onClick={() => answer(false)}>
+          <button className="btn" type="button" disabled={pending} onClick={() => answer(false)}>
             {p.no}
           </button>
-          <button className="btn pri" type="button" onClick={() => answer(true)}>
+          <button className="btn pri" type="button" disabled={pending} onClick={() => answer(true)}>
             {p.yes}
           </button>
         </div>
@@ -110,7 +117,7 @@ function Suggest({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "s
 }
 
 /** What a confirm's button did, said once you clicked it. */
-const DONE: Record<string, string> = { Save: "Saved", Run: "Started", Create: "Created" };
+const DONE: Record<string, string> = { Save: "Saved", Run: "Started", Create: "Created", Ask: "Sent" };
 
 /** A one-click confirm (security scan, 2026-11-24): what an ion's model can't do alone waits for your click. */
 function Confirm({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "confirm" }> }) {
@@ -119,6 +126,7 @@ function Confirm({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "c
       {...p}
       suggestionId={card.suggestionId}
       title={plainText(card.question)}
+      sub={card.detail}
       no="Not now"
       yes={card.yes}
       took={DONE[card.yes] ?? "Done"}

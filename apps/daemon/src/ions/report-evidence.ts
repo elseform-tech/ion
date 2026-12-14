@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { loadUserConfig } from "@ion/config";
 import { EV, type IonCard, type IonEvent } from "@ion/schema";
+import { UserError } from "../api/errors.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { chatDiff } from "../workspace/diff.js";
@@ -118,6 +119,32 @@ export function chiefReviewEvidence(store: EventStore, answerId: string, shared:
     request: (request?.data as { text?: string } | undefined)?.text ?? delegation.text,
     reports: sources,
   };
+}
+
+/** Only the original question in chief can receive an answer, and it can receive one once. */
+export function pendingClarification(store: EventStore, id: string) {
+  const event = store.get(id);
+  if (event?.chatId !== "ion:chief" || event.type !== EV.ionSaid || event.origin !== "daemon")
+    throw new UserError("This question is no longer available");
+  const question = event.data as { card?: IonCard; text?: string };
+  const card = question.card;
+  if (card?.kind !== "verification" || card.clarification !== "question" || !question.text)
+    throw new UserError("This question is no longer available");
+
+  const limit = 512;
+  let afterId = id;
+  // ponytail: scan only replies after this question in bounded pages. Index request IDs if long histories make this slow.
+  while (true) {
+    const page = store.read({ chatId: "ion:chief", types: [EV.ionSaid], afterId, limit });
+    const answered = page.some(({ data }) => {
+      const reply = (data as { card?: IonCard }).card;
+      return reply?.kind === "verification" && reply.clarification === "answer" && reply.requestId === id;
+    });
+    if (answered) throw new UserError("This question was already answered");
+    if (page.length < limit) break;
+    afterId = page.at(-1)!.id;
+  }
+  return { card, question: question.text };
 }
 
 /** A draft can finish without a visible reply, including when a briefing is discarded. */

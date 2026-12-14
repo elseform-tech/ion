@@ -58,7 +58,10 @@ const KEPT: ReadonlySet<string> = new Set([EV.toolStarted, EV.toolFinished, EV.t
 type Thread = { chatId: string; projectId: string };
 
 type TurnRef = { ionId: string; turnId: string };
-type TurnContext = { routineProject?: string; request?: string | null; fallbackScope?: string | null };
+type TurnContext = Omit<TurnOpts, "dream" | "request"> & {
+  request?: string | null;
+  fallbackScope?: string | null;
+};
 
 /**
  * Starts a thread for an ion's turn: its chat, or why it couldn't. `turn.request` is your own message (what the
@@ -81,6 +84,7 @@ export type TurnOpts = {
   dream?: DreamTurn;
   routineProject?: string;
   onStart?: () => void;
+  verification?: true;
 };
 
 /** One pass of ion's dream: which files it sees and changes, how many changes are left, and how long it has. */
@@ -268,11 +272,7 @@ export class IonTurns {
     const request = o.noThreads ? null : (o.request ?? text);
     this.starting.set(ionId, request !== null);
     try {
-      return await this.think(ionId, text, {
-        request,
-        routineProject: o.routineProject,
-        ...(o.dream ? { dream: o.dream } : {}),
-      });
+      return await this.think(ionId, text, { ...o, request });
     } finally {
       this.starting.delete(ionId);
       this.stopAsked.delete(ionId);

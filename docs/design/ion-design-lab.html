@@ -333,7 +333,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .ncard canvas{width:44px;height:44px}
 .ncard b{font-weight:600}
 .ncard .tag{font-size:11px;font-weight:500;color:var(--accent);margin-left:6px}
-.ncard .s{font-size:12.5px;color:var(--muted)}
+.ncard .s{font-size:12.5px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .ncard .meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin-top:4px}
 .ncard .meta span{display:inline-flex;align-items:center;gap:4px}
 .ncard .meta .lucide{width:12px;height:12px}
@@ -1211,11 +1211,8 @@ button.arow:hover{background:var(--hover)}
 .tpeek .head .muted{color:var(--muted);font-size:12.5px;white-space:nowrap}
 .worker-brief{grid-row:2;min-height:0;overflow:auto;margin:12px 18px 0;padding:8px 11px;background:var(--side);border:1px solid var(--line);border-radius:9px;color:var(--muted);overflow-wrap:anywhere}
 .worker-brief summary{cursor:pointer;color:var(--ink)}.worker-brief[open] summary{margin-bottom:8px}
-.review-detail{margin-top:8px}.review-detail summary,.verify-form summary{cursor:pointer;color:var(--muted)}
-.verify-form{margin-bottom:8px;padding:4px 8px;font-size:13px}
-.verify-form form,.verify-form label{display:grid;gap:6px}.verify-form form{margin-top:8px;gap:10px}
-.verify-form select,.verify-form textarea{padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--side);color:var(--ink);font:inherit}
-.verify-form button{justify-self:start;padding:5px 10px}.verify-form p{margin:0;color:var(--muted)}
+.clarification-answer{display:grid;gap:8px;margin-top:8px}.clarification-answer textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--side);color:var(--ink);font:inherit}.clarification-answer button{justify-self:start}
+.review-detail{margin-top:8px}.review-detail summary{cursor:pointer;color:var(--muted)}
 .tpeek .msgs{grid-row:3;min-height:0;overflow:auto;padding:16px 0 12px}
 .tpeek .foot{grid-row:4}
 .tpeek .msgs .col,.tpeek .foot .fcol{max-width:none;padding:0 18px;grid-template-columns:minmax(0,1fr)} .tpeek .qd .why{overflow-wrap:anywhere}
@@ -2216,16 +2213,34 @@ storefront % ▋</pre></div></div>
           <canvas class="av concept-mark" data-ion="lead" data-state="working" aria-hidden="true"></canvas>
           <span class="typing ion-progress" role="status" aria-label="Reviewing project reports"><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><span>Reviewing project reports</span></span>
         </div>
+        <div class="bm" data-concept-show="report" hidden>
+          <span></span>
+          <div class="ncard">
+            <canvas class="av concept-mark" data-ion="storefront" aria-hidden="true"></canvas>
+            <div><b>Ask Payments to verify?</b><div class="s">Does delayed capture reuse the saved total?</div></div>
+            <div class="acts"><span class="sp"></span><button class="btn" type="button">Not now</button><button class="btn pri" type="button">Ask</button></div>
+          </div>
+        </div>
+        <div class="bm" data-concept-show="report" hidden>
+          <span></span>
+          <div>
+            <div class="note">Storefront asked Payments · via ion chief</div>
+            <p class="bi">Does delayed capture reuse the saved total?</p>
+          </div>
+        </div>
+        <div class="bm" data-concept-show="report" hidden>
+          <canvas class="av concept-mark" data-ion="lead" aria-hidden="true"></canvas>
+          <div>
+            <div class="note">Payments · via ion chief</div>
+            <p class="bi">The refund fixture checks the saved total. It does not cover delayed capture.</p>
+          </div>
+        </div>
         <div class="concept-message" data-concept-show="report" hidden>
           <canvas class="av concept-mark" data-ion="lead" aria-hidden="true"></canvas>
           <p class="bi">The checkout regression now passes, and Payments found that ordinary refunds use the saved amount. I’d hold off on merging until we check delayed capture: it recalculates totals, and neither worker verified that path. The Docs draft is ready for your review.</p>
           <details class="review-detail"><summary>Review evidence</summary><p>Payments checked the saved amount. Verify delayed capture against the checkout total before merging.</p></details>
         </div>
       </div>
-      <details class="verify-form" data-concept-show="report" hidden>
-        <summary>Verify with another project</summary>
-        <form><label>Upstream project<select><option>Payments</option></select></label><label>Question<textarea rows="2">Does delayed capture reuse the saved total?</textarea></label><button type="button">Ask through chief</button></form>
-      </details>
       <div class="concept-reply" aria-hidden="true">Message ion…</div>
     </div>
   </section>

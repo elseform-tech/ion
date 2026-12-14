@@ -119,9 +119,18 @@ when its turn starts and records `ion.reviewStarted`. Chief’s opening message 
 Project reports and the combined review retain their full text. The desktop can fold the details of a long review
 below its opening paragraph, and the worker panel opens with the delivered brief visible.
 
-`ion.verify` accepts a user's question from one project for another project shared with chief. The upstream ion
-answers in its own read-only turn. Its answer is posted with a `verification` card in the source and chief chats.
-A verification question is separate from the automatic review of a delegation.
+`verify_project` lets a project ion ask another shared project for read-only evidence it cannot verify
+locally. The daemon sends a single explicit user directive addressed to a named project using the
+question from that directive. Other project checks require a confirmation card that shows the destination
+and the exact question. A click approves that card. A short “Yes, ask Payments” also works when only one
+pending question matches that destination in the current ion’s chat. Approval sends that saved question once and rechecks the projects' sharing
+settings. Chief records each sent request and attributed answer as `verification` cards. A direct check
+also returns the answer as data to the requesting turn. The recipient answers in its own
+scope with no verification tool. A turn gets one request, and the daemon rejects requests that would make
+project ions wait on each other. A project may also ask chief for clarification. If chief cannot answer
+from shared records, it posts a question in its own conversation. An explicit answer references that
+question’s event ID, is accepted once, and is delivered to the requesting project for a read-only follow-up.
+The legacy `ion.verify` API still accepts user-authored requests.
 
 A `need.raised` with `kind: "ask"` is an agent's question with `choices`; its `need.resolved` has
 `decision: "answered"`, the `choice` and its `scope`. Old allow/deny needs still read.
