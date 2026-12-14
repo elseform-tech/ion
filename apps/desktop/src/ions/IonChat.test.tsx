@@ -76,6 +76,24 @@ const thinking = [
   ev(EV.thinkingDelta, { text: "Looking" }, "turn1"),
 ];
 
+// PR #136 review: typing approval must update the original confirmation card in the live chat.
+it("marks an open verification card as sent when typed approval arrives", () => {
+  const d = daemon([
+    ev(EV.ionSaid, {
+      text: "",
+      card: { kind: "confirm", suggestionId: "verify-payments", question: "Ask Payments?", yes: "Ask" },
+    }),
+  ]);
+  show(d, false);
+  expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+
+  d.emit(ev(EV.suggestionAnswered, { suggestionId: "verify-payments", keep: true }));
+
+  expect(screen.getByText("Sent", { exact: true })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Ask" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
+});
+
 describe("an ion's message box", () => {
   // Native walkthrough, 2026-12-06: app status must not read like an Ion reply.
   it("shows a system notice outside the conversational bubble", async () => {

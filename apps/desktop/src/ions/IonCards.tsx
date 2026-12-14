@@ -39,7 +39,7 @@ export type CardProps = {
 
 /** Your answer to a card (keep or not), sent once; what you answered, and why it didn't go through. */
 function useAnswer(client: CardProps["client"], suggestionId: string, answered: boolean | undefined) {
-  const [done, setDone] = useState<boolean | null>(answered ?? null);
+  const [done, setDone] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const answer = (keep: boolean) => {
@@ -53,7 +53,7 @@ function useAnswer(client: CardProps["client"], suggestionId: string, answered: 
       )
       .finally(() => setPending(false));
   };
-  return { done, error, answer, pending };
+  return { done: answered ?? done, error: answered === undefined ? error : null, answer, pending };
 }
 
 /**
