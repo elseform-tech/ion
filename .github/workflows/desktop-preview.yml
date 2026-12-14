@@ -1,20 +1,20 @@
-name: Desktop package preview
+name: Desktop packages
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Preview package version
-        default: "0.1.0"
+        description: Ion version
+        default: "0.2.0"
         required: true
         type: string
       draft_release:
-        description: Stage a GitHub prerelease draft from the matching version tag
+        description: Stage a GitHub release draft from the matching version tag
         default: false
         type: boolean
 
 concurrency:
-  group: desktop-preview-${{ github.ref }}-${{ inputs.version }}
+  group: desktop-packages-${{ github.ref }}-${{ inputs.version }}
   cancel-in-progress: false
 
 # The default run only produces Actions artifacts.
@@ -39,7 +39,7 @@ jobs:
         env:
           ION_VERSION: ${{ inputs.version }}
         run: |
-          if [[ "$GITHUB_REF" != "refs/tags/v$ION_VERSION" ]]; then
+          if [[ ! "$ION_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF" != "refs/tags/v$ION_VERSION" ]]; then
             echo "Select tag v$ION_VERSION to build its release draft." >&2
             exit 1
           fi
@@ -57,12 +57,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev patchelf libfuse2 build-essential libssl-dev file libgtk-3-dev
-      - name: Build preview packages
+      - name: Build packages
         env:
           ION_VERSION: ${{ inputs.version }}
+          ION_SIGN_UPDATES: ${{ inputs.draft_release }}
+          ION_UPDATER_PUBLIC_KEY: ${{ inputs.draft_release && vars.ION_UPDATER_PUBLIC_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.draft_release && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.draft_release && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           APPIMAGE_EXTRACT_AND_RUN: "1"
           ION_DESKTOP_BUILD_TARGET: ${{ runner.temp }}/ion-desktop-target
-        run: bash scripts/package-desktop.sh "$ION_VERSION" "$RUNNER_TEMP/ion-packages"
+        run: |
+          args=()
+          if [[ "$ION_SIGN_UPDATES" == true ]]; then args=(--updates); fi
+          bash scripts/package-desktop.sh "$ION_VERSION" "$RUNNER_TEMP/ion-packages" "${args[@]}"
       - name: Test the native workspace terminal
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/ion-desktop-target
@@ -70,12 +77,14 @@ jobs:
       - name: Upload installers and checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ion-${{ matrix.name }}-preview
+          name: ion-${{ matrix.name }}
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/ion-packages/*.dmg
             ${{ runner.temp }}/ion-packages/*.AppImage
             ${{ runner.temp }}/ion-packages/*.deb
+            ${{ runner.temp }}/ion-packages/*.app.tar.gz
+            ${{ runner.temp }}/ion-packages/*.sig
             ${{ runner.temp }}/ion-packages/SHA256SUMS.txt
 
   draft-release:
@@ -85,6 +94,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: packages
@@ -93,12 +105,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ION_VERSION: ${{ inputs.version }}
         run: |
-          mkdir release
-          cp packages/ion-macos-arm64-preview/*.dmg "release/ion-preview-${ION_VERSION}-macos-arm64-guided.dmg"
-          cp packages/ion-linux-x64-preview/*.AppImage "release/ion-preview-${ION_VERSION}-linux-x64.AppImage"
-          cp packages/ion-linux-x64-preview/*.deb "release/ion-preview-${ION_VERSION}-linux-x64.deb"
-          (cd release && sha256sum -- *.dmg *.AppImage *.deb > SHA256SUMS.txt)
-          gh release create "v$ION_VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
-            --title "Ion $ION_VERSION preview" \
-            --notes "The Apple Silicon DMG includes first-launch help. Ion Preview is ad hoc signed and has not been notarized." \
+          python3 scripts/stage-desktop-release.py packages release "$ION_VERSION" "$GITHUB_REPOSITORY"
+          gh release create "v$ION_VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "ion $ION_VERSION" \
+            --notes "The Apple Silicon DMG includes first-launch help. The macOS app is ad hoc signed and has not been notarized. The macOS and Linux AppImage builds support in-app updates." \
             release/*

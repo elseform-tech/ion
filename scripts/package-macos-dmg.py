@@ -39,15 +39,15 @@ def render_guide(path, app_name, scale):
     canvas.save(path)
 
 
-def write_help(path, app_name):
+def write_help(path, app_name, signed):
     name = html.escape(app_name)
-    preview_notice = "<p>This preview is ad hoc signed and has not been notarized.</p>" if name == "ion Preview" else ""
+    signing_notice = "" if signed else "<p>This build is ad hoc signed and has not been notarized.</p>"
     document = f"""<!doctype html>
 <html lang="en"><meta charset="utf-8">
 <title>Open Ion on macOS</title>
 <body style="font-family:Helvetica Neue,sans-serif;font-size:15px">
 <h1>Open Ion on macOS</h1>
-{preview_notice}
+{signing_notice}
 <h2>Install {name}</h2>
 <ol>
 <li>Drag <strong>{name}</strong> to <strong>Applications</strong>.</li>
@@ -68,12 +68,12 @@ def write_help(path, app_name):
     )
 
 
-def build_dmg(app, output):
+def build_dmg(app, output, signed):
     with tempfile.TemporaryDirectory(prefix="ion-dmg-guide-") as directory:
         work = Path(directory)
         help_file = work / "Open Ion on macOS.rtf"
         background = work / "installation.png"
-        write_help(help_file, app.stem)
+        write_help(help_file, app.stem, signed)
         render_guide(background, app.stem, 1)
         render_guide(work / "installation@2x.png", app.stem, 2)
         icon = Path(__file__).resolve().parents[1] / "apps/desktop/src-tauri/icons/icon.icns"
@@ -109,4 +109,5 @@ def build_dmg(app, output):
 
 
 if __name__ == "__main__":
-    build_dmg(*(Path(argument).resolve() for argument in sys.argv[1:]))
+    app, output, signed = sys.argv[1:]
+    build_dmg(Path(app).resolve(), Path(output).resolve(), signed == "1")

@@ -4,27 +4,35 @@ ION's desktop package brings a target-specific Node 24 runtime, the daemon, its 
 module, and the ION CLI. The app resolves them from Tauri's installed resources. It uses its own
 runtime, preserves ION's existing data paths, and does not kill a running daemon to replace it.
 Agent programs and their accounts are still the user's; the optional Claude executable is not bundled.
-The preview uses a separate app identifier and data space. The static ion chief icon starts from
-`apps/desktop/assets/ion-chief.svg`; regenerate Tauri's platform icons from that file.
+The static ion chief icon starts from `apps/desktop/assets/ion-chief.svg`. Regenerate Tauri's
+platform icons from that file when the app icon changes.
 
-## Build and test a preview
+## Build and release ion
 
 On a native macOS or Linux build host with the project's build tools installed, run:
 
 ```sh
-bash scripts/package-desktop.sh 0.1.0 /tmp/ion-desktop-preview
+bash scripts/package-desktop.sh 0.2.0 /tmp/ion-desktop
 ```
 
-Use a new output directory. macOS produces an ad hoc signed app and a DMG with first-launch
-instructions in Finder and an **Open Ion on macOS.rtf** help file. The packaging script mounts
-and checks the image before writing its checksum. On hosts where disk-image creation is
-unavailable, `ION_DESKTOP_APP_ONLY=1` produces the app and a ZIP. Linux targets AppImage and
-Debian packages. Preview builds use the debug profile and have no production update key.
+Use a new output directory. The macOS DMG contains **ion**, the Applications shortcut, and
+first-launch help in Finder and **Open Ion on macOS.rtf**. The build mounts and checks the
+image before writing its checksum. `ION_DESKTOP_APP_ONLY=1` produces an app and ZIP. Linux
+targets AppImage and Debian packages.
 
-Run **Desktop package preview** in GitHub Actions to build Apple Silicon and Linux x64 artifacts.
-To stage a GitHub prerelease, select the existing `v<version>` tag and enable **Stage a GitHub
-prerelease draft from the matching version tag**. After both builds pass, the workflow creates a
-draft with the three installers and their checksums. Review and publish the draft from Releases.
+Use `--updates` to embed `ION_UPDATER_PUBLIC_KEY` and sign the macOS update archive or Linux
+AppImage with `TAURI_SIGNING_PRIVATE_KEY`. Keep the private key and its password in the release
+secret store. macOS uses ad hoc signing by default. Use `--signed` with Developer ID and Apple
+notarization credentials to build a signed and notarized Mac app. The updater uses a separate key.
+
+Run **Desktop packages** in GitHub Actions for Apple Silicon and Linux x64 artifacts. Select an
+existing `v<version>` tag and enable the release draft option to stage the installers, signed
+update files, `latest.json`, and checksums from both builds. A published stable release makes
+its manifest available at the updater's GitHub Releases URL. The app checks at launch and every
+30 minutes, and users choose when to install and restart. Debian uses the package manager.
+
+Ion Preview 0.1.1 uses a separate data folder and has no updater key. Install ion separately
+to start using the production data folder and its update channel.
 
 For installation acceptance, test the actual downloaded file on a clean machine. Verify the app
 can open its database and reach its first-run screen without a development Node install. Check the
@@ -37,9 +45,8 @@ distro and check the launcher icon and sandbox. The Debian install leaves update
 - Set supported platform minimums and run fresh-install and upgrade checks on clean machines.
   Verify that Restart waits for an active chat, then relaunches with the updated daemon.
   On Linux, verify that Bubblewrap is installed and available to the daemon.
-- Use an Apple Developer ID Application certificate, sign the app and bundled code, and notarize the
-  downloaded Mac package. Keep Apple credentials and the separate updater signing key in a release
-  secret store. Use the release profile.
+- Verify the macOS launch experience. An ad hoc signed build may require a per-app approval in
+  Privacy & Security. For a Developer ID build, verify the signature and the notarization ticket.
 - Build signed updater assets matching the exact version, and provide `latest.json` for the
   supported platforms and architectures. GitHub excludes prereleases and drafts from
   `releases/latest`; a real beta channel needs a distinct manifest endpoint. The current public
