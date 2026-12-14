@@ -38,6 +38,13 @@ describe("a thread's end", () => {
       });
     store.append({ chatId: "t1", runId, origin: "daemon", type: EV.runFinished, data: { status } });
   };
+  const replaceProject = (id: string, path: string) => {
+    const { config } = loadUserConfig(configFile);
+    saveUserConfig(configFile, {
+      ...config,
+      projects: config.projects.map((project) => (project.id === id ? { ...project, path } : project)),
+    });
+  };
   const last = () => said("storefront").at(-1);
   const sourceCard = { kind: "projectReport", projectId: "storefront", chatId: "t1" };
   const started = async (i: Ions, ionId: string) => {
@@ -317,13 +324,7 @@ describe("a thread's end", () => {
     );
     const card = said("storefront").at(-1)?.card;
     if (card?.kind !== "confirm") throw new Error("Missing confirmation");
-    const { config } = loadUserConfig(configFile);
-    saveUserConfig(configFile, {
-      ...config,
-      projects: config.projects.map((project) =>
-        project.id === "payments-api" ? { ...project, path: "/p/other-payments" } : project,
-      ),
-    });
+    replaceProject("payments-api", "/p/other-payments");
     await expect(i.confirms.answer(card.suggestionId, true)).rejects.toThrow("A project changed");
     expect(turn).not.toHaveBeenCalled();
   });
@@ -388,6 +389,33 @@ describe("a thread's end", () => {
       data: { text: outcome },
     });
     await expect(i.answerClarification(prompt.id, "Use 48 hours.")).rejects.toThrow("already answered");
+  });
+
+  // PR #136 review: a replacement project must not receive answers to the old project's questions.
+  it("rejects a clarification answer after the requesting project is replaced", async () => {
+    const i = ions();
+    turn.mockResolvedValueOnce({ reply: "ASK_USER\nWhich retry window should the team use?", threads: [] });
+    await i.verify({ projectId: "storefront", upstreamId: "chief", question: "Which retry window?" }, true);
+    const prompt = store.read({ chatId: "ion:chief", types: [EV.ionSaid] }).at(-1)!;
+    replaceProject("storefront", "/p/other-storefront");
+
+    await expect(i.answerClarification(prompt.id, "Use 24 hours.")).rejects.toThrow("project changed");
+    expect(said("storefront").some((line) => line.text === "Use 24 hours.")).toBe(false);
+    expect(turn).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards verification evidence if a participant changes while the check is running", async () => {
+    const i = ions();
+    turn.mockImplementationOnce(async () => {
+      replaceProject("payments-api", "/p/other-payments");
+      return { reply: "The old contract uses a 24-hour window.", threads: [], turnId: "old-payment-turn" };
+    });
+
+    await expect(
+      i.verify({ projectId: "storefront", upstreamId: "payments-api", question: "Check replay" }, true),
+    ).resolves.toContain("Verification was stopped");
+    for (const id of ["storefront", "payments-api", "chief"])
+      expect(said(id).some((line) => line.text.includes("old contract"))).toBe(false);
   });
 
   /** A prompt's own words: everything outside its ion-data blocks. */

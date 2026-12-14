@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { loadUserConfig } from "@ion/config";
 import { EV, type IonCard, type IonEvent } from "@ion/schema";
+import { UserError } from "../api/errors.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 import { chatDiff } from "../workspace/diff.js";
@@ -118,6 +119,25 @@ export function chiefReviewEvidence(store: EventStore, answerId: string, shared:
     request: (request?.data as { text?: string } | undefined)?.text ?? delegation.text,
     reports: sources,
   };
+}
+
+/** Only the original question in chief can receive an answer, and it can receive one once. */
+export function pendingClarification(store: EventStore, id: string) {
+  const lines = store.read({ chatId: "ion:chief", types: [EV.ionSaid] });
+  const question = lines.find((line) => line.id === id)?.data as
+    | { card?: IonCard; text?: string }
+    | undefined;
+  const card = question?.card;
+  if (card?.kind !== "verification" || card.clarification !== "question" || !question?.text)
+    throw new UserError("This question is no longer available");
+  if (
+    lines.some(({ data }) => {
+      const reply = (data as { card?: IonCard }).card;
+      return reply?.kind === "verification" && reply.clarification === "answer" && reply.requestId === id;
+    })
+  )
+    throw new UserError("This question was already answered");
+  return { card, question: question.text };
 }
 
 /** A draft can finish without a visible reply, including when a briefing is discarded. */

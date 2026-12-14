@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Confirms } from "./confirms.js";
 import type { VerifyRequest } from "../mcp/ion-verification.js";
 import type { TurnOpts } from "./turn.js";
@@ -11,6 +12,7 @@ import {
   chiefDelegation,
   chiefReviewEvidence,
   completeBriefing,
+  pendingClarification,
   workerDiffEvidence,
   workerReportEvidence,
 } from "./report-evidence.js";
@@ -27,6 +29,8 @@ import {
   scheduledReportPrompt,
   verificationPrompt,
 } from "./report-text.js";
+
+const pathHash = (path: string) => createHash("sha256").update(path).digest("hex");
 
 type ReportIO = {
   say: (ionId: string, text: string, card?: IonCard, at?: At) => string | null;
@@ -208,8 +212,7 @@ export class IonReports {
       yes: "Ask",
       verificationTarget: { id: upstream.id, name: upstream.name ?? upstreamId },
       act: async () => {
-        const current = this.io.projects();
-        if (![source, upstream].every((p) => current.some((now) => now.id === p.id && now.path === p.path)))
+        if (!this.projectsStillShared([source, upstream]))
           throw new UserError("A project changed. Ask for verification again.");
         await this.verify(request, true);
       },
@@ -222,11 +225,10 @@ export class IonReports {
     const { projectId, upstreamId } = request;
     const question = request.question.trim();
     const toChief = initiated && upstreamId === "chief";
-    const canShare = () => {
-      const shared = this.sharedProjects();
-      return shared.has(projectId) && (toChief || shared.has(upstreamId));
-    };
-    if (this.io.stopped() || projectId === upstreamId || !canShare())
+    const participants = this.io.projects().filter((project) => [projectId, upstreamId].includes(project.id));
+    const source = participants.find((project) => project.id === projectId);
+    const canShare = () => this.projectsStillShared(participants);
+    if (this.io.stopped() || !source || participants.length !== (toChief ? 1 : 2) || !canShare())
       throw new UserError("Choose two projects shared with ion chief");
     if (!question || question.length > 4000)
       throw new UserError("Enter a verification question up to 4,000 characters");
@@ -241,24 +243,33 @@ export class IonReports {
     this.verificationTargets.set(projectId, upstreamId);
     try {
       const current = { projectId, upstreamId, question };
-      return toChief ? await this.clarify(current, canShare) : await this.relay(current, true, canShare);
+      return toChief
+        ? await this.clarify(current, source.path, canShare)
+        : await this.relay(current, true, canShare);
     } finally {
       this.verificationTargets.delete(projectId);
     }
   }
 
-  private async clarify(request: VerifyRequest, canShare: () => boolean): Promise<string> {
+  private async clarify(
+    request: VerifyRequest,
+    sourcePath: string,
+    canShare: () => boolean,
+  ): Promise<string> {
     const { projectId, upstreamId, question } = request;
     const ids = this.recordVerificationRequest(request, true);
     const card = { kind: "verification", projectId, upstreamId } as const;
-    const stopped = "The project is no longer shared with ion chief.";
+    const stopped = "The project changed. Clarification was stopped.";
     const { text, turnId } = await this.draftReport("chief", clarificationPrompt(projectId, question), {
       onStart: () => {
         if (!canShare()) throw new UserError(stopped);
       },
     });
     try {
-      if (!canShare()) return stopped;
+      if (!canShare()) {
+        this.io.say("chief", stopped, undefined, { turnId, answers: ids.chief, notice: true });
+        return stopped;
+      }
       const split = text.search(/[:\n]/);
       const disposition = split < 0 ? "" : text.slice(0, split).trim().toUpperCase();
       const reply = split < 0 ? "" : text.slice(split + 1).trim();
@@ -268,7 +279,12 @@ export class IonReports {
         return reply;
       }
       const prompt = disposition === "ASK_USER" && reply ? reply : question;
-      this.io.say("chief", prompt, { ...card, clarification: "question" }, { turnId, answers: ids.chief });
+      this.io.say(
+        "chief",
+        prompt,
+        { ...card, clarification: "question", projectPathHash: pathHash(sourcePath) },
+        { turnId, answers: ids.chief },
+      );
       const waiting = `Ion chief is waiting for the user to clarify: ${prompt}`;
       this.io.say(projectId, waiting, card, { turnId: undefined, answers: ids.source });
       return waiting;
@@ -281,58 +297,55 @@ export class IonReports {
     const answer = text.trim();
     if (this.io.stopped() || !answer || answer.length > 4000)
       throw new UserError("Enter an answer up to 4,000 characters");
-    const lines = this.d.store.read({ chatId: "ion:chief", types: [EV.ionSaid], newest: true });
-    const question = lines.find((line) => line.id === id)?.data as
-      | { card?: IonCard; text?: string }
-      | undefined;
-    const card = question?.card;
-    if (card?.kind !== "verification" || card.clarification !== "question" || !question?.text)
-      throw new UserError("This question is no longer available");
-    if (!this.sharedProjects().has(card.projectId)) throw new UserError("This project is no longer shared");
-    const cardOf = (data: unknown) => (data as { card?: IonCard }).card;
-    const addressed = lines.map((line) => cardOf(line.data));
-    if (
-      addressed.some((c) => c?.kind === "verification" && c.clarification === "answer" && c.requestId === id)
-    )
-      throw new UserError("This question was already answered");
+    const { card, question } = pendingClarification(this.d.store, id);
+    const source = this.io.projects().find((project) => project.id === card.projectId);
+    if (!source || source.shareWithIon === false || card.projectPathHash !== pathHash(source.path))
+      throw new UserError("This project changed. Ask for clarification again.");
     const heard = this.io.heard("chief", answer);
-    const answered = { ...card, clarification: "answer", requestId: id } as const;
+    const answered = {
+      kind: "verification",
+      projectId: source.id,
+      upstreamId: "chief",
+      clarification: "answer",
+      requestId: id,
+    } as const;
     this.io.say("chief", "I sent your answer to the project ion.", answered, {
       turnId: undefined,
       answers: heard,
     });
     this.io.say(card.projectId, answer, answered);
-    await this.followClarification(card.projectId, question.text, answer);
+    await this.followClarification(source, question, answer);
   }
 
-  private async followClarification(projectId: string, question: string, answer: string) {
-    const { text, turnId } = await this.draftReport(projectId, clarifiedReportPrompt(question, answer), {
+  private async followClarification(project: ProjectInfo, question: string, answer: string) {
+    const { id } = project;
+    const { text, turnId } = await this.draftReport(id, clarifiedReportPrompt(question, answer), {
       onStart: () => {
-        if (!this.sharedProjects().has(projectId)) throw new UserError("This project is no longer shared");
+        if (!this.projectsStillShared([project])) throw new UserError("This project changed");
       },
     });
-    this.io.say(projectId, text || "I couldn’t review your answer.", undefined, { turnId, notice: !text });
-    this.io.ended(projectId);
+    const reply = this.projectsStillShared([project]) ? text : "";
+    this.io.say(id, reply || "I couldn’t review your answer.", undefined, { turnId, notice: !reply });
+    this.io.ended(id);
   }
 
   private async relay(request: VerifyRequest, initiated: boolean, canShare: () => boolean): Promise<string> {
     const { projectId, upstreamId, question } = request;
     const ids = this.recordVerificationRequest(request, initiated);
-    const stopped = "The projects are no longer shared with ion chief. Verification was stopped.";
+    const stopped = "A project changed. Verification was stopped.";
     const { text, turnId } = await this.draftReport(upstreamId, verificationPrompt(question), {
       onStart: () => {
         if (!canShare()) throw new UserError(stopped);
       },
     });
-    const reply = text || "Verification was unavailable. The answer remains unverified.";
+    const shared = canShare();
+    const reply = shared ? text || "Verification was unavailable. The answer remains unverified." : stopped;
     this.io.say(upstreamId, reply, undefined, { turnId, answers: ids.upstream });
     this.io.ended(upstreamId);
     const card = { kind: "verification", projectId, upstreamId } as const;
-    const shared = canShare();
-    const forwarded = shared ? reply : stopped;
-    this.io.say("chief", forwarded, card, { turnId: undefined, answers: ids.chief });
-    if (shared) this.io.say(projectId, forwarded, card, { turnId: undefined, answers: ids.source });
-    return forwarded;
+    this.io.say("chief", reply, card, { turnId: undefined, answers: ids.chief });
+    if (shared) this.io.say(projectId, reply, card, { turnId: undefined, answers: ids.source });
+    return reply;
   }
 
   private recordVerificationRequest({ projectId, upstreamId, question }: VerifyRequest, initiated: boolean) {
@@ -352,6 +365,13 @@ export class IonReports {
         `Verification requested through ion chief for ${name(projectId)}.\n\n${question}`,
       ),
     };
+  }
+
+  private projectsStillShared(projects: readonly ProjectInfo[]): boolean {
+    const current = this.io.projects();
+    return projects.every((project) =>
+      current.some((now) => now.id === project.id && now.path === project.path && now.shareWithIon !== false),
+    );
   }
 
   private sharedProjects(): Set<string> {

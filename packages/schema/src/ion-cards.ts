@@ -30,6 +30,8 @@ const IonCardSchema = z.discriminatedUnion("kind", [
     upstreamId: z.string(),
     request: z.literal(true).optional(),
     clarification: z.enum(["question", "answer"]).optional(),
+    /** Binds a clarification question to its original project without storing its path in the card. */
+    projectPathHash: z.string().length(64).optional(),
     requestId: z.string().optional(),
   }),
   z.object({
