@@ -133,15 +133,16 @@ describe("Ions", () => {
     const card = { kind: "routineSaved", undoId, when: "Mondays 9:00", title: "Check the refund ledger" };
     const saved = ev("ion:chief", EV.ionSaid, { text: "", card });
     const c = client([saved]);
-    const view = render(<Ions client={c} onOpenChat={() => {}} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    // PR #136 Linux coverage: load the mocked chat before looking for its saved routine.
+    const view = await act(async () => render(<Ions client={c} onOpenChat={() => {}} />));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(c.call).toHaveBeenCalledWith("routine.undo", { ionId: "chief", undoId }));
     expect(await screen.findByText("Schedule removed")).toBeTruthy();
     view.unmount();
 
     const undone = ev("ion:chief", EV.routineUndone, { undoId });
-    render(<Ions client={client([saved, undone])} onOpenChat={() => {}} />);
-    expect(await screen.findByText("Schedule removed")).toBeTruthy();
+    await act(async () => render(<Ions client={client([saved, undone])} onOpenChat={() => {}} />));
+    expect(screen.getByText("Schedule removed")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
