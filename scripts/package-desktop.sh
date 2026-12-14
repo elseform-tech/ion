@@ -15,7 +15,7 @@ case "${3:-}" in
 esac
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 case "$(uname -s)" in
-  Darwin) bundles=app,dmg; os=macos ;;
+  Darwin) bundles=app; os=macos ;;
   Linux) bundles=appimage,deb; os=linux ;;
   *) echo "Use a native macOS or Linux build host." >&2; exit 1 ;;
 esac
@@ -34,9 +34,28 @@ else
   unset APPLE_SIGNING_IDENTITY APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
   unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH APPLE_PROVIDER_SHORT_NAME
 fi
+app_only=0
 if [ "$os" = macos ] && [ "$signed" = 0 ] && [ "${ION_DESKTOP_APP_ONLY:-0}" = 1 ]; then
-  bundles=app
+  app_only=1
 fi
+
+sign_disk_image() (
+  keychain_args=()
+  if [ -n "${APPLE_CERTIFICATE:-}" ]; then
+    # Tauri imports its certificate for the app build only.
+    keychain="$work/dmg-signing.keychain-db"
+    keychain_password=$(openssl rand -hex 24)
+    trap 'security delete-keychain "$keychain"' EXIT
+    (umask 077; printf '%s' "$APPLE_CERTIFICATE" | base64 -D > "$work/dmg-signing.p12")
+    security create-keychain -p "$keychain_password" "$keychain"
+    security unlock-keychain -p "$keychain_password" "$keychain"
+    security import "$work/dmg-signing.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+    security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+    keychain_args=(--keychain "$keychain")
+  fi
+  codesign --sign "$APPLE_SIGNING_IDENTITY" --timestamp ${keychain_args[@]+"${keychain_args[@]}"} "$1"
+  codesign --verify "$1"
+)
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/ion-desktop-package.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -96,10 +115,17 @@ if [ "$os" = macos ]; then
   app_name=ion
   if [ "$signed" = 0 ]; then app_name="ion Preview"; fi
   ditto "$root/macos/$app_name.app" "$out/$app_name.app"
-  if [ "$bundles" = app ]; then
+  if [ "$app_only" = 1 ]; then
     ditto -c -k --sequesterRsrc --keepParent "$out/$app_name.app" "$out/ion-preview-mac.zip"
   else
-    cp "$root"/dmg/*.dmg "$out/"
+    arch=$(uname -m)
+    if [ "$arch" = arm64 ]; then arch=aarch64; fi
+    dmg="$out/${app_name}_${version}_${arch}.dmg"
+    python3 -m venv "$work/dmg-venv"
+    "$work/dmg-venv/bin/python" -m pip install --disable-pip-version-check \
+      dmgbuild==2.0.0 ds-store==1.3.4 mac-alias==2.2.4 pillow==13.0.0
+    "$work/dmg-venv/bin/python" scripts/package-macos-dmg.py "$out/$app_name.app" "$dmg"
+    if [ "$signed" = 1 ]; then sign_disk_image "$dmg"; fi
   fi
 else
   cp "$root"/appimage/*.AppImage "$root"/deb/*.deb "$out/"
