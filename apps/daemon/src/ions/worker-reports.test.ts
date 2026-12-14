@@ -277,9 +277,11 @@ describe("a thread's end", () => {
     expect(said("payments-api")).toEqual([]);
   });
 
-  // Dec 14: a short yes can only release one already displayed question for that project.
+  // PR #136 review: typed replies finish the source turn so held follow-ups can resume.
   it("accepts an unambiguous typed approval for the pending verification", async () => {
     const i = ions();
+    const ended = vi.fn();
+    i.onTurnEnd(ended);
     await i.verifyFromProject(
       { projectId: "storefront", upstreamId: "payments-api", question: "Check the replay ID" },
       false,
@@ -291,16 +293,20 @@ describe("a thread's end", () => {
       expect.stringContaining("Check the replay ID"),
       expect.anything(),
     );
+    expect(ended.mock.calls.filter(([ionId]) => ionId === "storefront")).toEqual([["storefront"]]);
   });
 
   it("leaves two questions for one destination pending until the user picks a card", async () => {
     const i = ions();
+    const ended = vi.fn();
+    i.onTurnEnd(ended);
     for (const question of ["Check the replay ID", "Check the timeout"]) {
       await i.verifyFromProject({ projectId: "storefront", upstreamId: "payments-api", question }, false);
     }
     await i.message("storefront", "Yes, ask payments-api.");
     expect(turn).not.toHaveBeenCalled();
     expect(said("storefront").at(-1)?.text).toContain("Choose the question");
+    expect(ended).toHaveBeenCalledExactlyOnceWith("storefront");
   });
 
   it("refuses an old approval when its project path changes", async () => {

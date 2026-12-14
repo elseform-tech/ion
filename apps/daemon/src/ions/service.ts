@@ -168,7 +168,11 @@ export class Ions {
     if (!this.knows(ionId)) throw new UserError(`Unknown ion: ${ionId}`);
     const heardId = this.heard(ionId, text, picks);
     const checks = this.confirms.verificationMatches(ionId, text);
-    if (checks.length) return this.reports.answerVerification(ionId, heardId, checks, this.confirms);
+    if (checks.length) {
+      return this.reports.answerVerification(ionId, heardId, checks, this.confirms).finally(() => {
+        this.ended(ionId);
+      });
+    }
     const answering = this.answer(ionId, text, heardId, picks);
     if (ionId === "chief") this.chiefAnswering = answering;
     await answering;
