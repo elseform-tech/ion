@@ -18,3 +18,8 @@ Scroll to Security. Next to the message about ion, click Open Anyway.
 Native signed-update fixture
 Update ion to 0.1.1 → Downloading ion update → Restart ion to finish update → Start here
 Verified: the installed bundle is now ion 0.1.1.
+
+Public-key-only release build
+The installer and archive were built without the updater private key.
+Signed a copy of the archive locally with a disposable key and tauri signer sign --app-version 0.2.0.
+Verified the signature, signed version, unpacked app code signature, and the executable bytes.

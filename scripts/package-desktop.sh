@@ -22,13 +22,19 @@ case "$(uname -s)" in
   Linux) bundles=appimage,deb; os=linux ;;
   *) echo "Use a native macOS or Linux build host." >&2; exit 1 ;;
 esac
+sign_updates=0
 if [ "$updates" = 1 ]; then
   : "${ION_UPDATER_PUBLIC_KEY:?Set the release updater public key.}"
-  : "${TAURI_SIGNING_PRIVATE_KEY:?Set the release updater private key in the build secret store.}"
-  : "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:=}"
-  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+    sign_updates=1
+    : "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:=}"
+    export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  fi
 else
   unset ION_UPDATER_PUBLIC_KEY TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+fi
+if [ "$signed" = 1 ]; then
+  : "${TAURI_SIGNING_PRIVATE_KEY:?Set the updater private key on the trusted release host.}"
 fi
 if [ "$signed" = 1 ]; then
   if [ "$os" = macos ]; then
@@ -80,12 +86,12 @@ fi
 
 export CARGO_TARGET_DIR="${ION_DESKTOP_BUILD_TARGET:-$work/target}" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
 unset ION_PACKAGE_SMOKE_HOME ION_PACKAGE_PREVIEW
-config=$(python3 - "$version" "$signed" "$updates" "$runtime" "$os" <<'PY'
+config=$(python3 - "$version" "$signed" "$updates" "$sign_updates" "$runtime" "$os" <<'PY'
 import os
 import sys
 import json
-version, signed, updates, runtime, operating_system = sys.argv[1:]
-bundle = {"resources": {runtime: "ion-runtime/"}, "createUpdaterArtifacts": updates == "1"}
+version, signed, updates, sign_updates, runtime, operating_system = sys.argv[1:]
+bundle = {"resources": {runtime: "ion-runtime/"}, "createUpdaterArtifacts": sign_updates == "1"}
 if operating_system == "macos" and signed == "0":
     bundle["macOS"] = {"signingIdentity": "-"}
 conf = {
@@ -122,12 +128,14 @@ if [ "$os" = macos ]; then
 else
   cp "$root"/appimage/*.AppImage "$root"/deb/*.deb "$out/"
 fi
-if [ "$updates" = 1 ]; then
+if [ "$sign_updates" = 1 ]; then
   if [ "$os" = macos ]; then
     cp "$root/macos/ion.app.tar.gz" "$root/macos/ion.app.tar.gz.sig" "$out/"
   else
     cp "$root"/appimage/*.AppImage.sig "$out/"
   fi
+elif [ "$updates" = 1 ] && [ "$os" = macos ]; then
+  tar -czf "$out/ion.app.tar.gz" -C "$out" ion.app
 fi
 (cd "$out" && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | xargs -0 shasum -a 256 > SHA256SUMS.txt)
 printf 'Artifacts: %s\n' "$out"

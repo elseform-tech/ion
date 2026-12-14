@@ -20,16 +20,24 @@ first-launch help in Finder and **Open Ion on macOS.rtf**. The build mounts and 
 image before writing its checksum. `ION_DESKTOP_APP_ONLY=1` produces an app and ZIP. Linux
 targets AppImage and Debian packages.
 
-Use `--updates` to embed `ION_UPDATER_PUBLIC_KEY` and sign the macOS update archive or Linux
-AppImage with `TAURI_SIGNING_PRIVATE_KEY`. Keep the private key and its password in the release
-secret store. macOS uses ad hoc signing by default. Use `--signed` with Developer ID and Apple
-notarization credentials to build a signed and notarized Mac app. The updater uses a separate key.
+Use `--updates` with `ION_UPDATER_PUBLIC_KEY` to embed the public key and build the macOS update
+archive or Linux AppImage. A trusted local build can also set `TAURI_SIGNING_PRIVATE_KEY` to have
+Tauri sign during the build. macOS uses ad hoc signing by default. Use `--signed` with Developer ID
+and Apple notarization credentials to build a signed and notarized Mac app. The updater uses a
+separate key.
 
 Run **Desktop packages** in GitHub Actions for Apple Silicon and Linux x64 artifacts. Select an
-existing `v<version>` tag and enable the release draft option to stage the installers, signed
-update files, `latest.json`, and checksums from both builds. A published stable release makes
-its manifest available at the updater's GitHub Releases URL. The app checks at launch and every
-30 minutes, and users choose when to install and restart. Debian uses the package manager.
+existing `v<version>` tag and enable the release build option to embed the updater public key. Once
+both jobs pass, download the artifacts and verify their commit and checksums. On the trusted release
+host, sign the downloaded macOS `*.app.tar.gz` and Linux `*.AppImage` separately with
+`tauri signer sign --app-version <version> <absolute-file-path>` and the local updater private key.
+Keep the updater private key and password off the build runners. Run
+`python3 scripts/stage-desktop-release.py <artifacts-directory> <new-release-directory> <version> elseform-tech/ion`
+to collect the installers, signed updater files, `latest.json`, and checksums for the release draft.
+
+Publishing a stable release makes its manifest available at the updater's GitHub Releases URL.
+The app checks at launch and every 30 minutes, and users choose when to install and restart.
+Install a newer Debian package with your package manager.
 
 Ion Preview 0.1.1 uses a separate data folder and has no updater key. Install ion separately
 to start using the production data folder and its update channel.

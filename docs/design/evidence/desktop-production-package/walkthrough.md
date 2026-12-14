@@ -21,3 +21,7 @@ The fixture used a disposable key and app data. Neither check called a model.
 Compared the update rail control, progress, and Restart action to the existing signed-update
 walkthrough. The release changes the installer name and enables the existing controls. The app
 interface and Design Lab still match.
+
+GitHub Actions receives the public key only. On the trusted release host, the downloaded
+update archive and AppImage are signed and then staged with the manifest. The local packaging
+test above used the same signature format and verified the signed version.

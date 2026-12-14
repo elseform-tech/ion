@@ -8,8 +8,8 @@ on:
         default: "0.2.0"
         required: true
         type: string
-      draft_release:
-        description: Stage a GitHub release draft from the matching version tag
+      release:
+        description: Build update-ready packages from the matching release tag
         default: false
         type: boolean
 
@@ -34,13 +34,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
     steps:
-      - name: Require the matching tag for a release draft
-        if: inputs.draft_release
+      - name: Require the matching tag for a release build
+        if: inputs.release
         env:
           ION_VERSION: ${{ inputs.version }}
         run: |
           if [[ ! "$ION_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF" != "refs/tags/v$ION_VERSION" ]]; then
-            echo "Select tag v$ION_VERSION to build its release draft." >&2
+            echo "Select tag v$ION_VERSION to build its release packages." >&2
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,18 +57,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev patchelf libfuse2 build-essential libssl-dev file libgtk-3-dev
+      # Only the public key is needed to compile installers. Sign the release files off-runner.
       - name: Build packages
         env:
           ION_VERSION: ${{ inputs.version }}
-          ION_SIGN_UPDATES: ${{ inputs.draft_release }}
-          ION_UPDATER_PUBLIC_KEY: ${{ inputs.draft_release && vars.ION_UPDATER_PUBLIC_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.draft_release && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.draft_release && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          ION_BUILD_UPDATES: ${{ inputs.release }}
+          ION_UPDATER_PUBLIC_KEY: ${{ inputs.release && vars.ION_UPDATER_PUBLIC_KEY || '' }}
           APPIMAGE_EXTRACT_AND_RUN: "1"
           ION_DESKTOP_BUILD_TARGET: ${{ runner.temp }}/ion-desktop-target
         run: |
           args=()
-          if [[ "$ION_SIGN_UPDATES" == true ]]; then args=(--updates); fi
+          if [[ "$ION_BUILD_UPDATES" == true ]]; then args=(--updates); fi
           bash scripts/package-desktop.sh "$ION_VERSION" "$RUNNER_TEMP/ion-packages" "${args[@]}"
       - name: Test the native workspace terminal
         env:
@@ -84,29 +83,4 @@ jobs:
             ${{ runner.temp }}/ion-packages/*.AppImage
             ${{ runner.temp }}/ion-packages/*.deb
             ${{ runner.temp }}/ion-packages/*.app.tar.gz
-            ${{ runner.temp }}/ion-packages/*.sig
             ${{ runner.temp }}/ion-packages/SHA256SUMS.txt
-
-  draft-release:
-    if: inputs.draft_release
-    needs: package
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: packages
-      - name: Stage installers and checksums for review
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ION_VERSION: ${{ inputs.version }}
-        run: |
-          python3 scripts/stage-desktop-release.py packages release "$ION_VERSION" "$GITHUB_REPOSITORY"
-          gh release create "v$ION_VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-            --title "ion $ION_VERSION" \
-            --notes "The Apple Silicon DMG includes first-launch help. The macOS app is ad hoc signed and has not been notarized. The macOS and Linux AppImage builds support in-app updates." \
-            release/*
