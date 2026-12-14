@@ -418,6 +418,30 @@ describe("a thread's end", () => {
       expect(said(id).some((line) => line.text.includes("old contract"))).toBe(false);
   });
 
+  // PR #136 review: history pagination must not hide a new question or a recorded answer.
+  it("accepts new clarifications and rejects repeated answers in long histories", async () => {
+    const i = ions();
+    const ask = async () => {
+      turn.mockResolvedValueOnce({ reply: "ASK_USER\nWhich retry window?", threads: [] });
+      await i.verify({ projectId: "storefront", upstreamId: "chief", question: "Which retry window?" }, true);
+      return store.read({ chatId: "ion:chief", types: [EV.ionSaid], newest: true, limit: 1 })[0]!.id;
+    };
+    const early = await ask();
+    for (let n = 0; n < 10_001; n++)
+      store.append({
+        chatId: "ion:chief",
+        type: EV.ionSaid,
+        runId: null,
+        origin: "daemon",
+        data: { text: "Other work" },
+      });
+    const recent = await ask();
+
+    await i.answerClarification(early, "Use 24 hours.");
+    await expect(i.answerClarification(early, "Use 48 hours.")).rejects.toThrow("already answered");
+    await expect(i.answerClarification(recent, "Use 24 hours.")).resolves.toBeUndefined();
+  });
+
   /** A prompt's own words: everything outside its ion-data blocks. */
   const words = (prompt: string) => prompt.replace(/<ion-data id="(\w+)"[\s\S]*?<\/ion-data id="\1">/g, "");
 

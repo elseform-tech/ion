@@ -123,20 +123,27 @@ export function chiefReviewEvidence(store: EventStore, answerId: string, shared:
 
 /** Only the original question in chief can receive an answer, and it can receive one once. */
 export function pendingClarification(store: EventStore, id: string) {
-  const lines = store.read({ chatId: "ion:chief", types: [EV.ionSaid] });
-  const question = lines.find((line) => line.id === id)?.data as
-    | { card?: IonCard; text?: string }
-    | undefined;
-  const card = question?.card;
-  if (card?.kind !== "verification" || card.clarification !== "question" || !question?.text)
+  const event = store.get(id);
+  if (event?.chatId !== "ion:chief" || event.type !== EV.ionSaid || event.origin !== "daemon")
     throw new UserError("This question is no longer available");
-  if (
-    lines.some(({ data }) => {
+  const question = event.data as { card?: IonCard; text?: string };
+  const card = question.card;
+  if (card?.kind !== "verification" || card.clarification !== "question" || !question.text)
+    throw new UserError("This question is no longer available");
+
+  const limit = 512;
+  let afterId = id;
+  // ponytail: scan only replies after this question in bounded pages. Index request IDs if long histories make this slow.
+  while (true) {
+    const page = store.read({ chatId: "ion:chief", types: [EV.ionSaid], afterId, limit });
+    const answered = page.some(({ data }) => {
       const reply = (data as { card?: IonCard }).card;
       return reply?.kind === "verification" && reply.clarification === "answer" && reply.requestId === id;
-    })
-  )
-    throw new UserError("This question was already answered");
+    });
+    if (answered) throw new UserError("This question was already answered");
+    if (page.length < limit) break;
+    afterId = page.at(-1)!.id;
+  }
   return { card, question: question.text };
 }
 
