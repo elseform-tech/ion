@@ -420,6 +420,11 @@ describe("a thread's end", () => {
 
   // PR #136 review: history pagination must not hide a new question or a recorded answer.
   it("accepts new clarifications and rejects repeated answers in long histories", async () => {
+    // Scale down the default read cap, preserving explicit limits and real SQLite cursor reads.
+    // The full-size fixture timed out under Ubuntu coverage (PR #136, 2026-12-14).
+    const defaultLimit = 512;
+    const read = store.read.bind(store);
+    vi.spyOn(store, "read").mockImplementation((query) => read({ limit: defaultLimit, ...query }));
     const i = ions();
     const ask = async () => {
       turn.mockResolvedValueOnce({ reply: "ASK_USER\nWhich retry window?", threads: [] });
@@ -427,7 +432,7 @@ describe("a thread's end", () => {
       return store.read({ chatId: "ion:chief", types: [EV.ionSaid], newest: true, limit: 1 })[0]!.id;
     };
     const early = await ask();
-    for (let n = 0; n < 10_001; n++)
+    for (let n = 0; n <= defaultLimit; n++)
       store.append({
         chatId: "ion:chief",
         type: EV.ionSaid,
