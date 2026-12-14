@@ -15,6 +15,7 @@ export const ION_RUN_TOOLS = [
 
 /** The MCP tools ion gives an ion's own agent (server "ion"). */
 export const ION_ION_TOOLS = [
+  "verify_project",
   "projects",
   "chat_list",
   "search_chats",

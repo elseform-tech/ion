@@ -1,7 +1,7 @@
 import type { IonClient } from "@ion/client/browser";
 import { ArrowUp, Square } from "@ion/design-system";
 import type { IonInfo } from "@ion/schema";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { PickedBox, usePicker } from "../chats/Picks.js";
 import { onEnter, QueueLines, submit, useDoubleEsc, useEditInto, useQueue } from "../chats/Queue.js";
 
@@ -57,14 +57,13 @@ function useIonComposer({
   return { text, q, ref, onEdit, edit, pk, b, stop };
 }
 
-export function IonBox(p: Parameters<typeof useIonComposer>[0] & { children?: ReactNode }) {
+export function IonBox(p: Parameters<typeof useIonComposer>[0]) {
   const { ion } = p;
   const { text, q, ref, onEdit, edit, pk, b, stop } = useIonComposer(p);
   return (
     <div className="foot">
       <div className="fcol">
         <QueueLines q={q} onEdit={onEdit} />
-        {p.children}
         <div className="cbox">
           <PickedBox
             pk={pk}

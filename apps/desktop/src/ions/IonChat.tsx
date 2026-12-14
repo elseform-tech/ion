@@ -1,14 +1,8 @@
+import { ClarificationAnswer } from "./ClarificationAnswer.js";
 import { Card, type CardProps } from "./IonCards.js";
 import type { IonClient } from "@ion/client/browser";
 import { ChevronDown, ChevronUp, MessageSquare, Pin } from "@ion/design-system";
-import {
-  type ChatInfo,
-  type IonCard,
-  type IonEvent,
-  type NeedInfo,
-  type ProjectInfo,
-  plainText,
-} from "@ion/schema";
+import { type ChatInfo, type IonCard, type IonEvent, type NeedInfo, plainText } from "@ion/schema";
 import { Fragment, useEffect, useState } from "react";
 import { IonAvatar } from "./IonAvatar.js";
 import { IonHead } from "./IonHead.js";
@@ -19,7 +13,6 @@ import { Markdown } from "../chats/Message.js";
 import { useFollow } from "../chats/ChatView.js";
 import { PickedText } from "../chats/PickChips.js";
 import { IonBox } from "./IonBox.js";
-import { VerifyForm } from "./VerifyForm.js";
 import { WorkBlock } from "../chats/Work.js";
 import { RoutinePanel } from "./RoutinePanel.js";
 import { ThreadPeek } from "./ThreadLine.js";
@@ -141,7 +134,11 @@ function withoutQuestionEchoes(items: IonItem[]): IonItem[] {
   });
 }
 
-type LineProps = Omit<CardProps, "card"> & { m: Exclude<IonItem, { kind: "you" }>; last: boolean };
+type LineProps = Omit<CardProps, "card"> & {
+  m: Exclude<IonItem, { kind: "you" }>;
+  last: boolean;
+  clarificationAnswered?: boolean;
+};
 
 function IonCopy({ m }: Pick<LineProps, "m">) {
   if (m.kind !== "ion" || !m.text || ownWords(m.card)) return null;
@@ -160,19 +157,48 @@ function IonCopy({ m }: Pick<LineProps, "m">) {
   );
 }
 
-function IonMessage({ m, ...p }: Omit<LineProps, "m" | "last"> & { m: Extract<IonItem, { kind: "ion" }> }) {
-  const { card } = m;
-  if (!card) return <IonCopy m={m} />;
-  if (card.kind === "verification") {
-    const { upstreamId } = card;
-    const upstream = projectName(upstreamId, p.ions.find((ion) => ion.ionId === upstreamId)?.name);
+function VerificationMessage({
+  m,
+  card,
+  ...p
+}: Omit<LineProps, "m" | "last"> & {
+  m: Extract<IonItem, { kind: "ion" }>;
+  card: Extract<IonCard, { kind: "verification" }>;
+}) {
+  const name = (id: string) =>
+    id === "chief" ? "ion chief" : projectName(id, p.ions.find((ion) => ion.ionId === id)?.name);
+  const upstream = name(card.upstreamId);
+  const label = card.request ? `${name(card.projectId)} asked ${upstream}` : upstream;
+  if (card.clarification) {
     return (
       <>
-        <div className="note">{upstream} · via ion chief</div>
+        <div className="note">
+          {card.clarification === "question"
+            ? `Clarification for ${name(card.projectId)}`
+            : "Your answer · via ion chief"}
+        </div>
         <IonCopy m={m} />
+        {card.clarification === "question" && p.ion.ionId === "chief" && !p.clarificationAnswered && (
+          <ClarificationAnswer client={p.client} id={m.id} />
+        )}
       </>
     );
   }
+  return (
+    <>
+      <div className="note">
+        {label}
+        {card.upstreamId !== "chief" && " · via ion chief"}
+      </div>
+      <IonCopy m={m} />
+    </>
+  );
+}
+
+function IonMessage({ m, ...p }: Omit<LineProps, "m" | "last"> & { m: Extract<IonItem, { kind: "ion" }> }) {
+  const { card } = m;
+  if (!card) return <IonCopy m={m} />;
+  if (card.kind === "verification") return <VerificationMessage {...p} m={m} card={card} />;
   const before = card.kind === "projectReport" || card.kind === "chiefReview";
   const displayed = (
     <Card
@@ -212,6 +238,13 @@ function IonLine({ m, last, ...p }: LineProps) {
 function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
   const work = p.items.findLast((item) => item.kind === "work");
   const lines = withoutQuestionEchoes(p.items);
+  const answered = new Set(
+    lines.flatMap((m) =>
+      m.kind === "ion" && m.card?.kind === "verification" && m.card.clarification === "answer"
+        ? [m.card.requestId]
+        : [],
+    ),
+  );
   const follow = useFollow(lines.length);
   const { rows, reports, active } = reviewRows(lines, p.ion.reviewProgress);
   const lastMessage = p.items.findLastIndex((item) => item.kind === "you");
@@ -234,6 +267,7 @@ function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
               <IonLine
                 {...p}
                 m={m}
+                clarificationAnswered={answered.has(answerId)}
                 last={!review && !ions(lines[i + 1])}
                 verifying={active.has(answerId)}
                 reported={reports.get(answerId)?.received}
@@ -276,7 +310,7 @@ function useIonSidePanel(items: IonItem[], chats: ChatInfo[]) {
  * An ion's chat, as the lab's `.ichat`: its header, the bubbles, the message box; a thread it started opens beside
  * it, like a chat's side panel.
  */
-export function IonChat(p: Omit<CardProps, "card" | "peek" | "onPeek"> & { projects?: ProjectInfo[] }) {
+export function IonChat(p: Omit<CardProps, "card" | "peek" | "onPeek">) {
   const items = useIonChat(p.client, p.ion.ionId);
   const { open, peek, panel, routines, toggle, toggleRoutines, show } = useIonSidePanel(items, p.chats);
   return (
@@ -290,9 +324,7 @@ export function IonChat(p: Omit<CardProps, "card" | "peek" | "onPeek"> & { proje
         {...(panel ? { panel } : {})}
       />
       <Bubbles items={items} {...p} peek={open ? peek : null} onPeek={toggle} />
-      <IonBox client={p.client} ion={p.ion} routineProject={p.routineProject}>
-        <VerifyForm client={p.client} projectId={p.ion.ionId} projects={p.projects ?? []} />
-      </IonBox>
+      <IonBox client={p.client} ion={p.ion} routineProject={p.routineProject} />
       {routines && (
         <RoutinePanel
           client={p.client}

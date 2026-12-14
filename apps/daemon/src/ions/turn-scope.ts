@@ -20,20 +20,23 @@ export function scopeOfTurn(
     dream?: DreamTurn;
     routineProject?: string;
     request?: string | null;
+    verification?: true;
   },
 ): IonScope {
   const config = loadUserConfig(configFile).config;
-  const all = config.projects.filter((p) => p.id !== DEFAULT_PROJECT);
-  const projects =
-    t.ionId === "chief" || t.ionId === DREAM_ION
-      ? all
-          .filter((p) => p.shareWithIon !== false)
-          .map((p) => p.id)
-          .sort()
-      : [t.ionId];
+  const shared = config.projects.filter((p) => p.id !== DEFAULT_PROJECT && p.shareWithIon !== false);
+  const wide = t.ionId === "chief" || t.ionId === DREAM_ION;
+  const projects = wide ? shared.map((p) => p.id).sort() : [t.ionId];
   const dream = t.dream ? { dream: { ...t.dream.pass, max: t.dream.max } } : {};
   // What of its memory is off (the user, 2026-11-23): no tools, index or word of it for that.
-  const memory = ionMemory(config, projects, t.ionId !== "chief" && t.ionId !== DREAM_ION);
+  const memory = ionMemory(config, projects, !wide);
+  const verificationPeers =
+    (!t.report || t.verification) && shared.some((p) => p.id === t.ionId)
+      ? [
+          { id: "chief", name: "ion chief" },
+          ...shared.filter((p) => p.id !== t.ionId).map((p) => ({ id: p.id, name: p.name ?? p.id })),
+        ]
+      : [];
   return {
     kind: "ion",
     ionId: t.ionId,
@@ -42,6 +45,7 @@ export function scopeOfTurn(
     ...(t.routineProject && projects.includes(t.routineProject) ? { routineProject: t.routineProject } : {}),
     turnId: t.turnId,
     ...(t.report ? { report: true } : {}),
+    ...(verificationPeers.length ? { verificationPeers } : {}),
     ...dream,
     ...(memory ? { memory } : {}),
   };

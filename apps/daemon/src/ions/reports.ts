@@ -1,4 +1,6 @@
-import { DEFAULT_PROJECT } from "@ion/config";
+import type { Confirms } from "./confirms.js";
+import type { VerifyRequest } from "../mcp/ion-verification.js";
+import type { TurnOpts } from "./turn.js";
 import { EV, type IonCard, type ProjectInfo } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import { chatsView } from "../views/chats.js";
@@ -16,6 +18,8 @@ import {
   briefingPrompt,
   capReport,
   chiefReviewPrompt,
+  clarificationPrompt,
+  clarifiedReportPrompt,
   plainReport,
   reportReply,
   reportPrompt,
@@ -38,6 +42,7 @@ export class IonReports {
   private readonly fromChief = new Set<string>();
   /** Outcomes already reported ("<chat>:<run>"): each is reported once. */
   private readonly reported = new Set<string>();
+  private readonly verificationTargets = new Map<string, string>();
   private readonly reviewing = new Map<string, "ready" | "reviewing">();
   private readonly waitingForReports = new Map<string, Thread[]>();
 
@@ -126,9 +131,12 @@ export class IonReports {
     }
   }
 
-  private async draftReport(ionId: string, prompt: string, onStart?: () => void) {
-    const opts = { noThreads: true, ...(onStart ? { onStart } : {}) } as const;
-    const r = await this.d.turns.turn(ionId, prompt, opts).catch(() => null);
+  private async draftReport(
+    ionId: string,
+    prompt: string,
+    opts: Pick<TurnOpts, "onStart" | "verification"> = {},
+  ) {
+    const r = await this.d.turns.turn(ionId, prompt, { noThreads: true, ...opts }).catch(() => null);
     return {
       text: r?.reply.trim() && !r.ionLine ? reportReply(r).trim() : "",
       turnId: r?.turnId,
@@ -153,6 +161,7 @@ export class IonReports {
     const { text, turnId } = await this.draftReport(
       projectId,
       reportPrompt(chat, { status, ...evidence, diff }),
+      { verification: true },
     );
     const workerReply = plainReport(reportTitle(chat.title), status, evidence.reply);
     const result = text || `Project review unavailable. Unverified worker result: ${workerReply}`;
@@ -162,40 +171,187 @@ export class IonReports {
     await this.reportToChief(card, result);
   }
 
-  /** Chief relays a user's question to the owning ion, whose review tools can see only that project. */
-  async verify({
-    projectId,
-    upstreamId,
-    question,
-  }: {
-    projectId: string;
-    upstreamId: string;
-    question: string;
-  }) {
-    const canShare = () => this.sharedProjects().has(projectId) && this.sharedProjects().has(upstreamId);
-    if (projectId === upstreamId || [projectId, upstreamId].includes(DEFAULT_PROJECT) || !canShare())
+  async answerVerification(
+    ionId: string,
+    heardId: string,
+    matches: string[],
+    confirms: Pick<Confirms, "answer">,
+  ): Promise<void> {
+    const at = { turnId: undefined, answers: heardId };
+    if (matches.length > 1) {
+      this.io.say(ionId, "Choose the question you want to send.", undefined, at);
+      return;
+    }
+    this.io.say(ionId, "I’ll send that question.", undefined, at);
+    try {
+      await confirms.answer(matches[0]!, true);
+    } catch (error) {
+      this.io.say(ionId, error instanceof UserError ? error.message : "Couldn’t send the question.");
+    }
+  }
+
+  async verifyFromProject(
+    { projectId, upstreamId, question }: VerifyRequest,
+    authorized: boolean,
+    confirms: Pick<Confirms, "ask">,
+  ): Promise<string | null> {
+    const request = { projectId, upstreamId, question };
+    if (authorized) return this.verify(request, true);
+    const projects = this.io.projects();
+    const source = projects.find((p) => p.id === projectId);
+    const upstream = projects.find((p) => p.id === upstreamId);
+    if (!source || !upstream || source.shareWithIon === false || upstream.shareWithIon === false)
       throw new UserError("Choose two projects shared with ion chief");
-    question = question.trim();
+    confirms.ask(projectId, {
+      question: `Ask ${upstream.name ?? upstreamId} to verify?`,
+      detail: question,
+      yes: "Ask",
+      verificationTarget: { id: upstream.id, name: upstream.name ?? upstreamId },
+      act: async () => {
+        const current = this.io.projects();
+        if (![source, upstream].every((p) => current.some((now) => now.id === p.id && now.path === p.path)))
+          throw new UserError("A project changed. Ask for verification again.");
+        await this.verify(request, true);
+      },
+    });
+    return null;
+  }
+
+  /** Send a check to its owning project through chief and return the evidence to the caller. */
+  async verify(request: VerifyRequest, initiated = false): Promise<string> {
+    const { projectId, upstreamId } = request;
+    const question = request.question.trim();
+    const toChief = initiated && upstreamId === "chief";
+    const canShare = () => {
+      const shared = this.sharedProjects();
+      return shared.has(projectId) && (toChief || shared.has(upstreamId));
+    };
+    if (this.io.stopped() || projectId === upstreamId || !canShare())
+      throw new UserError("Choose two projects shared with ion chief");
     if (!question || question.length > 4000)
       throw new UserError("Enter a verification question up to 4,000 characters");
-    const name = (id: string) => this.io.projects().find((project) => project.id === id)?.name ?? id;
-    const message = `Verify with ${name(upstreamId)} for ${name(projectId)}.\n\n${question}`;
-    const source = this.io.heard(projectId, message);
-    const chief = this.io.heard("chief", message);
-    const upstream = this.io.heard(
-      upstreamId,
-      `Verification requested through ion chief for ${name(projectId)}.\n\n${question}`,
-    );
-    const { text, turnId } = await this.draftReport(upstreamId, verificationPrompt(question));
+    if (!initiated) return this.relay({ projectId, upstreamId, question }, false, canShare);
+
+    // Every ion processes one turn at a time. Never queue a check behind a turn waiting on this one.
+    if (this.verificationTargets.has(projectId))
+      throw new UserError("This project is already waiting for verification");
+    for (let peer: string | undefined = upstreamId; peer; peer = this.verificationTargets.get(peer)) {
+      if (peer === projectId) throw new UserError("That project is already waiting for this verification");
+    }
+    this.verificationTargets.set(projectId, upstreamId);
+    try {
+      const current = { projectId, upstreamId, question };
+      return toChief ? await this.clarify(current, canShare) : await this.relay(current, true, canShare);
+    } finally {
+      this.verificationTargets.delete(projectId);
+    }
+  }
+
+  private async clarify(request: VerifyRequest, canShare: () => boolean): Promise<string> {
+    const { projectId, upstreamId, question } = request;
+    const ids = this.recordVerificationRequest(request, true);
+    const card = { kind: "verification", projectId, upstreamId } as const;
+    const stopped = "The project is no longer shared with ion chief.";
+    const { text, turnId } = await this.draftReport("chief", clarificationPrompt(projectId, question), {
+      onStart: () => {
+        if (!canShare()) throw new UserError(stopped);
+      },
+    });
+    try {
+      if (!canShare()) return stopped;
+      const split = text.search(/[:\n]/);
+      const disposition = split < 0 ? "" : text.slice(0, split).trim().toUpperCase();
+      const reply = split < 0 ? "" : text.slice(split + 1).trim();
+      if (disposition === "ANSWER" && reply) {
+        this.io.say("chief", reply, card, { turnId, answers: ids.chief });
+        this.io.say(projectId, reply, card, { turnId: undefined, answers: ids.source });
+        return reply;
+      }
+      const prompt = disposition === "ASK_USER" && reply ? reply : question;
+      this.io.say("chief", prompt, { ...card, clarification: "question" }, { turnId, answers: ids.chief });
+      const waiting = `Ion chief is waiting for the user to clarify: ${prompt}`;
+      this.io.say(projectId, waiting, card, { turnId: undefined, answers: ids.source });
+      return waiting;
+    } finally {
+      this.io.ended("chief");
+    }
+  }
+
+  async answerClarification(id: string, text: string): Promise<void> {
+    const answer = text.trim();
+    if (this.io.stopped() || !answer || answer.length > 4000)
+      throw new UserError("Enter an answer up to 4,000 characters");
+    const lines = this.d.store.read({ chatId: "ion:chief", types: [EV.ionSaid], newest: true });
+    const question = lines.find((line) => line.id === id)?.data as
+      | { card?: IonCard; text?: string }
+      | undefined;
+    const card = question?.card;
+    if (card?.kind !== "verification" || card.clarification !== "question" || !question?.text)
+      throw new UserError("This question is no longer available");
+    if (!this.sharedProjects().has(card.projectId)) throw new UserError("This project is no longer shared");
+    const cardOf = (data: unknown) => (data as { card?: IonCard }).card;
+    const addressed = lines.map((line) => cardOf(line.data));
+    if (
+      addressed.some((c) => c?.kind === "verification" && c.clarification === "answer" && c.requestId === id)
+    )
+      throw new UserError("This question was already answered");
+    const heard = this.io.heard("chief", answer);
+    const answered = { ...card, clarification: "answer", requestId: id } as const;
+    this.io.say("chief", "I sent your answer to the project ion.", answered, {
+      turnId: undefined,
+      answers: heard,
+    });
+    this.io.say(card.projectId, answer, answered);
+    await this.followClarification(card.projectId, question.text, answer);
+  }
+
+  private async followClarification(projectId: string, question: string, answer: string) {
+    const { text, turnId } = await this.draftReport(projectId, clarifiedReportPrompt(question, answer), {
+      onStart: () => {
+        if (!this.sharedProjects().has(projectId)) throw new UserError("This project is no longer shared");
+      },
+    });
+    if (text) this.io.say(projectId, text, undefined, { turnId });
+    this.io.ended(projectId);
+  }
+
+  private async relay(request: VerifyRequest, initiated: boolean, canShare: () => boolean): Promise<string> {
+    const { projectId, upstreamId, question } = request;
+    const ids = this.recordVerificationRequest(request, initiated);
+    const stopped = "The projects are no longer shared with ion chief. Verification was stopped.";
+    const { text, turnId } = await this.draftReport(upstreamId, verificationPrompt(question), {
+      onStart: () => {
+        if (!canShare()) throw new UserError(stopped);
+      },
+    });
     const reply = text || "Verification was unavailable. The answer remains unverified.";
-    this.io.say(upstreamId, reply, undefined, { turnId, answers: upstream });
+    this.io.say(upstreamId, reply, undefined, { turnId, answers: ids.upstream });
     this.io.ended(upstreamId);
     const card = { kind: "verification", projectId, upstreamId } as const;
-    const forwarded = canShare()
-      ? reply
-      : "The projects are no longer shared with ion chief. Verification was stopped.";
-    this.io.say("chief", forwarded, card, { turnId: undefined, answers: chief });
-    if (canShare()) this.io.say(projectId, forwarded, card, { turnId: undefined, answers: source });
+    const shared = canShare();
+    const forwarded = shared ? reply : stopped;
+    this.io.say("chief", forwarded, card, { turnId: undefined, answers: ids.chief });
+    if (shared) this.io.say(projectId, forwarded, card, { turnId: undefined, answers: ids.source });
+    return forwarded;
+  }
+
+  private recordVerificationRequest({ projectId, upstreamId, question }: VerifyRequest, initiated: boolean) {
+    if (initiated) {
+      const card = { kind: "verification", projectId, upstreamId, request: true } as const;
+      const ask = (id: string) => this.io.say(id, question, card) ?? undefined;
+      const chief = ask("chief");
+      return { source: ask(projectId), chief, upstream: upstreamId === "chief" ? chief : ask(upstreamId) };
+    }
+    const name = (id: string) => this.io.projects().find((project) => project.id === id)?.name ?? id;
+    const message = `Verify with ${name(upstreamId)} for ${name(projectId)}.\n\n${question}`;
+    return {
+      source: this.io.heard(projectId, message),
+      chief: this.io.heard("chief", message),
+      upstream: this.io.heard(
+        upstreamId,
+        `Verification requested through ion chief for ${name(projectId)}.\n\n${question}`,
+      ),
+    };
   }
 
   private sharedProjects(): Set<string> {
@@ -228,15 +384,17 @@ export class IonReports {
     if (!evidence) return;
     this.reviewing.set(answerId, "ready");
     try {
-      const { text, turnId } = await this.draftReport("chief", chiefReviewPrompt(evidence), () => {
-        this.reviewing.set(answerId, "reviewing");
-        this.d.store.append({
-          chatId: "ion:chief",
-          runId: null,
-          type: EV.ionReviewStarted,
-          origin: "daemon",
-          data: { answerId },
-        });
+      const { text, turnId } = await this.draftReport("chief", chiefReviewPrompt(evidence), {
+        onStart: () => {
+          this.reviewing.set(answerId, "reviewing");
+          this.d.store.append({
+            chatId: "ion:chief",
+            runId: null,
+            type: EV.ionReviewStarted,
+            origin: "daemon",
+            data: { answerId },
+          });
+        },
       });
       if (!chiefReviewEvidence(this.d.store, answerId, this.sharedProjects())) return;
       this.io.say(

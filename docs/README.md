@@ -10,6 +10,7 @@
 | [Ion-launched subagents walkthrough](design/evidence/ion-subagents/walkthrough.md) | Animated avatar strips, individual conversations, and live tool evidence. |
 | [Background task status walkthrough](design/evidence/background-task-status/walkthrough.md) | Running and exited worktree processes, captured output, and Stop. |
 | [Ion review and verification walkthrough](design/evidence/ion-review-and-verification/walkthrough.md) | Delivered worker briefs, full chief reviews, and verification between projects. |
+| [Ions verification and approval walkthrough](design/evidence/project-verification-approval/walkthrough.md) | Native evidence for project checks, approval and chief clarification. |
 | [Toolchain verification](design/evidence/toolchain/walkthrough.md) | TypeScript 6 and ESLint 10 checks on Node 24. |
 | [Desktop distribution](desktop-distribution.md) | Build and verify self-contained Mac and Linux installers. |
 | [Desktop app updates](../apps/desktop/README.md#app-updates) | How the rail offers a signed update and how to configure release signing. [Native walkthrough](design/evidence/app-update/walkthrough.md). |

@@ -167,6 +167,8 @@ export class Ions {
   async message(ionId: string, text: string, picks: ThreadPicks = {}): Promise<void> {
     if (!this.knows(ionId)) throw new UserError(`Unknown ion: ${ionId}`);
     const heardId = this.heard(ionId, text, picks);
+    const checks = this.confirms.verificationMatches(ionId, text);
+    if (checks.length) return this.reports.answerVerification(ionId, heardId, checks, this.confirms);
     const answering = this.answer(ionId, text, heardId, picks);
     if (ionId === "chief") this.chiefAnswering = answering;
     await answering;
@@ -440,8 +442,15 @@ export class Ions {
     return this.reports.writeBriefing(facts);
   }
 
-  verify(request: Parameters<IonReports["verify"]>[0]) {
-    return this.reports.verify(request);
+  answerClarification(id: string, text: string) {
+    return this.reports.answerClarification(id, text);
+  }
+
+  readonly verifyFromProject = (request: Parameters<IonReports["verify"]>[0], authorized: boolean) =>
+    this.reports.verifyFromProject(request, authorized, this.confirms);
+
+  verify(...args: Parameters<IonReports["verify"]>) {
+    return this.reports.verify(...args);
   }
 }
 

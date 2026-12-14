@@ -25,6 +25,7 @@ export type IonScope = {
   request?: string;
   turnId: string;
   report?: true;
+  verificationPeers?: { id: string; name: string }[];
   /** ion's dream's pass: which files it sees and changes, and how many changes it has left. */
   dream?: DreamPass & { max: number };
   /** Some of its memory is off (the user, 2026-11-23): yours, or projects'; absent, all of it is on. */
@@ -42,7 +43,7 @@ export type Scope = RunScope | IonScope;
 type KeyKind = "mcp" | "gate" | "cli";
 
 /** What a run or a turn may only do a few times: write memory, start threads. */
-type Counted = "write" | "thread";
+type Counted = "write" | "thread" | "verification";
 
 export type Grants = {
   /** A fresh key for one run or one ion's turn; it works until its grants are revoked. */
@@ -55,6 +56,7 @@ export type Grants = {
   noteWrite(id: string, by?: 1 | -1): number;
   /** Counts one thread started in the turn (-1 gives a slot back); the count goes away with its grants. */
   noteThread(id: string, by?: 1 | -1): number;
+  noteVerification(id: string): number;
   /** Reserve a task until the turn ends. Release it if the start fails so the ion can retry. */
   reserveThreadTask(id: string, task: string): (() => void) | null;
   /** Whether the run or turn wrote memory or started a thread (its counts, while its grants live). */
@@ -84,10 +86,12 @@ export function createGrants(): Grants {
       for (const [h, s] of byHash) if (idOf(s.scope) === id) byHash.delete(h);
       counts.delete(`write:${id}`);
       counts.delete(`thread:${id}`);
+      counts.delete(`verification:${id}`);
       threadTasks.delete(id);
     },
     noteWrite: (id, by = 1) => note(id, "write", by),
     noteThread: (id, by = 1) => note(id, "thread", by),
+    noteVerification: (id) => note(id, "verification"),
     reserveThreadTask(id, task) {
       const tasks = threadTasks.get(id) ?? new Set<string>();
       if (tasks.has(task)) return null;
@@ -97,7 +101,8 @@ export function createGrants(): Grants {
         tasks.delete(task);
       };
     },
-    used: (id) => (counts.get(`write:${id}`) ?? 0) > 0 || (counts.get(`thread:${id}`) ?? 0) > 0,
+    used: (id) =>
+      (["write", "thread", "verification"] as const).some((kind) => (counts.get(`${kind}:${id}`) ?? 0) > 0),
     check(key, kind = "mcp") {
       const s = byHash.get(hash(key));
       return s && s.kind === kind ? structuredClone(s.scope) : null;

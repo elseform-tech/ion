@@ -40,10 +40,12 @@ import { registerStartThread, type StartThread } from "./ion-start-thread.js";
 import { registerIonRoutines } from "./ion-routines.js";
 import { createConfiguredProject } from "../workspace/projects.js";
 import { noteRoutineSaved } from "../scheduler/routine-undo.js";
+import { registerVerification, type VerifyProject } from "./ion-verification.js";
 
 export type IonDeps = Deps & {
   configFile: string;
   startThread?: StartThread;
+  verifyProject?: VerifyProject;
   holdRoutine?: (projectId: string, id: string) => void;
   checkRoutineBrief?: (ionId: string, projectId: string, request: string, brief: string) => string | null;
   usage?: () => Promise<AgentUsage[]>;
@@ -104,6 +106,7 @@ export function registerIonTools(server: McpServer, scope: IonScope, d: IonDeps)
   chatTools(server, ion);
   needsTools(server, ion);
   memoryTools(server, ion);
+  registerVerification(server, scope, d.grants, d.verifyProject);
   // A report writes nothing and starts nothing: only the tools that read go in its prompt (Plan 22 Task 4).
   if (scope.report) return;
   routineTools(server, ion);
