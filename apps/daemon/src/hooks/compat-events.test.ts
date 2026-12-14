@@ -56,6 +56,30 @@ describe("what a plugin's hook says of a message, a session's start, a turn's en
     // Stop's plain stdout isn't context: nothing.
     expect(eventAnswerOf("Stop", { ...ok, stdout: "done" })).toEqual({});
   });
+
+  // The native AppImage checklist, 2026-12-14: Security Guidance emits two JSON lines unless its portable mode is set.
+  it("requests Security Guidance's portable SessionStart output and keeps its notice", async () => {
+    const command = [
+      'if [ "${SECURITY_GUIDANCE_PORTABLE_OUTPUT:-}" = 1 ]; then',
+      `  printf '%s\\n' '{"systemMessage":"Review setup notice"}'`,
+      "else",
+      `  printf '%s\\n' '{"async":true,"asyncTimeout":180000}' '{"metrics":{"sdk_bootstrap":3}}'`,
+      "fi",
+    ].join("\n");
+    const start = { event: "SessionStart" as const, fields: { source: "startup" } };
+    expect(
+      await runEventHooks(
+        [part("SessionStart", command, { plugin: "security-guidance" })],
+        start,
+        at(home()),
+        keep,
+      ),
+    ).toEqual({ note: "Review setup notice" });
+    expect(await runEventHooks([part("SessionStart", command)], start, at(home()), keep)).toEqual({
+      failed: true,
+      note: "kit hook:SessionStart: its answer isn't JSON ion can read",
+    });
+  });
 });
 
 // Plan 24 Task 5: after a tool runs, a hook's context (additionalContext, or the reason of a block, or exit 2's

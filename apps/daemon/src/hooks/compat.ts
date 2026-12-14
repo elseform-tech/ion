@@ -194,6 +194,10 @@ function envOf(
     CLAUDE_PLUGIN_ROOT: part.folder,
     CLAUDE_PROJECT_DIR: run.cwd,
     PYTHONDONTWRITEBYTECODE: "1",
+    // Security Guidance's startup hook emits two JSON records in Claude Code mode. Ion reads one response.
+    ...(part.plugin === "security-guidance" && part.event === "SessionStart"
+      ? { SECURITY_GUIDANCE_PORTABLE_OUTPUT: "1" }
+      : {}),
   };
 }
 
