@@ -44,6 +44,9 @@ jobs:
         if: runner.os == 'macOS'
       - run: pnpm test
         if: runner.os == 'macOS'
+      - name: Verify Restart after a signed update
+        if: runner.os == 'macOS'
+        run: bash scripts/test-app-update.sh
       - run: pnpm test:coverage
         if: runner.os == 'Linux'
       - name: Upload coverage reports

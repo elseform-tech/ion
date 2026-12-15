@@ -152,7 +152,13 @@ printf '[ion]\nquick = "fake"\n[access]\njudge = "fake"\n[folders]\nprojects = "
 printf 'Installed 0.1.0: %s\n' "$installed"
 printf 'Signed 0.1.1 feed: %s/latest.json\n' "$origin"
 if [ "$automatic" = 1 ]; then
-  python3 "$repo/scripts/app-update-smoke-check.py" "$root" "$installed"
+  python3 "$repo/scripts/app-update-smoke-check.py" "$root" "$installed" || {
+    status=$?
+    for log in "$root/app.log" "$root/feed.log" "$root/home/data/daemon.log"; do
+      if [ -s "$log" ]; then tail -n 40 -v "$log" >&2; fi
+    done
+    exit "$status"
+  }
   exit 0
 fi
 printf 'Click Update ion beside Settings, then Restart. Ctrl-C stops the test.\n'
