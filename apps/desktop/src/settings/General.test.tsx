@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { ApiCallError } from "@ion/client/browser";
+import { getVersion } from "@tauri-apps/api/app";
+import { isTauri } from "@tauri-apps/api/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Settings } from "./Settings.js";
@@ -7,10 +9,21 @@ import { settings, settingsClient } from "./testing.js";
 
 afterEach(cleanup);
 
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: vi.fn() }));
+vi.mock("@tauri-apps/api/core", { spy: true });
+
 // The user, 2026-11-19: "also build the settings as well… general… notifications, shortcuts…". General holds how
 // many chats run at once ("use chat instead of runs, use easier to understand language");
 // the projects folder is fixed and debug mode is for people working on ion: neither is here.
 describe("Settings → General", () => {
+  it("shows the running desktop app's version", async () => {
+    vi.mocked(isTauri).mockReturnValueOnce(true);
+    vi.mocked(getVersion).mockResolvedValueOnce("0.2.0");
+    render(<Settings client={settingsClient()} onOpenIon={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "General" }));
+    expect(await screen.findByText("Version 0.2.0")).toBeTruthy();
+  });
+
   it("shows and saves chats at once", async () => {
     const c = settingsClient({ now: { ...settings, maxRuns: 2 } });
     render(<Settings client={c} onOpenIon={() => {}} />);
