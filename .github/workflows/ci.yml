@@ -40,6 +40,8 @@ jobs:
       - run: pnpm build
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: node --test scripts/package-desktop.test.mjs
+        if: runner.os == 'macOS'
       - run: pnpm test
         if: runner.os == 'macOS'
       - run: pnpm test:coverage

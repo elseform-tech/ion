@@ -135,7 +135,8 @@ if [ "$sign_updates" = 1 ]; then
     cp "$root"/appimage/*.AppImage.sig "$out/"
   fi
 elif [ "$updates" = 1 ] && [ "$os" = macos ]; then
-  tar -czf "$out/ion.app.tar.gz" -C "$out" ion.app
+  # Tauri strips the bundle root while extracting. An AppleDouble peer would unpack over the destination.
+  COPYFILE_DISABLE=1 tar -czf "$out/ion.app.tar.gz" -C "$out" ion.app
 fi
 (cd "$out" && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | xargs -0 shasum -a 256 > SHA256SUMS.txt)
 printf 'Artifacts: %s\n' "$out"
