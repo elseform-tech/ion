@@ -117,6 +117,7 @@ export function createClient(ws: MiniSocket): IonClient {
   ws.onClose(() => {
     for (const p of pending.values()) p.reject(new Error("Connection closed"));
     pending.clear();
+    subs.clear();
     for (const fn of closeListeners) fn();
   });
 
@@ -143,7 +144,9 @@ export function createClient(ws: MiniSocket): IonClient {
       kept -= mine.length;
       for (const e of mine) onEvent(e);
       if (subscribing === 0) dropEarly();
-      return () => subs.delete(sub);
+      return () => {
+        if (subs.delete(sub)) void call("events.unsubscribe", { sub }).catch(() => {});
+      };
     },
     close: () => ws.close(),
     onClose: (fn) => void closeListeners.add(fn),

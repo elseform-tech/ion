@@ -90,6 +90,7 @@
     "judge.check",
     "chat.create",
     "events.subscribe",
+    "events.unsubscribe",
     "ask",
     "run.interrupt",
     "needs.list",

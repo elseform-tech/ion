@@ -214,7 +214,7 @@ export class Ions {
    */
   answerUnanswered(): void {
     for (const ionId of ["chief", ...this.projects().map((p) => p.id)]) {
-      const events = this.d.store.read({ chatId: `ion:${ionId}` });
+      const events = this.d.store.read({ chatId: `ion:${ionId}`, limit: -1 });
       const settled = new Set(
         events.filter((e) => e.type === EV.ionSaid || e.type === EV.ionTurnEnded).map((e) => e.runId),
       );

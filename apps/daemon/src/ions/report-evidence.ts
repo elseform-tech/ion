@@ -42,7 +42,19 @@ function recordedChecks(events: IonEvent[]): string {
 
 /** Worker claims and independent records from the specific run under review. */
 export function workerReportEvidence(store: EventStore, chatId: string, runId: string | null) {
-  const events = store.read({ chatId });
+  const events = store.read({
+    chatId,
+    limit: -1,
+    types: [
+      EV.messageSent,
+      EV.messageCompleted,
+      EV.runFinished,
+      EV.fileChanged,
+      EV.toolStarted,
+      EV.toolOutput,
+      EV.toolFinished,
+    ],
+  });
   const run = runId === null ? [] : events.filter((event) => event.runId === runId);
   const completed = run.findLast((event) => event.type === EV.messageCompleted && event.origin === "adapter");
   const boundary = run.findLast((event) => event.type === EV.runFinished) ?? completed;
@@ -87,7 +99,7 @@ type ChiefLine = { text: string; card?: IonCard; answers?: string };
 type Report = Extract<IonCard, { kind: "projectReport" }>;
 
 export function chiefDelegation(store: EventStore, chatId: string) {
-  return store.read({ chatId: "ion:chief", types: [EV.ionSaid] }).findLast((event) => {
+  return store.read({ chatId: "ion:chief", types: [EV.ionSaid], limit: -1 }).findLast((event) => {
     const { card } = event.data as ChiefLine;
     return card?.kind === "threads" && card.threads.some((thread) => thread.chatId === chatId);
   });
@@ -99,7 +111,7 @@ export function chiefReviewEvidence(store: EventStore, answerId: string, shared:
   const delegation = answer?.data as ChiefLine | undefined;
   if (delegation?.card?.kind !== "threads") return null;
   const lines = store
-    .read({ chatId: "ion:chief", types: [EV.ionSaid] })
+    .read({ chatId: "ion:chief", types: [EV.ionSaid], limit: -1 })
     .map((event) => event.data as ChiefLine);
   if (lines.some(({ card }) => card?.kind === "chiefReview" && card.answerId === answerId)) return null;
 

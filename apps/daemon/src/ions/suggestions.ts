@@ -164,7 +164,9 @@ export class Suggestions {
    * already; it isn't stalled work (final review, 2026-11-23).
    */
   private atLimit(c: ChatInfo): boolean {
-    const last = this.d.store.read({ chatId: c.chatId, types: [EV.runFinished] }).at(-1);
+    const last = this.d.store
+      .read({ chatId: c.chatId, types: [EV.runFinished], newest: true, limit: 1 })
+      .at(-1);
     return !!c.waiting || endedOnLimit(this.d.store, last?.runId ?? null);
   }
 

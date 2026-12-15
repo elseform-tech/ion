@@ -107,7 +107,8 @@ export class IonReports {
   reportEnd(chatId: string, status: string): void {
     const chat = chatsView.list(this.d.db).find((c) => c.chatId === chatId);
     if (!chat?.projectId || chat.notRemembered) return;
-    const runId = this.d.store.read({ chatId, types: [EV.runFinished] }).at(-1)?.runId ?? null;
+    const runId =
+      this.d.store.read({ chatId, types: [EV.runFinished], newest: true, limit: 1 }).at(-1)?.runId ?? null;
     const outcome = `${chatId}:${runId ?? ""}`;
     if (this.reported.has(outcome)) return;
     this.reported.add(outcome);
@@ -156,9 +157,9 @@ export class IonReports {
   ) {
     const { status, runId } = outcome;
     const evidence = workerReportEvidence(this.d.store, chat.chatId, runId);
+    const types = [EV.runQueued, EV.runStarted, EV.runFinished];
     const latestRun = () =>
-      this.d.store.read({ chatId: chat.chatId, types: [EV.runQueued, EV.runStarted, EV.runFinished] }).at(-1)
-        ?.runId;
+      this.d.store.read({ chatId: chat.chatId, types, newest: true, limit: 1 })[0]?.runId;
     const snapshot = latestRun() === runId ? await workerDiffEvidence(this.d, projectId, chat.chatId) : "";
     const diff = latestRun() === runId ? snapshot : "A newer run may have changed the worktree.";
     if (chatsView.list(this.d.db).some((item) => item.chatId === chat.chatId && item.notRemembered)) return;

@@ -12,7 +12,7 @@ type Handler = (args: unknown, ctx: Ctx) => unknown;
  * with its run's key), which may only use ion's commands for tools.
  */
 class Connection {
-  private readonly offs: (() => void)[] = [];
+  private readonly offs = new Map<string, () => void>();
   private subN = 0;
   private readonly ctx: Ctx;
 
@@ -47,6 +47,12 @@ class Connection {
     const refused = this.caller ? runRefusal(req.cmd) : null;
     if (refused) return this.fail(req.id, "invalid", refused);
     if (req.cmd === "events.subscribe") return this.subscribe(req.id, args);
+    if (req.cmd === "events.unsubscribe") {
+      const { sub } = args as { sub: string };
+      this.offs.get(sub)?.();
+      this.offs.delete(sub);
+      return this.send({ id: req.id, ok: true, result: null });
+    }
     void this.run(req.id, req.cmd, args);
   }
 
@@ -76,7 +82,7 @@ class Connection {
     const off = this.ctx.store.onAppend((event) => {
       if (q.chatId === undefined || event.chatId === q.chatId) this.send({ sub, event });
     });
-    this.offs.push(off);
+    this.offs.set(sub, off);
   }
 }
 
