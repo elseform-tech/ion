@@ -68,7 +68,7 @@
 | [28 Routines for any ion](superpowers/plans/2026-11-30-28-routines-for-any-ion.md) | [Timed reminders and project work routines](routines.md#reminders-in-ion-chats-plan-28) and [Undo walkthrough](design/evidence/routine-undo/walkthrough.md) in review |
 
 | [Self-contained desktop packages](superpowers/plans/2026-12-04-desktop-distribution.md) | Brand the app, bundle the daemon, and stage Mac and Linux artifacts. |
-| [Test a signed app update](superpowers/plans/2026-12-04-app-update-smoke.md) | One-command isolated macOS install and upgrade test. |
+| [Test a signed app update](superpowers/plans/2026-12-04-app-update-smoke.md) | One-command isolated macOS and Linux AppImage update test. |
 | [App update indicator](superpowers/plans/2026-12-04-app-update.md) | Implemented and verified with a native fixture; release signing and publishing remain separate. |
 
 ## Packages
