@@ -1,6 +1,8 @@
 import type { IonClient } from "@ion/client/browser";
 import { Minus, Plus } from "@ion/design-system";
 import type { SettingsInfo } from "@ion/schema";
+import { getVersion } from "@tauri-apps/api/app";
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useCallError } from "../callError.js";
 import type { SettingsData } from "./data.js";
@@ -81,24 +83,32 @@ export function General({ client, data }: { client: IonClient; data: SettingsDat
   const [error, run, clear] = useCallError();
   const s = data.settings;
   const [maxRuns, hold] = useHeldRuns(s?.maxRuns);
-  if (!s || maxRuns === undefined) return null;
+  const [version, setVersion] = useState<string>();
+  useEffect(() => {
+    if (isTauri()) void getVersion().then(setVersion, () => {});
+  }, []);
   return (
-    <div>
-      <h4>Chats</h4>
-      <div className="group">
-        <Row label="Chats ion runs at once">
-          <ChatsAtOnce
-            value={maxRuns}
-            auto={s.autoRuns}
-            onPick={(n) => {
-              const call = client.call("settings.set", { patch: { maxRuns: n } });
-              hold(n, call);
-              run(call, data.reload);
-            }}
-          />
-        </Row>
-        <ErrorLine error={error} onClear={clear} />
-      </div>
-    </div>
+    <>
+      {s && maxRuns !== undefined && (
+        <div>
+          <h4>Chats</h4>
+          <div className="group">
+            <Row label="Chats ion runs at once">
+              <ChatsAtOnce
+                value={maxRuns}
+                auto={s.autoRuns}
+                onPick={(n) => {
+                  const call = client.call("settings.set", { patch: { maxRuns: n } });
+                  hold(n, call);
+                  run(call, data.reload);
+                }}
+              />
+            </Row>
+            <ErrorLine error={error} onClear={clear} />
+          </div>
+        </div>
+      )}
+      {version && <p className="s-version">Version {version}</p>}
+    </>
   );
 }
