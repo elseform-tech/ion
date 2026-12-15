@@ -1,16 +1,19 @@
 #!/bin/bash
 # Build downloadable artifacts locally; this script never uploads or publishes anything.
 set -euo pipefail
-usage() { echo "Usage: bash scripts/package-desktop.sh <version> <new output directory> [--signed]"; }
+usage() { echo "Usage: bash scripts/package-desktop.sh <version> <new output directory> [--updates | --signed]"; }
 if [ "${1:-}" = --help ]; then usage; exit 0; fi
 if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || [ -e "$2" ] || [[ ! "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
   usage >&2; exit 2
 fi
 version=$1
 out="$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")"
+signed=0
+updates=0
 case "${3:-}" in
-  "") signed=0 ;;
-  --signed) signed=1 ;;
+  "") ;;
+  --updates) updates=1 ;;
+  --signed) updates=1; signed=1 ;;
   *) usage >&2; exit 2 ;;
 esac
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -19,9 +22,21 @@ case "$(uname -s)" in
   Linux) bundles=appimage,deb; os=linux ;;
   *) echo "Use a native macOS or Linux build host." >&2; exit 1 ;;
 esac
-if [ "$signed" = 1 ]; then
+sign_updates=0
+if [ "$updates" = 1 ]; then
   : "${ION_UPDATER_PUBLIC_KEY:?Set the release updater public key.}"
-  : "${TAURI_SIGNING_PRIVATE_KEY:?Set the release updater private key in the build secret store.}"
+  if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+    sign_updates=1
+    : "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:=}"
+    export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  fi
+else
+  unset ION_UPDATER_PUBLIC_KEY TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+fi
+if [ "$signed" = 1 ]; then
+  : "${TAURI_SIGNING_PRIVATE_KEY:?Set the updater private key on the trusted release host.}"
+fi
+if [ "$signed" = 1 ]; then
   if [ "$os" = macos ]; then
     : "${APPLE_SIGNING_IDENTITY:?A Developer ID Application identity is required.}"
     if [ -z "${APPLE_API_KEY_PATH:-}" ] && [ -z "${APPLE_PASSWORD:-}" ]; then
@@ -30,7 +45,6 @@ if [ "$signed" = 1 ]; then
     fi
   fi
 else
-  unset ION_UPDATER_PUBLIC_KEY TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
   unset APPLE_SIGNING_IDENTITY APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
   unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH APPLE_PROVIDER_SHORT_NAME
 fi
@@ -71,52 +85,36 @@ else
 fi
 
 export CARGO_TARGET_DIR="${ION_DESKTOP_BUILD_TARGET:-$work/target}" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
-args=()
-if [ "$signed" = 0 ]; then
-  args=(--debug)
-  # Portable previews isolate ION data without embedding a build host's home path.
-  export ION_PACKAGE_PREVIEW=1
-  if [ -n "${ION_PACKAGE_SMOKE_HOME:-}" ]; then
-    mkdir -p "$ION_PACKAGE_SMOKE_HOME/agents"
-  fi
-else
-  unset ION_PACKAGE_SMOKE_HOME ION_PACKAGE_PREVIEW
-fi
-config=$(python3 - "$version" "$signed" "$runtime" "$os" <<'PY'
+unset ION_PACKAGE_SMOKE_HOME ION_PACKAGE_PREVIEW
+config=$(python3 - "$version" "$signed" "$updates" "$sign_updates" "$runtime" "$os" <<'PY'
 import os
 import sys
 import json
-version, signed, runtime, operating_system = sys.argv[1:]
-release = signed == "1"
-bundle = {"resources": {runtime: "ion-runtime/"}, "createUpdaterArtifacts": release}
-if operating_system == "macos" and not release:
+version, signed, updates, sign_updates, runtime, operating_system = sys.argv[1:]
+bundle = {"resources": {runtime: "ion-runtime/"}, "createUpdaterArtifacts": sign_updates == "1"}
+if operating_system == "macos" and signed == "0":
     bundle["macOS"] = {"signingIdentity": "-"}
 conf = {
     "version": version,
-    "productName": "ion" if release else "ion Preview",
-    "identifier": "tech.elseform.ion" if release else "tech.elseform.ion.package-preview",
     "bundle": bundle,
 }
-if release:
+if updates == "1":
     conf["plugins"] = {"updater": {"pubkey": os.environ["ION_UPDATER_PUBLIC_KEY"]}}
 print(json.dumps(conf))
 PY
 )
-profile=release
-if [ "$signed" = 0 ]; then profile=debug; fi
-if ! pnpm --filter @ion/desktop tauri build ${args[@]+"${args[@]}"} --bundles "$bundles" --config "$config"; then
+if ! pnpm --filter @ion/desktop tauri build --bundles "$bundles" --config "$config"; then
   echo "Desktop bundling did not complete." >&2
   exit 1
 fi
 
 mkdir -p "$out"
-root="$CARGO_TARGET_DIR/$profile/bundle"
+root="$CARGO_TARGET_DIR/release/bundle"
 if [ "$os" = macos ]; then
   app_name=ion
-  if [ "$signed" = 0 ]; then app_name="ion Preview"; fi
   ditto "$root/macos/$app_name.app" "$out/$app_name.app"
   if [ "$app_only" = 1 ]; then
-    ditto -c -k --sequesterRsrc --keepParent "$out/$app_name.app" "$out/ion-preview-mac.zip"
+    ditto -c -k --sequesterRsrc --keepParent "$out/$app_name.app" "$out/ion-mac.zip"
   else
     arch=$(uname -m)
     if [ "$arch" = arm64 ]; then arch=aarch64; fi
@@ -124,14 +122,20 @@ if [ "$os" = macos ]; then
     python3 -m venv "$work/dmg-venv"
     "$work/dmg-venv/bin/python" -m pip install --disable-pip-version-check \
       dmgbuild==2.0.0 ds-store==1.3.4 mac-alias==2.2.4 pillow==13.0.0
-    "$work/dmg-venv/bin/python" scripts/package-macos-dmg.py "$out/$app_name.app" "$dmg"
+    "$work/dmg-venv/bin/python" scripts/package-macos-dmg.py "$out/$app_name.app" "$dmg" "$signed"
     if [ "$signed" = 1 ]; then sign_disk_image "$dmg"; fi
   fi
 else
   cp "$root"/appimage/*.AppImage "$root"/deb/*.deb "$out/"
 fi
-if [ "$signed" = 1 ]; then
-  find "$root" -type f \( -name '*.app.tar.gz' -o -name '*.sig' \) -exec cp {} "$out/" \;
+if [ "$sign_updates" = 1 ]; then
+  if [ "$os" = macos ]; then
+    cp "$root/macos/ion.app.tar.gz" "$root/macos/ion.app.tar.gz.sig" "$out/"
+  else
+    cp "$root"/appimage/*.AppImage.sig "$out/"
+  fi
+elif [ "$updates" = 1 ] && [ "$os" = macos ]; then
+  tar -czf "$out/ion.app.tar.gz" -C "$out" ion.app
 fi
 (cd "$out" && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | xargs -0 shasum -a 256 > SHA256SUMS.txt)
 printf 'Artifacts: %s\n' "$out"
