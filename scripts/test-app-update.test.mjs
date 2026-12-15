@@ -8,6 +8,7 @@ test("the installer explains the isolated upgrade test without building anything
   const result = run("--help");
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /0\.1\.0.*0\.1\.1/);
+  assert.match(result.stdout, /automatically.*Restart/);
   assert.match(result.stdout, /normal ion install/i);
 });
 
