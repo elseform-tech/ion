@@ -73,6 +73,11 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/ion-desktop-target
         run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml terminal::tests
+      - name: Verify Restart after a signed update
+        if: runner.os == 'macOS'
+        env:
+          ION_UPDATE_TEST_TARGET_DIR: ${{ runner.temp }}/ion-desktop-target
+        run: bash scripts/test-app-update.sh
       - name: Upload installers and checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
