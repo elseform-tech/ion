@@ -44,9 +44,6 @@ jobs:
         if: runner.os == 'macOS'
       - run: pnpm test
         if: runner.os == 'macOS'
-      - name: Verify Restart after a signed update
-        if: runner.os == 'macOS'
-        run: bash scripts/test-app-update.sh
       - run: pnpm test:coverage
         if: runner.os == 'Linux'
       - name: Upload coverage reports
@@ -60,6 +57,14 @@ jobs:
             packages/*/coverage/**
             packages/adapters/*/coverage/**
             tools/*/coverage/**
+      - name: Install Linux AppImage smoke test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf libfuse2t64 build-essential libssl-dev file libgtk-3-dev xvfb xauth
+      - name: Verify Restart after a signed update
+        run: bash scripts/test-app-update.sh
 
   health:
     runs-on: ubuntu-latest

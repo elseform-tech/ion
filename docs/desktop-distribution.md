@@ -28,11 +28,12 @@ separate key.
 
 Run **Desktop packages** in GitHub Actions for Apple Silicon and Linux x64 artifacts. Select an
 existing `v<version>` tag and enable the release build option to embed the updater public key. The
-macOS job runs the isolated signed-update smoke test before uploading installers. Regular macOS CI
-runs the same test. It uses a disposable key and checks that Restart relaunches the test app and
-its daemon. Once both packaging jobs pass, download the artifacts and verify their commit and
-checksums. On the trusted release host, sign the downloaded macOS `*.app.tar.gz` and Linux
-`*.AppImage` separately with
+macOS and Linux jobs run the isolated signed-update smoke test before uploading installers.
+Regular CI runs the same test on both platforms. It uses a disposable key and checks that Restart
+relaunches the test app and its daemon. Linux verifies the installed AppImage against the signed
+payload and checks its SQLite database. Once both packaging jobs pass, download the artifacts
+and verify their commit and checksums. On the trusted release host, sign the downloaded macOS
+`*.app.tar.gz` and Linux `*.AppImage` separately with
 `tauri signer sign --app-version <version> <absolute-file-path>` and the local updater private key.
 Keep the updater private key and password off the build runners. Run
 `python3 scripts/stage-desktop-release.py <artifacts-directory> <new-release-directory> <version> elseform-tech/ion`

@@ -11,7 +11,7 @@ root = Path(sys.argv[1])
 
 class Feed(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path not in {"/latest.json", "/ion-update.app.tar.gz"}:
+        if self.path not in {"/latest.json", "/ion-update.app.tar.gz", "/ion-update.AppImage"}:
             self.send_error(404)
             return
         path = root / "feed" / self.path[1:]

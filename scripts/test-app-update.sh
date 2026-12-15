@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build, install, and serve a real signed update to a disposable macOS app.
+# Build, install, and serve a real signed update to a disposable native app.
 set -euo pipefail
 
 usage() {
@@ -9,7 +9,8 @@ Usage: bash scripts/test-app-update.sh [--no-open]
 Build and install an isolated ion 0.1.0 test app and offer a signed update to 0.1.1.
 By default, automatically click Update and Restart and verify that the app and engine relaunch.
 This leaves your normal ion install and data alone. No sudo, push, merge, or release.
-Requires macOS, Node 24+, pnpm, Rust, Xcode Command Line Tools, Python 3 and OpenSSL.
+Supports macOS and Linux AppImage. Requires Node 24+, pnpm, Rust, Python 3, OpenSSL,
+and the platform build dependencies. Automatic Linux testing uses xvfb-run and xauth.
 Use --no-open to keep the feed available for manual testing. Ctrl-C stops the test.
 HELP
 }
@@ -21,11 +22,26 @@ for arg in "$@"; do
     *) printf 'Unknown argument: %s\n' "$arg" >&2; exit 2 ;;
   esac
 done
-if [ "$(uname -s)" != Darwin ]; then echo "The ion app update test requires macOS." >&2; exit 1; fi
-for tool in node pnpm cargo python3 openssl curl ditto xcode-select; do
+tools=(node pnpm cargo python3 openssl curl)
+case "$(uname -s)" in
+  Darwin)
+    platform=darwin
+    bundle_type=app
+    payload=ion-update.app.tar.gz
+    tools+=(ditto xcode-select)
+    ;;
+  Linux)
+    platform=linux
+    bundle_type=appimage
+    payload=ion-update.AppImage
+    if [ "$automatic" = 1 ]; then tools+=(xvfb-run xauth); fi
+    ;;
+  *) echo "Use a native macOS or Linux build host." >&2; exit 1 ;;
+esac
+for tool in "${tools[@]}"; do
   if ! command -v "$tool" >/dev/null; then echo "Install $tool first." >&2; exit 1; fi
 done
-xcode-select -p >/dev/null
+if [ "$platform" = darwin ]; then xcode-select -p >/dev/null; fi
 node -e 'if (+process.versions.node.split(".")[0] < 24) { console.error("Install Node 24 or newer."); process.exit(1); }'
 cd "$(dirname "$0")/.."
 repo=$PWD
@@ -34,6 +50,12 @@ root=$(mktemp -d "${TMPDIR:-/tmp}/ion-update-test.XXXXXX")
 mkdir -p "$root/feed" "$root/home/agents" "$root/install"
 server_pid=
 cleanup() {
+  local status=$?
+  if [ "$status" != 0 ]; then
+    for log in "$root"/{app,feed,install,build,stage,sign,build-0.1.0,build-0.1.1}.log "$root/home/data/daemon.log"; do
+      if [ -s "$log" ]; then tail -n 40 -v "$log" >&2; fi
+    done
+  fi
   if [ -f "$root/home/data/daemon.json" ]; then
     ION_HOME="$root/home" node "$repo/apps/cli/dist/index.js" daemon stop >/dev/null 2>&1 || true
   fi
@@ -72,46 +94,71 @@ export ION_UPDATER_PUBLIC_KEY="$(cat "$root/test-update.key.pub")"
 export ION_UPDATE_SMOKE_URL="$origin/latest.json" ION_UPDATE_SMOKE_CA="$root/ca.pem" ION_UPDATE_SMOKE_HOME="$root/home"
 # Do not use any existing production signing configuration.
 unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD APPLE_SIGNING_IDENTITY APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
-unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH APPLE_PROVIDER_SHORT_NAME
+unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH APPLE_PROVIDER_SHORT_NAME ION_DAEMON_BIN
 export CARGO_TARGET_DIR="${ION_UPDATE_TEST_TARGET_DIR:-$root/target}" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
 
+if [ "$platform" = linux ]; then
+  (umask 022; bash scripts/stage-desktop-runtime.sh "$root/runtime") >"$root/stage.log" 2>&1
+  export APPIMAGE_EXTRACT_AND_RUN=1
+  export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}" CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
+fi
+
 build_app() {
-  local version=$1 updater=$2 frontend=$3 config
-  config=$(python3 - "$version" "$updater" "$frontend" <<'PYCONFIG'
+  local version=$1 frontend=$2 config
+  if [ "$platform" = linux ]; then
+    (umask 022; printf '%s\n' "$version" >"$root/runtime/smoke-build-version")
+  fi
+  config=$(python3 - "$platform" "$version" "$frontend" "$root/runtime" <<'PYCONFIG'
 import json
 import os
 import sys
+platform, version, frontend, runtime = sys.argv[1:]
+bundle = {"createUpdaterArtifacts": platform == "darwin" and version == "0.1.1"}
+if platform == "darwin":
+    bundle["macOS"] = {"signingIdentity": "-"}
+else:
+    bundle["resources"] = {runtime: "ion-runtime/"}
 print(json.dumps({
     "productName": "ion Update Test",
-    "version": sys.argv[1],
+    "version": version,
     "identifier": "tech.elseform.ion.update-test",
-    "build": {"frontendDist": sys.argv[3], "beforeBuildCommand": ""},
+    "build": {"frontendDist": frontend, "beforeBuildCommand": ""},
     "plugins": {"updater": {"pubkey": os.environ["ION_UPDATER_PUBLIC_KEY"]}},
-    "bundle": {"createUpdaterArtifacts": sys.argv[2] == "true", "macOS": {"signingIdentity": "-"}},
+    "bundle": bundle,
 }))
 PYCONFIG
 )
-  pnpm --filter @ion/desktop tauri build --debug --features update-smoke --bundles app --config "$config" >"$root/build-$version.log" 2>&1 ||
-    { echo "Could not build ion $version; see $root/build-$version.log" >&2; tail -30 "$root/build-$version.log" >&2; return 1; }
+  (umask 022; pnpm --filter @ion/desktop tauri build --debug --features update-smoke \
+    --bundles "$bundle_type" --config "$config") >"$root/build-$version.log" 2>&1
 }
-bundle="$CARGO_TARGET_DIR/debug/bundle/macos/ion Update Test.app"
+
+bundle="$CARGO_TARGET_DIR/debug/bundle"
 echo "Building ion 0.1.1 and signing its update with the disposable key…"
-TAURI_SIGNING_PRIVATE_KEY="$root/test-update.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
-  build_app 0.1.1 true "$repo/apps/desktop/dist"
-cp "$bundle.tar.gz" "$root/feed/ion-update.app.tar.gz"
-cp "$bundle.tar.gz.sig" "$root/update.sig"
+if [ "$platform" = darwin ]; then
+  TAURI_SIGNING_PRIVATE_KEY="$root/test-update.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
+    build_app 0.1.1 "$repo/apps/desktop/dist"
+  cp "$bundle/macos/ion Update Test.app.tar.gz" "$root/feed/$payload"
+  cp "$bundle/macos/ion Update Test.app.tar.gz.sig" "$root/update.sig"
+else
+  build_app 0.1.1 "$repo/apps/desktop/dist"
+  install -m 700 "$bundle/appimage/ion Update Test_0.1.1_"*.AppImage "$root/feed/$payload"
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" pnpm --filter @ion/desktop tauri signer sign \
+    --private-key-path "$root/test-update.key" --app-version 0.1.1 "$root/feed/$payload" >"$root/sign.log" 2>&1
+  cp "$root/feed/$payload.sig" "$root/update.sig"
+fi
 arch=$(uname -m)
 [ "$arch" != arm64 ] || arch=aarch64
-python3 - "$root" "$origin" "$arch" <<'PY'
+python3 - "$root" "$origin" "$platform-$arch" "$payload" <<'PY'
 import json
 import sys
 from pathlib import Path
-root, origin, arch = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+root, origin, target, payload = sys.argv[1:]
+root = Path(root)
 manifest = {
     "version": "0.1.1",
     "notes": "Disposable local update test",
-    "platforms": {f"darwin-{arch}": {
-        "url": f"{origin}/ion-update.app.tar.gz",
+    "platforms": {target: {
+        "url": f"{origin}/{payload}",
         "signature": (root / "update.sig").read_text().strip(),
     }},
 }
@@ -124,7 +171,7 @@ echo "Installing ion 0.1.0 into the isolated folder…"
 frontend="$repo/apps/desktop/dist"
 if [ "$automatic" = 1 ]; then
   frontend="$root/frontend"
-  ditto "$repo/apps/desktop/dist" "$frontend"
+  cp -R "$repo/apps/desktop/dist" "$frontend"
   cat >"$frontend/app-update-smoke.js" <<'DRIVER'
 // Use the rail's real buttons in order. Only the old test app loads this script.
 const buttons = ["Update ion to 0.1.1", "Restart ion to finish update"];
@@ -141,32 +188,43 @@ observer.observe(document.body, {
 });
 next();
 DRIVER
-  sed -i '' 's|</body>|<script defer src="/app-update-smoke.js"></script></body>|' "$frontend/index.html"
+  sed 's|</body>|<script defer src="/app-update-smoke.js"></script></body>|' \
+    "$repo/apps/desktop/dist/index.html" >"$frontend/index.html"
 fi
-build_app 0.1.0 false "$frontend"
-installed="$root/install/ion Update Test.app"
-ditto "$bundle" "$installed"
-[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$installed/Contents/Info.plist")" = 0.1.0 ]
-codesign --verify --strict "$installed"
+build_app 0.1.0 "$frontend"
+if [ "$platform" = darwin ]; then
+  installed="$root/install/ion Update Test.app"
+  ditto "$bundle/macos/ion Update Test.app" "$installed"
+  [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$installed/Contents/Info.plist")" = 0.1.0 ]
+  codesign --verify --strict "$installed"
+else
+  installed="$root/install/ion.AppImage"
+  install -m 700 "$bundle/appimage/ion Update Test_0.1.0_"*.AppImage "$installed"
+  if [ -r /dev/fuse ] && [ -w /dev/fuse ]; then
+    unset APPIMAGE_EXTRACT_AND_RUN
+  else
+    echo 'FUSE is unavailable. Use APPIMAGE_EXTRACT_AND_RUN=1 to open the test AppImage.'
+  fi
+fi
 printf '[ion]\nquick = "fake"\n[access]\njudge = "fake"\n[folders]\nprojects = "%s/projects"\n' "$root" >"$root/home/config.toml"
 printf 'Installed 0.1.0: %s\n' "$installed"
 printf 'Signed 0.1.1 feed: %s/latest.json\n' "$origin"
 if [ "$automatic" = 1 ]; then
-  python3 "$repo/scripts/app-update-smoke-check.py" "$root" "$installed" || {
-    status=$?
-    for log in "$root/app.log" "$root/feed.log" "$root/home/data/daemon.log"; do
-      if [ -s "$log" ]; then tail -n 40 -v "$log" >&2; fi
-    done
-    exit "$status"
-  }
+  if [ "$platform" = linux ]; then
+    xvfb-run -a python3 "$repo/scripts/app-update-smoke-check.py" "$root" "$installed"
+  else
+    python3 "$repo/scripts/app-update-smoke-check.py" "$root" "$installed"
+  fi
   exit 0
 fi
 printf 'Click Update ion beside Settings, then Restart. Ctrl-C stops the test.\n'
-# Keep the fixture alive while someone tries the installed app; print a result once the bundle changes.
 reported=0
 while kill -0 "$server_pid" 2>/dev/null; do
-  if [ "$reported" = 0 ] && [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$installed/Contents/Info.plist" 2>/dev/null || true)" = 0.1.1 ]; then
-    if codesign --verify --strict "$installed"; then
+  if [ "$reported" = 0 ]; then
+    if { [ "$platform" = linux ] && cmp -s "$installed" "$root/feed/$payload"; } ||
+       { [ "$platform" = darwin ] &&
+         [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$installed/Contents/Info.plist" 2>/dev/null || true)" = 0.1.1 ] &&
+         codesign --verify --strict "$installed"; }; then
       echo "Verified: the installed bundle is now ion 0.1.1."
       reported=1
     fi
