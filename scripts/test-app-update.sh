@@ -7,16 +7,17 @@ usage() {
 Usage: bash scripts/test-app-update.sh [--no-open]
 
 Build and install an isolated ion 0.1.0 test app and offer a signed update to 0.1.1.
+By default, automatically click Update and Restart and verify that the app and engine relaunch.
 This leaves your normal ion install and data alone. No sudo, push, merge, or release.
 Requires macOS, Node 24+, pnpm, Rust, Xcode Command Line Tools, Python 3 and OpenSSL.
-Keep this terminal open while testing; Ctrl-C stops the feed and test daemon.
+Use --no-open to keep the feed available for manual testing. Ctrl-C stops the test.
 HELP
 }
-open_app=1
+automatic=1
 for arg in "$@"; do
   case "$arg" in
     --help|-h) usage; exit 0 ;;
-    --no-open) open_app=0 ;;
+    --no-open) automatic=0 ;;
     *) printf 'Unknown argument: %s\n' "$arg" >&2; exit 2 ;;
   esac
 done
@@ -75,8 +76,8 @@ unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE
 export CARGO_TARGET_DIR="${ION_UPDATE_TEST_TARGET_DIR:-$root/target}" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
 
 build_app() {
-  local version=$1 updater=$2 config
-  config=$(python3 - "$version" "$updater" <<'PYCONFIG'
+  local version=$1 updater=$2 frontend=$3 config
+  config=$(python3 - "$version" "$updater" "$frontend" <<'PYCONFIG'
 import json
 import os
 import sys
@@ -84,6 +85,7 @@ print(json.dumps({
     "productName": "ion Update Test",
     "version": sys.argv[1],
     "identifier": "tech.elseform.ion.update-test",
+    "build": {"frontendDist": sys.argv[3], "beforeBuildCommand": ""},
     "plugins": {"updater": {"pubkey": os.environ["ION_UPDATER_PUBLIC_KEY"]}},
     "bundle": {"createUpdaterArtifacts": sys.argv[2] == "true", "macOS": {"signingIdentity": "-"}},
 }))
@@ -94,7 +96,8 @@ PYCONFIG
 }
 bundle="$CARGO_TARGET_DIR/debug/bundle/macos/ion Update Test.app"
 echo "Building ion 0.1.1 and signing its update with the disposable key…"
-TAURI_SIGNING_PRIVATE_KEY="$root/test-update.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" build_app 0.1.1 true
+TAURI_SIGNING_PRIVATE_KEY="$root/test-update.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
+  build_app 0.1.1 true "$repo/apps/desktop/dist"
 cp "$bundle.tar.gz" "$root/feed/ion-update.app.tar.gz"
 cp "$bundle.tar.gz.sig" "$root/update.sig"
 arch=$(uname -m)
@@ -118,7 +121,29 @@ temporary.replace(root / "feed/latest.json")
 PY
 
 echo "Installing ion 0.1.0 into the isolated folder…"
-build_app 0.1.0 false
+frontend="$repo/apps/desktop/dist"
+if [ "$automatic" = 1 ]; then
+  frontend="$root/frontend"
+  ditto "$repo/apps/desktop/dist" "$frontend"
+  cat >"$frontend/app-update-smoke.js" <<'DRIVER'
+// Use the rail's real buttons in order. Only the old test app loads this script.
+const buttons = ["Update ion to 0.1.1", "Restart ion to finish update"];
+const next = () => {
+  const button = document.querySelector(`button[aria-label="${buttons[0]}"]:not(:disabled)`);
+  if (!button) return;
+  buttons.shift();
+  if (!buttons.length) observer.disconnect();
+  button.click();
+};
+const observer = new MutationObserver(next);
+observer.observe(document.body, {
+  childList: true, subtree: true, attributeFilter: ["aria-label", "disabled"],
+});
+next();
+DRIVER
+  sed -i '' 's|</body>|<script defer src="/app-update-smoke.js"></script></body>|' "$frontend/index.html"
+fi
+build_app 0.1.0 false "$frontend"
 installed="$root/install/ion Update Test.app"
 ditto "$bundle" "$installed"
 [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$installed/Contents/Info.plist")" = 0.1.0 ]
@@ -126,8 +151,11 @@ codesign --verify --strict "$installed"
 printf '[ion]\nquick = "fake"\n[access]\njudge = "fake"\n[folders]\nprojects = "%s/projects"\n' "$root" >"$root/home/config.toml"
 printf 'Installed 0.1.0: %s\n' "$installed"
 printf 'Signed 0.1.1 feed: %s/latest.json\n' "$origin"
+if [ "$automatic" = 1 ]; then
+  python3 "$repo/scripts/app-update-smoke-check.py" "$root" "$installed"
+  exit 0
+fi
 printf 'Click Update ion beside Settings, then Restart. Ctrl-C stops the test.\n'
-if [ "$open_app" = 1 ]; then open "$installed"; fi
 # Keep the fixture alive while someone tries the installed app; print a result once the bundle changes.
 reported=0
 while kill -0 "$server_pid" 2>/dev/null; do
