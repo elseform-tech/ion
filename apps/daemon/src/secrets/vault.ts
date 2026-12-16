@@ -15,11 +15,8 @@ const TAG = 16;
  */
 export function createVault(o: { dir: string; keychain: Secrets }): Secrets {
   let key: Promise<Buffer> | null = null;
-  const prefix = o.keychain.vaultScope
-    ? createHash("sha256").update(o.keychain.vaultScope).digest("hex") + "-"
-    : "";
   const fileOf = (account: string) =>
-    join(o.dir, `${prefix}${createHash("sha256").update(account).digest("hex").slice(0, 32)}.vault`);
+    join(o.dir, `${createHash("sha256").update(account).digest("hex").slice(0, 32)}.vault`);
 
   /** The vault's key, made once and kept in the keychain. */
   const keyOf = (): Promise<Buffer> => {

@@ -4,7 +4,7 @@ import { InitializeResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { answerOf } from "../gateway/client.js";
 import { githubCredential } from "../tools/plugin-servers.js";
 import { send, post, type Net } from "../secrets/oauth-net.js";
-import { keyAccount, type Secrets } from "../secrets/index.js";
+import { KeychainDenied, keyAccount, type Secrets } from "../secrets/index.js";
 import { UserError } from "./errors.js";
 import type { Ctx } from "./commands.js";
 import { connectionOf } from "./tools-oauth.js";
@@ -64,7 +64,8 @@ async function request(net: Net, path: string, data: Record<string, string>) {
 }
 export async function githubReady(ctx: Ctx) {
   const saved = githubCredential(
-    await ctx.tools.secrets.get(keyAccount(account, "GITHUB_TOKEN")).catch(() => {
+    await ctx.tools.secrets.get(keyAccount(account, "GITHUB_TOKEN")).catch((error) => {
+      if (error instanceof KeychainDenied) throw error;
       throw new UserError("Can’t read saved GitHub access. Check your keychain and retry.");
     }),
   );
@@ -84,7 +85,8 @@ async function checkStorage(keys: Secrets) {
   try {
     await keys.set(account, marker);
     if ((await keys.get(account)) !== marker) throw new Error();
-  } catch {
+  } catch (error) {
+    if (error instanceof KeychainDenied) throw error;
     throw new UserError("Can’t save access. Check the keychain Ion uses and retry.");
   } finally {
     await keys.remove(account);
@@ -133,7 +135,8 @@ async function finish(ctx: Ctx, f: Flow, token: string, ttl: unknown) {
   try {
     await ctx.tools.secrets.set(key, stored);
     if ((await ctx.tools.secrets.get(key)) !== stored) throw new Error();
-  } catch {
+  } catch (error) {
+    if (error instanceof KeychainDenied) throw new UserError("GitHub authorized Ion. " + error.message);
     throw new UserError(
       "GitHub authorized Ion, but Ion couldn’t verify saved access. Check your keychain and retry.",
     );

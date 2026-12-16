@@ -98,19 +98,3 @@ it.each(["", "malformed"])("refuses a lost or invalid vault key (%s)", async (st
   expect(writes).toEqual(stored ? [] : ["vault-key"]);
   expect(readdirSync(dir)).toEqual([]);
 });
-
-// QA, Dec 16: selecting a dedicated keychain overwrote the login profile's encrypted consent.
-it("isolates each keychain's vault even in the same data directory", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ion-vault-"));
-  const first = systemSecrets({ platform: "darwin", run: cuttingSecurity().run });
-  const second = systemSecrets({
-    platform: "darwin",
-    run: cuttingSecurity().run,
-    macKeychain: "Ion-Tour",
-    testHome: "/Users/test",
-  });
-  await createVault({ dir, keychain: first }).set("consent-key", "A");
-  await createVault({ dir, keychain: second }).set("consent-key", "B");
-  expect(await createVault({ dir, keychain: first }).get("consent-key")).toBe("A");
-  expect(await createVault({ dir, keychain: second }).get("consent-key")).toBe("B");
-});

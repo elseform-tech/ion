@@ -2,11 +2,21 @@
 
 ## Verification
 
+GitHub storage · Dec 16, 2026 · ad hoc macOS release 0.2.1-tour.54 after 9f5edbe6. The separate Keychain option was removed. No Keychain was created, reset, moved or reconfigured. The standard login Keychain remains the only macOS store used by Ion.
+
+Computer · Installed → GitHub sign-in. Native storage preflight returned an authorization failure with the login Keychain already unlocked. The app now names Keychain Access and Apple Support. Authorization stopped before GitHub consent. The inline error fits in the existing Design Lab layout. No account data was captured. A simulated post-authorization denial verifies that the app distinguishes GitHub approval from storage failure.
+
+Diagnostics · An independent native app opened by LaunchServices, the signed bundle’s Node runtime, Apple’s security command and the legacy generic-password API all failed new disposable writes. The default and explicit login path gave the same result. The native unlock API returned −25293 for both, despite permitted interaction, without presenting a password dialog. The go-keyring library also uses the security CLI on macOS. All probes confirmed the items absent. The desktop user and security session matched. The file header alone does not establish database integrity. Multiple screen unlock failures were recorded by loginwindow outside Ion. The evidence supports a system-level authentication failure. It does not show which software caused it or establish a damaged database.
+
+A separate Data Protection probe returned missing entitlement. Chrome publishes Keychain access groups in its signature. Ion Tour and the bundled Node caller do not. This comparison uses signing metadata only. It cannot establish whether a particular Chrome credential works. A production Data Protection path would require an authorized profile, matching signing identity and a native caller in the signed app or its signed helper. It must handle read denial without silently replacing old keys. The local ad hoc build cannot test this route. Changing Tauri entitlements alone cannot grant access to the security subprocess.
+
+Recovery boundary · A fresh user login after saving work may help, based on a similar incident report. This is unconfirmed here. No logout or restart was performed on the Mac. Recheck a disposable write, fresh-process read, encrypted vault and signature, then cleanup before consenting. Live GitHub MCP reads by a real model before and after restart remain unverified.
+
+[Apple TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) · [Apple errSecAuthFailed](https://developer.apple.com/documentation/security/errsecauthfailed) · [Chromium Keychain wrapper](https://github.com/chromium/chromium/blob/main/crypto/apple/keychain_v2.mm) · [Similar incident, not attribution](https://github.com/openai/codex/issues/60687) · [go-keyring](https://github.com/zalando/go-keyring/blob/master/keyring_darwin.go)
+
 GitHub storage · Dec 16, 2026 · local macOS Ion Tour 0.2.1-tour.53 after a5b19502. Open Settings → More settings → Connected Apps → Installed. The real GitHub preset still needs sign-in. The system reports unlocked, readable and writable, but Apple’s settings call returns −25293. Reading the existing vault key failed, and a new random item failed to save in the signed bundle’s runtime. Cleanup confirmed absence. Authorization was withheld. There is no live GitHub model read or persistence proof.
 
 Ion now distinguishes a refused credential read from a missing login, keeps permission and network failures separate from expiration, and checks saved credentials and new vault keys by reading them back. A malformed existing vault key stops the write. QA reproduced an overwrite when changing keychains. The fix separates encrypted filenames, and both reviewers rechecked the changes. The UI layout is unchanged from the Design Lab. Verification used simulated credential stores for success cases.
-
-Optional macOS configuration for an isolated profile · ION_MAC_KEYCHAIN=Ion-Tour selects an existing, unlocked, user-created Ion-Tour.keychain-db under the OS user’s Library/Keychains. Use the same environment for every daemon launch. It applies to all of that daemon’s secrets, selects a separate service and vault namespace, and never imports old credentials. Use a fresh data directory. Unlock only in macOS. No dedicated Keychain was created in this check.
 
 Connected Apps · native release 0.2.1-tour.52 · December 16, 2026 · codex/ion-performance after 528ca8fc. These local Capture recordings use invented data. The live test used a separate copy of the release, a synthetic shop project, the built-in Playwright server and an installed local Dispatch skill. The screenshots precede the report and GitHub header fixes. The final Installed image shows the restarted tour profile with those fixes.
 
@@ -65,6 +75,10 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+![Native login Keychain denial](storage54.png)
+
+[Storage probes and workspace checks](storage54.txt)
 
 ![Installed with GitHub waiting for sign-in](storage53.png)
 

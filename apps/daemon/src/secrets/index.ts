@@ -1,6 +1,4 @@
 import { spawn } from "node:child_process";
-import { userInfo } from "node:os";
-import { realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 /**
@@ -9,7 +7,6 @@ import { createHash } from "node:crypto";
  * server's tokens.
  */
 export type Secrets = {
-  readonly vaultScope?: string;
   /** Null: no such item. Throws a KeychainError when the keychain can't be read (none, locked). */
   get(account: string): Promise<string | null>;
   set(account: string, value: string): Promise<void>;
@@ -27,6 +24,14 @@ const MAC_LINE = 4095;
 
 /** The keychain itself can't be used (none, locked, unreadable): not the same as a key that isn't there. */
 export class KeychainError extends Error {}
+// security returns the low byte of errSecAuthFailed (-25293). It need not be locked.
+export class KeychainDenied extends KeychainError {
+  constructor() {
+    super(
+      "macOS denied Keychain access. Check the login keychain in Keychain Access. If it’s unlocked and retry fails, contact Apple Support.",
+    );
+  }
+}
 const SERVICE = "ion";
 const ACCOUNT = /^[\w.:-]{1,120}$/;
 
@@ -101,47 +106,27 @@ type Cli = {
 
 // macOS: `security -i` reads its command from stdin, so the value (hex, -X) never appears in its arguments.
 // security's exit code is the low byte of the error: 44 no such item, 36 locked (interaction not allowed).
-function dedicatedPath(name: string, home: string, verify: boolean) {
-  if (!/^Ion-[a-zA-Z0-9_-]{1,48}$/.test(name) || !/^\/Users\/[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(home))
-    throw new KeychainError("Invalid Ion keychain name");
-  const path = home + "/Library/Keychains/" + name + ".keychain-db";
-  if (verify) {
-    try {
-      if (realpathSync(path) === path) return path;
-    } catch {
-      /* Missing keychain. */
-    }
-    throw new KeychainError("Check the keychain Ion uses and retry.");
-  }
-  return path;
-}
-function macCli(name?: string, testHome?: string): Cli {
-  const path =
-    name === undefined ? undefined : dedicatedPath(name, testHome ?? userInfo().homedir, !testHome);
-  // A separate service prevents ordinary search-list lookups from reaching this profile.
-  const service = name ? SERVICE + "." + name : SERVICE;
-  const target = path ? [path] : [];
-  const suffix = path ? ` "${path}"` : "";
-  return {
-    cmd: "security",
-    found: (r) => {
-      if (r.code === 0) return r.out.replace(/\r?\n$/, "");
-      if (r.code === 44) return null;
-      throw new KeychainError(r.code === 36 ? KEYCHAIN_LOCKED : UNREADABLE);
-    },
-    stored: (r) => {
-      if (r.code !== 0) throw new KeychainError(r.code === 36 ? KEYCHAIN_LOCKED : NOT_KEPT);
-    },
-    store: (a, v) => {
-      const input = `add-generic-password -U -s ${service} -a "${a}" -X ${Buffer.from(v, "utf8").toString("hex")}${suffix}\n`;
-      // `security -i` cuts a line at 4,095 characters: a longer one would be kept cut short (Task review, 2026-11-20).
-      if (input.length > MAC_LINE) throw new KeychainError(TOO_LONG);
-      return { args: ["-i"], input };
-    },
-    find: (a) => ["find-generic-password", "-s", service, "-a", a, "-w", ...target],
-    clear: (a) => ["delete-generic-password", "-s", service, "-a", a, ...target],
-  };
-}
+const MAC: Cli = {
+  cmd: "security",
+  found: (r) => {
+    if (r.code === 0) return r.out.replace(/\r?\n$/, "");
+    if (r.code === 44) return null;
+    if (r.code === 51) throw new KeychainDenied();
+    throw new KeychainError(r.code === 36 ? KEYCHAIN_LOCKED : UNREADABLE);
+  },
+  stored: (r) => {
+    if (r.code === 51) throw new KeychainDenied();
+    if (r.code !== 0) throw new KeychainError(r.code === 36 ? KEYCHAIN_LOCKED : NOT_KEPT);
+  },
+  store: (a, v) => {
+    const input = `add-generic-password -U -s ${SERVICE} -a "${a}" -X ${Buffer.from(v, "utf8").toString("hex")}\n`;
+    // `security -i` cuts a line at 4,095 characters: a longer one would be kept cut short (Task review, 2026-11-20).
+    if (input.length > MAC_LINE) throw new KeychainError(TOO_LONG);
+    return { args: ["-i"], input };
+  },
+  find: (a) => ["find-generic-password", "-s", SERVICE, "-a", a, "-w"],
+  clear: (a) => ["delete-generic-password", "-s", SERVICE, "-a", a],
+};
 
 // Linux (Secret Service): `secret-tool store` reads the secret from stdin.
 // secret-tool says nothing and exits 1 when there's no such item; with no Secret Service it says why on stderr.
@@ -163,6 +148,8 @@ const LINUX: Cli = {
   clear: (a) => ["clear", "service", SERVICE, "account", a],
 };
 
+const CLIS: Record<string, Cli> = { darwin: MAC, linux: LINUX };
+
 /** The CLI's result; one that isn't installed is "no keychain". */
 async function call(run: Run, cmd: string, args: string[], input?: string): Promise<Result> {
   try {
@@ -173,16 +160,10 @@ async function call(run: Run, cmd: string, args: string[], input?: string): Prom
 }
 
 /** The computer's keychain; with none (no `security` / `secret-tool`, no Secret Service), it says so. */
-export function systemSecrets(
-  o: { platform?: string; run?: Run; macKeychain?: string; testHome?: string } = {},
-): Secrets {
-  const platform = o.platform ?? process.platform;
-  const other = platform === "linux" ? LINUX : undefined;
-  const testHome = o.run ? o.testHome : undefined;
-  const cli = platform === "darwin" ? macCli(o.macKeychain, testHome) : other;
+export function systemSecrets(o: { platform?: string; run?: Run } = {}): Secrets {
+  const cli = CLIS[o.platform ?? process.platform];
   const run = o.run ?? runCli;
   return {
-    ...(platform === "darwin" && o.macKeychain ? { vaultScope: o.macKeychain } : {}),
     async get(account) {
       if (!cli) throw new KeychainError(NO_KEYCHAIN);
       return cli.found(await call(run, cli.cmd, cli.find(checked(account))));

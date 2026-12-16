@@ -6,6 +6,7 @@ import { connect, type IonClient } from "@ion/client";
 import { loadUserConfig } from "@ion/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  KeychainDenied,
   KeychainError,
   keyAccount,
   memorySecrets,
@@ -511,6 +512,9 @@ it("handles device consent, rate limits, cancellation and scoped OAuth storage",
     const store = vi.spyOn(keys, "set").mockRejectedValueOnce(new KeychainError("denied"));
     await expect(request("begin")).rejects.toThrow(/keychain/i);
     expect(calls).toBe(0);
+    store.mockRejectedValueOnce(new KeychainDenied());
+    await expect(request("begin")).rejects.toThrow(/macOS denied Keychain access/);
+    expect(calls).toBe(0);
     store.mockRestore();
     const flow = await request("begin");
     expect(JSON.stringify(flow)).not.toContain("private-device");
@@ -530,7 +534,15 @@ it("handles device consent, rate limits, cancellation and scoped OAuth storage",
     lost.mockRestore();
     const retry = await request("begin");
     now.mockReturnValue(at + 45000);
-    expect(await request("poll", retry.id)).toEqual({ state: "connected" });
+    // Native review: preserve both the authorization and the denied write.
+    const rejected = vi.spyOn(keys, "set").mockRejectedValueOnce(new KeychainDenied());
+    await expect(request("poll", retry.id)).rejects.toThrow(
+      /GitHub authorized Ion.*macOS denied Keychain access.*login keychain/,
+    );
+    rejected.mockRestore();
+    const final = await request("begin");
+    now.mockReturnValue(at + 60000);
+    expect(await request("poll", final.id)).toEqual({ state: "connected" });
     expect(await keys.get(keyAccount("plugin:github:github", "GITHUB_TOKEN"))).toBe("private-access");
     expect(allText(home)).not.toContain("private-access");
   } finally {
@@ -573,6 +585,12 @@ it("stops before device authorization when reading saved access fails", async ()
   const keys = memorySecrets();
   await start(keys);
   await client.call("plugins.add", { source: "builtin:github" });
-  vi.spyOn(keys, "get").mockRejectedValueOnce(new KeychainError("private"));
-  await expect(client.call("plugins.github", { action: "begin" })).rejects.toThrow(/keychain/i);
+  const denied = systemSecrets({
+    platform: "darwin",
+    run: async () => ({ code: 51, out: "", err: "private" }),
+  });
+  vi.spyOn(keys, "get").mockImplementationOnce(denied.get);
+  await expect(client.call("plugins.github", { action: "begin" })).rejects.toThrow(
+    /macOS denied Keychain access/,
+  );
 });
