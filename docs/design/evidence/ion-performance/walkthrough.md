@@ -16,13 +16,13 @@ The Connected Apps screen replaces the separate extension tabs with search, cate
 
 ## Live worker checks
 
-The synthetic worker scenario asked for a Connected App, then instructed the agent to leave it inactive. The test inspected the package, missing credential, chat link and worktree. A second scenario checked a question and follow-up decision. Both passed on opencode with opencode-go/deepseek-v4.1-flash, Grok Build and Codex using their configured defaults for the latter two. The initial Codex teardown reported leftover processes. A rerun with isolated agent discovery and pending checks awaited passed both cases and exited cleanly. Claude Code Haiku required sign-in. Free opencode reached quota. No live OAuth or key submission was tested.
+The synthetic worker scenario asked for a Connected App, then instructed the agent to leave it inactive. The test inspected the package, missing credential, chat link and worktree. A second scenario checked a question and follow-up decision. Both passed on opencode with opencode-go/deepseek-v4.1-flash, Grok Build and Codex using their configured defaults for the latter two. The initial Codex teardown reported leftover processes. After isolating agent discovery and waiting for pending checks, both cases passed and teardown exited cleanly. Claude Code Haiku required sign-in. Free opencode reached quota. No live OAuth or key submission was tested.
 
 A first live attempt exposed a missing registration for the worker app tool. Regression tests now cover exact tool names and reject lookalikes. Native search also showed agent entries unrelated to the query. The filter now applies to those entries too. The missing local command case verifies it stays out of the gateway even after consent. The isolated CLI returned exit code 0 for --help, status, projects, chats and questions.
 
 ## Checks and limitations
 
-Local pnpm check and pnpm build passed. The full tour at both requested sizes and a complete visual comparison remain unverified. Earlier live routing trials passed an ambiguous pronoun to a worker and missed a valid MUST NOT restriction during scoring. The updated routing and scoring tests passed 94 cases. The full live orchestration score is pending.
+Local pnpm check and pnpm build passed. The full tour at both requested sizes and a complete visual comparison remain unverified. Earlier live routing trials passed an ambiguous pronoun to a worker and missed a valid MUST NOT restriction during scoring. The updated routing and scoring tests passed 94 cases. The superseded full run stopped at 261 of 321 attempts to avoid further live quota use. It logged 241 passes, 18 failures and two unattributed replies. These are historical partial results. The final source has focused verification only.
 
 ```text
 @ion/daemon:test: Tests 2407 passed | 29 skipped (2436)
@@ -43,3 +43,7 @@ Opencode (opencode-go/deepseek-v4.1-flash) passed 20 of 21 attempts. Five cases 
 Real chief and project turns used isolated fixtures and simulated downstream workers. The tests covered a split assignment, a question alongside delegated work, an approved plan step, a routine ending, a project file, a follow-up and a daily recap. The full suite started on earlier source. These selected cases cannot establish a full quality score. Token counts are provider reports with different accounting and exclude the separate grader.
 
 [Individual tool, usage and latency results](focused.txt)
+
+## Scope
+
+The staged archive shrank 35.0% and initial history traffic fell 64.3×. Whole-app download size, UI latency, idle savings and a 10× overall speedup remain unproven. Existing MCP connections retain their original config and credential identities. The chat tool creates packages with one of each supported part and does not import arbitrary repositories. The native tour covered one window size and secure entry cancellation. Live OAuth, submitted keys, runtime dependency recovery and the full two-size visual comparison remain unverified.
