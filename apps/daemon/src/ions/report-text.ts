@@ -20,7 +20,7 @@ export function reportPrompt(
   return [
     `A chat you started has ended: ${ended}. Review the work against the worker brief. Give the result first, then the evidence and anything still open, in short, plain sentences. If a read-only check can resolve a material gap in this project, do it before you report.`,
     ...(ended === "done"
-      ? []
+      ? ["State that the chat finished. Separately say whether the evidence supports its result."]
       : [
           "It didn't end well: end with what the user can do next (try it again, look at what went wrong, or drop it).",
         ]),
