@@ -8,7 +8,7 @@ Opened Home and Settings, then Connected Apps. The gear remains visible after re
 
 ## Evidence
 
-[Home](home.png) · [Connected Apps](apps.png) · [Install review](review.png) · [Silent native recording](setup.webm) · [Runtime measurements](../../../performance/README.md)
+[Home](home.png) · [Connected Apps](apps.png) · [Install review](review.png) · [Silent native recording](setup.webm)
 
 ## Design Lab
 
@@ -31,3 +31,5 @@ Local pnpm check and pnpm build passed. The full tour at both requested sizes an
 Tasks: 40 successful, 40 total
 Build: 13 successful, 13 total
 ```
+
+The phase measurements and repeat samples are in `docs/performance/README.md`. The app and test sources were built from 3039e641.
