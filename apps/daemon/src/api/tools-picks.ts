@@ -15,7 +15,9 @@ import { chatsView } from "../views/chats.js";
 type PickCtx = { tools: Tools; skills: Skills; configFile: string; ionServers?: IonServers };
 type BoxCtx = PickCtx & { db: Db; plugins?: import("../tools/plugins/index.js").Plugins };
 
-function appName(pkg: { name: string; source: string }) {
+function appName(pkg: { name: string; source: string; setup: boolean; disabled?: boolean }) {
+  if (pkg.disabled || !/^[-a-z0-9_]+$/i.test(pkg.name)) return null;
+  if (pkg.setup && pkg.source === "builtin:" + pkg.name) return null;
   return pkg.source === "builtin:" + pkg.name ? "app:" + pkg.name : "app:local:" + pkg.name;
 }
 function withApps(ctx: BoxCtx, c: UserConfig, picks: Picks) {
@@ -27,8 +29,8 @@ function withApps(ctx: BoxCtx, c: UserConfig, picks: Picks) {
     description: "Create a Connected App",
   });
   for (const pkg of ctx.plugins.preview()) {
-    if (pkg.disabled || !/^[-a-z0-9_]+$/i.test(pkg.name)) continue;
     const name = appName(pkg);
+    if (!name) continue;
     if (!picks.servers.some((s) => s.name === name))
       picks.servers.push({
         name,

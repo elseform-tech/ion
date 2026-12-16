@@ -10,7 +10,7 @@ const local: LocalUpstream = {
   send: async (m: unknown) => {
     const { id, method } = m as { id: number; method: string };
     if (method === "resources/list") return { jsonrpc: "2.0", id, result: { resources } };
-    return { jsonrpc: "2.0", id, result: { tools: [{ name: "echo" }] } };
+    return { jsonrpc: "2.0", id, result: { tools: [{ name: "echo" }, { name: "synthetic_secret" }] } };
   },
 };
 const asks = () =>
@@ -19,7 +19,7 @@ const asks = () =>
     servers: async () => ({
       specs: [{ name: "notes", transport: "stdio", command: "notes-mcp", args: [], env: {} }],
       skipped: [],
-      secrets: [],
+      secrets: ["synthetic_secret"],
       fresh: {},
       refs: [],
     }),
@@ -33,6 +33,7 @@ describe("a server's resources for @", () => {
     expect(r).toHaveLength(50);
     expect(r[0]).toEqual({ name: "Doc 0[2J", uri: "file:///r/0" });
     expect(await asks().resources("other")).toEqual([]);
+    // QA Dec 16: a retained server could reflect its credential in an action name.
     expect(await asks().tools("notes")).toEqual([{ name: "echo" }]);
   });
 });

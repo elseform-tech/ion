@@ -44,13 +44,20 @@ import { AppMark } from "./tools-parts.js";
 import { ErrorLine } from "./marks.js";
 type SetupProps = {
   registered: boolean;
+  hash?: string | undefined;
   client: IonClient;
   name: string;
   done: () => void;
 };
-async function activate({ client, name }: SetupProps) {
+async function activate({ client, name, hash }: SetupProps) {
   const part = "mcp:" + name;
-  const k = await client.call("plugins.setPart", { name, part, on: true, confirm: name === "playwright" });
+  const k = await client.call("plugins.setPart", {
+    name,
+    part,
+    ...(hash ? { hash } : {}),
+    on: true,
+    confirm: name === "playwright",
+  });
   const found = k.parts.find((p) => p.id === part);
   if (!found?.on || found.setup || found.needs) return found?.setup ?? "Check access and retry.";
   return null;
@@ -58,16 +65,16 @@ async function activate({ client, name }: SetupProps) {
 
 function useSetup(props: SetupProps) {
   const [busy, wait] = useState(props.name === "github" && props.registered);
-  const [code, display] = useState("");
+  const [activating, display] = useState(false);
   const [error, fail] = useState<string | null>(null);
   useActivation(props, busy, { wait, fail, display });
   return {
     busy,
-    code,
+    canLeave: !busy || (props.name === "github" && !activating),
     error,
     fail,
     start: () => {
-      display("");
+      display(false);
       fail(null);
       wait(true);
     },
@@ -76,19 +83,21 @@ function useSetup(props: SetupProps) {
 function useActivation(
   props: SetupProps,
   busy: boolean,
-  actions: { wait: (b: boolean) => void; fail: (m: string) => void; display: (s: string) => void },
+  actions: { wait: (b: boolean) => void; fail: (m: string) => void; display: (s: boolean) => void },
 ) {
   const { wait, fail, display } = actions;
   const { client, name } = props;
+  const initial = useRef(props);
   const latest = useRef(props);
   latest.current = props;
   useEffect(() => {
     if (!busy) return;
-    const session = deviceSession(client, display);
+    const session = browserSession(client);
     const run = async () => {
       if (name === "github" && !(await session.authorize(step))) return;
       if (!session.active()) return;
-      const message = await activate(latest.current);
+      display(true);
+      const message = await activate(initial.current);
       if (!session.active()) return;
       if (message) {
         fail(message);
@@ -106,7 +115,7 @@ function useActivation(
     return session.close;
   }, [busy, client, name, wait, fail, display]);
 }
-function deviceSession(client: IonClient, display: (s: string) => void) {
+function browserSession(client: IonClient) {
   let live = true;
   let id = "";
   let timer: ReturnType<typeof setTimeout>;
@@ -121,10 +130,7 @@ function deviceSession(client: IonClient, display: (s: string) => void) {
       return false;
     }
     if (flow.state === "pending") {
-      if (flow.code) {
-        display(flow.code);
-        await openLink("https://github.com/login/device");
-      }
+      if (flow.url) await openLink(flow.url);
       if (live) timer = setTimeout(step, (flow.wait ?? 5) * 1000);
       return false;
     }
@@ -143,37 +149,32 @@ function deviceSession(client: IonClient, display: (s: string) => void) {
 }
 export function Setup(props: SetupProps) {
   const { name, done } = props;
-  const { busy, code, error, fail, start } = useSetup(props);
+  const { busy, canLeave, error, fail, start } = useSetup(props);
   const github = name === "github";
   const available = !github || props.registered;
+  const title = github ? "GitHub sign-in" : "Playwright permission";
   return (
-    <>
+    <section aria-label={title}>
       <div className="app-line">
         <span className="app-logo">
           <AppMark name={name} />
         </span>
         {!github && <span>Allow Playwright to run locally and open an isolated browser?</span>}
         {!available && <span>GitHub sign-in is unavailable in this build.</span>}
-        {busy &&
-          github &&
-          (code ? (
-            <span role="status">
-              Enter <strong className="device-code">{code}</strong> on GitHub
-            </span>
-          ) : (
-            <Spinner label="Signing in" />
-          ))}
+        {busy && github && <Spinner label="Signing in" />}
         {available && (!github || !busy) && (
           <button type="button" className="btn sm" disabled={busy} aria-busy={busy} onClick={start}>
             {busy && <Spinner />}
             {github ? "Retry sign-in" : "Allow"}
           </button>
         )}
-        <button type="button" className="btn sm" disabled={busy && !github} onClick={done}>
-          {busy ? "Cancel" : "Back"}
-        </button>
+        {canLeave && (
+          <button type="button" className="btn sm" onClick={done}>
+            {busy ? "Cancel" : "Back"}
+          </button>
+        )}
       </div>
       <ErrorLine error={error} onClear={() => fail(null)} />
-    </>
+    </section>
   );
 }

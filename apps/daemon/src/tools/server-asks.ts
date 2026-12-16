@@ -87,7 +87,16 @@ export class ServerAsks {
     }
     const { up, bridges } = this.reach(spec, yours.fresh[name]);
     try {
-      const v = await askServer(up, method);
+      const answer = await askServer(up, method);
+      // A server can echo an account key in a valid-looking tool identifier.
+      const v =
+        method === "tools/list" && yours.secrets.length
+          ? {
+              tools: toolList(answer).filter(
+                (t) => !yours.secrets.some((secret) => secret && t.name.includes(secret)),
+              ),
+            }
+          : answer;
       this.kept.set(key, { at: Date.now(), v });
       return v;
     } catch {

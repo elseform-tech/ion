@@ -420,6 +420,15 @@ it("checks GitHub bearer tokens and permits a retry", async () => {
     },
   );
   await client.call("plugins.add", { source: "builtin:github" });
+  // Dec 16, user: never start discovery for unapproved package parts.
+  await client.call("settings.set", { patch: { ionTools: false } });
+  await expect(client.call("plugins.actions", { name: "github", part: "mcp:github" })).rejects.toThrow(
+    /apps are off/i,
+  );
+  await client.call("settings.set", { patch: { ionTools: true } });
+  await expect(client.call("plugins.actions", { name: "github", part: "mcp:github" })).rejects.toThrow(
+    /disabled/i,
+  );
   const a = { id: "plugin:github:github", name: "GITHUB_TOKEN" };
   const account = keyAccount(a.id, a.name);
   await expect(client.call("tools.setKey", { ...a, key: "invalid" })).rejects.toThrow(/GitHub/);
@@ -461,6 +470,15 @@ it("removes a paused package from both pickers and retains its setup on resume",
   const names = async (ionId?: string) =>
     (await client.call("tools.picks", ionId ? { ionId } : {})).servers.map((s) => s.name);
   expect(await names()).toContain("App Builder");
+  // Dec 16: an unfinished install was already offered to workers and ions.
+  expect(await names()).not.toContain("app:playwright");
+  expect(await names("chief")).not.toContain("app:playwright");
+  await client.call("plugins.setPart", {
+    name: "playwright",
+    part: "mcp:playwright",
+    on: true,
+    confirm: true,
+  });
   expect(await names()).toContain("app:playwright");
   expect(await names("chief")).toContain("app:playwright");
   await client.call("plugins.setEnabled", { name: "playwright", enabled: false });
@@ -472,82 +490,85 @@ it("removes a paused package from both pickers and retains its setup on resume",
   expect(await names()).not.toContain("app:playwright");
 });
 
-// Dec 16: GitHub requires an Ion registration. Poll only after explicit sign-in.
-it("handles device consent, rate limits, cancellation and scoped OAuth storage", async () => {
+// Dec 16, user: no manual codes. The real loopback receives fake GitHub redirects.
+it("binds browser sign-in to one state and PKCE verifier", async () => {
   const keys = memorySecrets();
-  let calls = 0;
-  let token: Record<string, string> = { error: "slow_down" };
-  const now = vi.spyOn(Date, "now");
-  const at = Date.now();
-  try {
-    vi.stubEnv("ION_GITHUB_CLIENT_ID", "");
-    await start(
-      keys,
-      {},
-      {
-        dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
-        send: async (url) => {
-          calls++;
-          const response = url.hostname === "github.com" ? token : initialized;
-          const body = url.pathname.endsWith("/code")
-            ? {
-                device_code: "private-device",
-                user_code: "ABCD-1234",
-                verification_uri: "https://github.com/login/device",
-                expires_in: 900,
-                interval: 5,
-              }
-            : response;
-          return { status: 200, header: () => null, text: JSON.stringify(body) };
-        },
+  let challenge = "";
+  let exchanges = 0;
+  let retry = true;
+  await start(
+    keys,
+    {},
+    {
+      dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
+      send: async (url, init) => {
+        if (url.hostname === "ion-github-auth.vercel.app") {
+          exchanges++;
+          const body = JSON.parse(String(init.body));
+          expect(createHash("sha256").update(body.verifier).digest("base64url")).toBe(challenge);
+          expect(body.code).toBe("aa11bb22cc33dd44ee55");
+          if (retry) {
+            retry = false;
+            return { status: 429, header: () => "1", text: "" };
+          }
+          return {
+            status: 200,
+            header: () => null,
+            text: JSON.stringify({ access_token: "private-access", token_type: "bearer" }),
+          };
+        }
+        return { status: 200, header: () => null, text: JSON.stringify(initialized) };
       },
-    );
-    await client.call("plugins.add", { source: "builtin:github" });
-    const request = (action: "begin" | "poll" | "cancel", id = "") =>
-      client.call("plugins.github", { action, id });
-    expect((await request("begin")).state).toBe("unavailable");
-    expect(calls).toBe(0);
-    vi.stubEnv("ION_GITHUB_CLIENT_ID", "test-registration");
-    // Dec 16: macOS rejected writes even with an unlocked login Keychain. Stop before consent.
+    },
+  );
+  await client.call("plugins.add", { source: "builtin:github" });
+  const request = (action: "begin" | "poll" | "cancel", id = "") =>
+    client.call("plugins.github", { action, id });
+  const clock = vi.spyOn(Date, "now");
+  try {
     const store = vi.spyOn(keys, "set").mockRejectedValueOnce(new KeychainError("denied"));
-    await expect(request("begin")).rejects.toThrow(/keychain/i);
-    expect(calls).toBe(0);
+    await expect(request("begin")).rejects.toThrow(
+      process.platform === "darwin" ? /quit Ion.*same profile/i : /keychain/i,
+    );
     store.mockRejectedValueOnce(new KeychainDenied());
     await expect(request("begin")).rejects.toThrow(/macOS denied Keychain access/);
-    expect(calls).toBe(0);
     store.mockRestore();
-    const flow = await request("begin");
-    expect(JSON.stringify(flow)).not.toContain("private-device");
-    expect(flow.code).toBe("ABCD-1234");
-    await request("cancel", flow.id);
-    await expect(request("poll", flow.id)).rejects.toThrow(/expired/i);
-    const next = await request("begin");
-    await request("poll", next.id);
-    expect(calls).toBe(2);
-    now.mockReturnValue(at + 15000);
-    expect((await request("poll", next.id)).wait).toBe(10);
-    token = { access_token: "private-access", token_type: "bearer" };
-    now.mockReturnValue(at + 30000);
-    // Dec 16: a successful probe did not guarantee storage of the actual account.
-    const lost = vi.spyOn(keys, "set").mockResolvedValueOnce(undefined);
-    await expect(request("poll", next.id)).rejects.toThrow(/verify saved access/i);
-    lost.mockRestore();
-    const retry = await request("begin");
-    now.mockReturnValue(at + 45000);
-    // Native review: preserve both the authorization and the denied write.
-    const rejected = vi.spyOn(keys, "set").mockRejectedValueOnce(new KeychainDenied());
-    await expect(request("poll", retry.id)).rejects.toThrow(
-      /GitHub authorized Ion.*macOS denied Keychain access.*login keychain/,
+    const first = await request("begin");
+    await request("cancel", first.id);
+    await expect(request("poll", first.id)).rejects.toThrow(/expired/i);
+    const expired = await request("begin");
+    clock.mockReturnValue(Date.now() + 301000);
+    await expect(request("poll", expired.id)).rejects.toThrow(/expired/i);
+    // Dec 16 QA: expiry must release the listener even if the timer was delayed.
+    clock.mockRestore();
+    const denied = await request("begin");
+    const deniedUrl = new URL(denied.url!);
+    await fetch(
+      deniedUrl.searchParams.get("redirect_uri") +
+        "?error=access_denied&state=" +
+        deniedUrl.searchParams.get("state"),
     );
-    rejected.mockRestore();
-    const final = await request("begin");
-    now.mockReturnValue(at + 60000);
-    expect(await request("poll", final.id)).toEqual({ state: "connected" });
+    await expect(request("poll", denied.id)).rejects.toThrow(/declined/i);
+    expect(exchanges).toBe(0);
+    const flow = await request("begin");
+    const url = new URL(flow.url!);
+    expect(url.origin + url.pathname).toBe("https://github.com/login/oauth/authorize");
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    challenge = url.searchParams.get("code_challenge")!;
+    const redirect = url.searchParams.get("redirect_uri");
+    expect(redirect).toBe("http://127.0.0.1:49173/oauth/callback");
+    const state = url.searchParams.get("state");
+    expect((await fetch(redirect + "?code=aa11bb22cc33dd44ee55&state=wrong")).ok).toBe(false);
+    expect(exchanges).toBe(0);
+    const back = redirect + "?code=aa11bb22cc33dd44ee55&state=" + state;
+    expect((await fetch(back)).ok).toBe(true);
+    expect(exchanges).toBe(2);
+    expect(await request("poll", flow.id)).toEqual({ state: "connected" });
+    await expect(request("poll", flow.id)).rejects.toThrow(/expired/i);
     expect(await keys.get(keyAccount("plugin:github:github", "GITHUB_TOKEN"))).toBe("private-access");
     expect(allText(home)).not.toContain("private-access");
   } finally {
-    now.mockRestore();
-    vi.unstubAllEnvs();
+    clock.mockRestore();
   }
 });
 
@@ -581,7 +602,7 @@ it("reports the keychain blocker without exposing private error text or enabling
 });
 
 // Dec 16, native tour: an unreadable saved login was mistaken for a missing token.
-it("stops before device authorization when reading saved access fails", async () => {
+it("stops before browser authorization when reading saved access fails", async () => {
   const keys = memorySecrets();
   await start(keys);
   await client.call("plugins.add", { source: "builtin:github" });

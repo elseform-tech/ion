@@ -1,3 +1,4 @@
+import { AppActions } from "./AppActions.js";
 import { groupedParts, partName } from "./plugins-data.js";
 import { Switch } from "./Switch.js";
 import type { IonClient } from "@ion/client/browser";
@@ -14,6 +15,12 @@ export const presets = [
   ["Playwright", "playwright", "Browser"],
 ] as const;
 type Package = NonNullable<ToolsInfo["previewApps"]>[number];
+// An off preset with outstanding setup is staged. Explicitly paused apps stay installed.
+export const pendingPreset = (pkg: Package) =>
+  pkg.setup &&
+  !pkg.disabled &&
+  !pkg.parts?.some((p) => p.kind === "mcp" && p.on) &&
+  presets.some(([, id]) => pkg.source === "builtin:" + id);
 type App = {
   name: string;
   label: string;
@@ -69,7 +76,7 @@ function catalog(info: ToolsInfo, discover: boolean) {
           conflict: apps.some((a) => a.pkg && a.name.toLowerCase() === name),
         });
     }
-  return apps;
+  return discover ? apps : apps.filter((a) => !a.pkg || !pendingPreset(a.pkg));
 }
 function keyOf(a: App) {
   if (a.available) return "preset:" + a.name;
@@ -78,7 +85,8 @@ function keyOf(a: App) {
 const logo = (a: App) => <span className="app-logo">{a.mark ? <AppMark name={a.mark} /> : <Blocks />}</span>;
 function Action({ app: a, p }: { app: App; p: CatalogProps }) {
   if (a.conflict) return <span title="Rename or remove the custom app first">Name in use</span>;
-  if (a.available)
+  const resume = a.pkg && pendingPreset(a.pkg);
+  if (a.available || resume)
     return (
       <button
         type="button"
@@ -86,7 +94,7 @@ function Action({ app: a, p }: { app: App; p: CatalogProps }) {
         aria-label={"Install " + a.label}
         disabled={!!p.busy}
         aria-busy={p.busy === a.name}
-        onClick={() => void p.add(a.name)}
+        onClick={() => (resume ? p.setup(a.name) : void p.add(a.name))}
       >
         {p.busy === a.name ? (
           <>
@@ -302,7 +310,17 @@ function Bundle({ a, p }: { a: App; p: CatalogProps }) {
     return (
       <>
         <h5>MCP</h5>
-        <div className="app-line">{a.label}</div>
+        {requested(a) ? (
+          <AppActions
+            client={p.client}
+            label={a.label}
+            name={a.name}
+            part={"mcp:" + a.name}
+            builtin={a.mark === "github"}
+          />
+        ) : (
+          <div className="app-line">{a.label}</div>
+        )}
       </>
     );
   if (!a.pkg?.disabled) return p.manage(a);

@@ -1,0 +1,40 @@
+PASS .58 daemon → local browser callback → production handler source → simulated GitHub token endpoint → simulated read-only MCP initialize → disposable in-memory store. S256 and one exchange verified.
+✔ Ion only exchanges a bound grant with GitHub and strips provider extras (40.497458ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+Daemon OAuth, server discovery and API
+Test Files  3 passed (3)
+      Tests  53 passed (53)
+Desktop Connected Apps
+Test Files  1 passed (1)
+      Tests  31 passed (31)
+Delayed expiry regression
+Test Files  1 passed (1)
+      Tests  1 passed | 23 skipped (24)
+
+pnpm check
+ Tasks:    13 successful, 13 total
+@ion/config:test:       Tests  60 passed (60)
+@ion/test-temp:test:       Tests  12 passed (12)
+@ion/design-system:test:       Tests  23 passed (23)
+@ion/schema:test:       Tests  106 passed (106)
+@ion/health:test:       Tests  13 passed (13)
+@ion/policy:test:       Tests  17 passed (17)
+@ion/adapter-kit:test:       Tests  98 passed | 1 skipped (99)
+@ion/client:test:       Tests  10 passed (10)
+@ion/lint-rules:test:       Tests  66 passed (66)
+@ion/desktop:test:       Tests  502 passed (502)
+@ion/adapter-codex:test:       Tests  92 passed | 3 skipped (95)
+@ion/adapter-acp:test:       Tests  161 passed | 2 skipped (163)
+@ion/adapter-claude-code:test:       Tests  85 passed | 2 skipped (87)
+@ion/adapter-fake:test:       Tests  14 passed (14)
+@ion/daemon:test:       Tests  2433 passed | 29 skipped (2462)
+@ion/cli:test:       Tests  126 passed (126)
+ Tasks:    40 successful, 40 total
+Code health: no metric got worse.
+pnpm build
+ Tasks:    13 successful, 13 total

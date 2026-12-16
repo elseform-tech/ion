@@ -379,6 +379,49 @@ describe("refreshing", () => {
     expect(fake.refreshes()).toBe(1);
   });
 
+  // Dec 16 QA: an in-flight refresh restored credentials after sign-out.
+  // Dec 16 QA: a new refresh could read the account during a slow removal.
+  it("blocks access during sign-out", async () => {
+    const { oauth, secrets, account } = await signedIn();
+    const remove = secrets.remove.bind(secrets);
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    vi.spyOn(secrets, "remove").mockImplementationOnce(async (k) => {
+      started.resolve();
+      await resume.promise;
+      await remove(k);
+    });
+    const out = oauth.signOut("linear");
+    await started.promise;
+    try {
+      expect(await oauth.freshToken("linear")).toBeNull();
+      await expect(oauth.signIn("linear")).rejects.toThrow(/signing out/i);
+    } finally {
+      resume.resolve();
+      await out;
+    }
+    expect(await secrets.get(account)).toBeFalsy();
+  });
+  it("sign-out wins over a late refresh write", async () => {
+    const { oauth, secrets, account } = await signedIn({ expiresIn: 30 });
+    const write = secrets.set.bind(secrets);
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    vi.spyOn(secrets, "set").mockImplementationOnce(async (k, v) => {
+      started.resolve();
+      await resume.promise;
+      await write(k, v);
+    });
+    const refresh = oauth.freshToken("linear");
+    await started.promise;
+    const out = oauth.signOut("linear");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    resume.resolve();
+    await out;
+    expect(await refresh).toBeNull();
+    expect(await secrets.get(account)).toBeFalsy();
+  });
+
   // Review Focus 1.
   it("a failed refresh marks it Sign in again", async () => {
     const { oauth, events, secrets, account } = await signedIn({ expiresIn: 30, refresh: "dead" });
