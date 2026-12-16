@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import type { IonClient } from "@ion/client/browser";
+import { EV, type IonEvent } from "@ion/schema";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { empty, type Item } from "./timeline.js";
 
@@ -11,7 +13,7 @@ vi.mock("./Message.js", () => ({
   },
 }));
 
-const { ChatView } = await import("./ChatView.js");
+const { ChatView, useTimeline } = await import("./ChatView.js");
 
 afterEach(() => {
   cleanup();
@@ -335,4 +337,63 @@ describe("answered questions and added tools in the chat", () => {
     fireEvent.click(container.querySelector(".quiet .lnk") as HTMLButtonElement);
     expect(opened).toHaveBeenCalledWith({ kind: "mcp", name: "github" });
   });
+});
+
+// Dec 16 UX review: a failed full subscription erased recent messages and disconnected live replies.
+it("keeps live messages during older history failure and retry, without gaps or duplicates", async () => {
+  const events: ((event: IonEvent) => void)[] = [];
+  const stop = vi.fn();
+  const close = vi.fn();
+  const message = (text: string) =>
+    ({
+      v: 1,
+      runId: null,
+      seq: 1,
+      ts: "2026-12-16T00:00:00Z",
+      origin: "daemon",
+      chatId: "shop",
+      id: text,
+      type: EV.messageSent,
+      data: { text },
+    }) as IonEvent;
+  const subscribe: IonClient["subscribe"] = async (q, push, history) => {
+    events.push(push);
+    if (q.recent) {
+      history?.([message("recent")], true);
+      return stop;
+    }
+    if (events.length === 2) throw Error("offline");
+    return close;
+  };
+  const client = { subscribe } as IonClient;
+  function Log() {
+    return <ChatView timeline={useTimeline(client, "shop")} />;
+  }
+  const page = render(<Log />);
+  const load = () => screen.getByRole("button", { name: "Load older messages" });
+  fireEvent.click(await screen.findByRole("button", { name: "Load older messages" }));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(stop).not.toHaveBeenCalled();
+  act(() => events[0]!(message("after failure")));
+  const log = screen.getByRole("log");
+  expect(log.textContent).toContain("recentafter failure");
+  Object.defineProperty(log, "scrollHeight", { get: () => (screen.queryByText("old") ? 620 : 420) });
+  log.scrollTop = 32;
+  fireEvent.scroll(log);
+  fireEvent.click(load());
+  expect(load().getAttribute("aria-busy")).toBe("true");
+  act(() => events[0]!(message("during retry")));
+  expect(screen.getByText("during retry")).toBeTruthy();
+  log.scrollTop = 70;
+  fireEvent.scroll(log);
+  await act(async () => {
+    ["old", "recent", "after failure", "during retry"].forEach((text) => events[2]!(message(text)));
+  });
+  expect(log.textContent).toBe("oldrecentafter failureduring retry");
+  expect(log.scrollTop).toBe(270);
+  expect(close).toHaveBeenCalledTimes(1);
+  act(() => events[0]!(message("later")));
+  expect(screen.getByText("later")).toBeTruthy();
+  page.unmount();
+  expect(stop).toHaveBeenCalledTimes(1);
 });

@@ -87,7 +87,7 @@ const BLOCKS = [
     "settings: Memory (whose, search, rows, a file, history, to-dos); ion chief's open to-dos",
   ],
   ["/* first run (Plan 21)", ".ffolder{", "the first run: your agents, pick a folder, ask (Plan 21)"],
-  // Out of the lab's order: the palette's search box (.pin) must come after the pinned needs' .pin to win in the app.
+  // Out of the lab's order: copy the palette separately from ion chief’s questions.
   ["/* search palette */", ".pfoot .sp{", "search palette (Plan 21 Task 4: the app's Search)"],
   [
     "/* Plan 21 Task 4: Settings' More",
@@ -114,7 +114,7 @@ export function labCss() {
   const out = [
     "/*",
     "  The design lab's app window (docs/design/ion-design-lab.html), copied verbatim by scripts/copy-lab.mjs: every",
-    "  rule below is the lab's, in the lab's order but the search palette, last so its .pin wins. Only the block at the",
+    "  rule below is the lab's, in the lab's order but the search palette, copied last. Only the block at the",
     '  end ("app: not in the lab") is ion\'s own. Change the lab, then copy again.',
     "*/",
     "",

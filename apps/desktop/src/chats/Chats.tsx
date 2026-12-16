@@ -1,19 +1,19 @@
 import type { IonClient } from "@ion/client/browser";
-import type { ChatInfo, HarnessInfo, ProjectInfo } from "@ion/schema";
-import { Ghost, PanelRight } from "@ion/design-system";
+import type { ChatInfo, HarnessInfo } from "@ion/schema";
+import { PanelRight, Spinner } from "@ion/design-system";
 import { useCallback, useEffect, useState } from "react";
 import { AllowedPanel, type AllowedLines, useAllowed } from "./Allowed.js";
 import { type Changes, type Focus, ToolsPanel, useDiff } from "./ToolsPanel.js";
-import { ChatView, Starting, useTimeline } from "./ChatView.js";
+import { ChatView, useTimeline } from "./ChatView.js";
 import { Composer } from "./Composer.js";
 import { QuestionBar } from "./QuestionBar.js";
 import { Resizer } from "./Resizer.js";
 import { Sidebar } from "./Sidebar.js";
 import { useLive } from "./live.js";
-import { FirstRun } from "../start/FirstRun.js";
+import { FirstRun, draftSidebar } from "../start/FirstRun.js";
 import { FirstAnswer } from "../start/FirstAnswer.js";
 import type { Item, Timeline } from "./timeline.js";
-import { NO_PROJECT, projectName } from "../projectName.js";
+import { projectName } from "../projectName.js";
 import type { SubagentFocus, SubagentPanel } from "./Subagents.js";
 
 type Question = Extract<Item, { kind: "question" }>;
@@ -174,6 +174,23 @@ type OpenChatProps = {
   only: (() => void) | null;
 };
 
+// A reply belongs to a single chat in this window. Sending or clearing the box drops it.
+const replies = new WeakMap<IonClient, Map<string, string>>();
+function replyDraft(client: IonClient, id: string) {
+  return {
+    initial: replies.get(client)?.get(id) ?? "",
+    save(text: string) {
+      if (!text) {
+        replies.get(client)?.delete(id);
+        return;
+      }
+      const map = replies.get(client) ?? new Map<string, string>();
+      map.set(id, text);
+      replies.set(client, map);
+    },
+  };
+}
+
 function ChatFooter(
   p: Pick<OpenChatProps, "client" | "chat" | "harnesses" | "onBrainOpen" | "only"> & { timeline: Timeline },
 ) {
@@ -190,6 +207,7 @@ function ChatFooter(
           harnesses={harnesses}
           onBrainOpen={onBrainOpen}
           to={{ chatId: chat.chatId }}
+          draft={replyDraft(client, chat.chatId)}
           running={t.running}
           locked={Boolean(open)}
           harness={t.harness}
@@ -240,124 +258,6 @@ function OpenChat({ client, chat, harnesses, onBrainOpen, panel, only }: OpenCha
   );
 }
 
-/** A new chat's head: Don't remember (the lab's ghost; review of #34, 2026-11-23), pressed while it's on. */
-function NewHead(p: { noMemory: boolean; onNoMemory: (on: boolean) => void }) {
-  return (
-    <header className="head" data-tauri-drag-region>
-      <span className="sp" />
-      <button
-        className={`ib${p.noMemory ? " on" : ""}`}
-        type="button"
-        title="Don't remember"
-        aria-label="Don't remember"
-        aria-pressed={p.noMemory}
-        onClick={() => p.onNoMemory(!p.noMemory)}
-      >
-        <Ghost />
-      </button>
-    </header>
-  );
-}
-
-/** The projects a new chat can go in: ion's `default` first. */
-const projectOptions = (projects: ProjectInfo[]) => [
-  { id: "default", name: NO_PROJECT },
-  ...projects.filter((p) => p.id !== "default").map((p) => ({ id: p.id, name: p.name ?? p.id })),
-];
-
-/**
- * A new chat: which project it's in, then the message box. It starts where you are (the user, 2026-11-29): the project
- * the sidebar shows, else No project; its pill is a folder icon with the name on hover, in words only when it's
- * somewhere you didn't choose (No project, with the sidebar on All projects).
- */
-function NewChat(props: {
-  client: IonClient;
-  projects: ProjectInfo[];
-  /** The project the sidebar shows (null: All projects). */
-  here: string | null;
-  harnesses: HarnessInfo[];
-  onSent: (chatId: string) => void;
-  onBrainOpen: () => void;
-}) {
-  const [picked, setProjectId] = useState<string | null>(null);
-  const here = props.here && props.projects.some((p) => p.id === props.here) ? props.here : null;
-  const projectId = picked ?? here ?? "default";
-  const quiet = picked !== null || here !== null;
-  // Your first message, shown at once while ion makes the chat (ion can take a moment).
-  const [sending, setSending] = useState<string | null>(null);
-  // Don't remember: the chat gets no memory and writes none.
-  const [noMemory, setNoMemory] = useState(false);
-  return (
-    <>
-      <NewHead noMemory={noMemory} onNoMemory={setNoMemory} />
-      {sending !== null && (
-        <div className="msgs">
-          <div className="col">
-            <div className="u">{sending}</div>
-            <Starting />
-          </div>
-        </div>
-      )}
-      <div className="empty" hidden={sending !== null}>
-        <div className="inner">
-          <h3>What are we working on?</h3>
-          <Composer
-            client={props.client}
-            harnesses={props.harnesses}
-            onBrainOpen={props.onBrainOpen}
-            to={{ projectId: projectId === "default" ? null : projectId }}
-            running={null}
-            project={{
-              value: projectId,
-              options: projectOptions(props.projects),
-              onChange: setProjectId,
-              quiet,
-            }}
-            onSending={setSending}
-            onSent={props.onSent}
-            auto
-            noMemory={noMemory}
-          />
-        </div>
-      </div>
-    </>
-  );
-}
-
-/** No chat open: the first run's three steps (the first time), else a new chat. */
-function Fresh(p: {
-  client: IonClient;
-  live: ReturnType<typeof useLive>;
-  first: boolean;
-  here: string | null;
-  onSent: (chatId: string) => void;
-}) {
-  const { client, live } = p;
-  if (p.first)
-    return (
-      <FirstRun
-        client={client}
-        harnesses={live.harnesses}
-        projects={live.projects}
-        here={p.here}
-        onReload={live.refreshHarnesses}
-        onSent={p.onSent}
-      />
-    );
-  return (
-    <NewChat
-      // Moving to another project in the sidebar starts the box there again.
-      key={p.here ?? "all"}
-      client={client}
-      projects={live.projects}
-      here={p.here}
-      harnesses={live.harnesses}
-      onBrainOpen={live.refreshHarnesses}
-      onSent={p.onSent}
-    />
-  );
-}
-
 /**
  * Whether this is a first run (Plan 21: no projects and no chats), asked once when the screen opens and kept until
  * your first message: adding a folder on the way doesn't end it.
@@ -383,32 +283,37 @@ function useFirstRun(client: IonClient, onEnd: () => void): [boolean, () => void
   return [first, end, started ? seen : null];
 }
 
-/** The Chats screen: the sidebar, and the open chat or a new one (the first run's three steps, the first time). */
-export function Chats({
-  client,
-  openId,
-  setOpenId,
-  onContext,
-}: {
+type ChatsProps = {
   onContext?: (id: string) => void;
   client: IonClient;
   /** The open chat, kept by the window so it stays open across a reconnect. */
   openId: string | null;
   setOpenId: (id: string | null) => void;
-}) {
+};
+
+function useChatSelection({ client, openId, setOpenId, onContext }: ChatsProps) {
   const live = useLive(client);
   const panel = usePanel();
   const [first, endFirst, started] = useFirstRun(client, live.refreshProjects);
 
   // The project the sidebar shows: a new chat starts there (the user, 2026-11-29).
-  const [here, setHere] = useState<string | null>(null);
+  const [here, setHere] = useState(() => draftSidebar(client));
   const chat = live.chats.find((c) => c.chatId === openId);
-  const target = chat?.projectId ?? here;
-  useEffect(() => onContext?.(target && target !== "default" ? target : "chief"), [target, onContext]);
+  const target = chat?.projectId;
+  useEffect(() => {
+    if (target) onContext?.(target === "default" ? "chief" : target);
+  }, [target, onContext]);
   const sent = (chatId: string) => {
     endFirst();
     setOpenId(chatId);
   };
+  return { live, panel, first, started, here, setHere, chat, sent };
+}
+
+/** The Chats screen: the sidebar, and the open chat or a new one. */
+export function Chats(props: ChatsProps) {
+  const { client, openId, setOpenId, onContext } = props;
+  const { live, panel, first, started, here, setHere, chat, sent } = useChatSelection(props);
   return (
     <>
       <aside className="side" aria-label="Chats">
@@ -431,7 +336,21 @@ export function Chats({
         />
       ) : (
         <main className="chat">
-          <Fresh client={client} live={live} first={first} here={here} onSent={sent} />
+          {openId ? (
+            <Spinner label="Opening chat" />
+          ) : (
+            <FirstRun
+              key={here ?? ""}
+              client={client}
+              first={first}
+              projects={live.projects}
+              harnesses={live.harnesses}
+              here={here}
+              onReload={live.refreshHarnesses}
+              onSent={sent}
+              onContext={onContext}
+            />
+          )}
         </main>
       )}
     </>

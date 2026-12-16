@@ -256,3 +256,108 @@ describe("Chats", () => {
     );
   });
 });
+
+function newClient(firstRun: boolean) {
+  const agent = {
+    id: "fake",
+    label: "Fake",
+    installed: true,
+    signedIn: true,
+    models: [],
+    defaultModel: null,
+  };
+  const call = vi.fn(async (cmd: string) => {
+    if (cmd === "start.status") return { firstRun, agents: [] };
+    if (cmd === "projects.list") return [{ id: "shop", path: "/test/shop", starred: false }];
+    if (cmd === "harnesses.list") return [agent];
+    if (cmd === "ask") return { chatId: "sent" };
+    return [];
+  });
+  return { ...client([]), call } as unknown as IonClient;
+}
+// Dec 16 UX review: the first status response arrived after someone started typing.
+it("keeps text typed before the first status resolves", async () => {
+  const client = newClient(true);
+  render(<Chats client={client} openId={null} setOpenId={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "My first question" } });
+  await screen.findByText("Start here");
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("My first question");
+});
+
+// Dec 16 UX review: Settings used the sidebar project instead of the composer, and lost the draft.
+it.each([true, false])(
+  "restores the selected project and draft after Settings (onboarding %s)",
+  async (firstRun) => {
+    const client = newClient(firstRun);
+    const onContext = vi.fn();
+    const view = <Chats client={client} onContext={onContext} openId={null} setOpenId={vi.fn()} />;
+    const first = render(view);
+    await screen.findByRole("option", { name: "shop" });
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "shop" } });
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Shop draft" } });
+    expect(onContext).toHaveBeenLastCalledWith("shop");
+    first.unmount();
+    render(view);
+    await screen.findByRole("option", { name: "shop" });
+    expect((screen.getByLabelText("Project") as HTMLSelectElement).value).toBe("shop");
+    expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Shop draft");
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "default" } });
+    expect(onContext).toHaveBeenLastCalledWith("chief");
+  },
+);
+
+// Dec 16 UX review: session drafts must not leak between clients or survive a send.
+it("clears submitted drafts and keeps unsent text in its own session", async () => {
+  const c = newClient(false);
+  const sent = vi.fn();
+  const view = <Chats client={c} openId={null} setOpenId={sent} />;
+  const first = render(view);
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Private text" } });
+  first.unmount();
+  const other = render(<Chats client={newClient(false)} openId={null} setOpenId={vi.fn()} />);
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("");
+  other.unmount();
+  const next = render(view);
+  await waitFor(() => expect((screen.getByLabelText("Send") as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByLabelText("Send"));
+  await waitFor(() => expect(sent).toHaveBeenCalledWith("sent"));
+  next.unmount();
+  render(view);
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("");
+});
+
+// Dec 16 UX review: a project draft briefly appeared and became editable while another chat opened.
+it("never displays a new chat draft while loading a different chat", () => {
+  const c = newClient(false);
+  const first = render(<Chats client={c} openId={null} setOpenId={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Shop only" } });
+  first.unmount();
+  render(<Chats client={c} openId="other" setOpenId={vi.fn()} />);
+  expect(screen.queryByDisplayValue("Shop only")).toBeNull();
+});
+
+// Dec 16 UX review: a choice without text still determines where App Builder opens.
+it("keeps a project selection across Settings even before typing", async () => {
+  const onContext = vi.fn();
+  const view = <Chats client={newClient(false)} openId={null} setOpenId={vi.fn()} onContext={onContext} />;
+  const first = render(view);
+  await screen.findByRole("option", { name: "shop" });
+  fireEvent.change(screen.getByLabelText("Project"), { target: { value: "shop" } });
+  first.unmount();
+  render(view);
+  await screen.findByRole("option", { name: "shop" });
+  expect(onContext).toHaveBeenLastCalledWith("shop");
+});
+
+// Dec 16 UX review: a reply disappeared when opening Settings to inspect a Connected App.
+it("restores unsent replies in the original chat only", async () => {
+  const c = client([chat("a", "shop"), chat("b", "docs")]);
+  const view = (id: string) => <Chats client={c} openId={id} setOpenId={vi.fn()} />;
+  const first = render(view("a"));
+  fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "A draft" } });
+  first.unmount();
+  const next = render(view("b"));
+  expect(((await screen.findByLabelText("Message")) as HTMLTextAreaElement).value).toBe("");
+  next.rerender(view("a"));
+  expect(((await screen.findByLabelText("Message")) as HTMLTextAreaElement).value).toBe("A draft");
+});

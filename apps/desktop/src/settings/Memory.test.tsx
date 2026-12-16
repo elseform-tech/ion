@@ -121,7 +121,11 @@ function memoryClient(o: MemoryClientOpts = {}) {
   };
   const answer = async (cmd: string, a: Record<string, unknown>) => {
     if (["memory.tidied", "settings.get", "harnesses.list"].includes(cmd)) return dreamAnswer(cmd);
-    if (cmd === "projects.list") return [{ id: "shop", name: "Shop", path: "/p/shop", starred: true }];
+    if (cmd === "projects.list")
+      return [
+        { id: "default", name: "default", path: "/p/default", starred: false },
+        { id: "shop", name: "Shop", path: "/p/shop", starred: true },
+      ];
     if (cmd === "ions.list")
       return [{ ionId: "chief", name: "ion", color: null, harness: null, last: null, needs: 0 }];
     if (cmd === "memory.list") return a.type === "todo" ? all.filter((f) => f.type === "todo") : all;
@@ -194,6 +198,12 @@ describe("Settings → Memory", () => {
     expect(screen.getByText("Sam")).toBeTruthy();
     // A project's switch is in its view only.
     expect(screen.queryByRole("switch", { name: "Remember Shop" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Shop" }));
+    // Native UX review, Dec 16: both switches had identical visible labels.
+    expect(screen.getByText("Remember Shop")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "No project" }));
+    expect(screen.getByText("Remember No project")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Remember No project" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Shop" }));
     fireEvent.click(screen.getByRole("switch", { name: "Remember Shop" }));
     await waitFor(() =>

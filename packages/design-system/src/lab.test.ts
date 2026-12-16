@@ -149,12 +149,14 @@ describe("lab.css", () => {
       page.indexOf('<nav class="snav">'),
       page.indexOf("</nav>", page.indexOf('<nav class="snav">')),
     );
-    // Plan 21 Task 4 (the user, 2026-11-24): General, Agents and Memory first; Ions, Tools, Notifications and Shortcuts
-    // under one More until used.
+    // Dec 16 native tour: Ions and Connected Apps are first-level settings.
     const at = (id: string) => nav.indexOf(`data-snav="${id}"`);
     expect(at("harness")).toBeLessThan(at("memory"));
     expect(at("memory")).toBeLessThan(nav.indexOf("data-smore"));
-    for (const id of ["ions", "tools", "notif", "keys"]) {
+    expect(at("ions")).toBeGreaterThan(at("memory"));
+    expect(at("tools")).toBeGreaterThan(at("ions"));
+    expect(at("tools")).toBeLessThan(nav.indexOf("data-smore"));
+    for (const id of ["notif", "keys"]) {
       expect(nav.indexOf("data-smore")).toBeLessThan(at(id));
       expect(nav).toMatch(new RegExp(`data-snav="${id}" data-tucked hidden`));
     }

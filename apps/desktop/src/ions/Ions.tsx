@@ -1,6 +1,14 @@
 import type { IonClient } from "@ion/client/browser";
-import { type ActivityInfo, EV, type IonInfo, type ProjectInfo } from "@ion/schema";
-import { useCallback, useEffect, useState } from "react";
+import {
+  type ActivityInfo,
+  type ConfirmationInfo,
+  type IonEvent,
+  type IonCard,
+  EV,
+  type IonInfo,
+  type ProjectInfo,
+} from "@ion/schema";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLive } from "../chats/live.js";
 import { useEvents } from "../events.js";
 import { NewProject, ProjectMenu } from "../chats/ProjectMenu.js";
@@ -32,20 +40,67 @@ const IONS_CHANGE = new Set<string>([
   EV.needResolved,
 ]);
 
+// Keep chief's badge live while a project conversation owns the timeline subscription.
+function useClarifications() {
+  const pending = useRef(new Set<string>());
+  const [count, setCount] = useState(0);
+  const sync = useCallback((ids: string[]) => {
+    pending.current = new Set(ids);
+    setCount(pending.current.size);
+  }, []);
+  const update = useCallback((event: IonEvent) => {
+    if (event.chatId !== "ion:chief" || event.type !== EV.ionSaid) return;
+    const { card } = event.data as { card?: IonCard };
+    if (card?.kind !== "verification") return;
+    if (card.clarification === "question") pending.current.add(event.id);
+    if (card.clarification === "answer" && card.requestId) pending.current.delete(card.requestId);
+    setCount(pending.current.size);
+  }, []);
+  return { count, sync, update };
+}
+
 /** The ions, kept live: read again when something they show changes. */
-function useIons(client: IonClient): [IonInfo[], () => void] {
+function useIons(
+  client: IonClient,
+  update: (e: IonEvent) => void,
+): [IonInfo[], () => void, ConfirmationInfo[]] {
   const [ions, setIons] = useState<IonInfo[]>([]);
   const read = useCallback(() => void client.call("ions.list", {}).then(setIons, () => {}), [client]);
+  const [confirmations, setConfirmations] = useState<ConfirmationInfo[]>([]);
+  const request = useRef(0);
+  const refresh = useCallback(() => {
+    const id = ++request.current;
+    void client.call("confirmations.list", {}).then(
+      (rows) => {
+        if (request.current === id) setConfirmations(rows ?? []);
+      },
+      () => {
+        if (request.current === id) setConfirmations([]);
+      },
+    );
+  }, [client]);
   useEffect(read, [read]);
   useEvents(
     client,
-    useCallback((e) => IONS_CHANGE.has(e.type) && read(), [read]),
+    useCallback(
+      (e) => {
+        update(e);
+        if (IONS_CHANGE.has(e.type)) read();
+        if (
+          e.type === EV.suggestionAnswered ||
+          (e.type === EV.ionSaid && (e.data as { card?: { kind: string } }).card?.kind === "confirm")
+        )
+          refresh();
+      },
+      [read, refresh, update],
+    ),
+    refresh,
   );
-  return [ions, read];
+  return [ions, read, confirmations];
 }
 
 /** ion chief's tile: the wordmark, "All projects", and how many questions wait. */
-function Chief({ ion, on, onOpen }: { ion: IonInfo; on: boolean; onOpen: () => void }) {
+function Chief({ ion, on, onOpen, count }: { ion: IonInfo; on: boolean; onOpen: () => void; count: number }) {
   return (
     <button className={`chief${on ? " on" : ""}`} type="button" onClick={onOpen}>
       <IonAvatar ion={ion} />
@@ -53,7 +108,7 @@ function Chief({ ion, on, onOpen }: { ion: IonInfo; on: boolean; onOpen: () => v
         <IonName ion={ion} className="tname" />
         <small>All projects</small>
       </span>
-      {ion.needs > 0 && <span className="nb">{ion.needs}</span>}
+      {count > 0 && <span className="nb">{count}</span>}
     </button>
   );
 }
@@ -129,6 +184,7 @@ function IonList(p: {
 
 /** The left panel: the header (project picker), ion chief, each project's ion (Starred first), Add project. */
 function IonsPanel(p: {
+  pending: number;
   ions: IonInfo[];
   activity: ActivityInfo | null;
   configured: number;
@@ -161,7 +217,9 @@ function IonsPanel(p: {
         on={openId === ACTIVITY}
         onOpen={() => setOpenId(ACTIVITY)}
       />
-      {chief && <Chief ion={chief} on={open?.ionId === "chief"} onOpen={() => setOpenId("chief")} />}
+      {chief && (
+        <Chief count={p.pending} ion={chief} on={open?.ionId === "chief"} onOpen={() => setOpenId("chief")} />
+      )}
       <div className="ilist">
         <IonList ions={projects} openId={open?.ionId} onOpen={setOpenId} onStar={onStar} />
         {project === null && <NewProject onNew={addProject} label="Add project" className="addp" />}
@@ -226,7 +284,8 @@ type IonProps = {
   onContext?: (id: string) => void;
 };
 export function Ions({ client, onOpenChat, start = "chief", onContext }: IonProps) {
-  const [ions, readIons] = useIons(client);
+  const clarifications = useClarifications();
+  const [ions, readIons, confirmations] = useIons(client, clarifications.update);
   const live = useLive(client);
   useRoutineChanges(client, live.refreshProjects);
   const { onStar, addProject } = projectActions(client, readIons, live.refreshProjects);
@@ -241,6 +300,7 @@ export function Ions({ client, onOpenChat, start = "chief", onContext }: IonProp
   return (
     <>
       <IonsPanel
+        pending={live.needs.length + confirmations.length + clarifications.count}
         {...{ ions, activity, configured, live, onStar, project, setProject }}
         openId={open?.ionId ?? openId}
         onOpen={setOpenId}
@@ -255,6 +315,8 @@ export function Ions({ client, onOpenChat, start = "chief", onContext }: IonProp
           chats={live.chats}
           needs={live.needs.filter((n) => live.chats.some((c) => c.chatId === n.chatId && c.by === "ion"))}
           waiting={live.needs}
+          confirmations={confirmations}
+          onClarifications={clarifications.sync}
           ions={ions}
           onOpenChat={onOpenChat}
           onRoutinesChanged={() => {

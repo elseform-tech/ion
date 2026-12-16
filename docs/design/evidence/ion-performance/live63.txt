@@ -1,0 +1,37 @@
+16 December · macOS, production Node runtime staged as runtime61 (ee7767d2 + branch fixes)
+Source of truth: isolated synthetic real63 profile, CLI ions message, SQLite events read only.
+Models identified by usage.reported or run.started. First plan-only answer had no usage row.
+Followed up in the same project and chief conversations. No repository installations or releases.
+
+19:02 UTC   storefront ion, opencode session. Request checkout.md, read-only, no delegation.
+            Read succeeded but the reply only promised a check. Miss.
+19:06 UTC   storefront follow-up, opencode/big-pickle. Ask for the actual value without involving
+            another project. It reported 36 hours, identified the missing Payments value.
+19:08 UTC   Compound instruction naming Payments, including "only" and "no worker chats".
+            Direct call denied. The strict single-question rule failed closed. Asked chief,
+            which checked shared records and escalated missing evidence to the user.
+            This restriction can reject a legitimate request with extra clauses.
+19:09 UTC   Chief, opencode/big-pickle. Asked for both windows without worker chats.
+            Checked shared records only, did not obtain the files. Correctly avoided inventing
+            values but did not satisfy the requested comparison, even on follow-up.
+19:10 UTC   Direct project instruction "Ask payments to check what staging idempotency window
+            is documented in checkout.md?" The exact question reached Payments via verification.
+            The receiving ion and storefront used opencode/big-pickle. 24 hours returned
+            with checkout.md:1 and a production caveat. This is the successful direct case.
+19:10 UTC   Explicit chief request for two read-only chats and no edits, decision HOLD.
+            Both project messages had read-only instructions. Each worker completed.
+            storefront  chat_7b756638   opencode/big-pickle  worktree at 09d0935  36 hours
+            payments    chat_58b99906   grok-4.7            worktree at a1148a5  24 hours
+            Checked both worktree files on disk and git status --porcelain, empty for each.
+            All 9 worker tool.finished events succeeded. Reports reached chief at 19:14 UTC.
+19:15 UTC   Chief follow-up: retry at hour 27. Grok 4.7 reported HOLD, inside 36 and past 24,
+            differentiated the two controls and did not claim direct inspection by chief.
+            The automatic chief review and directed follow-up both answered. Provider notice
+            reported an opencode usage limit. This does not count as an opencode pass.
+No production value, runtime payment behavior or replay safety was established.
+
+Signed local release .66, same profile and daemon. The chief badge and the pin each showed 1.
+Opened the real outstanding clarification. Open focused the existing Your answer field.
+Sent the verified staging line and explicitly kept the hold. Chief returned to zero pending
+items and Storefront received the scoped answer, quoting both windows with production unknown.
+The earlier chat answers did not silently dismiss the clarification. No external action.

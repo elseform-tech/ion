@@ -184,3 +184,13 @@ it("refreshes on reopening @ without refetching for each letter", async () => {
   await screen.findByRole("listbox");
   expect(call.mock.calls.filter(([cmd]) => cmd === "tools.picks")).toHaveLength(2);
 });
+
+// UI review Dec 16: click-only accessibility activation never picked a result.
+it("supports assistive activation without adding tab stops", async () => {
+  const { box } = setup();
+  type(box, "Use @ever");
+  const item = (await screen.findByText("everything")).closest("button")!;
+  fireEvent.click(item);
+  expect(box.value).toBe("Use @everything ");
+  expect(item.tabIndex).toBe(-1);
+});

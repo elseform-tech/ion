@@ -11,14 +11,24 @@ export type VerifyProject = (request: VerifyRequest, authorized: boolean) => Pro
 
 const ACKNOWLEDGEMENT = /^(?:yes|sure|okay)[.!]\s+/i;
 const DIRECT = /^(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:check|ask|verify with)\s+(?:with\s+)?/i;
-const BEFORE_ASKING = /\b(?:wait|confirm|confirmation|approval|permission|don['’]t|do not|unless|if I)\b/i;
+const BEFORE_ASKING =
+  /\b(?:wait|confirm|confirmation|approve|approval|permission|don['’]t|not|never|unless|if|until)\b/i;
+const RESTRICTED =
+  /\b(?:after|before|when|once|pending|without|locally|local|only|no|tomorrow|tonight|next|defer|delay|instead|except|but|provided|subject to|later)\b/i;
 
 function ownQuestion(scope: IonScope, upstreamId: string): string | undefined {
   const request = scope.request?.trim();
-  if (scope.report || scope.routineProject || !request || BEFORE_ASKING.test(request)) return;
+  if (
+    scope.report ||
+    scope.routineProject ||
+    !request ||
+    BEFORE_ASKING.test(request) ||
+    RESTRICTED.test(request)
+  )
+    return;
   const command = request.replace(ACKNOWLEDGEMENT, "");
   const directive = command.replace(DIRECT, "");
-  if (directive === command || /[\r\n]/.test(directive) || directive.split(/(?<=[.!?])\s+/).length > 1)
+  if (directive === command || /[\r\n,;|&—]/.test(directive) || directive.split(/(?<=[.!?])\s+/).length > 1)
     return;
   const matches = (scope.verificationPeers ?? []).flatMap(({ id, name }) => {
     const question = [name, id, `project ${name}`, `project ${id}`]
@@ -32,7 +42,7 @@ function ownQuestion(scope: IonScope, upstreamId: string): string | undefined {
 function questionAfter(directive: string, alias: string): string {
   if (!directive.toLowerCase().startsWith(alias.toLowerCase())) return "";
   const rest = directive.slice(alias.length);
-  if (!/^(?:\s+(?:for|about|whether|if|to check|to verify)\b|\s*:)/i.test(rest)) return "";
+  if (!/^(?:\s+(?:for|about|whether|to check|to verify)\b|\s*:)/i.test(rest)) return "";
   return rest.replace(/^(?:\s+(?:for|about|to check|to verify)\b|\s*:)/i, "").trim();
 }
 

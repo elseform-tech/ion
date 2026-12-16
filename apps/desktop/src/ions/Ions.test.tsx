@@ -213,7 +213,8 @@ describe("Ions", () => {
   it("lists ion chief first, then each project's ion, with needs and work", async () => {
     const { container } = render(<Ions client={client()} onOpenChat={() => {}} />);
     await waitFor(() => expect(container.querySelector(".pmain")).not.toBeNull());
-    expect(container.querySelector(".chief .nb")?.textContent).toBe("1");
+    // Dec 16 QA: chief counted ion-started chats but missed the user-started one.
+    await waitFor(() => expect(container.querySelector(".chief .nb")?.textContent).toBe("2"));
     expect(container.querySelector(".pmain b")?.textContent).toBe("storefront");
     expect(container.querySelector(".pmain small.now")?.textContent).toBe("On it.");
   });
@@ -301,16 +302,22 @@ describe("Ions", () => {
     await act(async () => {});
   });
   // The lab: what needs you is pinned atop ion chief's chat, one quiet line until you open it.
-  it("pins what needs you atop ion chief's chat, and opens a question's chat", async () => {
+  it("pins pending input in chief and opens the exact question, even without choices", async () => {
     const onOpenChat = vi.fn();
-    const { container } = render(<Ions client={client()} onOpenChat={onOpenChat} />);
-    const mini = await screen.findByRole("button", { name: /Needs you/ });
-    // Final review I10: only questions from threads ion started (your own chats' aren't ion's).
+    const c = client();
+    const { container } = render(<Ions client={c} onOpenChat={onOpenChat} />);
+    const mini = await screen.findByRole("button", { name: /^Needs you/ });
+    // Dec 16: chief must surface pending input in your own chats too, outside the scrolling canvas.
     expect(container.querySelector(".pins.mini .peek")?.textContent).toBe("Use QA?");
-    expect(container.querySelector(".pins.mini .ct")?.textContent).toBe("1");
+    expect(container.querySelector(".pins.mini .ct")?.textContent).toBe("2");
+    expect(container.querySelector(".bubbles .pins")).toBeNull();
     fireEvent.click(mini);
-    fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    expect(onOpenChat).toHaveBeenCalledWith("t1");
+    const rows = container.querySelectorAll(".pins > .pin");
+    expect(rows[0]?.textContent).toContain("Fix the cart");
+    expect(rows[1]?.textContent).toContain("Mine?");
+    fireEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: "Open" }));
+    expect(c.call).toHaveBeenCalledWith("needs.question", { needId: "n1" });
+    expect(container.querySelector(".pins")?.textContent).toContain("Fix the cart");
   });
   // The user, 2026-11-19: an ion's threads' panel opens and closes from its header too, like a chat's side panel.
   it("shows and hides its latest thread from the header", async () => {
@@ -648,4 +655,29 @@ it("opens a scoped editable app draft, preserving edits across navigation", asyn
     "My pending draft",
   );
   expect(c.call).not.toHaveBeenCalledWith("ion.message", expect.anything());
+});
+
+// QA, Dec 16: the chief badge stopped tracking unanswered clarifications while a project was open.
+it("counts a new chief clarification once while viewing another ion, and clears on answer", async () => {
+  const question = ev("ion:chief", EV.ionSaid, {
+    text: "Which market?",
+    card: { kind: "verification", clarification: "question", projectId: "storefront" },
+  });
+  const answered = ev("ion:chief", EV.ionSaid, {
+    text: "East",
+    card: { kind: "verification", clarification: "answer", requestId: question.id },
+  });
+  const c = client();
+  const { container } = render(<Ions client={c} start="storefront" onOpenChat={() => {}} />);
+  const count = () => container.querySelector(".chief .nb")?.textContent;
+  await waitFor(() => expect(count()).toBe("2"));
+  const deliver = async (event: IonEvent) =>
+    act(async () => {
+      for (const [req, fn] of vi.mocked(c.subscribe).mock.calls) if (req.fromNow) fn(event);
+    });
+  await deliver(question);
+  await deliver(question);
+  expect(count()).toBe("3");
+  await deliver(answered);
+  expect(count()).toBe("2");
 });

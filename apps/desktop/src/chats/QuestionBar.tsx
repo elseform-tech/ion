@@ -55,7 +55,15 @@ const riskyOf = (q: Question) =>
  * Always (for this project) by it; ion's own say it in their options. A call ion stopped, or its sandbox, shows what
  * would run and takes no words of yours.
  */
-export function QuestionBar({ client, question: raw }: { client: IonClient; question: Question }) {
+export function QuestionBar({
+  client,
+  question: raw,
+  keys = "window",
+}: {
+  client: IonClient;
+  question: Question;
+  keys?: "window" | "focus";
+}) {
   const question = clean(raw);
   const [always, setAlways] = useState(false);
   const { error, busy, answer } = useAnswer(client, question.needId);
@@ -74,8 +82,8 @@ export function QuestionBar({ client, question: raw }: { client: IonClient; ques
       {...(keep ? { keep } : {})}
       busy={busy}
       error={error}
-      keys="window"
-      collapsible
+      keys={keys}
+      collapsible={keys === "window"}
       onPick={(pick) => void answer(pick, always && !own)}
     />
   );

@@ -2,6 +2,38 @@
 
 ## Verification
 
+### A follow-up in the packaged app
+
+Local macOS arm64 release 0.2.1-tour.67, tech.elseform.ion.qa85, ad hoc signature verified. The CLI asked opencode/big-pickle to read checkout.md in a fresh synthetic Storefront chat. In the native composer I asked whether hour 27 fit and whether a launch date was approved. The answer distinguished the documented 36-hour staging window from the undecided date. Two runs finished, with one Read across the pair. The chat_37717c91 worktree stayed clean.
+
+Badge regression while a project is open. The test received two items instead of three when a new clarification arrived. With the existing event listener tracking requests by ID, duplicate delivery counts once and answering removes it. All 31 focused desktop checks and five pin layout checks passed. QA reviewed the fix. The image verifies the live follow-up only.
+
+### A live clarification from chief to Storefront
+
+Local release .66 on the isolated checkout fixture. Storefront used opencode/big-pickle, Payments used Grok 4.7 for the worker read, and Grok 4.7 handled the final chief review after a usage limit. The earlier project reply gave a plan without the requested value. The follow-up found 36 hours, and an explicitly addressed one-question check returned 24 hours from Payments. A compound request fell back to chief.
+
+The first chief request barred worker chats and yielded no source comparison. With read-only workers explicitly requested, both checkout files were read. Both worker worktrees stayed clean. The 27-hour retry falls between the documented limits. The launch stayed on hold, with production behavior still unknown.
+
+Open the pending clarification in chief. Open focused the original answer field. Sending the verified line cleared the pin and chief badge, and the answer appeared in the originating project. This used synthetic records and real models. The linked report separates successful checks, initial misses and fallback.
+
+### A movable Needs you panel in ion chief
+
+Local macOS release .59 reproduced the width bug. Open ion chief, expand Needs you, drag by the grip, resize at the bottom right and open a question. The panel now sits outside the scrolling conversation. The question comes first, with its project and chat beneath. Review shows the original permissions. Collapse retains the selection. Geometry lasts until the window reloads.
+
+Capture screenshots from diagnostic releases .64 and .65 use four synthetic requests. The green numbers show visible and scrollable chat width, horizontal offset and panel bounds. At 900 × 700 the chat was 526 pixels wide with the sidebar and 826 without. At 1440 × 900 it was 1,066 and 1,366 respectively. No horizontal scroll or added width was observed on expansion, resizing, moving to each corner or changing the sidebar. The diagnostic display is absent from the normal release.
+
+QA caught an incorrect approval preview, missing project context and a stale keyboard selection. UI review caught loss of a draft on collapse. Native testing caught an obscured drag handle and a corner control overlapping Review. The final minimum is 240 × 148 within the available space. The native keyboard check moved the grip 16 pixels with the Right key. Automated tests cover reset.
+
+### Connected Apps and native tour · December 16
+
+Signed local Ion Tour .59, unmerged ee7767d2 plus review fixes. The tour used made-up projects, chats, questions and memory. Open the question, inspect the choices and answer. Open Installed, read a skill, close it with Escape, then install Playwright from Discover. Its local server listed 25 tools without an API key. The plus button opened an editable App Builder draft in ion chief without sending it. The separate first-run profile had no agents.
+
+The CLI help, status, projects, chats and questions commands exited successfully. The small and full-screen captures below show separate states. The simulation demonstrates navigation. Real agent and gateway checks are linked separately.
+
+On .58, seven live opencode chats successfully used 22 distinct GitHub tools on one public repository. One search needed a corrected query. The 28 advertised tools include six account, membership, people or scan operations deliberately excluded from execution. No private repository, installation, account change or forced token expiry was tested.
+
+Dispatch and Playwright worked in an existing chat after install without a mention, and in a new chat with a mention. After disable, the page received no request and the marker stayed unavailable. opencode, Codex and Grok passed. Claude Code was signed out.
+
 ### GitHub browser sign-in and available tools · Ion Tour .58
 
 16 Dec 2026 · signed macOS release on codex/ion-performance. In a separate synthetic shop profile, Install in Discover opened GitHub in the default browser. Ion waited for authorization before showing Installed. No device code was copied. The production exchange was deployed independently of the website. Both native profiles use the existing macOS login Keychain. The fresh test build used its own Keychain service label and bundle identifier to protect the old login.
@@ -101,6 +133,48 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+![Release 67 · follow-up on the staging window](qa77-worker67.png)
+
+[Model, routing, worker and file evidence](live63.txt)
+
+![Chief shows the actual clarification and its source](live66-expanded.png)
+
+![Chief after answering, with the pin cleared](live66-answer.png)
+
+![Storefront received the answer through chief](live66-project.png)
+
+[Native dimension log and test limits](pins65.txt)
+
+![Before · long input pushes actions beyond the panel](pins-59-900-on-open.png)
+
+![After · narrow layout and visible actions](pins-65-900-on.png)
+
+![Reopened fourth request, hidden sidebar and wrapping code](pins-65-900-off.png)
+
+![Smallest panel above the composer](pins-65-corner.png)
+
+![Full-screen view with sidebar](pins-64-1440-on.png)
+
+![Lower-left placement with sidebar hidden](pins-64-1440-off.png)
+
+[GitHub reads, tool names, failures and public reference checks](qa77-apps.txt)
+
+[Live access, mentions and revocation by model](qa77-pairs.txt)
+
+![First launch with no agents](qa77-onboard.png)
+
+![Synthetic chat and work steps](qa77-chat.png)
+
+![Question choices in the native chat](qa77-question.png)
+
+![Installed apps](qa77-installed.png)
+
+![Skill reader](qa77-skill.png)
+
+![Local Playwright actions](qa77-playwright.png)
+
+![Unsent App Builder draft in ion chief](qa77-builder.png)
 
 ![Native GitHub tools and their descriptions](tools58.png)
 

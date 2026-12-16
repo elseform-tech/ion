@@ -1,6 +1,6 @@
 /*
   The design lab's app window (docs/design/ion-design-lab.html), copied verbatim by scripts/copy-lab.mjs: every
-  rule below is the lab's, in the lab's order but the search palette, last so its .pin wins. Only the block at the
+  rule below is the lab's, in the lab's order but the search palette, copied last. Only the block at the
   end ("app: not in the lab") is ion's own. Change the lab, then copy again.
 */
 
@@ -474,7 +474,8 @@ button.arow:hover{background:var(--hover)}
 /* lab: ions: needs pinned atop ion chief */
 .chief .nb{margin-right:2px}
 /* pins */
-.pins{position:sticky;top:-28px;z-index:2;max-width:640px;margin:-14px auto 18px;padding:10px;border-radius:16px;background:var(--side);box-shadow:0 0 0 1px var(--line),0 10px 30px -14px rgba(0,0,0,.7);display:grid;gap:4px}
+.pins{box-sizing:border-box;width:100%;grid-template-columns:minmax(0,1fr);position:sticky;top:-28px;z-index:2;max-width:640px;margin:-14px auto 18px;padding:10px;border-radius:16px;background:var(--side);box-shadow:0 0 0 1px var(--line),0 10px 30px -14px rgba(0,0,0,.7);display:grid;gap:4px}
+.pins:not(.mini):not(.calm){max-height:60%;overflow:auto;overscroll-behavior:contain;grid-auto-rows:max-content}
 .pins.calm{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;padding:10px 14px}
 .pinh{display:flex;align-items:center;gap:6px;padding:2px 6px 4px;font-size:12.5px;color:var(--muted)}
 .pinh b{font-weight:600;color:var(--ink)}
@@ -482,13 +483,15 @@ button.arow:hover{background:var(--hover)}
 .pinh .ct{color:var(--faint)}
 .pinh .sp{flex:1}
 .link.sm{font-size:12.5px;padding:0}
-.pin{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto auto;gap:10px;align-items:center;padding:8px;border-radius:12px;background:var(--win)}
-.pin canvas{width:24px;height:24px}
-.pin>.lucide{color:var(--muted);justify-self:center}
-.pin b{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pin small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pin .btn{padding:4px 10px;font-size:12.5px}
-.pin:not(.urg) .utag{display:none}
+.pins > .pin{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px;border-radius:12px;background:var(--win)}
+.pins > .pin canvas{width:24px;height:24px}
+.pins > .pin>.lucide{color:var(--muted);justify-self:center}
+.pins > .pin b{font-weight:500;display:block;overflow-wrap:anywhere}
+.pins > .pin small{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.pins > .pin .btn{padding:4px 10px;font-size:12.5px}
+.pins > .pin:not(.urg) .utag{display:none}
+.pins > .pin > .g{min-width:0}
+.pin-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .utag{font-size:11px;font-weight:500;color:var(--bad);display:inline-flex;align-items:center;gap:4px}
 .utag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--bad)}
 
@@ -613,11 +616,38 @@ button.arow:hover{background:var(--hover)}
 .pins.mini{display:flex;align-items:center;gap:8px;width:100%;border:0;cursor:pointer;padding:9px 14px;font-size:13px;color:var(--muted);text-align:left;margin:-14px auto 14px}
 .pins.mini:hover{box-shadow:0 0 0 1px var(--faint),0 10px 30px -14px rgba(0,0,0,.7)}
 .pins.mini .lucide{width:14px;height:14px}
-.pins.mini b{color:var(--ink);font-weight:600}
+.pins.mini b{white-space:nowrap;color:var(--ink);font-weight:600}
 .pins.mini .ct{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--wait);color:#1a1205;font-size:11px;font-weight:600;display:inline-grid;place-items:center}
 .pins.mini .sep{width:1px;height:14px;background:var(--line)}
 .pins.mini .ud{width:7px;height:7px;border-radius:50%;background:var(--bad);flex-shrink:0}
 .pins.mini .peek{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+/* The floating panel shares the middle grid track, never the chat's scroll area. */
+.needs-host{position:relative;min-width:0;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.needs-host>.bubbles{min-width:0;min-height:0}
+.needs-host:has(.floating-needs)>.bubbles{padding-top:72px}
+.floating-needs{position:absolute;z-index:2;container-type:inline-size;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.floating-needs:not(.mini){box-sizing:border-box;padding-bottom:22px;border-radius:16px;background:var(--side);box-shadow:0 0 0 1px var(--line),0 10px 30px -14px rgba(0,0,0,.7)}
+.floating-needs>.pins{position:static;z-index:auto;max-width:none;min-height:0;margin:0;align-content:start}
+.floating-needs>.pins.mini{padding-inline:32px;min-height:40px}
+.floating-needs>.pins:not(.mini):not(.calm){max-height:none;padding:0 10px 2px;box-shadow:none;border-radius:16px 16px 0 0;scroll-padding-block:44px 4px}
+.floating-needs .pinh{position:sticky;top:0;background:var(--side);z-index:1;padding:6px 0 6px 22px}
+.pin-review{display:grid;min-width:0;gap:6px;overflow-wrap:anywhere}
+.pin-review>small{color:var(--muted);padding:0 6px}
+.floating-needs .ncard,.floating-needs .qbox{min-width:0;overflow-wrap:anywhere}
+.needs-move,.needs-resize{position:absolute;z-index:2;display:grid;place-items:center;touch-action:none;width:28px;height:28px;padding:0;border:none;border-radius:10px;color:var(--muted);background:var(--side)}
+.needs-move{left:3px;top:6px;cursor:grab}
+.needs-move:active{cursor:grabbing}
+.needs-resize{right:3px;bottom:0;height:22px;cursor:nwse-resize}
+.mini>.needs-resize{height:28px;bottom:6px;cursor:ew-resize}
+.needs-resize svg{transform:rotate(90deg)}
+.needs-move:hover,.needs-resize:hover{color:var(--ink)}
+.needs-move:focus-visible,.needs-resize:focus-visible{outline:2px solid currentColor}
+@container(max-width:360px){
+ .floating-needs .pin{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ .floating-needs .pin>svg,.floating-needs .pinh>svg,.floating-needs .mini>.sep,.floating-needs .mini>.peek,.floating-needs .mini>svg:first-child{display:none}
+ .floating-needs .ncard .acts{grid-column:1/-1;flex-wrap:wrap}
+}
+
 .pins.mini .sp{flex:1}
 .pins.mini .open{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;white-space:nowrap}
 .pinh .ib{width:26px;height:26px}
@@ -947,10 +977,10 @@ button.arow:hover{background:var(--hover)}
 .pal{position:absolute;inset:0;z-index:5;background:rgba(12,14,18,.16);display:grid;justify-items:center;align-items:start;padding-top:92px}
 .pal[hidden]{display:none}
 .pbox{width:600px;max-width:calc(100% - 32px);background:var(--win);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 28px 70px -16px rgba(0,0,0,.35);overflow:hidden;display:grid}
-.pin{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
-.pin .lucide{color:var(--faint);width:18px;height:18px}
-.pin input{flex:1;border:0;background:transparent;font:inherit;font-size:15px;color:var(--ink);outline:none;min-width:0}
-.pin input::placeholder{color:var(--faint)}
+.pbox > .pin{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.pbox > .pin .lucide{color:var(--faint);width:18px;height:18px}
+.pbox > .pin input{flex:1;border:0;background:transparent;font:inherit;font-size:15px;color:var(--ink);outline:none;min-width:0}
+.pbox > .pin input::placeholder{color:var(--faint)}
 .settings kbd{color:var(--muted)}
 .pres{max-height:400px;overflow:auto;padding:6px}
 .pg{font-size:12px;color:var(--faint);font-weight:500;padding:8px 10px 4px}

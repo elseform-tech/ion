@@ -56,3 +56,59 @@ describe("why a server's tools can't be listed", () => {
     expect(await a.tools("other")).toBe("Turn it on to see its tools");
   });
 });
+
+// QA, Dec 16: the minute-long cache kept returning a disabled or replaced connection's inventory.
+it("rechecks access before serving cached tools and resources", async () => {
+  let command = "first";
+  let calls = 0;
+  const a = new ServerAsks({
+    dataDir: "/nonexistent",
+    servers: async () => ({
+      specs: command ? [{ name: "notes", transport: "stdio", command, args: [], env: {} }] : [],
+      skipped: [],
+      secrets: [],
+      fresh: {},
+      refs: [],
+    }),
+    local: (spec) => ({
+      send: async (m) => {
+        calls++;
+        const { id, method } = m as { id: number; method: string };
+        const result = method === "tools/list" ? { tools: [{ name: spec.command }] } : { resources };
+        return { jsonrpc: "2.0", id, result };
+      },
+    }),
+  });
+  expect(await a.tools("notes")).toEqual([{ name: "first" }]);
+  expect(await a.tools("notes")).toEqual([{ name: "first" }]);
+  expect(await a.resources("notes")).toHaveLength(50);
+  expect(calls).toBe(2);
+  command = "replacement";
+  expect(await a.tools("notes")).toEqual([{ name: "replacement" }]);
+  command = "";
+  expect(await a.tools("notes")).toBe("Turn it on to see its tools");
+  expect(await a.resources("notes")).toEqual([]);
+  expect(calls).toBe(3);
+});
+
+// QA, Dec 16: a delayed reply must not publish inventory after consent is revoked.
+it("drops a pending list if the server turns off", async () => {
+  let on = true;
+  const a = new ServerAsks({
+    dataDir: "/nonexistent",
+    servers: async () => ({
+      specs: on ? [{ name: "notes", transport: "stdio", command: "notes", args: [], env: {} }] : [],
+      skipped: [],
+      secrets: [],
+      fresh: {},
+      refs: [],
+    }),
+    local: () => ({
+      send: async (message) => {
+        on = false;
+        return local.send(message);
+      },
+    }),
+  });
+  expect(await a.resources("notes")).toEqual([]);
+});

@@ -44,13 +44,17 @@ function useArm(count: number, pick: (i: number) => void, rows: RefObject<(HTMLB
     setArmed(i);
     rows.current[i]?.focus();
   };
-  const press = (i: number) => (armed === i ? pick(i) : arm(i));
+  // Tabbing away must leave Enter to the focused control (including expandable details).
+  const isArmed = (i: number) => armed === i && document.activeElement === rows.current[i];
+  const press = (i: number) => (isArmed(i) ? pick(i) : arm(i));
   const move = (by: number) => {
     if (armed !== null) arm((armed + by + count) % count);
     else arm(by > 0 ? 0 : count - 1);
   };
   const confirm = () => {
-    if (armed !== null) pick(armed);
+    if (armed === null || !isArmed(armed)) return false;
+    pick(armed);
+    return true;
   };
   return { armed, press, move, confirm };
 }
@@ -74,7 +78,7 @@ function choiceKey(key: string, digit: boolean, k: Keys): boolean {
   const n = digit ? Number(key) : 0;
   if (n > 0 && n <= k.count) k.press(n - 1);
   else if (ARROWS[key]) k.move(ARROWS[key]);
-  else if (key === "Enter" && k.armed !== null) k.confirm();
+  else if (key === "Enter") return k.confirm();
   else return false;
   return true;
 }

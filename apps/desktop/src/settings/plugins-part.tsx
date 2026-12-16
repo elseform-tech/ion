@@ -101,7 +101,7 @@ export const Uses = ({ uses, fresh }: { uses: PluginUse[]; fresh?: boolean }) =>
     const Icon = USE_ICON[u];
     return (
       <span key={u} className={`part use${fresh ? " warn" : ""}`}>
-        <Icon />
+        <Icon style={{ marginInlineEnd: 4 }} />
         {fresh ? `New: ${USE_NAMES[u]}` : USE_NAMES[u]}
       </span>
     );

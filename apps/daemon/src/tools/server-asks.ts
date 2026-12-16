@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { stripControl } from "@ion/schema";
 import { askServer } from "../gateway/client.js";
@@ -47,7 +47,7 @@ const sandboxFor = (d: { dataDir: string; configFile?: string }) => {
  * just to ask (a local one in its own empty folder, stopped after), kept for a minute.
  */
 export class ServerAsks {
-  private readonly kept = new Map<string, { at: number; v: unknown }>();
+  private readonly kept = new Map<string, { at: number; version: string; v: unknown }>();
 
   constructor(
     private readonly d: {
@@ -70,10 +70,7 @@ export class ServerAsks {
     return typeof r === "string" ? [] : resourceList(r);
   }
 
-  private async ask(name: string, method: string): Promise<unknown> {
-    const key = `${name}\n${method}`;
-    const kept = this.kept.get(key);
-    if (kept && kept.at > Date.now() - KEPT_MS) return kept.v;
+  private async access(name: string) {
     const yours = this.d.servers
       ? await this.d.servers({ label: "ion", takes: { http: true } }).catch(() => null)
       : null;
@@ -85,6 +82,23 @@ export class ServerAsks {
         ? skipped.replace(/, so this chat runs without it\.$/, "")
         : "Turn it on to see its tools";
     }
+    // Bind cached answers to the authorized configuration without retaining filled credentials.
+    const version = createHash("sha256")
+      .update(JSON.stringify([spec, yours.secrets]))
+      .digest("hex");
+    return { spec, yours, version };
+  }
+
+  private async ask(name: string, method: string): Promise<unknown> {
+    const key = `${name}\n${method}`;
+    const access = await this.access(name);
+    if (typeof access === "string") {
+      this.kept.delete(key);
+      return access;
+    }
+    const { spec, yours, version } = access;
+    const kept = this.kept.get(key);
+    if (kept?.version === version && kept.at > Date.now() - KEPT_MS) return kept.v;
     const { up, bridges } = this.reach(spec, yours.fresh[name]);
     try {
       const answer = await askServer(up, method);
@@ -97,7 +111,10 @@ export class ServerAsks {
               ),
             }
           : answer;
-      this.kept.set(key, { at: Date.now(), v });
+      const current = await this.access(name);
+      if (typeof current === "string") return current;
+      if (current.version !== version) return "Access changed. Try again.";
+      this.kept.set(key, { at: Date.now(), version, v });
       return v;
     } catch {
       return `ion couldn't reach ${name}`;

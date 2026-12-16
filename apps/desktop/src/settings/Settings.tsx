@@ -50,7 +50,13 @@ function Nav(p: { page: Page; used: Set<Tab>; onPick: (t: Tab) => void; problem:
   const hidden = SETTINGS_PAGES.filter((p) => p.tucked && !used.has(p.id));
   const [more, setMore] = useState(() => hidden.some((p) => p.id === tabOf(page)));
   const button = ({ id, label, icon: Icon }: (typeof SETTINGS_PAGES)[number]) => (
-    <button key={id} type="button" className={tabOf(page) === id ? "on" : ""} onClick={() => onPick(id)}>
+    <button
+      key={id}
+      aria-current={tabOf(page) === id ? "page" : undefined}
+      type="button"
+      className={tabOf(page) === id ? "on" : ""}
+      onClick={() => onPick(id)}
+    >
       <Icon />
       {label}
     </button>

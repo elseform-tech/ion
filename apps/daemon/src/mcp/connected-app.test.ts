@@ -56,6 +56,10 @@ it.each(["saved", "temporary"])(
       const [k] = await plugins.list();
       expect(k?.parts.map((p) => p.kind)).toEqual(["mcp", "skill", "hook", "agent"]);
       expect(k?.parts.every((p) => !p.on)).toBe(true);
+      // QA Dec 16: staged presets appeared as usable before authorization.
+      await plugins.add("builtin:github");
+      const catalog = await c.callTool({ name: "connected_app", arguments: {} });
+      expect(JSON.parse((catalog.content as { text: string }[])[0]!.text).installed).not.toContain("github");
       // Dec 16: Codex could see the package but could not invoke its skill.
       const use = () => c.callTool({ name: "connected_app", arguments: { skill: "docs-read" } });
       expect((await use()).isError).toBe(true);

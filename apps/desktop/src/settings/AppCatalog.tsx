@@ -108,7 +108,8 @@ function Action({ app: a, p }: { app: App; p: CatalogProps }) {
     );
   return <span>Installed</span>;
 }
-function Blocker({ a, p, toggle }: RowProps) {
+function Blocker({ a, p, toggle, open }: RowProps) {
+  if (open && !(a.pkg && a.mark)) return null;
   if (a.pkg?.disabled || (!a.pkg?.setup && !a.connection?.needs && !a.connection?.changed)) return null;
   let label = "Review " + a.label + " access";
   if (a.pkg && a.mark) label = a.mark === "github" ? "Sign in with GitHub" : "Allow Playwright";
@@ -138,9 +139,8 @@ async function toggleApp({ a, p }: ControlProps) {
   const { name, pkg, connection } = a;
   if (connection) return p.client.call("tools.setOn", { kind: "mcp", id: name, on: !connection.on });
   const part = onlyPart(a);
-  if (requested(a) || !part || (pkg?.disabled && part.on && !pkg.setup))
+  if (requested(a) || !part || pkg?.disabled)
     return p.client.call("plugins.setEnabled", { name, enabled: !!pkg?.disabled });
-  if (pkg?.disabled) await p.client.call("plugins.setEnabled", { name, enabled: true });
   if (a.mark === "github") {
     p.setup(name);
     return "signing-in";

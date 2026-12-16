@@ -31,6 +31,12 @@ const draft = z
   })
   .strict();
 
+async function loadSkill(plugins: Plugins, skill: string, skillAgent?: string) {
+  const matches = (await appSkills(plugins, skillAgent)).filter((s) => s.name === skill);
+  if (matches.length !== 1) throw new UserError("Skill unavailable");
+  return ok(wrapData("Connected App skill", matches[0]!.body));
+}
+
 export function registerApps(
   server: McpServer,
   plugins: Plugins,
@@ -47,16 +53,16 @@ export function registerApps(
     guard(async ({ app, skill }) => {
       if (skill) {
         if (app) throw new UserError("Choose a skill or an app");
-        const matches = (await appSkills(plugins, skillAgent)).filter((s) => s.name === skill);
-        if (matches.length !== 1) throw new UserError("Skill unavailable");
-        return ok(wrapData("Connected App skill", matches[0]!.body));
+        return loadSkill(plugins, skill, skillAgent);
       }
       const packages = plugins.preview();
       if (!app)
         return ok(
           JSON.stringify({
             builtins: ["github", "playwright"],
-            installed: packages.filter((p) => !p.disabled).map((p) => p.name),
+            installed: packages
+              .filter((p) => !p.disabled && !(p.setup && p.source === "builtin:" + p.name))
+              .map((p) => p.name),
             skills: (await appSkills(plugins, skillAgent)).map((s) => s.name),
           }),
         );

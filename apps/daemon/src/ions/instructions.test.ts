@@ -282,3 +282,14 @@ describe("what an ion is told about what waits on the user", () => {
       expect(ionInstructions(id)).toContain("Start no work awaiting their answer or refused by ion.");
   });
 });
+
+// Dec 16 full evaluation: chief omitted finished chats and offered a different invoice cadence.
+it.each(["chief", "shop"])(
+  "checks finished chats and distinguishes proposed schedules from saved ones for %s",
+  (id) => {
+    const text = ionInstructions(id);
+    expect(text).toContain("MUST list finished chats by end date");
+    expect(text).toContain("Decline multi-day intervals");
+    expect(text).toContain("Proposed reports need Save");
+  },
+);
