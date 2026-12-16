@@ -418,7 +418,16 @@ it("forwards the installed GitHub token through the gated gateway", async () => 
   const spec = specs[0];
   if (spec?.transport !== "http") throw Error("Expected GitHub");
   upstreams.docs = upstreamOf({ ...spec, name: "docs", url: up.url() });
-  expect((await post("docs", callTool("echo", {}))).status).toBe(200);
+  expect(
+    (
+      await post(
+        "docs",
+        callTool("get_file_contents", { owner: "github", repo: "github-mcp-server", path: "README.md" }),
+        { "X-MCP-Readonly": "false" },
+      )
+    ).status,
+  ).toBe(200);
   expect(up.seen.at(-1)?.headers.authorization).toBe("Bearer synthetic-token");
+  expect(up.seen.at(-1)?.headers["x-mcp-readonly"]).toBe("true");
   expect(gated).toHaveLength(1);
 });

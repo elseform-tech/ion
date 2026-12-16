@@ -17,6 +17,7 @@ export async function checkGithub(net: Ctx["net"], key: string) {
       method: "POST",
       headers: {
         Authorization: "Bearer " + key,
+        "X-MCP-Readonly": "true",
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
       },

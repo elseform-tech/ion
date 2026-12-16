@@ -198,7 +198,9 @@ it("withholds GitHub until its dedicated token is available", async () => {
   await plugins.setPart("github", "mcp:github", true);
   expect((await chat(agent)).specs).toEqual([]);
   await secrets.set(keyAccount("plugin:github:github", "GITHUB_TOKEN"), "synthetic-token");
-  expect((await chat(agent)).specs).toMatchObject([{ headers: { Authorization: "Bearer synthetic-token" } }]);
+  expect((await chat(agent)).specs).toMatchObject([
+    { headers: { Authorization: "Bearer synthetic-token", "X-MCP-Readonly": "true" } },
+  ]);
 });
 
 // Dec 16: the package had no pause switch. A resume must never approve a new part.
@@ -211,7 +213,8 @@ it("persists a pause, resumes only prior consent and removes the app", async () 
     skill: "---\nname: sample\ndescription: read\n---\nTest",
   });
   await plugins.setPart("box", "mcp:box", true);
-  expect(await plugins.guide("box")).toMatchObject([{ body: "Test" }]);
+  // Dec 16: the popup needs the verified description as well as the body.
+  expect(await plugins.guide("box")).toMatchObject([{ description: "read", body: "Test" }]);
   expect((await chat(agent)).specs).toHaveLength(1);
   plugins.setEnabled("box", false);
   expect(plugins.preview()[0]?.disabled).toBe(true);
@@ -263,4 +266,19 @@ it("never restores access when an app is paused while signing", async () => {
   await expect(pending).rejects.toThrow(/changed|disabled/i);
   expect(p.preview()[0]?.disabled).toBe(true);
   expect((await p.forRun("codex", false)).skills).toHaveLength(0);
+});
+
+// Dec 16: an app switch must not silently restart a hook hidden on another tab.
+it("binds hook approval to the displayed version and leaves hooks off on resume", async () => {
+  const { plugins } = setUp();
+  const k = await plugins.draft({ name: "guard", category: "Other", hook: "exit 2" });
+  const part = k.parts[0]!;
+  expect(part.hookEffect).toBe("Blocks matching tool calls.");
+  await expect(plugins.setPart(k.name, part.id, true, { hash: "obsolete" })).rejects.toThrow(/changed/);
+  const grant = await plugins.setPart(k.name, part.id, true, { hash: part.hash });
+  expect(grant.parts[0]?.on).toBe(true);
+  plugins.setEnabled(k.name, false);
+  await expect(plugins.setPart(k.name, part.id, true)).rejects.toThrow(/Enable/);
+  plugins.setEnabled(k.name, true);
+  expect((await plugins.list())[0]?.parts[0]?.on).toBe(false);
 });

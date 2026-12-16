@@ -1,3 +1,5 @@
+import { KeychainError } from "../../secrets/index.js";
+import { createHmac, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PluginPart } from "@ion/schema";
@@ -14,7 +16,7 @@ import { hashTree } from "./tree.js";
  */
 
 /** A part you turned on: its consent mark, and the hash of the plugin's whole folder when you did. */
-type OnRecord = { mark: string; tree: string };
+type OnRecord = { mark: string; tree: string; temporary?: true };
 
 /** A part as kept: what was read at install (or when you last turned it on), with any pin. */
 export type Kept = Omit<ReadPart, "folder">;
@@ -76,7 +78,7 @@ export type Shelf = {
   writes(): number;
   read(): KeptPlugin[];
   write(plugins: KeptPlugin[]): void;
-  markOf(name: string, p: Kept, tree: string): Promise<string>;
+  markOf(name: string, p: Kept, tree: string, temporary?: boolean): Promise<string>;
   folderOf(name: string): string;
 };
 
@@ -85,9 +87,34 @@ export const movingWhy = (m: Moving) =>
     ? `runs ${m.name} at its newest version, which can change on every start`
     : "runs a package whose version ion can't tell, which can change on every start";
 
+// Local grants never go to disk. A matching installation must still pass the usual
+// part, tree and signature checks each time. The signing key lasts one daemon only.
+const installation = (k: KeptPlugin) => JSON.stringify([k.name, k.source, k.commit, k.at, k.hash]);
+type Grants = Map<string, KeptPlugin["on"]>;
+function splitGrants(plugins: KeptPlugin[]) {
+  const next: Grants = new Map();
+  const persistent = plugins.map((k) => {
+    const on: KeptPlugin["on"] = {};
+    const local: KeptPlugin["on"] = {};
+    for (const [id, rec] of Object.entries(k.on)) {
+      if (rec.temporary) local[id] = rec;
+      else on[id] = rec;
+    }
+    if (Object.keys(local).length) next.set(installation(k), local);
+    return { ...k, on };
+  });
+  return { next, persistent };
+}
+function restore(k: KeptPlugin, grants: Grants) {
+  const on = Object.fromEntries(Object.entries(k.on).filter(([, rec]) => !rec.temporary));
+  return { ...k, on: { ...on, ...grants.get(installation(k)) } };
+}
+
 export function shelfOf(dir: string, sign: Sign): Shelf {
   const file = join(dir, "plugins.json");
   let written = 0;
+  let grants: Grants = new Map();
+  const key = randomBytes(32);
   return {
     writes: () => written,
     read() {
@@ -95,7 +122,7 @@ export function shelfOf(dir: string, sign: Sign): Shelf {
         const v = JSON.parse(readFileSync(file, "utf8")) as {
           plugins?: KeptPlugin[];
         };
-        return Array.isArray(v.plugins) ? v.plugins : [];
+        return Array.isArray(v.plugins) ? v.plugins.map((k) => restore(k, grants)) : [];
       } catch {
         return [];
       }
@@ -103,15 +130,17 @@ export function shelfOf(dir: string, sign: Sign): Shelf {
     write(plugins) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       const tmp = `${file}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ plugins }, null, 2), { mode: 0o600 });
+      const { next, persistent } = splitGrants(plugins);
+      writeFileSync(tmp, JSON.stringify({ plugins: persistent }, null, 2), { mode: 0o600 });
       renameSync(tmp, file);
+      grants = next;
       written++;
     },
     // All a run is given by: what it is, where it runs, what it uses, its files, what it runs (Task 1 review, Minor 1).
-    markOf: (name, p, tree) =>
-      sign(
-        `plugin:${JSON.stringify([name, p.id, p.kind, p.runsIn, p.uses, p.hash, p.server ?? null, p.hook ?? null, p.moving ?? null, tree])}`,
-      ),
+    markOf: async (name, p, tree, temporary) => {
+      const payload = `plugin:${JSON.stringify([name, p.id, p.kind, p.runsIn, p.uses, p.hash, p.server ?? null, p.hook ?? null, p.moving ?? null, tree])}`;
+      return temporary ? createHmac("sha256", key).update(payload).digest("hex") : sign(payload);
+    },
     folderOf: (name) => join(dir, name),
   };
 }
@@ -141,7 +170,8 @@ function whyOf(p: Kept, seen: Seen): string | undefined {
 async function verifies(s: Shelf, k: KeptPlugin, p: Kept, tree: string): Promise<boolean> {
   const rec = k.on[p.id];
   if (!rec || typeof rec.mark !== "string" || rec.tree !== tree) return false;
-  return sameMark(rec.mark, await s.markOf(k.name, p, tree).catch(() => ""));
+  const expected = await s.markOf(k.name, p, tree, rec.temporary).catch(() => null);
+  return !!expected && sameMark(rec.mark, expected);
 }
 
 /**
@@ -170,6 +200,7 @@ export async function partsNow(s: Shelf, k: KeptPlugin): Promise<Now[]> {
         on,
         changed,
         current: cur?.hash ?? "",
+        ...(on && rec?.temporary ? { temporary: true as const } : {}),
       };
       delete now.why;
       return why ? { ...now, why } : now;
@@ -185,6 +216,22 @@ export const shown = (p: Now): PluginPart => ({
   on: p.on,
   uses: p.uses,
   hash: p.current,
+  ...(p.temporary ? { temporary: true as const } : {}),
   ...(p.changed || p.why?.includes("changed since") ? { changed: true as const } : {}),
   ...(p.why ? { why: p.why } : {}),
 });
+
+export async function approval(s: Shelf, name: string, part: Kept, tree: string) {
+  try {
+    return { mark: await s.markOf(name, part, tree), tree };
+  } catch (e) {
+    const local =
+      part.kind === "mcp" &&
+      typeof part.server?.command === "string" &&
+      !part.server.url &&
+      !part.server.headers &&
+      !part.server.env;
+    if (!(e instanceof KeychainError) || (!local && !["skill", "agent", "hook"].includes(part.kind))) throw e;
+    return { mark: await s.markOf(name, part, tree, true), tree, temporary: true as const };
+  }
+}

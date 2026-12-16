@@ -218,9 +218,10 @@ export type ToolsInfo = {
     name: string;
     source: string;
     setup: boolean;
+    temporary?: boolean;
     mcpOff?: boolean;
     disabled?: boolean;
-    parts?: { id: string; kind: string; event?: string; uses?: string[] }[];
+    parts?: { id: string; kind: string; event?: string; uses?: string[]; on?: boolean; hash?: string }[];
   }[];
   /** Your mcp.json, where connections are added (the app opens it). */
   mcpFile: string;

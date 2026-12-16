@@ -46,6 +46,8 @@ export function pluginServerOf(p: McpPart, dataDir: string): McpServer | string 
       Object.keys(s.headers).length !== 1)
   )
     return "Review the GitHub endpoint";
+  if (name === "plugin:github:github" && s.transport === "http" && s.url === GITHUB_MCP)
+    return { ...s, name, headers: { ...s.headers, "X-MCP-Readonly": "true" } };
   return { ...s, name };
 }
 

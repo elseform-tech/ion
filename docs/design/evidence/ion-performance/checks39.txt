@@ -100,3 +100,11 @@ pnpm check passed. Desktop 493 passed, daemon 2418 passed and 29 skipped.
 pnpm build passed, 13 of 13 tasks. Local signature and daemon module comparisons passed.
 Native daemon preflight refused with screen locked. Synthetic regression before fix returned pending, after fix refused with zero network calls.
 Unlocked screen and login Keychain, native daemon refused and security returned -25293. Synthetic item confirmed absent (44).
+
+Second unlocked retry, build 42 at 528ca8fc
+Active console, screen unlocked. Default login Keychain status reports unlocked, read and write.
+Bundled systemSecrets synthetic write failed, cleanup verified. Native daemon refused before device consent.
+security show-keychain-info and explicit login keychain settings both failed (51). System securityd reported CSSMERR_CSP_INVALID_DATA during this settings check.
+SecItemAdd login -25293, Data Protection -34018 (missing entitlement). Both synthetic accounts absent (-25300).
+No GitHub credential present by metadata. No authenticated MCP discovery, tool call, restart proof or real vault round trip.
+Focused Vitest recheck passed 54 tests across secrets/index, secrets/vault, api/tools and gateway/gateway. These use test credentials.

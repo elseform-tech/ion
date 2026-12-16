@@ -1,3 +1,4 @@
+import { AppHooks } from "./AppHooks.js";
 import { Setup } from "./plugins-install.js";
 import { usePlugins } from "./plugins-data.js";
 import { Installed, OpenParts } from "./ToolsPlugins.js";
@@ -14,6 +15,7 @@ import { OpenPath } from "./OpenPath.js";
 import type { SettingsData } from "./data.js";
 import { IonTools } from "./tools-own.js";
 import { useTools } from "./tools-data.js";
+import { AccessFields, Needs, useAccess } from "./server-access.js";
 import { Connections } from "./ToolsConnections.js";
 import { ErrorLine, HeadMark } from "./marks.js";
 import { Switch } from "./Switch.js";
@@ -94,27 +96,40 @@ type ManageProps = {
   connection: boolean;
   refresh: () => void;
 };
-function ManageConnection({ client, data, name, refresh }: ManageProps) {
+function ManageConnection({ client, name, refresh }: ManageProps) {
   const [info, set] = useState<ToolsInfo | null>(null);
   const [error, fail] = useState<string | null>(null);
   useEffect(() => {
     void client.call("tools.list", {}).then(set, (e) => fail(why(e)));
   }, [client]);
+  const access = useAccess<ToolsInfo>(client, name, (v) => {
+    set(v);
+    refresh();
+  });
   if (error) return <p>{error}</p>;
   if (!info) return <Spinner label="Checking access" />;
-  const matches = (id: string) => id === name;
+  const server = info.mcp.find((s) => s.id === name);
+  if (!server) return null;
   return (
-    <Connections
-      client={client}
-      agents={data.harnesses}
-      info={{ ...info, mcp: info.mcp.filter((x) => matches(x.id)) }}
-      set={(v) => {
-        set(v);
-        refresh();
-      }}
-      whose="ion"
-      at={name}
-    />
+    <>
+      <h5>MCP</h5>
+      <div className="app-line">
+        <span>{name}</span>
+        <span className="sp" />
+        <Needs
+          needs={server.needs}
+          onSignIn={() => void access.signIn()}
+          onKey={() => access.setOpen(access.open === "key" ? null : "key")}
+        />
+      </div>
+      <AccessFields
+        open={access.open}
+        missing={server.missing ?? []}
+        saveKeys={access.saveKeys}
+        signIn={access.signIn}
+      />
+      <ErrorLine error={access.error} onClear={access.clear} />
+    </>
   );
 }
 function Manage(props: ManageProps) {
@@ -188,29 +203,17 @@ function useAppState({ client, data, at, create }: Props) {
     tab(v);
   };
   return {
-    data: { info, set, plugins, ion, error, setError, focus, select },
+    data: { info, set, plugins, ion, error, setError, focus },
     actions: { discover, setup, stage, busy, add, matches, toolbar, done, change },
   };
 }
 function useApps(props: Props) {
   const { client, data } = props;
   const state = useAppState(props);
-  const { info, set, plugins, ion, error, setError, focus, select } = state.data;
+  const { info, set, plugins, ion, error, setError, focus } = state.data;
   const { discover, setup, stage, busy, add, matches, toolbar, done, change } = state.actions;
   const body = () => {
-    if (setup)
-      return (
-        <Setup
-          registered={!!info?.githubOAuth}
-          client={client}
-          name={setup}
-          done={done}
-          details={() => {
-            stage(null);
-            select(setup);
-          }}
-        />
-      );
+    if (setup) return <Setup registered={!!info?.githubOAuth} client={client} name={setup} done={done} />;
     if (!info) return <progress aria-label="Loading apps" />;
     if (info.previewApps || discover)
       return (
@@ -232,18 +235,22 @@ function useApps(props: Props) {
 
 export function Tools(props: Props) {
   const { body, info, error, setError, ion, discover, toolbar, change } = useApps(props);
+  const [hooks, showHooks] = useState(false);
+  const appsTab = discover ? "Discover" : "Installed";
+  const current = hooks ? "Hooks" : appsTab;
   return (
     <IonTools.Provider value={ion.on}>
       <div className={ion.on ? undefined : "ionoff"}>
         <div className="tabs2">
           <div className="app-tabs">
-            {["Discover", "Installed"].map((label) => (
+            {["Discover", "Installed", "Hooks"].map((label) => (
               <button
                 type="button"
                 key={label}
-                className={discover === (label === "Discover") ? "on" : ""}
-                aria-pressed={discover === (label === "Discover")}
+                className={current === label ? "on" : ""}
+                aria-pressed={current === label}
                 onClick={() => {
+                  showHooks(label === "Hooks");
                   change(label === "Discover");
                 }}
               >
@@ -255,10 +262,10 @@ export function Tools(props: Props) {
           <Config info={info} setError={setError} />
           {ion.toggle}
         </div>
-        <div className="tabs2">{toolbar}</div>
+        {!hooks && <div className="tabs2">{toolbar}</div>}
         {ion.error}
         <ErrorLine error={error} onClear={() => setError(null)} />
-        {body()}
+        {hooks ? <AppHooks client={props.client} apps={info?.previewApps ?? []} /> : body()}
       </div>
     </IonTools.Provider>
   );

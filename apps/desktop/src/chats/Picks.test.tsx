@@ -156,16 +156,31 @@ it("renders an app reference in the composer and message, and expands the creato
   try {
     const { call, box } = setup();
     await pick(box, "Check @git");
-    expect(box.value).toBe("Check @app:github ");
+    expect(box.value).toBe("Check @GitHub ");
     expect(document.querySelector(".cmirror img[src='/marks/github.svg']")).toBeTruthy();
     // Native walkthrough, Dec 16: the logo and @ were painted on top of each other.
     expect(document.querySelector(".cmirror .mention-logo")?.textContent).toBe("@");
+    expect(document.querySelector(".cmirror .chip .mention-logo")).toBeNull();
     render(<PickedText text={box.value} picked={undefined} />);
     expect(document.querySelectorAll("img[src='/marks/github.svg']")).toHaveLength(2);
+    // Dec 16: reserve the @ width in drafts, with an explicit gap in sent prose.
+    expect(document.querySelectorAll(".app-mention .mention-name")).toHaveLength(2);
     await pick(box, box.value + "@App");
-    expect(box.value).toContain("Check @app:github @App Builder");
+    expect(box.value).toContain("Check @GitHub @App Builder");
     expect(call.mock.calls.some(([cmd]) => cmd === "ask" || cmd === "send")).toBe(false);
   } finally {
     picks.servers.splice(-2);
   }
+});
+
+// Dec 16, user report: an existing chat kept the first app list until remounted.
+it("refreshes on reopening @ without refetching for each letter", async () => {
+  const { call, box } = setup();
+  type(box, "@");
+  await screen.findByRole("listbox");
+  type(box, "@ev");
+  type(box, "");
+  type(box, "@");
+  await screen.findByRole("listbox");
+  expect(call.mock.calls.filter(([cmd]) => cmd === "tools.picks")).toHaveLength(2);
 });

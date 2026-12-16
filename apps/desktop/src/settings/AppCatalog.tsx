@@ -1,6 +1,7 @@
+import { groupedParts, partName } from "./plugins-data.js";
 import { Switch } from "./Switch.js";
 import type { IonClient } from "@ion/client/browser";
-import { Blocks, ChevronDown, ChevronRight, LogIn, ShieldCheck, Spinner, Trash2 } from "@ion/design-system";
+import { Blocks, ChevronDown, ChevronRight, CircleAlert, Spinner, Trash2 } from "@ion/design-system";
 import { type ToolsInfo } from "@ion/schema";
 import { Instructions } from "./Instructions.js";
 import { useState } from "react";
@@ -97,29 +98,65 @@ function Action({ app: a, p }: { app: App; p: CatalogProps }) {
         )}
       </button>
     );
-  if (p.discover) return <span>{a.pkg?.disabled ? "Installed · Disabled" : "Installed"}</span>;
-  if (a.pkg?.disabled || !a.pkg?.setup || !a.mark) return null;
-  const github = a.mark === "github";
-  const label = github ? "Sign in with GitHub" : "Allow Playwright";
+  return <span>Installed</span>;
+}
+function Blocker({ a, p, toggle }: RowProps) {
+  if (a.pkg?.disabled || (!a.pkg?.setup && !a.connection?.needs && !a.connection?.changed)) return null;
+  let label = "Review " + a.label + " access";
+  if (a.pkg && a.mark) label = a.mark === "github" ? "Sign in with GitHub" : "Allow Playwright";
   return (
-    <button type="button" className="ib" title={label} aria-label={label} onClick={() => p.setup(a.name)}>
-      {github ? <LogIn /> : <ShieldCheck />}
+    <button
+      type="button"
+      className="ib app-warning"
+      title={label}
+      aria-label={label}
+      onClick={() => {
+        if (a.pkg && a.mark) p.setup(a.name);
+        else toggle();
+      }}
+    >
+      <CircleAlert />
     </button>
   );
+}
+const onlyPart = (a: App) => (a.pkg?.parts?.length === 1 ? a.pkg.parts[0] : undefined);
+function requested(a: App) {
+  if (a.connection) return a.connection.on;
+  if (a.pkg?.disabled) return false;
+  if (a.mark) return !a.pkg?.setup && !a.pkg?.mcpOff;
+  return onlyPart(a)?.on ?? true;
+}
+async function toggleApp({ a, p }: ControlProps) {
+  const { name, pkg, connection } = a;
+  if (connection) return p.client.call("tools.setOn", { kind: "mcp", id: name, on: !connection.on });
+  const part = onlyPart(a);
+  if (requested(a) || !part || (pkg?.disabled && part.on && !pkg.setup))
+    return p.client.call("plugins.setEnabled", { name, enabled: !!pkg?.disabled });
+  if (pkg?.disabled) await p.client.call("plugins.setEnabled", { name, enabled: true });
+  if (a.mark === "github") {
+    p.setup(name);
+    return "signing-in";
+  }
+  await p.client.call("plugins.setPart", {
+    name,
+    part: part.id,
+    on: true,
+    ...(part.hash ? { hash: part.hash } : {}),
+    ...(a.mark === "playwright" ? { confirm: true } : {}),
+  });
 }
 type ControlProps = { a: App; p: CatalogProps; back: () => void };
 function useChange({ a, p, back }: ControlProps) {
   const [busy, wait] = useState(false);
   const [error, fail] = useState<string | null>(null);
   const name = a.name;
-  const enabled = a.connection ? a.connection.on : !a.pkg?.disabled;
+  const enabled = requested(a);
   const change = async (remove: boolean) => {
     wait(true);
     try {
-      if (!remove && a.connection)
-        await p.client.call("tools.setOn", { kind: "mcp", id: a.connection.id, on: !a.connection.on });
-      else if (!remove) await p.client.call("plugins.setEnabled", { name, enabled: !!a.pkg?.disabled });
-      else if (a.connection) await p.client.call("tools.remove", { kind: "mcp", name });
+      if (!remove) {
+        if ((await toggleApp({ a, p, back })) === "signing-in") return;
+      } else if (a.connection) await p.client.call("tools.remove", { kind: "mcp", name });
       else await p.client.call("plugins.remove", { name });
       p.refresh();
       if (remove) back();
@@ -184,52 +221,50 @@ function AppToggle(props: ControlProps) {
     </>
   );
 }
-function RowAction(props: ControlProps) {
-  const { a, p } = props;
-  return p.discover || (a.pkg?.setup && !a.pkg.disabled) ? (
-    <Action app={a} p={p} />
-  ) : (
-    <AppToggle {...props} />
+type RowProps = { a: App; p: CatalogProps; open: boolean; toggle: () => void };
+function Identity({ a, p }: Pick<RowProps, "a" | "p">) {
+  return (
+    <>
+      {logo(a)}
+      <span>
+        {a.label}
+        {!p.discover && a.mark === "playwright" && !requested(a) && (
+          <small className="app-scope">Runs locally and opens an isolated browser.</small>
+        )}
+      </span>
+    </>
   );
 }
-function AppRow({ a, p, open, toggle }: { a: App; p: CatalogProps; open: boolean; toggle: () => void }) {
-  const blocked = a.pkg?.setup && !a.pkg.disabled;
+function AppRow(props: RowProps) {
+  const { a, p, open, toggle } = props;
+  const identity = <Identity a={a} p={p} />;
+  if (p.discover)
+    return (
+      <div className="app-line">
+        <span className="app-open">{identity}</span>
+        <Action app={a} p={p} />
+      </div>
+    );
   const controls = { a, p, back: toggle };
   const Arrow = open ? ChevronDown : ChevronRight;
   return (
     <>
-      <div className="app-line">
-        <span className="app-open">
-          {logo(a)}
-          {a.label}
-        </span>
-        {blocked && !p.discover && !a.mark ? (
-          <button
-            type="button"
-            className="ib"
-            title="Review access"
-            aria-label={"Review " + a.label + " access"}
-            onClick={toggle}
-          >
-            <ShieldCheck />
-          </button>
-        ) : (
-          <RowAction {...controls} />
-        )}
-        {!p.discover && (
-          <button
-            type="button"
-            className="ib"
-            title={open ? "Collapse" : "Show components"}
-            aria-expanded={open}
-            aria-label={a.label + " components"}
-            onClick={toggle}
-          >
-            <Arrow />
-          </button>
-        )}
+      <div className="app-line app-installed">
+        <button
+          type="button"
+          className="app-open"
+          title={open ? "Collapse" : "Show components"}
+          aria-expanded={open}
+          aria-label={a.label + " components"}
+          onClick={toggle}
+        >
+          {identity}
+          <Arrow className="app-chevron" />
+        </button>
+        <Blocker {...props} />
+        {onlyPart(a)?.kind !== "hook" || a.pkg?.disabled ? <AppToggle {...controls} /> : null}
       </div>
-      {open && !p.discover && (
+      {open && (
         <div className="app-parts">
           <Bundle a={a} p={p} />
           <Uninstall {...controls} />
@@ -261,53 +296,30 @@ export function AppCatalog(p: CatalogProps) {
   ));
 }
 
-function BuiltinServer({ a, p }: { a: App; p: CatalogProps }) {
-  const [busy, wait] = useState(false);
-  const [error, fail] = useState<string | null>(null);
-  const toggle = async (on: boolean) => {
-    if (on) {
-      p.setup(a.name);
-      return;
-    }
-    wait(true);
-    try {
-      await p.client.call("plugins.setPart", { name: a.name, part: "mcp:" + a.name, on: false });
-      p.refresh();
-    } catch (e) {
-      fail(why(e));
-    } finally {
-      wait(false);
-    }
-  };
-  return (
-    <div className="app-line">
-      <span>MCP · {a.label}</span>
-      <span className="sp" />
-      <Switch
-        label={a.label + " MCP"}
-        disabled={busy || !!a.pkg?.disabled}
-        on={!a.pkg?.setup && !a.pkg?.mcpOff && !a.pkg?.disabled}
-        onPick={(on) => void toggle(on)}
-      />
-      <ErrorLine error={error} onClear={() => fail(null)} />
-    </div>
-  );
-}
 const labels: Record<string, string> = { skill: "Skill", mcp: "MCP", hook: "Hook", agent: "Subagent" };
 function Bundle({ a, p }: { a: App; p: CatalogProps }) {
-  if (a.pkg && a.mark) return <BuiltinServer a={a} p={p} />;
-  if (!a.pkg?.disabled) return p.manage(a);
-  return a.pkg.parts?.map((part) => {
-    const title = (labels[part.kind] ?? part.kind) + " · " + part.id.slice(part.id.indexOf(":") + 1);
+  if (a.pkg && a.mark)
     return (
-      <div key={part.id} className="app-line">
-        {part.kind === "skill" ? (
-          <Instructions client={p.client} name={a.name} part={part.id} title={title} />
-        ) : (
-          <span>{title}</span>
-        )}
-        <span className="sp" />
-        <Switch label={title} on={false} disabled onPick={() => {}} />
+      <>
+        <h5>MCP</h5>
+        <div className="app-line">{a.label}</div>
+      </>
+    );
+  if (!a.pkg?.disabled) return p.manage(a);
+  return groupedParts(a.pkg.parts ?? [], (part) => part.kind).map(({ item: part, heading }) => {
+    const title = (labels[part.kind] ?? part.kind) + " · " + partName(part);
+    return (
+      <div key={part.id}>
+        {heading && <h5>{heading}</h5>}
+        <div className="app-line">
+          {part.kind === "skill" ? (
+            <Instructions label={partName(part)} client={p.client} name={a.name} part={part.id} />
+          ) : (
+            <span>{partName(part)}</span>
+          )}
+          <span className="sp" />
+          {!onlyPart(a) && <Switch label={title} on={false} disabled onPick={() => {}} />}
+        </div>
       </div>
     );
   });

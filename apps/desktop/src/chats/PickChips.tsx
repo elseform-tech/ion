@@ -57,6 +57,12 @@ function PickChips(p: { picked: Picked }) {
 }
 
 /** A pick in the sentence: its token as a chip, its kind and name for screen readers and on hover. */
+export function appLabel(name: string) {
+  if (name === "app:github") return "GitHub";
+  if (name === "app:playwright") return "Playwright";
+  return name.replace(/^app:local:/, "");
+}
+
 export function AppIcon({ name }: { name: string }) {
   return name === "app:github" || name === "app:playwright" ? <AppMark name={name.slice(4)} /> : <Blocks />;
 }
@@ -64,14 +70,18 @@ export function AppIcon({ name }: { name: string }) {
 function InlineChip({ s }: { s: Span }) {
   const label = `${KIND[s.pick.kind]}: ${s.pick.token.slice(1)}`;
   return (
-    <span className="chip pick inl" title={KIND[s.pick.kind]} aria-label={label}>
+    <span
+      className={s.pick.kind === "app" ? "app-mention" : "chip pick inl"}
+      title={KIND[s.pick.kind]}
+      aria-label={label}
+    >
       {s.pick.kind === "app" && (
         <span className="mention-logo" aria-hidden="true">
           <span>@</span>
           <AppIcon name={s.pick.name} />
         </span>
       )}
-      {s.pick.kind === "app" ? s.pick.token.slice(1) : s.pick.token}
+      {s.pick.kind === "app" ? <span className="mention-name">{s.pick.token.slice(1)}</span> : s.pick.token}
     </span>
   );
 }
@@ -110,6 +120,13 @@ export function PickedText({ text, picked }: { text: string; picked: Picked | un
 
 export function appReferences(text: string): InlinePick[] {
   return [
-    ...text.matchAll(/(?:^|\s)@(App Builder|app:(?:github|playwright|local:[a-z0-9_-]+))(?=$|[\s.,;!?)])/g),
-  ].map((m) => ({ name: m[1]!, k: "mentions", kind: "app", token: "@" + m[1] }));
+    ...text.matchAll(
+      /(?:^|\s)@(App Builder|GitHub|Playwright|app:(?:github|playwright|local:[a-z0-9_-]+))(?=$|[\s.,;!?)])/g,
+    ),
+  ].map((m) => ({
+    name: m[1] === "GitHub" || m[1] === "Playwright" ? "app:" + m[1].toLowerCase() : m[1]!,
+    k: "mentions",
+    kind: "app",
+    token: "@" + m[1],
+  }));
 }

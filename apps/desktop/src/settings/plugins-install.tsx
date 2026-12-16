@@ -44,7 +44,6 @@ import { AppMark } from "./tools-parts.js";
 import { ErrorLine } from "./marks.js";
 type SetupProps = {
   registered: boolean;
-  details: () => void;
   client: IonClient;
   name: string;
   done: () => void;
@@ -150,16 +149,9 @@ export function Setup(props: SetupProps) {
   return (
     <>
       <div className="app-line">
-        <button
-          type="button"
-          className="ib"
-          disabled={busy}
-          title="App details"
-          aria-label="App details"
-          onClick={props.details}
-        >
+        <span className="app-logo">
           <AppMark name={name} />
-        </button>
+        </span>
         {!github && <span>Allow Playwright to run locally and open an isolated browser?</span>}
         {!available && <span>GitHub sign-in is unavailable in this build.</span>}
         {busy &&

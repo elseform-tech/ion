@@ -18,6 +18,7 @@ export type PluginUse = "python" | "node" | "network" | "claude-account" | "shel
  * takes this `hash` (what you were shown).
  */
 export type PluginPart = {
+  temporary?: true;
   id: string;
   kind: PluginPartKind;
   runsIn: string[] | "ion";
@@ -36,6 +37,7 @@ export type PluginPart = {
   /** A hook's event (Claude's name) and matcher. */
   event?: string;
   matcher?: string;
+  hookEffect?: string;
   /** A server: what it runs, or its host. */
   line?: string;
   /** The `${NAME}`s a server needs. */
@@ -188,7 +190,10 @@ export type PluginCommands = {
     args: { name: string; part: string; on: boolean; confirm?: boolean; hash?: string };
     result: InstalledPlugin;
   };
-  "plugins.guide": { args: { name: string }; result: { id: string; name: string; body: string }[] };
+  "plugins.guide": {
+    args: { name: string };
+    result: { id: string; name: string; description: string; body: string }[];
+  };
   "plugins.github": {
     args: { action: "begin" | "poll" | "cancel"; id?: string };
     result: {

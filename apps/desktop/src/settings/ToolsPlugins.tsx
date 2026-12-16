@@ -11,7 +11,7 @@ import type {
 import { Fragment, useRef, useState } from "react";
 import { type Run, useCallError } from "../callError.js";
 import { useDismiss } from "../chats/dismiss.js";
-import { type PluginsData, partName, rowsOf } from "./plugins-data.js";
+import { type PluginsData, partName, rowsOf, groupedParts } from "./plugins-data.js";
 import { partActs } from "./plugins-install.js";
 import { KIND, PartRow, ReviewPanel, Tokens, Uses, Where } from "./plugins-part.js";
 import { bundled, Faces, type Merged, merge, STATE, type Whose, whoseRows } from "./tools-own.js";
@@ -240,9 +240,15 @@ export function OpenParts(
   const acts = { ...partActs(p.client, k.name, p.data, p.run), review: p.setReviewing };
   const turnOn = (id: string, hash: string) =>
     p.run(p.client.call("plugins.setPart", { name: k.name, part: id, on: true, hash }), p.data.put);
-  return rowsOf(k.parts).map((r) => (
+  const mode = p.compact ? { app: k.name, single: k.parts.length === 1 } : {};
+  const parts = rowsOf(k.parts);
+  const rows = p.compact
+    ? groupedParts(parts, (r) => r.parts[0]!.kind)
+    : parts.map((item) => ({ item, heading: "" }));
+  return rows.map(({ item: r, heading }) => (
     <Fragment key={r.key}>
-      <PartRow app={p.compact ? k.name : undefined} row={r} agents={p.agents} acts={acts} />
+      {heading && <h5>{heading}</h5>}
+      <PartRow {...mode} row={r} agents={p.agents} acts={acts} />
       {p.reviewing?.id === r.parts[0]!.id && (
         <ReviewPanel
           client={p.client}

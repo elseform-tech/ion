@@ -191,6 +191,7 @@ export type PartActs = {
 
 type RowProps = {
   app?: string | undefined;
+  single?: boolean;
   row: PartRowData;
   agents: HarnessInfo[];
   acts: PartActs;
@@ -250,16 +251,15 @@ function RowLine(p: RowProps & { need?: ReactNode }) {
     const title = (first.kind === "mcp" ? "MCP" : kind) + " · " + name;
     return (
       <div className="app-line">
-        <Icon />
         {first.kind === "skill" && p.acts.access ? (
-          <Instructions title={title} name={p.app} client={p.acts.access.client} part={first.id} />
+          <Instructions label={name} name={p.app} client={p.acts.access.client} part={first.id} />
         ) : (
-          <span>{title}</span>
+          <span>{name}</span>
         )}
         <PartMarks p={first} />
         <Uses uses={first.uses} />
         <span className="sp" />
-        <PartEnd row={p.row} acts={p.acts} name={title} need={p.need} />
+        <PartEnd single={!!p.single} row={p.row} acts={p.acts} name={title} need={p.need} />
       </div>
     );
   }
@@ -293,7 +293,7 @@ function RowLine(p: RowProps & { need?: ReactNode }) {
  * A part's controls: what a server needs, Review when changed, Refuse if it fails for a hook ion runs, its switch (none
  * if it can't run).
  */
-function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: ReactNode }) {
+function PartEnd(p: { single?: boolean; row: PartRowData; acts: PartActs; name: string; need?: ReactNode }) {
   const first = p.row.parts[0]!;
   // Only where a failure can refuse: a call (before a tool) or a message (before it's sent); the daemon's rule.
   const ionHook =
@@ -330,7 +330,7 @@ function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: Rea
           />
         </span>
       )}
-      {!cantRun(first) && (
+      {!p.single && !cantRun(first) && (
         <Switch
           label={p.name}
           on={p.row.parts.some((x) => x.on)}

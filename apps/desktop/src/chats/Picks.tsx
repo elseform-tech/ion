@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { appReferences, ICON, KIND, Pieces, AppIcon } from "./PickChips.js";
+import { appReferences, ICON, KIND, Pieces, AppIcon, appLabel } from "./PickChips.js";
 import { chipKey, type InlinePick, inOrder, outOfChip, type Span, spansOf } from "./pickText.js";
 
 /**
@@ -35,7 +35,7 @@ const sentAs = (item: PickInfo) =>
 /** A pick as it sits in the text: "/" and its name for a skill or command, "@" and its name for a connection's. */
 function inlineOf(item: PickInfo): InlinePick {
   const skill = item.kind === "skill" || item.kind === "command";
-  const token = `${skill ? "/" : "@"}${item.name}`;
+  const token = `${skill ? "/" : "@"}${item.kind === "app" && !item.name.startsWith("app:local:") ? appLabel(item.name) : item.name}`;
   return { name: sentAs(item), k: skill ? "skills" : "mentions", kind: item.kind, token };
 }
 
@@ -50,8 +50,7 @@ function pickedOf(picks: InlinePick[]): Picked {
     labels: Object.fromEntries(picks.map((p) => [p.name, p.token.slice(1)])),
   };
 }
-export const CREATE_APP =
-  "@App Builder Create a Connected App for [app name, MCP URL or local command]. Have a coding agent use the app-builder skill. Leave the app off for review.";
+export const CREATE_APP = "@App Builder Create a Connected App for [name, URL or local command]";
 const SHOWN = 8;
 
 /** The "/" or "@" word being typed at the caret, and where it starts; null when there's none. */
@@ -71,7 +70,7 @@ function matching(items: PickInfo[], query: string): PickInfo[] {
   return [...starts, ...holds].slice(0, SHOWN);
 }
 
-/** Picks for a box, read once per box (and again when its agent changes); none when ion can't say. */
+/** Read once per menu opening and agent; none when ion can't say. */
 function usePickList(
   client: IonClient,
   args: Commands["tools.picks"]["args"],
@@ -79,9 +78,8 @@ function usePickList(
 ): Picks | null {
   const key = JSON.stringify(args);
   const [got, setGot] = useState<{ key: string; picks: Picks } | null>(null);
-  const have = got?.key;
   useEffect(() => {
-    if (!wanted || have === key) return;
+    if (!wanted) return setGot(null);
     let live = true;
     client
       .call("tools.picks", JSON.parse(key) as Commands["tools.picks"]["args"])
@@ -90,7 +88,7 @@ function usePickList(
     return () => {
       live = false;
     };
-  }, [client, key, wanted, have]);
+  }, [client, key, wanted]);
   return got?.key === key ? got.picks : null;
 }
 
@@ -261,10 +259,8 @@ function PickMenu({ menu }: { menu: Menu }) {
             <span title={KIND[item.kind]} style={{ display: "flex" }}>
               {item.kind === "app" ? <AppIcon name={item.name} /> : <Icon />}
             </span>
-            <span className="nm">
-              {item.kind === "app" ? item.name.replace(/^app:(local:)?/, "") : item.name}
-            </span>
-            {item.description && <span className="ds">{item.description}</span>}
+            <span className="nm">{item.kind === "app" ? appLabel(item.name) : item.name}</span>
+            {item.description && item.kind !== "app" && <span className="ds">{item.description}</span>}
           </button>
         );
       })}

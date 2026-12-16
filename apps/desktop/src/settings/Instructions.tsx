@@ -1,27 +1,18 @@
 import { Markdown } from "../chats/Message.js";
 import type { IonClient } from "@ion/client/browser";
-import { useEffect, useState } from "react";
+import { X } from "@ion/design-system";
+import { useEffect, useId, useRef, useState } from "react";
 
-export function Instructions({
-  name,
-  part,
-  client,
-  title,
-}: {
-  name: string;
-  part: string;
-  client: IonClient;
-  title: string;
-}) {
-  const [body, show] = useState<string>();
-  const [open, toggle] = useState(false);
+type Props = { name: string; part: string; client: IonClient; label: string };
+function SkillBody({ client, name, part }: Props) {
+  const [guide, show] = useState<{ body: string; description?: string }>();
+
   useEffect(() => {
-    if (!open) return;
     let live = true;
-    const missing = "Skill unavailable. Check the installed files.";
+    const missing = { body: "Skill unavailable. Check the installed files." };
     void client.call("plugins.guide", { name }).then(
       (rows) => {
-        if (live) show(rows.find((x) => x.id === part)?.body ?? missing);
+        if (live) show(rows.find((x) => x.id === part) ?? missing);
       },
       () => {
         if (live) show(missing);
@@ -30,19 +21,59 @@ export function Instructions({
     return () => {
       live = false;
     };
-  }, [name, part, client, open]);
+  }, [name, part, client]);
   return (
-    <div className="app-guide">
+    <article tabIndex={0} aria-label="Skill instructions">
+      {guide?.description && <p>{guide.description}</p>}
+      <Markdown text={guide?.body ?? "Reading…"} noImages />
+    </article>
+  );
+}
+export function Instructions(props: Props) {
+  const { label } = props;
+  const [open, toggle] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const heading = useId();
+  return (
+    <>
       <button
+        ref={trigger}
         className="app-read"
         type="button"
         aria-expanded={open}
-        aria-label={"Read " + title}
-        onClick={() => toggle(!open)}
+        aria-haspopup="dialog"
+        aria-label={"Read Skill · " + label}
+        onClick={() => {
+          toggle(true);
+          dialog.current?.showModal();
+        }}
       >
-        {title}
+        {label}
       </button>
-      {open && <Markdown text={body ?? "Reading…"} noImages />}
-    </div>
+      <dialog
+        className="skill-guide"
+        ref={dialog}
+        aria-labelledby={heading}
+        onClose={() => {
+          toggle(false);
+          trigger.current?.focus({ preventScroll: true });
+        }}
+      >
+        <header>
+          <h3 id={heading}>{label}</h3>
+          <button
+            type="button"
+            className="ib"
+            title="Close skill"
+            aria-label="Close skill"
+            onClick={() => dialog.current?.close()}
+          >
+            <X />
+          </button>
+        </header>
+        {open && <SkillBody {...props} />}
+      </dialog>
+    </>
   );
 }

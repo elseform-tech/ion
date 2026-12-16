@@ -18,7 +18,7 @@ const STALE_MS = 30 * DAY_MS;
 /** A part as facts are read from it: its kind, where it runs, its folder, and what it runs. */
 type Source = Pick<PluginPart, "id" | "kind" | "runsIn" | "on" | "why"> & {
   folder: string;
-  hook?: { event: string; matcher?: string; if?: string };
+  hook?: { event: string; matcher?: string; if?: string; command?: string };
   server?: Obj;
 };
 
@@ -129,9 +129,18 @@ function staleOf(p: Source, at: FactsAt): boolean {
 }
 
 /** A hook's event, and its matcher, or its `if` when it has one (it says more: "Bash(git*commit*)"). */
-function hookFacts(h: { event: string; matcher?: string; if?: string }): Partial<PluginPart> {
+function hookFacts(h: {
+  event: string;
+  matcher?: string;
+  if?: string;
+  command?: string;
+}): Partial<PluginPart> {
   const matcher = h.if ?? h.matcher;
-  return { event: h.event, ...(matcher ? { matcher } : {}) };
+  const command = h.command?.trim();
+  let hookEffect: string | undefined;
+  if (command === "true" || command === "exit 0") hookEffect = "Returns success without changing anything.";
+  if (command === "exit 2" && h.event === "PreToolUse") hookEffect = "Blocks matching tool calls.";
+  return { event: h.event, ...(matcher ? { matcher } : {}), ...(hookEffect ? { hookEffect } : {}) };
 }
 
 /** What the screen shows of a part besides what `plugins.list` always had. */

@@ -636,7 +636,10 @@ it("opens a scoped editable app draft, preserving edits across navigation", asyn
   const show = () => render(<Ions client={c} start="storefront" onOpenChat={() => {}} />);
   const v = show();
   const field = await screen.findByLabelText("Message storefront");
-  expect((field as HTMLTextAreaElement).value).toContain("Connected App");
+  // Dec 16 native 900px tour: instructions after the placeholder were clipped.
+  expect((field as HTMLTextAreaElement).value).toBe(
+    "@App Builder Create a Connected App for [name, URL or local command]",
+  );
   fireEvent.change(field, { target: { value: "My pending draft" } });
   v.unmount();
   prepareApp(c, "storefront");

@@ -2,6 +2,38 @@
 
 ## Verification
 
+Connected Apps · native release 0.2.1-tour.52 · December 16, 2026 · codex/ion-performance after 528ca8fc. These local Capture recordings use invented data. The live test used a separate copy of the release, a synthetic shop project, the built-in Playwright server and an installed local Dispatch skill. The screenshots precede the report and GitHub header fixes. The final Installed image shows the restarted tour profile with those fixes.
+
+Plain chat · Select @Playwright and ask for the North browser title and Dispatch stamp. Ask again for West without @. Both answers matched independent server hits and the package. West called Playwright again and reused the skill from context. Fresh paired runs below check skill discovery without a mention. A mention selects a reference and grants no access.
+
+Direct shop ion · Ask for an East worker. Codex could not start in this isolated sandbox. Retrying with opencode returned both correct values. Ion chief · Ask shop to start a South worker. Both ions used opencode and delegated. Neither executed apps directly. Workers used opencode/big-pickle. All four worktrees had zero changed paths. South returned both correct values but violated the no-shell instruction with two command calls. The gate recorded denials and a later persistent allow in the synthetic project. Correct results do not establish compliance.
+
+The chief flagged the worker’s values as unverified. Previously the report omitted app observations. The new report includes bounded JSON as untrusted data from finished calls, including a loaded skill name or Playwright page title when available. It excludes skill bodies. Replaying all four recorded runs recovered all four expected titles. The six-check limit dropped South’s earlier skill record. A completed call also produced an error page. A title alone cannot verify the page source or the skill’s stamp. No rerun of the identical chief conversation after this change.
+
+Paired live checks · In one daemon per agent, install after creating a chat, check plain follow-up and fresh mentioned chat, disable and verify a fresh chat cannot recover new values. Codex and Grok passed. The first opencode attempt stopped at a snapshot permission. After matching that exact fixture action, the paired assertions passed, but the starter turn failed at agent setup and test cleanup exited nonzero. These runs used simulated secure storage. Native tests used the actual macOS backend.
+
+GitHub · Install reached a secure-storage error. The unlocked login Keychain refused a disposable write with −25293. Cleanup verified the item was absent. The registered app requests read-only access. Validation and the gateway set X-MCP-Readonly to true. A local upstream verified the header and a synthetic README read despite an attempted override. Live sign-in, discovery, model invocation and persistence remain blocked. No credentials were substituted.
+
+Independent reviews · QA reproduced stale approvals during updates and missed hooks on concurrent changes. Revision checks now guard swaps and retry changes while gathering parts. The UI reviewer checked native images at both sizes, including wrapping, the skill dialog and mentions. Remaining limits include canonical local app identifiers in drafts, historical Allow text that can look active, and a Hooks load failure that can look empty. These checks cover selected flows, not a complete tour of every screen.
+
+Connected Apps · December 16, 2026 · local macOS release 0.2.1-tour.49, branch codex/ion-performance after 528ca8fc. Checked the signature and compared the bundled daemon with compiled source. All screenshots use made-up data. Earlier captures below show previous revisions.
+
+Discover → search Play → Install. On .48 the disposable profile removed Playwright, reinstalled it and accepted local execution once. The same daemon served it immediately. With .49 the direct Playwright switch enabled it in one action. No API key was requested. A separate .48 runtime probe used the same daemon code, the real macOS sandbox and an isolated browser. It discovered 25 tools and browser_tabs returned the blank tab. The pending GitHub authorization could not be saved. Even with the login keychain unlocked, a disposable write failed with OSStatus −25293 and the item was absent after cleanup. Live GitHub reads and persistence are unverified.
+
+Installed → shipping → skill. One row expands to show skills, servers and subagents. A single skill has one app switch. The skill opens independently of approval, with a fixed heading and scrollable instructions. Hooks → shipping enabled the known no-op hook in one action. Pausing and resuming shipping on .48 left its hook off. A changed package requires fresh review.
+
+Installations do not require a restart. Open @ again to see current apps. A chat resolves servers at the start of each run, including follow-ups. An in-flight agent may retain its initial tool list. If Keychain is unavailable, eligible local approvals last only for the life of the daemon. A restart of the disposable profile from .48 to .49 retained all five packages and cleared all three session grants. Remote credentials still require secure storage.
+
+![Installed with shipping expanded and Playwright active](installed49.png)
+
+![Hooks at 900 × 700 with only the no-op enabled](hooks49.png)
+
+![Long skill at 900 × 700 with the sidebar hidden](skill49.png)
+
+![End of the same scrollable instructions on .45](bottom45.png)
+
+![Worker draft with Playwright and a GitHub picker match](mention49.png)
+
 Update for 0.2.1-tour.42 · The signed local build launched its own bundled daemon. GitHub now checks a temporary random Keychain item before starting device authorization. With the Mac screen locked, the default login keychain rejected a synthetic write in the daemon and the shell. Apple’s SecItemAdd returned -25293. The disposable entries were absent after cleanup. The check stopped before GitHub consent. After unlocking the Mac, the native daemon and the system helper still could not write. The encrypted vault round trip and live GitHub access remain blocked. Earlier screenshots show the indicated builds.
 
 December 16, 2026 · macOS arm64 local production 0.2.1-tour.39 on codex/ion-performance based on 9d65ab95, isolated synthetic profile. Checked the local signature and compared the bundled daemon modules to the build output.
@@ -27,6 +59,43 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+[Select Playwright and send the chief brief · silent video](chief52.webm)
+
+[Live worker events and independent comparisons](real52.txt)
+
+[Report replay after the fix](verified52.txt)
+
+[Paired prompts, controls and results](live-apps49.txt)
+
+[Checks and release fingerprints](checks52.txt)
+
+![Discover before setup](discover52.png)
+
+![GitHub storage blocker](github52.png)
+
+![App picker](picker52.png)
+
+![Plain chat draft](draft52.png)
+
+![North result with a mention](north52.png)
+
+![West follow-up without a mention](west52.png)
+
+![Direct project request](projectStart52.png)
+
+![East worker result](eastResult52.png)
+
+![Shop report](shopReport52.png)
+
+![Chief request](chiefStart52.png)
+
+![South worker result](south52.png)
+
+![Chief verification caveat](chiefReport52.png)
+
+![Installed after restart with session approvals cleared](final52.png)
+
 
 [Home](home.png) · [Connected Apps](apps.png) · [Install review](review.png) · [Silent native recording](setup.webm)
 

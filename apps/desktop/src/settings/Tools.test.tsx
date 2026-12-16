@@ -544,9 +544,15 @@ it("keeps Discover free of parts and shows the bundle in Installed", async () =>
   expect(screen.queryByRole("button", { name: /View GitHub|GitHub components/ })).toBeNull();
   expect(screen.queryByText("MCP server")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Installed" }));
-  expect(screen.queryByRole("switch", { name: "Enable GitHub" })).toBeNull();
+  // Dec 16: blocked apps lost their switch, and only the chevron opened the row.
+  const row = await screen.findByRole("button", { name: "GitHub components" });
+  expect(screen.getByRole("switch", { name: "Enable GitHub" }).getAttribute("aria-checked")).toBe("false");
+  expect(row.getAttribute("aria-expanded")).toBe("false");
   expect(screen.queryByRole("button", { name: "Uninstall GitHub" })).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "GitHub components" }));
+  fireEvent.click(screen.getByText("GitHub"));
+  expect(row.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByRole("heading", { name: "MCP" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Skills" })).toBeNull();
   expect(screen.queryByText("MCP server")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Uninstall GitHub" }));
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
@@ -615,6 +621,7 @@ it("reads the actual skill without remote images or active links", async () => {
             {
               name: "shop",
               id: "skill:shop",
+              description: "Check each shipment",
               body: "## Ship safely\n\n[Read](https://example.com) ![image](https://example.com/x)",
             },
           ])
@@ -624,9 +631,30 @@ it("reads the actual skill without remote images or active links", async () => {
   await open(c);
   fireEvent.click(await screen.findByRole("button", { name: "Installed" }));
   fireEvent.click(await screen.findByRole("button", { name: "shop components" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Read Skill · shop" }));
+  // Dec 16: long instructions used to push the rest of the app out of view.
+  // jsdom has no native dialog methods. Native focus and Escape are checked in the tour.
+  const popup = await waitFor(() => {
+    const node = document.querySelector("dialog.skill-guide");
+    if (!(node instanceof HTMLDialogElement)) throw new Error("Missing skill dialog");
+    return node;
+  });
+  popup.showModal = () => popup.setAttribute("open", "");
+  popup.close = () => {
+    popup.removeAttribute("open");
+    fireEvent(popup, new Event("close"));
+  };
+  const read = await screen.findByRole("button", { name: "Read Skill · shop" });
+  read.focus();
+  fireEvent.click(read);
+  expect(await screen.findByRole("dialog", { name: "shop" })).toBeTruthy();
+  expect(await screen.findByText("Check each shipment")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Skills" })).toBeTruthy();
   expect(await screen.findByRole("heading", { name: "Ship safely" })).toBeTruthy();
   expect(document.querySelector(".md img,.md a")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Close skill" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(read);
+  expect(read.getAttribute("aria-expanded")).toBe("false");
 });
 
 // QA, Dec 16: a blocked custom app had no action, and a paused one hid all parts.
@@ -662,4 +690,91 @@ it("distinguishes a custom namesake from the official GitHub app", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
   expect(screen.getByText("GitHub")).toBeTruthy();
   expect(screen.getByText("Name in use")).toBeTruthy();
+});
+
+// Dec 16: expanding a retained server exposed the old server card and unrelated controls.
+it("shows only the retained connection in an open MCP group", async () => {
+  const c = toolsClient(() => info({ previewApps: [] }));
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "files components" }));
+  expect(await screen.findByRole("heading", { name: "MCP" })).toBeTruthy();
+  expect(document.querySelector(".app-parts .group")).toBeNull();
+  expect(screen.queryByText(/npx|server-filesystem/)).toBeNull();
+});
+
+// Dec 16: hook failure policy looked like a second enable switch, and no effect was explained.
+it("puts package hooks only in Hooks and approves the displayed version once", async () => {
+  const hook = {
+    id: "hook:PreToolUse",
+    kind: "hook",
+    event: "PreToolUse",
+    runsIn: "ion",
+    on: false,
+    uses: [],
+    hash: "abc",
+    hookEffect: "Blocks matching tool calls.",
+  };
+  const pkg = { name: "guard", source: "chat:Other", parts: [hook], setup: false };
+  const c = toolsClient(
+    () => info({ mcp: [], previewApps: [pkg] }),
+    (cmd) => {
+      if (cmd === "plugins.list") return Promise.resolve([pkg]);
+      return cmd === "plugins.setPart"
+        ? Promise.resolve({ ...pkg, parts: [{ ...hook, on: true }] })
+        : undefined;
+    },
+  );
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "guard components" }));
+  expect(screen.queryByText("Before a tool runs")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
+  expect(await screen.findByText("Blocks matching tool calls.")).toBeTruthy();
+  expect(screen.queryByRole("switch", { name: "Refuse if it fails" })).toBeNull();
+  fireEvent.click(screen.getByRole("switch", { name: /guard.*Before a tool runs/ }));
+  await waitFor(() =>
+    expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.setPart")).toEqual([
+      ["plugins.setPart", { name: "guard", part: hook.id, on: true, hash: "abc" }],
+    ]),
+  );
+});
+
+// Dec 16: the Playwright switch led to another Allow button for the very same scope.
+it("approves Playwright once from its only switch", async () => {
+  const server = { kind: "mcp", id: "mcp:playwright", on: false };
+  const app = { name: "playwright", source: "builtin:playwright", setup: true, parts: [server] };
+  const c = toolsClient(
+    () => info({ mcp: [], previewApps: [app] }),
+    (cmd) =>
+      cmd === "plugins.setPart" ? Promise.resolve({ ...app, parts: [{ ...server, on: true }] }) : undefined,
+  );
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "Playwright components" }));
+  expect(screen.queryByRole("switch", { name: "Playwright MCP" })).toBeNull();
+  expect(screen.getByText(/Runs locally/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("switch", { name: "Enable Playwright" }));
+  await waitFor(() =>
+    expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.setPart")).toEqual([
+      ["plugins.setPart", { name: "playwright", part: server.id, on: true, confirm: true }],
+    ]),
+  );
+  expect(screen.queryByText("Allow")).toBeNull();
+});
+
+// Dec 16: backing out of an executable install must leave its approval untouched.
+it("cancels the Playwright permission without a grant", async () => {
+  const c = toolsClient(
+    () => info({ mcp: [], previewApps: [] }),
+    (cmd) =>
+      cmd === "plugins.add"
+        ? Promise.resolve({
+            name: "playwright",
+            source: "builtin:playwright",
+            parts: [{ kind: "mcp", id: "mcp:playwright", on: false }],
+          })
+        : undefined,
+  );
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "Install Playwright" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+  expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.setPart")).toHaveLength(0);
 });

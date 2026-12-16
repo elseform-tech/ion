@@ -411,6 +411,8 @@ it("checks GitHub bearer tokens and permits a retry", async () => {
       dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
       send: async (url, init) => {
         expect(url.href).toBe("https://api.githubcopilot.com/mcp/");
+        // Dec 16: the GitHub preset must only request read tools.
+        expect(init.headers["X-MCP-Readonly"]).toBe("true");
         header = init.headers.Authorization ?? "";
         return { status, header: () => "text/event-stream", text: body };
       },
@@ -537,4 +539,18 @@ it("never asks for a Playwright key or OAuth", async () => {
   });
   expect(on.parts[0]?.needs).toBeUndefined();
   expect(on.parts[0]?.missing).toBeUndefined();
+});
+
+// Dec 16, native review: a denied consent-key write looked like a second approval or an unexplained failure.
+it("reports the keychain blocker without exposing private error text or enabling the server", async () => {
+  const keys = memorySecrets();
+  await start(keys);
+  await client.call("plugins.add", { source: "builtin:github" });
+  const write = vi.spyOn(keys, "set").mockRejectedValue(new KeychainError("private diagnostic"));
+  const request = () =>
+    client.call("plugins.setPart", { name: "github", part: "mcp:github", on: true, confirm: true });
+  await expect(request()).rejects.toThrow("Check your login keychain and retry.");
+  write.mockRestore();
+  expect((await client.call("plugins.list", {}))[0]?.parts[0]?.on).toBe(false);
+  expect((await request()).parts[0]?.on).toBe(true);
 });
