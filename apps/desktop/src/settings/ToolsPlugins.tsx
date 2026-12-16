@@ -12,7 +12,7 @@ import { Fragment, useRef, useState } from "react";
 import { type Run, useCallError } from "../callError.js";
 import { useDismiss } from "../chats/dismiss.js";
 import { type PluginsData, partName, rowsOf } from "./plugins-data.js";
-import { InstallAsk, partActs } from "./plugins-install.js";
+import { partActs } from "./plugins-install.js";
 import { KIND, PartRow, ReviewPanel, Tokens, Uses, Where } from "./plugins-part.js";
 import { bundled, Faces, type Merged, merge, STATE, type Whose, whoseRows } from "./tools-own.js";
 import { AppMark, ToolRow } from "./tools-parts.js";
@@ -229,8 +229,12 @@ function HeadActs(p: RowProps & { showUpdate: () => void; on: number; all: numbe
 }
 
 /** An open plugin's parts, a changed one's review under it; "Turn on as it is now" takes the hash it showed. */
-function OpenParts(
-  p: RowProps & { reviewing: PluginPart | null; setReviewing: (x: PluginPart | null) => void },
+export function OpenParts(
+  p: RowProps & {
+    compact?: boolean;
+    reviewing: PluginPart | null;
+    setReviewing: (x: PluginPart | null) => void;
+  },
 ) {
   const k = p.plugin;
   const acts = { ...partActs(p.client, k.name, p.data, p.run), review: p.setReviewing };
@@ -238,7 +242,7 @@ function OpenParts(
     p.run(p.client.call("plugins.setPart", { name: k.name, part: id, on: true, hash }), p.data.put);
   return rowsOf(k.parts).map((r) => (
     <Fragment key={r.key}>
-      <PartRow row={r} agents={p.agents} acts={acts} />
+      <PartRow app={p.compact ? k.name : undefined} row={r} agents={p.agents} acts={acts} />
       {p.reviewing?.id === r.parts[0]!.id && (
         <ReviewPanel
           client={p.client}
@@ -369,27 +373,14 @@ type InstalledProps = {
   agents: HarnessInfo[];
   whose: Whose;
   data: PluginsData;
-  asking: InstalledPlugin | null;
-  setAsking: (k: InstalledPlugin | null) => void;
 };
 export function Installed(p: InstalledProps) {
   const [error, run, clear] = useCallError();
-  const list = (p.data.list ?? []).filter((k) => k.name !== p.asking?.name);
+  const list = p.data.list ?? [];
   const mine = p.whose === "all" || p.whose === "ion";
   return (
     <>
       <ErrorLine error={error} onClear={clear} />
-      {p.asking && (
-        <div className="group">
-          <InstallAsk
-            client={p.client}
-            plugin={p.asking}
-            agents={p.agents}
-            data={p.data}
-            done={() => p.setAsking(null)}
-          />
-        </div>
-      )}
       {mine && list.length > 0 && (
         <div className="group">
           {list.map((k) => (
@@ -424,14 +415,15 @@ function SetupAction({ k, open, toggle }: { k: InstalledPlugin; open: boolean; t
       {(k.parts.some((x) => x.needs) || k.parts.some((x) => x.setup)) && !open ? (
         <button
           type="button"
-          className="btn"
-          aria-label={"Finish setup for " + k.name}
+          className="ib"
+          title="Resolve access"
+          aria-label={"Resolve access for " + k.name}
           onClick={(e) => {
             e.stopPropagation();
             toggle();
           }}
         >
-          Finish setup
+          <RefreshCw />
         </button>
       ) : (
         <Counts parts={k.parts} />

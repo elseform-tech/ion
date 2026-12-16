@@ -48,10 +48,23 @@ export type Run = (
 
 const TIMEOUT_MS = 10_000;
 
+// A synthetic HOME redirects Security.framework away from the login keychain.
+// Only the OS helper should resolve the login home, never agents or local servers.
+export function keychainEnvironment(cmd: string, env: NodeJS.ProcessEnv) {
+  if (cmd !== "security") return env;
+  const copy = { ...env };
+  delete copy.HOME;
+  return copy;
+}
+
 /** Starts the CLI; what it's given on stdin (a secret) never shows in `ps`. Its stderr is read, never logged. */
 const runCli: Run = (cmd, args, input) =>
   new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"], timeout: TIMEOUT_MS });
+    const p = spawn(cmd === "security" ? "/usr/bin/security" : cmd, args, {
+      env: keychainEnvironment(cmd, process.env),
+      stdio: ["pipe", "pipe", "pipe"],
+      timeout: TIMEOUT_MS,
+    });
     let out = "";
     let err = "";
     p.stdout.on("data", (d: Buffer) => (out += d.toString("utf8")));

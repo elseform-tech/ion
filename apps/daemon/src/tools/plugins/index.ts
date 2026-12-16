@@ -1,5 +1,6 @@
 import { preset, stageApp, type Draft } from "./connected.js";
 import { existsSync, rmSync, statSync } from "node:fs";
+import { copied } from "../../skills/run.js";
 import { join } from "node:path";
 import { type SandboxKind, sandboxKind } from "@ion/adapter-kit";
 import type { InstalledPlugin, PartReview, PluginCatalog, PluginPart, SavedCatalog } from "@ion/schema";
@@ -44,6 +45,10 @@ import type { McpPart, RunPlugins } from "./shelf.js";
  */
 export type Plugins = {
   dir: string;
+  setEnabled(name: string, enabled: boolean): void;
+  githubExpiry(expires: number): void;
+  guide(name: string): Promise<{ id: string; name: string; body: string }[]>;
+  preview(): NonNullable<import("@ion/schema").ToolsInfo["previewApps"]>;
   list(): Promise<InstalledPlugin[]>;
   draft(d: Draft): Promise<InstalledPlugin>;
   /** `local`: a folder or file:// source, which you asked for (`--local`); it isn't pinned. */
@@ -157,7 +162,7 @@ const view = async (s: Here, k: KeptPlugin): Promise<InstalledPlugin> => {
   };
 };
 
-const eventOf = (p: Now) => (p.hook?.event ? { event: p.hook.event } : {});
+const eventOf = (p: Pick<Now, "hook">) => (p.hook?.event ? { event: p.hook.event } : {});
 
 const find = (s: Shelf, name: string): KeptPlugin => {
   const k = s.read().find((p) => p.name === name);
@@ -188,6 +193,7 @@ type PartChange = { name: string; partId: string; on: boolean; confirm?: boolean
 
 async function setPart(s: Here, a: PartChange) {
   const k = find(s, a.name);
+  if (k.disabled && a.on) throw new UserError("Enable this app first");
   const i = k.parts.findIndex((p) => p.id === a.partId);
   if (i < 0) throw new UserError(`${a.name} has no part ${a.partId}`);
   const save = async (next: KeptPlugin) => {
@@ -197,6 +203,7 @@ async function setPart(s: Here, a: PartChange) {
   if (!a.on) {
     return save({
       ...k,
+      paused: [...new Set([...(k.paused ?? []), a.partId])],
       on: Object.fromEntries(Object.entries(k.on).filter(([id]) => id !== a.partId)),
     });
   }
@@ -205,13 +212,23 @@ async function setPart(s: Here, a: PartChange) {
   const parts = k.parts.map((p, j) => (j === i ? part : p));
   const tree = hashTree(s.folderOf(a.name));
   const rec = { mark: await s.markOf(a.name, part, tree), tree };
-  return save({ ...k, parts, on: { ...k.on, [a.partId]: rec } });
+  // Signing may await Keychain UI. Never overwrite a newer decision.
+  if (JSON.stringify(find(s, a.name)) !== JSON.stringify(k) || hashTree(s.folderOf(a.name)) !== tree)
+    throw new UserError("App changed during approval. Review it again.");
+  return save({
+    ...k,
+    paused: k.paused?.filter((id) => id !== a.partId) ?? [],
+    parts,
+    on: { ...k.on, [a.partId]: rec },
+  });
 }
 
 function hookStamp(s: Shelf, dir: string): string {
   const file = join(dir, "plugins.json");
   const st = existsSync(file) ? statSync(file) : null;
-  const withHooks = s.read().filter((k) => k.parts.some((p) => p.kind === "hook" && k.on[p.id]));
+  const withHooks = s
+    .read()
+    .filter((k) => !k.disabled && k.parts.some((p) => p.kind === "hook" && k.on[p.id]));
   const trees = withHooks.map((k) => [k.name, statTree(s.folderOf(k.name))]);
   return JSON.stringify([s.writes(), st ? [st.size, st.mtimeMs, st.ctimeMs] : null, trees]);
 }
@@ -308,6 +325,7 @@ async function checkAll(s: Here, o: Opts): Promise<InstalledPlugin[]> {
 
 async function update(s: Here, o: Opts, name: string): Promise<InstalledPlugin> {
   const k = find(s, name);
+  if (k.disabled) throw new UserError("Enable this app before updating");
   const u = s.updates.get(name);
   if (!u || u.commit === k.commit) throw new UserError(`No update for ${name}: check again`);
   const next = await applyUpdate(s, o, k, u);
@@ -331,6 +349,34 @@ function catalogsFor(o: Opts): Plugins["catalogs"] {
   };
 }
 
+function browsing(s: Here, o: Opts): Pick<Plugins, "guide" | "preview"> {
+  return {
+    guide: async (name) => {
+      const k = find(s, name);
+      const at = s.folderOf(name);
+      const parts = readParts(join(at, "source"), join(at, "copy"));
+      return parts.flatMap((p) => {
+        if (p.kind !== "skill" || !k.parts.some((x) => x.id === p.id && x.hash === p.hash)) return [];
+        const skill = copied({ ...p, kind: "skill", plugin: name, on: false }, o.dir);
+        return skill ? [{ id: p.id, name: skill.name, body: skill.body }] : [];
+      });
+    },
+    preview: () =>
+      s.read().map(({ name, source, parts, on, disabled, githubExpires, paused }) => ({
+        disabled: !!disabled,
+        parts: parts.map((p) => ({ id: p.id, kind: p.kind, uses: p.uses, ...eventOf(p) })),
+        name,
+        source,
+        setup: parts.some(
+          (p) =>
+            p.kind === "mcp" &&
+            !paused?.includes(p.id) &&
+            (!on[p.id] || (!!githubExpires && Date.now() >= githubExpires)),
+        ),
+        mcpOff: parts.some((p) => p.kind === "mcp" && !on[p.id]),
+      })),
+  };
+}
 export function createPlugins(o: Opts): Plugins {
   const s: Here = {
     ...shelfOf(o.dir, o.sign),
@@ -340,6 +386,7 @@ export function createPlugins(o: Opts): Plugins {
   };
   return {
     dir: o.dir,
+    ...browsing(s, o),
     list: async () => Promise.all(s.read().map((k) => view(s, k))),
     draft: async (d) => view(s, await stageApp(s, o, d, "chat:" + d.category)),
     add: async (source, commit, a = {}) =>
@@ -351,6 +398,13 @@ export function createPlugins(o: Opts): Plugins {
       ),
     catalog: (source, commit, a = {}) => readOne(o, source, commit, a.local),
     setPart: (name, partId, on, a = {}) => setPart(s, { name, partId, on, ...a }),
+    githubExpiry(expires) {
+      s.write(s.read().map((k) => (k.source === "builtin:github" ? { ...k, githubExpires: expires } : k)));
+    },
+    setEnabled(name, enabled) {
+      find(s, name);
+      s.write(s.read().map((k) => (k.name === name ? { ...k, disabled: !enabled } : k)));
+    },
     async remove(name) {
       find(s, name);
       rmSync(s.folderOf(name), { recursive: true, force: true });
@@ -366,7 +420,11 @@ export function createPlugins(o: Opts): Plugins {
     catalogs: catalogsFor(o),
     hookStamp: () => hookStamp(s, o.dir),
     hooksOn: () =>
-      s.read().some((k) => k.parts.some((p) => p.kind === "hook" && p.runsIn === "ion" && k.on[p.id])),
+      s
+        .read()
+        .some(
+          (k) => !k.disabled && k.parts.some((p) => p.kind === "hook" && p.runsIn === "ion" && k.on[p.id]),
+        ),
   };
 }
 

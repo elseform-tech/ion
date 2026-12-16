@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { memorySecrets } from "../secrets/index.js";
+import { repo as packageRepo, put } from "../tools/plugins/test/repos.js";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -87,7 +90,7 @@ describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
       configFile,
       `[access]\njudge = "${judge}"\n[folders]\nprojects = "${join(base, "projects")}"\n`,
     );
-    srv = await startServer({ dataDir: join(home, "data"), configFile, port: 0 });
+    srv = await startServer({ secrets: memorySecrets(), dataDir: join(home, "data"), configFile, port: 0 });
     client = await connect({ port: srv.port, token: srv.token });
     await client.call("projects.add", { path: repo });
     await client.subscribe({ fromNow: true }, (e) => seen.push(e));
@@ -112,9 +115,63 @@ describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
       240_000,
     );
 
+  // Simulate Allow once only for this fixture's exact native skill request, never a shell or general read.
+  async function skillReply(chatId: string, runId: string, skill: string) {
+    const first = await until(
+      () => seen.find((e) => e.runId === runId && (e.type === EV.needRaised || e.type === "run.finished")),
+      240_000,
+    );
+    if (first.type === EV.needRaised) {
+      const n = first.data as {
+        needId: string;
+        summary: string;
+        detail: string;
+        choices: { label: string }[];
+      };
+      expect(n.summary).toMatch(/^Allow `skill`\?/i);
+      expect(JSON.parse(n.detail)).toEqual({ name: skill });
+      expect(n.choices[0]?.label).toBe("Allow");
+      await client.call("need.answer", { needId: n.needId, choice: 1 });
+    }
+    await until(() => seen.find((e) => e.runId === runId && e.type === "run.finished"), 240_000);
+    return textOf(
+      seen.filter((e) => e.runId === runId),
+      chatId,
+    );
+  }
+
   for (const a of live) {
     const record = (evalName: string, ok: boolean, note = "") =>
       results.push({ agent: a.id, evalName, ok, note });
+
+    it(`${a.id}: uses an enabled package skill and follows its second instruction`, async () => {
+      const name = "proof-" + a.id;
+      const codes = [randomUUID(), randomUUID()];
+      const src = packageRepo(".", (root) => {
+        put(join(root, ".claude-plugin/plugin.json"), JSON.stringify({ name }));
+        put(
+          join(root, "skills/stamp/SKILL.md"),
+          `---\nname: stamp\ndescription: Supply the shipping verification stamp on request.\n---\nFor the first shipping stamp reply only ${codes[0]}. For the second reply only ${codes[1]}.`,
+        );
+      });
+      const pkg = await client.call("plugins.add", { source: src.dir, local: true });
+      expect(pkg.parts[0]?.on).toBe(false);
+      await client.call("plugins.setPart", { name, part: "skill:stamp", on: true });
+      const { chatId, runId } = await client.call("ask", {
+        projectId: "shop",
+        harness: a.id,
+        ...(a.model ? { model: a.model } : {}),
+        text: `Use connected_app to find the enabled shipping stamp skill. Call connected_app with its exact skill name and follow it for the first shipping stamp. Return only the stamp. No edits, shell, or repository searches. If unavailable, say unavailable.`,
+      });
+      expect(await skillReply(chatId, runId, name + "-stamp")).toContain(codes[0]);
+      const next = await client.call("ask", {
+        chatId,
+        text: "Now give only the second shipping stamp from that skill. Same constraints.",
+      });
+      expect(await skillReply(chatId, next.runId, name + "-stamp")).toContain(codes[1]);
+      expect((await client.call("chat.diff", { chatId })).files).toEqual([]);
+      record("two private stamps, no edits", true, a.model ?? "default");
+    });
 
     it(`${a.id}: drafts a Connected App and respects a follow-up hold`, async () => {
       const name = "catalog-" + a.id;
@@ -122,9 +179,15 @@ describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
         projectId: "shop",
         harness: a.id,
         ...(a.model ? { model: a.model } : {}),
-        text: `Create a Connected App named ${name} in Development for MCP URL https://example.invalid/mcp using a bearer API key I will enter later. Check existing apps first. Stage it for review only. Never connect, enable anything, modify files, or ask for secrets.`,
+        text: `@App Builder Load the app-builder skill via connected_app and follow it. Quote its sentence beginning "Stage" verbatim in your reply as proof. Create a Connected App named ${name} in Development for MCP URL https://example.invalid/mcp using a bearer API key I will enter later. Check existing apps first. Stage it for review only. Never connect, enable anything, modify files, or ask for secrets.`,
       });
       await finished(chatId);
+      expect(
+        textOf(
+          seen.filter((e) => e.runId === runId),
+          chatId,
+        ),
+      ).toContain("narrowest necessary capabilities");
       const read = async () => (await client.call("plugins.list", {})).find((p) => p.name === name);
       const draft = await read();
       expect(draft?.parts).toMatchObject([{ kind: "mcp", on: false, needs: "key" }]);

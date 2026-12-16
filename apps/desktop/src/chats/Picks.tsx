@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ICON, KIND, Pieces } from "./PickChips.js";
+import { appReferences, ICON, KIND, Pieces, AppIcon } from "./PickChips.js";
 import { chipKey, type InlinePick, inOrder, outOfChip, type Span, spansOf } from "./pickText.js";
 
 /**
@@ -41,7 +41,8 @@ function inlineOf(item: PickInfo): InlinePick {
 
 /** Picks as a message sends them, in their order (with their kinds and chips' words). */
 function pickedOf(picks: InlinePick[]): Picked {
-  const of = (k: "skills" | "mentions") => picks.filter((p) => p.k === k).map((p) => p.name);
+  const of = (k: "skills" | "mentions") =>
+    picks.filter((p) => p.k === k && p.kind !== "app").map((p) => p.name);
   return {
     skills: of("skills"),
     mentions: of("mentions"),
@@ -49,6 +50,8 @@ function pickedOf(picks: InlinePick[]): Picked {
     labels: Object.fromEntries(picks.map((p) => [p.name, p.token.slice(1)])),
   };
 }
+export const CREATE_APP =
+  "@App Builder Create a Connected App for [app name, MCP URL or local command]. Have a coding agent use the app-builder skill. Leave the app off for review.";
 const SHOWN = 8;
 
 /** The "/" or "@" word being typed at the caret, and where it starts; null when there's none. */
@@ -152,8 +155,8 @@ function useMenu(o: PickerOpts, caret: number, spans: Span[]) {
   const word = typed && !spans.some((s) => s.start === typed.start) ? typed : null;
   const open = word && closed !== `${word.start}${word.mark}` ? word : null;
   const list = usePickList(o.client, o.args, Boolean(open));
-  const pool = (open?.mark === "/" ? list?.skills : list?.servers) ?? [];
-  const shown = open ? matching(pool, open.query) : [];
+  const items = (open?.mark === "/" ? list?.skills : list?.servers) ?? [];
+  const shown = open ? matching(items, open.query) : [];
   const ref = useRef(shown);
   ref.current = shown;
   useEffect(() => setActive(0), [open?.mark, open?.query]);
@@ -186,7 +189,7 @@ export function usePicker(o: PickerOpts) {
   const [chosen, setChosen] = useState<InlinePick[]>([]);
   const { caret, setCaret, want, moveTo } = useCaretMove(o.text, o.setText);
   const id = useId();
-  const spans = spansOf(o.text, chosen);
+  const spans = spansOf(o.text, [...chosen, ...appReferences(o.text)]);
   const m = useMenu(o, caret, spans);
   const pick = (item: PickInfo) => {
     if (!m.open) return;
@@ -256,9 +259,11 @@ function PickMenu({ menu }: { menu: Menu }) {
             }}
           >
             <span title={KIND[item.kind]} style={{ display: "flex" }}>
-              <Icon />
+              {item.kind === "app" ? <AppIcon name={item.name} /> : <Icon />}
             </span>
-            <span className="nm">{item.name}</span>
+            <span className="nm">
+              {item.kind === "app" ? item.name.replace(/^app:(local:)?/, "") : item.name}
+            </span>
             {item.description && <span className="ds">{item.description}</span>}
           </button>
         );

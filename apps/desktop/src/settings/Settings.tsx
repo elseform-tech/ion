@@ -12,6 +12,7 @@ import { Notifications } from "./Notifications.js";
 import { SETTINGS_PAGES, type SettingsPage } from "./pages.js";
 import { Shortcuts } from "./Shortcuts.js";
 import { HeadMark } from "./marks.js";
+import { prepareApp } from "../ions/IonBox.js";
 import { Tools } from "./Tools.js";
 import { useUsedPages } from "./used.js";
 
@@ -112,7 +113,15 @@ export function Settings({ appIon = "chief", client, onOpenIon, at: link }: Prop
           )}
           {page.kind === "memory" && <Memory client={client} data={data} at={at} more={more} />}
           {page.kind === "tools" && (
-            <Tools create={() => onOpenIon(appIon)} client={client} data={data} at={toolsAtOf(at)} />
+            <Tools
+              create={() => {
+                prepareApp(client, appIon);
+                onOpenIon(appIon);
+              }}
+              client={client}
+              data={data}
+              at={toolsAtOf(at)}
+            />
           )}
           {page.kind === "notifications" && <Notifications client={client} data={data} />}
           {page.kind === "shortcuts" && <Shortcuts />}

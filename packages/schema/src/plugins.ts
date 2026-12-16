@@ -152,6 +152,9 @@ export const PLUGIN_COMMANDS = [
   "plugins.add",
   "plugins.catalog",
   "plugins.setPart",
+  "plugins.guide",
+  "plugins.github",
+  "plugins.setEnabled",
   "plugins.remove",
   "plugins.setFailClosed",
   "plugins.review",
@@ -185,6 +188,17 @@ export type PluginCommands = {
     args: { name: string; part: string; on: boolean; confirm?: boolean; hash?: string };
     result: InstalledPlugin;
   };
+  "plugins.guide": { args: { name: string }; result: { id: string; name: string; body: string }[] };
+  "plugins.github": {
+    args: { action: "begin" | "poll" | "cancel"; id?: string };
+    result: {
+      state: "unavailable" | "pending" | "cancelled" | "connected";
+      code?: string;
+      wait?: number;
+      id?: string;
+    };
+  };
+  "plugins.setEnabled": { args: { name: string; enabled: boolean }; result: { ok: true } };
   "plugins.remove": { args: { name: string }; result: { ok: true } };
   /** A hook part refuses the call when it fails, or not (the default). */
   "plugins.setFailClosed": { args: { name: string; part: string; on: boolean }; result: InstalledPlugin };

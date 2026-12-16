@@ -31,7 +31,7 @@ function useToolsUsed(client: IonClient): boolean {
   const [used, setUsed] = useState(false);
   useEffect(() => {
     let gone = false;
-    void client.call("tools.list", {}).then(
+    void client.call("tools.list", { browse: true }).then(
       (t) => !gone && setUsed(toolsUsed(t)),
       () => {},
     );

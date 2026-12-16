@@ -132,3 +132,12 @@ describe("secrets", () => {
     await expect(linux.set("key:A", "v")).rejects.toThrow(NO_KEYCHAIN);
   });
 });
+
+// Dec 16, user report: Ion Tour's synthetic HOME hid the macOS login keychain.
+it("uses the OS home only for the macOS security subprocess", async () => {
+  const { keychainEnvironment } = await import("./index.js");
+  const env = { HOME: "/synthetic", ION_HOME: "/isolated", PATH: "/usr/bin" };
+  expect(keychainEnvironment("security", env)).toEqual({ ION_HOME: "/isolated", PATH: "/usr/bin" });
+  expect(keychainEnvironment("secret-tool", env)).toBe(env);
+  expect(env.HOME).toBe("/synthetic");
+});

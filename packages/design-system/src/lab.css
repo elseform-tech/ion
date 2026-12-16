@@ -238,7 +238,15 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .snav b{padding:0 10px 10px;font-weight:600}
 .snav div{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:8px;color:var(--muted);cursor:default}
 .snav div.on{background:var(--sel);color:var(--ink)}
-.sbody{overflow:auto;padding:28px 40px;display:grid;align-content:start;gap:26px;max-width:760px}
+.sbody{overflow:auto;padding:28px clamp(18px,3vw,40px);display:grid;align-content:start;gap:26px;grid-template-columns:minmax(0,760px);justify-content:center;min-width:0}
+.sbody .spage{grid-template-columns:minmax(0,1fr);min-width:0}
+.sbody .spage>*{min-width:0;overflow-wrap:anywhere}
+.snav{min-height:0;overflow:auto}
+.sbody .tabs2{flex-wrap:wrap}
+@media(max-width:980px){.settings{grid-template-columns:182px minmax(0,1fr)}}
+.app-tabs{display:flex;gap:20px;user-select:none}
+.app-tabs button{font:inherit;color:var(--muted);background:none;padding:6px 0;border:0;border-bottom:2px solid transparent;cursor:pointer}
+.app-tabs button.on{color:var(--ink);border-color:currentColor}
 .sbody h4{margin:0 0 8px;font-size:12.5px;font-weight:500;color:var(--faint)}
 .s-version{margin:0;font-size:12.5px;color:var(--muted);user-select:text}
 .group{border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -267,7 +275,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .irow+.irow{border-top:1px solid var(--line)}
 .irow:hover{background:var(--hover)}
 .irow canvas{width:32px;height:32px}
-.irow .s{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.irow .s{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .irow .h{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .irow .h canvas{width:16px;height:16px}
 .irow>.lucide{color:var(--faint)}
@@ -943,6 +951,7 @@ button.arow:hover{background:var(--hover)}
 .pin .lucide{color:var(--faint);width:18px;height:18px}
 .pin input{flex:1;border:0;background:transparent;font:inherit;font-size:15px;color:var(--ink);outline:none;min-width:0}
 .pin input::placeholder{color:var(--faint)}
+.settings kbd{color:var(--muted)}
 .pres{max-height:400px;overflow:auto;padding:6px}
 .pg{font-size:12px;color:var(--faint);font-weight:500;padding:8px 10px 4px}
 .pr{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 10px;border-radius:9px;border:0;background:transparent;width:100%;text-align:left;cursor:pointer}

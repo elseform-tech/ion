@@ -15,19 +15,17 @@ export type PluginsData = {
   reload: () => void;
 };
 
-export function usePlugins(client: IonClient): PluginsData {
+export function usePlugins(client: IonClient, checked: boolean): PluginsData {
   const [list, setList] = useState<InstalledPlugin[] | null>(null);
   const reload = useCallback(() => {
     void client.call("plugins.list", {}).then(
       (l) => setList(Array.isArray(l) ? l : []),
-      () => {},
+      () => setList([]),
     );
   }, [client]);
   useEffect(() => {
-    reload();
-    window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
-  }, [reload]);
+    if (checked) reload();
+  }, [checked, reload]);
   // Only a plugin as the daemon answers one (an answer of another shape is never a row).
   const put = (p: InstalledPlugin) =>
     Array.isArray(p?.parts) &&

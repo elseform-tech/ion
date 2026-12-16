@@ -31,6 +31,9 @@ export type KeptPlugin = {
   notes: string[];
   parts: Kept[];
   /** Each part turned on, by id. */
+  disabled?: boolean;
+  githubExpires?: number;
+  paused?: string[];
   on: Record<string, OnRecord>;
   /**
    * Hook parts that refuse the call when they fail (crash, hang, an answer ion can't read), by id; off by default
@@ -154,7 +157,7 @@ export async function partsNow(s: Shelf, k: KeptPlugin): Promise<Now[]> {
       const cur = here.get(p.id);
       const changed = cur?.hash !== p.hash;
       const rec = k.on[p.id];
-      const on = !changed && (await verifies(s, k, p, tree));
+      const on = !k.disabled && !changed && (await verifies(s, k, p, tree));
       const why = whyOf(p, {
         changed,
         treeChanged: tree !== (rec?.tree ?? k.hash),

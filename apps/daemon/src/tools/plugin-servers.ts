@@ -1,3 +1,4 @@
+import { GITHUB_MCP } from "@ion/schema";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { isStandardEnv, whichOnPath, type McpSpec } from "@ion/adapter-kit";
@@ -34,7 +35,18 @@ const dataOf = (dataDir: string, plugin: string) =>
 export function pluginServerOf(p: McpPart, dataDir: string): McpServer | string {
   const fills = { CLAUDE_PLUGIN_ROOT: p.folder, CLAUDE_PLUGIN_DATA: dataOf(dataDir, p.plugin) };
   const s = serverOf(shownName(p), fillStrings(p.server, fills));
-  return typeof s === "string" ? s : { ...s, name: pluginServerId(p.plugin, shownName(p)) };
+  if (typeof s === "string") return s;
+  const name = pluginServerId(p.plugin, shownName(p));
+  if (
+    name === "plugin:github:github" &&
+    refsOf(s).includes("GITHUB_TOKEN") &&
+    (s.transport !== "http" ||
+      s.url !== GITHUB_MCP ||
+      s.headers.Authorization !== "Bearer ${GITHUB_TOKEN}" ||
+      Object.keys(s.headers).length !== 1)
+  )
+    return "Review the GitHub endpoint";
+  return { ...s, name };
 }
 
 /** A plugin's server by its id (`plugin:<plugin>:<server>`), on or off; null: none, or ion can't use it. */
@@ -55,8 +67,25 @@ export async function pluginServer(
  */
 export const pluginLookup =
   (secrets: Pick<Secrets, "get">): Lookup =>
-  async (name, server) =>
-    server?.startsWith("plugin:") && !/^ion_/i.test(name) ? secrets.get(keyAccount(server, name)) : null;
+  async (name, server) => {
+    if (!server?.startsWith("plugin:") || /^ion_/i.test(name)) return null;
+    const value = await secrets.get(keyAccount(server, name));
+    if (server !== "plugin:github:github" || name !== "GITHUB_TOKEN" || !value?.startsWith("{")) return value;
+    return githubCredential(value)?.token ?? null;
+  };
+
+export function githubCredential(value: string | null) {
+  if (!value) return null;
+  if (!value.startsWith("{")) return { token: value, expires: 0 };
+  try {
+    const { token, expires } = JSON.parse(value);
+    return typeof token === "string" && typeof expires === "number" && Date.now() < expires
+      ? { token, expires }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /** For signing in: a plugin's remote server by id, its URL as filled in and where its tokens are kept. */
 export const pluginRemote =
@@ -112,7 +141,10 @@ async function addOne(
   const issue = missingCommand(s);
   if (issue) return void out.skipped.push(without(name, issue));
   const r = await specOf(d.fill, s, a.agent, name);
-  if ("text" in r) return void out.skipped.push(r);
+  if ("text" in r)
+    return void out.skipped.push(
+      s.name === "plugin:github:github" ? without(name, "Sign in to GitHub in Connected Apps.") : r,
+    );
   a.taken.add(lower(name));
   const { oauth, ...spec } = r;
   out.specs.push(placed(spec as McpSpec, name, p, d.dataDir));

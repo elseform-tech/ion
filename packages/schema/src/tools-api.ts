@@ -15,7 +15,7 @@ import type {
 /** The commands for Settings → Tools and `ion mcp|skills|hooks` (part of Commands). */
 export type ToolsCommands = {
   /** Connections from mcp.json, your hooks, and what each agent can take. */
-  "tools.list": { args: Record<string, never>; result: ToolsInfo };
+  "tools.list": { args: { browse?: boolean }; result: ToolsInfo };
   /** Turns a connection, a hook or a skill on or off (kept in ion's config, never in mcp.json). */
   "tools.setOn": {
     args: { kind: "mcp" | "hook" | "skill" | "repo"; id: string; on: boolean };

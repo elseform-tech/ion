@@ -110,7 +110,7 @@ export async function vet(net: Net, url: URL, reach: Reach): Promise<Address> {
 }
 
 /** Sends to the checked address only; a network failure says ion couldn't reach it. */
-async function send(net: Net, url: URL, init: Init, reach: Reach): Promise<Res> {
+export async function send(net: Net, url: URL, init: Init, reach: Reach): Promise<Res> {
   const to = await vet(net, url, reach);
   return net.send(url, init, to).catch(() => {
     throw new UserError(SAY.unreachable);

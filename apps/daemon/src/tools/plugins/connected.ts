@@ -17,7 +17,11 @@ export type Draft = {
 
 export function preset(source: string): Draft | undefined {
   if (source === "builtin:github")
-    return { name: "github", category: "Development", server: { url: GITHUB_MCP } };
+    return {
+      name: "github",
+      category: "Development",
+      server: { url: GITHUB_MCP, headers: { Authorization: "Bearer ${GITHUB_TOKEN}" } },
+    };
   if (source === "builtin:playwright")
     return {
       name: "playwright",
@@ -73,3 +77,16 @@ function writeActive(put: (dir: string, file: string, text: string) => void, d: 
       }),
     );
 }
+
+// Shipped read-only with Ion. No executable parts, credentials or user-installable dependencies.
+export const appBuilder = {
+  name: "App Builder",
+  source: "internal:app-builder",
+  parts: [
+    {
+      kind: "skill",
+      name: "app-builder",
+      body: "Check installed apps with connected_app first. Clarify missing requirements. Never collect credentials in chat. Stage the package with connected_app only on explicit request, with the narrowest necessary capabilities. Verify the returned parts and direct the user to Installed for review. Never activate it or run an unapproved command.",
+    },
+  ],
+} as const;

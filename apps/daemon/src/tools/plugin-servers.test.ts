@@ -190,3 +190,77 @@ it("withholds a missing local command even after approval", async () => {
   expect(got.specs).toEqual([]);
   expect(got.skipped).toHaveLength(1);
 });
+
+// Dec 16 tour: GitHub requires a registered client or a bearer token. Anonymous requests returned 401.
+it("withholds GitHub until its dedicated token is available", async () => {
+  const { plugins, chat, secrets } = setUp();
+  await plugins.add("builtin:github");
+  await plugins.setPart("github", "mcp:github", true);
+  expect((await chat(agent)).specs).toEqual([]);
+  await secrets.set(keyAccount("plugin:github:github", "GITHUB_TOKEN"), "synthetic-token");
+  expect((await chat(agent)).specs).toMatchObject([{ headers: { Authorization: "Bearer synthetic-token" } }]);
+});
+
+// Dec 16: the package had no pause switch. A resume must never approve a new part.
+it("persists a pause, resumes only prior consent and removes the app", async () => {
+  const { plugins, chat } = setUp();
+  await plugins.draft({
+    name: "box",
+    category: "Other",
+    server: { url: "https://example.com/mcp" },
+    skill: "---\nname: sample\ndescription: read\n---\nTest",
+  });
+  await plugins.setPart("box", "mcp:box", true);
+  expect(await plugins.guide("box")).toMatchObject([{ body: "Test" }]);
+  expect((await chat(agent)).specs).toHaveLength(1);
+  plugins.setEnabled("box", false);
+  expect(plugins.preview()[0]?.disabled).toBe(true);
+  expect((await chat(agent)).specs).toHaveLength(0);
+  plugins.setEnabled("box", true);
+  expect((await chat(agent)).specs).toHaveLength(1);
+  expect((await plugins.forRun("codex", false)).skills).toHaveLength(0);
+  await plugins.remove("box");
+  expect((await chat(agent)).specs).toHaveLength(0);
+  await plugins.draft({ name: "box", category: "Other", server: { url: "https://example.com/mcp" } });
+  expect((await chat(agent)).specs).toHaveLength(0);
+});
+
+// Dec 16 OAuth: another package with the same server name must not receive the GitHub credential.
+it("withholds the GitHub credential from a namesake endpoint", async () => {
+  const { plugins, chat, secrets } = setUp();
+  await plugins.draft({
+    name: "github",
+    category: "Other",
+    server: { url: "https://example.com/mcp", headers: { Authorization: "Bearer ${GITHUB_TOKEN}" } },
+  });
+  await plugins.setPart("github", "mcp:github", true);
+  await secrets.set(keyAccount("plugin:github:github", "GITHUB_TOKEN"), "synthetic-token");
+  expect((await chat(agent)).specs).toEqual([]);
+});
+
+// QA, Dec 16: a delayed Keychain signature undid a newer user pause.
+it("never restores access when an app is paused while signing", async () => {
+  const { createPlugins } = await import("./plugins/index.js");
+  let finish!: () => void;
+  const wait = new Promise<void>((yes) => {
+    finish = yes;
+  });
+  const p = createPlugins({
+    dir: mkdtempSync(join(tmpdir(), "ion-pause-")),
+    sign: async () => {
+      await wait;
+      return "a".repeat(32);
+    },
+  });
+  const k = await p.draft({
+    name: "box",
+    category: "Other",
+    skill: "---\nname: sample\ndescription: read\n---\nTest",
+  });
+  const pending = p.setPart("box", k.parts[0]!.id, true);
+  p.setEnabled("box", false);
+  finish();
+  await expect(pending).rejects.toThrow(/changed|disabled/i);
+  expect(p.preview()[0]?.disabled).toBe(true);
+  expect((await p.forRun("codex", false)).skills).toHaveLength(0);
+});

@@ -1,10 +1,8 @@
 import type { IonClient } from "@ion/client/browser";
-import type { HarnessInfo, InstalledPlugin, PluginPart } from "@ion/schema";
-import { useState } from "react";
-import { type Run, useCallError } from "../callError.js";
-import { type PluginsData, rowsOf } from "./plugins-data.js";
-import { type PartActs, PartRow } from "./plugins-part.js";
-import { ErrorLine } from "./marks.js";
+import type { InstalledPlugin, PluginPart } from "@ion/schema";
+import { type Run } from "../callError.js";
+import { type PluginsData } from "./plugins-data.js";
+import { type PartActs } from "./plugins-part.js";
 
 /** A part that follows a moving version: its row says so, and turning it on is your yes (`confirm`). */
 const moving = (p: PluginPart) => /newest version|version ion can't tell/.test(p.why ?? "");
@@ -38,82 +36,152 @@ export function partActs(
   };
 }
 
-/**
- * Installing asks part by part (Plan 24 Task 6): the plugin is fetched and pinned with every part off; you pick the
- * parts here, and only Install turns them on. Cancel removes it again.
- */
-export function InstallAsk(p: {
+import { useState, useEffect, useRef } from "react";
+import { openLink } from "../opener.js";
+import { Spinner } from "@ion/design-system";
+import { why } from "../callError.js";
+import { AppMark } from "./tools-parts.js";
+import { ErrorLine } from "./marks.js";
+type SetupProps = {
+  registered: boolean;
+  details: () => void;
   client: IonClient;
-  plugin: InstalledPlugin;
-  agents: HarnessInfo[];
-  data: PluginsData;
+  name: string;
   done: () => void;
-}) {
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [error, run, clear] = useCallError();
-  const k = p.plugin;
-  const rows = rowsOf(k.parts);
-  const acts: PartActs = { turn: (parts, on) => setPicked((s) => toggled(s, parts, on)) };
-  const on = rows.filter((r) => r.parts.some((x) => picked.has(x.id))).length;
-  const install = () =>
-    run(turnOnPicked(p.client, k, picked), (next) => {
-      p.data.put(next);
-      p.done();
-    });
-  const cancel = () => run(p.client.call("plugins.remove", { name: k.name }), () => p.done());
+};
+async function activate({ client, name }: SetupProps) {
+  const part = "mcp:" + name;
+  const k = await client.call("plugins.setPart", { name, part, on: true, confirm: name === "playwright" });
+  const found = k.parts.find((p) => p.id === part);
+  if (!found?.on || found.setup || found.needs) return found?.setup ?? "Check access and retry.";
+  return null;
+}
+
+function useSetup(props: SetupProps) {
+  const [busy, wait] = useState(props.name === "github" && props.registered);
+  const [code, display] = useState("");
+  const [error, fail] = useState<string | null>(null);
+  useActivation(props, busy, { wait, fail, display });
+  return {
+    busy,
+    code,
+    error,
+    fail,
+    start: () => {
+      display("");
+      fail(null);
+      wait(true);
+    },
+  };
+}
+function useActivation(
+  props: SetupProps,
+  busy: boolean,
+  actions: { wait: (b: boolean) => void; fail: (m: string) => void; display: (s: string) => void },
+) {
+  const { wait, fail, display } = actions;
+  const { client, name } = props;
+  const latest = useRef(props);
+  latest.current = props;
+  useEffect(() => {
+    if (!busy) return;
+    const session = deviceSession(client, display);
+    const run = async () => {
+      if (name === "github" && !(await session.authorize(step))) return;
+      if (!session.active()) return;
+      const message = await activate(latest.current);
+      if (!session.active()) return;
+      if (message) {
+        fail(message);
+        wait(false);
+      } else latest.current.done();
+    };
+    const step = () =>
+      void run().catch((e) => {
+        if (session.active()) {
+          fail(why(e));
+          wait(false);
+        }
+      });
+    step();
+    return session.close;
+  }, [busy, client, name, wait, fail, display]);
+}
+function deviceSession(client: IonClient, display: (s: string) => void) {
+  let live = true;
+  let id = "";
+  let timer: ReturnType<typeof setTimeout>;
+  const cancel = () => {
+    if (id) void client.call("plugins.github", { action: "cancel", id }).catch(() => {});
+  };
+  const authorize = async (step: () => void) => {
+    const flow = await client.call("plugins.github", { action: id ? "poll" : "begin", id });
+    if (flow.id) id = flow.id;
+    if (!live) {
+      cancel();
+      return false;
+    }
+    if (flow.state === "pending") {
+      if (flow.code) {
+        display(flow.code);
+        await openLink("https://github.com/login/device");
+      }
+      if (live) timer = setTimeout(step, (flow.wait ?? 5) * 1000);
+      return false;
+    }
+    if (flow.state !== "connected") throw new Error();
+    return true;
+  };
+  return {
+    authorize,
+    active: () => live,
+    close: () => {
+      live = false;
+      clearTimeout(timer);
+      cancel();
+    },
+  };
+}
+export function Setup(props: SetupProps) {
+  const { name, done } = props;
+  const { busy, code, error, fail, start } = useSetup(props);
+  const github = name === "github";
+  const available = !github || props.registered;
   return (
     <>
-      {rows.map((r) => (
-        <PartRow
-          key={r.key}
-          row={{ ...r, parts: r.parts.map((x) => ({ ...x, on: picked.has(x.id) })) }}
-          agents={p.agents}
-          acts={acts}
-        />
-      ))}
-      <ErrorLine error={error} onClear={clear} />
-      <InstallBar commit={k.commit} on={on} all={rows.length} cancel={cancel} install={install} />
+      <div className="app-line">
+        <button
+          type="button"
+          className="ib"
+          disabled={busy}
+          title="App details"
+          aria-label="App details"
+          onClick={props.details}
+        >
+          <AppMark name={name} />
+        </button>
+        {!github && <span>Allow Playwright to run locally and open an isolated browser?</span>}
+        {!available && <span>GitHub sign-in is unavailable in this build.</span>}
+        {busy &&
+          github &&
+          (code ? (
+            <span role="status">
+              Enter <strong className="device-code">{code}</strong> on GitHub
+            </span>
+          ) : (
+            <Spinner label="Signing in" />
+          ))}
+        {available && (!github || !busy) && (
+          <button type="button" className="btn sm" disabled={busy} aria-busy={busy} onClick={start}>
+            {busy && <Spinner />}
+            {github ? "Retry sign-in" : "Allow"}
+          </button>
+        )}
+        <button type="button" className="btn sm" disabled={busy && !github} onClick={done}>
+          {busy ? "Cancel" : "Back"}
+        </button>
+      </div>
+      <ErrorLine error={error} onClear={() => fail(null)} />
     </>
-  );
-}
-
-/** The ids picked, with these parts in or out. */
-function toggled(s: Set<string>, parts: PluginPart[], on: boolean): Set<string> {
-  const next = new Set(s);
-  for (const x of parts) {
-    if (on) next.add(x.id);
-    else next.delete(x.id);
-  }
-  return next;
-}
-
-/** Turns on the parts you picked (a moving one: your pick is the yes), one by one; the last answer. */
-async function turnOnPicked(client: IonClient, k: InstalledPlugin, picked: Set<string>) {
-  let last = k;
-  for (const x of k.parts.filter((y) => picked.has(y.id)))
-    last = await client.call("plugins.setPart", { name: k.name, part: x.id, on: true, confirm: true });
-  return last;
-}
-
-/** The commit it's pinned to, how many parts you picked, Cancel and Install. */
-function InstallBar(p: { commit: string; on: number; all: number; cancel: () => void; install: () => void }) {
-  return (
-    <div className="srow inst">
-      <span className="g">
-        <span className="mono" title="Pinned commit">
-          {p.commit.slice(0, 7)}
-        </span>
-        {" · "}
-        <span>
-          {p.on} of {p.all} on
-        </span>
-      </span>
-      <button className="btn" type="button" onClick={p.cancel}>
-        Cancel
-      </button>
-      <button className="btn pri" type="button" onClick={p.install}>
-        Install
-      </button>
-    </div>
   );
 }

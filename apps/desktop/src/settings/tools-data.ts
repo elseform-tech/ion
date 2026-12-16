@@ -18,7 +18,7 @@ export type ToolsData = {
 export function useTools(client: IonClient): ToolsData {
   const [info, set] = useState<ToolsInfo | null>(null);
   const read = useCallback(() => {
-    void client.call("tools.list", {}).then(set, () => {});
+    void client.call("tools.list", { browse: true }).then(set, () => {});
   }, [client]);
   useEffect(() => {
     let gone = false;

@@ -88,7 +88,7 @@ it("surfaces missing dependencies and unreachable sign-in without executing a pa
     category: "Other",
     server: { command: "ion-fixture-missing-binary", args: [] },
   });
-  await plugins.add("builtin:github");
+  await plugins.draft({ name: "remote", category: "Other", server: { url: "https://example.test/mcp" } });
   ctx.oauth.status = async () => "can't reach";
   const list = await withNeeds(ctx, await plugins.list());
   expect(list[0]?.parts[0]?.setup).toBe(

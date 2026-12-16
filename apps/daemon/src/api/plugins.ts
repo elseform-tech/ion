@@ -1,3 +1,4 @@
+import { githubReady, githubSignIn, cancelGithub } from "./github.js";
 import { loadUserConfig } from "@ion/config";
 import { agentsHomeOf, ownSwitches } from "../tools/own-run.js";
 import { readPlugins } from "../tools/plugins.js";
@@ -37,6 +38,10 @@ export const pluginHandlers: Pick<Handlers, `plugins.${string}` & keyof Handlers
       ...(path ? { path } : {}),
       local: a.local === true,
     });
+    if (k.source === "builtin:github") {
+      if (await githubReady(ctx)) return ctx.plugins.setPart("github", "mcp:github", true);
+      return k;
+    }
     return oneWithNeeds(ctx, k);
   },
   "plugins.catalog": (a, ctx) => {
@@ -52,7 +57,16 @@ export const pluginHandlers: Pick<Handlers, `plugins.${string}` & keyof Handlers
     });
     return oneWithNeeds(ctx, k);
   },
+  "plugins.guide": (a, ctx) => ctx.plugins.guide(named(a.name, "plugin")),
+  "plugins.github": (a, ctx) => githubSignIn(ctx, a),
+  "plugins.setEnabled": async (a, ctx) => {
+    if (typeof a.enabled !== "boolean") throw new UserError("Pick on or off");
+    if (a.name === "github" && !a.enabled) cancelGithub(ctx.tools.secrets);
+    ctx.plugins.setEnabled(named(a.name, "plugin"), a.enabled);
+    return { ok: true as const };
+  },
   "plugins.remove": async (a, ctx) => {
+    if (a.name === "github") cancelGithub(ctx.tools.secrets);
     await ctx.plugins.remove(named(a.name, "plugin"));
     return { ok: true as const };
   },

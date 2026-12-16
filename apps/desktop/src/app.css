@@ -767,7 +767,9 @@ body.resizing {
   min-width: 0;
 }
 .tabs2 select {
-  background: var(--hover);
+  background: transparent;
+  width: auto;
+  max-width: 128px;
   color: inherit;
   border: 0;
   border-radius: 6px;
@@ -778,4 +780,116 @@ body.resizing {
 .trow button:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
+}
+.app-category {
+  margin: 24px 0;
+}
+.app-category h4 {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  margin: 0 0 6px;
+}
+.app-line,
+.app-open,
+.app-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.app-line {
+  min-height: 48px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.app-line strong,
+.app-open {
+  color: var(--ink);
+}
+.app-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  min-height: 46px;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.app-line {
+  user-select: none;
+}
+.app-line > .sp {
+  flex: 1;
+}
+.app-parts {
+  padding-inline-start: 30px;
+}
+.app-parts .app-line {
+  min-height: 36px;
+}
+.app-parts .app-line > svg {
+  width: 15px;
+  height: 15px;
+}
+.app-line .device-code {
+  user-select: all;
+  -webkit-user-select: all;
+}
+.app-guide {
+  min-width: 0;
+  max-width: 68ch;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.app-guide .md {
+  padding: 8px 0 16px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.app-guide .md pre {
+  overflow: auto;
+}
+.app-read {
+  font: inherit;
+  color: var(--ink);
+  padding: 3px 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--muted);
+}
+.app-logo,
+.app-logo img,
+.app-logo svg {
+  width: 23px;
+  height: 23px;
+  flex-shrink: 0;
+}
+.app-line button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.mention-logo {
+  position: relative;
+}
+.mention-logo > span {
+  opacity: 0;
+}
+.mention-logo > :is(img, svg) {
+  position: absolute;
+  inset: 50% auto auto 0;
+  transform: translateY(-50%);
+  max-width: 90%;
+}
+.mention-logo img,
+.mention-logo svg,
+.smenu img {
+  width: 1em;
+  height: 1em;
 }

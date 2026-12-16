@@ -32,7 +32,11 @@ let home: string;
 let srv: Awaited<ReturnType<typeof startServer>>;
 let client: IonClient;
 
-async function start(secrets: Secrets, servers: unknown = {}) {
+async function start(
+  secrets: Secrets,
+  servers: unknown = {},
+  net: import("../secrets/oauth-net.js").Net = noNetwork,
+) {
   home = mkdtempSync(join(tmpdir(), "ion-home-"));
   writeFileSync(join(home, "mcp.json"), JSON.stringify({ mcpServers: servers }), { mode: 0o600 });
   srv = await startServer({
@@ -41,7 +45,7 @@ async function start(secrets: Secrets, servers: unknown = {}) {
     port: 0,
     secrets,
     // No network in tests: a remote server turned on is asked whether it needs a sign-in.
-    net: noNetwork,
+    net,
   });
   client = await connect({ port: srv.port, token: srv.token });
 }
@@ -113,6 +117,8 @@ describe("tools", () => {
     expect((await client.call("tools.list", {})).mcp[0]).toMatchObject({ on: false, new: true });
     const on = await client.call("tools.setOn", { kind: "mcp", id: "a", on: true });
     expect(on.mcp[0]?.on).toBe(true);
+    // Dec 16 QA: the lightweight browser always displayed retained servers as off.
+    expect((await client.call("tools.list", { browse: true })).mcp[0]?.on).toBe(true);
     expect(on.mcp[0]?.new).toBeUndefined();
     expect(loadUserConfig(join(home, "config.toml")).config.tools.mcpOn).toEqual([
       expect.stringMatching(/^a@[0-9a-f]{32}$/),
@@ -371,4 +377,164 @@ describe("tools", () => {
       secrets,
     });
   });
+});
+
+// Dec 16 native tour: opening Settings waited on macOS security before drawing the list.
+it("browses apps without touching credentials or waiting for consent checks", async () => {
+  const keys = memorySecrets();
+  await start(keys, SERVERS);
+  await client.call("plugins.add", { source: "builtin:playwright" });
+  const get = vi.spyOn(keys, "get").mockRejectedValue(new KeychainError(NO_KEYCHAIN));
+  const result = await client.call("tools.list", { browse: true });
+  expect(get).not.toHaveBeenCalled();
+  expect(result.previewApps?.[0]?.name).toBe("playwright");
+  expect(result.mcp[0]?.id).toBe("github");
+  expect(JSON.stringify(result)).not.toContain("lit3ral");
+  expect((await client.call("tools.list", {})).keychainProblem).toBeTruthy();
+});
+
+const initialized = {
+  jsonrpc: "2.0",
+  id: 1,
+  result: { protocolVersion: "2025-03-26", capabilities: {}, serverInfo: { name: "github", version: "1" } },
+};
+// Dec 16, GitHub setup must reject unusable tokens before saving.
+it("checks GitHub bearer tokens and permits a retry", async () => {
+  const secrets = memorySecrets();
+  let status = 401;
+  let body = "<html>login required</html>";
+  let header = "";
+  await start(
+    secrets,
+    {},
+    {
+      dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
+      send: async (url, init) => {
+        expect(url.href).toBe("https://api.githubcopilot.com/mcp/");
+        header = init.headers.Authorization ?? "";
+        return { status, header: () => "text/event-stream", text: body };
+      },
+    },
+  );
+  await client.call("plugins.add", { source: "builtin:github" });
+  const a = { id: "plugin:github:github", name: "GITHUB_TOKEN" };
+  const account = keyAccount(a.id, a.name);
+  await expect(client.call("tools.setKey", { ...a, key: "invalid" })).rejects.toThrow(/GitHub/);
+  expect(await secrets.get(account)).toBeFalsy();
+  status = 200;
+  // Dec 16 QA: a login page was accepted as an MCP session.
+  await expect(client.call("tools.setKey", { ...a, key: "rejected" })).rejects.toThrow(/GitHub/);
+  body = "data: " + JSON.stringify(initialized) + "\n\n";
+  await client.call("tools.setKey", { ...a, key: "synthetic" });
+  expect(header).toBe("Bearer synthetic");
+  expect(await secrets.get(account)).toBe("synthetic");
+  // Dec 16: a verified, still valid credential should skip the sign-in wizard.
+  await client.call("plugins.remove", { name: "github" });
+  const reused = await client.call("plugins.add", { source: "builtin:github" });
+  expect(reused.parts[0]?.on).toBe(true);
+  // QA: expiry must be visible after install even when a consent record remains.
+  const expiry = Date.now() + 10000;
+  await secrets.set(account, JSON.stringify({ token: "synthetic", expires: expiry }));
+  expect(await client.call("plugins.github", { action: "begin" })).toEqual({ state: "connected" });
+  const clock = vi.spyOn(Date, "now").mockReturnValue(expiry + 1);
+  try {
+    expect((await client.call("tools.list", { browse: true })).previewApps?.[0]?.setup).toBe(true);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+// Dec 16: app mentions are scoped references, never a grant.
+it("removes a paused package from both pickers and retains its setup on resume", async () => {
+  await start(memorySecrets());
+  await client.call("plugins.add", { source: "builtin:playwright" });
+  const names = async (ionId?: string) =>
+    (await client.call("tools.picks", ionId ? { ionId } : {})).servers.map((s) => s.name);
+  expect(await names()).toContain("App Builder");
+  expect(await names()).toContain("app:playwright");
+  expect(await names("chief")).toContain("app:playwright");
+  await client.call("plugins.setEnabled", { name: "playwright", enabled: false });
+  expect(await names()).not.toContain("app:playwright");
+  expect(await names("chief")).not.toContain("app:playwright");
+  await client.call("plugins.setEnabled", { name: "playwright", enabled: true });
+  expect(await names()).toContain("app:playwright");
+  await client.call("plugins.remove", { name: "playwright" });
+  expect(await names()).not.toContain("app:playwright");
+});
+
+// Dec 16: GitHub requires an Ion registration. Poll only after explicit sign-in.
+it("handles device consent, rate limits, cancellation and scoped OAuth storage", async () => {
+  const keys = memorySecrets();
+  let calls = 0;
+  let token: Record<string, string> = { error: "slow_down" };
+  const now = vi.spyOn(Date, "now");
+  const at = Date.now();
+  try {
+    vi.stubEnv("ION_GITHUB_CLIENT_ID", "");
+    await start(
+      keys,
+      {},
+      {
+        dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
+        send: async (url) => {
+          calls++;
+          const response = url.hostname === "github.com" ? token : initialized;
+          const body = url.pathname.endsWith("/code")
+            ? {
+                device_code: "private-device",
+                user_code: "ABCD-1234",
+                verification_uri: "https://github.com/login/device",
+                expires_in: 900,
+                interval: 5,
+              }
+            : response;
+          return { status: 200, header: () => null, text: JSON.stringify(body) };
+        },
+      },
+    );
+    await client.call("plugins.add", { source: "builtin:github" });
+    const request = (action: "begin" | "poll" | "cancel", id = "") =>
+      client.call("plugins.github", { action, id });
+    expect((await request("begin")).state).toBe("unavailable");
+    expect(calls).toBe(0);
+    vi.stubEnv("ION_GITHUB_CLIENT_ID", "test-registration");
+    // Dec 16: macOS rejected writes even with an unlocked login Keychain. Stop before consent.
+    const store = vi.spyOn(keys, "set").mockRejectedValueOnce(new KeychainError("denied"));
+    await expect(request("begin")).rejects.toThrow(/keychain/i);
+    expect(calls).toBe(0);
+    store.mockRestore();
+    const flow = await request("begin");
+    expect(JSON.stringify(flow)).not.toContain("private-device");
+    expect(flow.code).toBe("ABCD-1234");
+    await request("cancel", flow.id);
+    await expect(request("poll", flow.id)).rejects.toThrow(/expired/i);
+    const next = await request("begin");
+    await request("poll", next.id);
+    expect(calls).toBe(2);
+    now.mockReturnValue(at + 15000);
+    expect((await request("poll", next.id)).wait).toBe(10);
+    token = { access_token: "private-access", token_type: "bearer" };
+    now.mockReturnValue(at + 30000);
+    expect(await request("poll", next.id)).toEqual({ state: "connected" });
+    expect(await keys.get(keyAccount("plugin:github:github", "GITHUB_TOKEN"))).toBe("private-access");
+    expect(allText(home)).not.toContain("private-access");
+  } finally {
+    now.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
+
+// Dec 16: the official local Playwright server never needs a credential, including after a pause.
+it("never asks for a Playwright key or OAuth", async () => {
+  await start(memorySecrets());
+  const k = await client.call("plugins.add", { source: "builtin:playwright" });
+  expect(k.parts[0]?.needs).toBeUndefined();
+  const on = await client.call("plugins.setPart", {
+    name: "playwright",
+    part: "mcp:playwright",
+    confirm: true,
+    on: true,
+  });
+  expect(on.parts[0]?.needs).toBeUndefined();
+  expect(on.parts[0]?.missing).toBeUndefined();
 });

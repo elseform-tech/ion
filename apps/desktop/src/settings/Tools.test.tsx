@@ -462,15 +462,16 @@ it("offers packages and opens chat for new apps", async () => {
   const openIon = vi.fn();
   render(<Settings client={c.client} onOpenIon={openIon} />);
   await openPage("Connected Apps");
-  const add = await screen.findByRole("button", { name: "Add GitHub" });
+  fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
+  const add = await screen.findByRole("button", { name: "Install GitHub" });
   expect(screen.queryByRole("button", { name: "Add URL" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Category"), { target: { value: "Browser" } });
-  expect(screen.queryByRole("button", { name: "Add GitHub" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Install GitHub" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Category"), { target: { value: "All" } });
   fireEvent.change(screen.getByLabelText("Search apps"), { target: { value: "Git" } });
-  expect(screen.queryByRole("button", { name: "Add Playwright" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Install Playwright" })).toBeNull();
   expect(add).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Add GitHub" }));
+  fireEvent.click(screen.getByRole("button", { name: "Install GitHub" }));
   expect(c.call).toHaveBeenCalledWith("plugins.add", { source: "builtin:github" });
   fireEvent.click(screen.getByRole("button", { name: "Add app" }));
   expect(openIon).toHaveBeenCalledWith("chief");
@@ -480,8 +481,185 @@ it("offers packages and opens chat for new apps", async () => {
 it("uses local marks for presets and leaves namesakes unbranded", async () => {
   const c = toolsClient(() => info());
   await open(c);
+  expect((await findRow("files")).querySelector("img[src^='/marks/']")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Discover" }));
   for (const id of ["github", "playwright"]) {
     expect(document.querySelector(`img[src="/marks/${id}.svg"]`)).toBeTruthy();
   }
-  expect(row("files").querySelector("img[src^='/marks/']")).toBeNull();
+});
+
+// Dec 16: the native tour stalled before either the presets or installed apps appeared.
+it("separates discovery and installed apps without checking credentials on focus", async () => {
+  const c = toolsClient(() => ({
+    ...info(),
+    previewApps: [{ name: "sample", source: "chat:Other", setup: true }],
+  }));
+  await open(c);
+  fireEvent.click(screen.getByRole("button", { name: "Discover" }));
+  expect(await screen.findByText("Playwright")).toBeTruthy();
+  expect(screen.getByText("sample")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Installed" }));
+  expect(await screen.findByText("sample")).toBeTruthy();
+  expect(screen.queryByText("Playwright")).toBeNull();
+  fireEvent.focus(window);
+  expect(c.call).not.toHaveBeenCalledWith("tools.list", {});
+  expect(c.call).not.toHaveBeenCalledWith("plugins.list", {});
+});
+
+// Dec 16, user report: install opened another wizard and let a second click queue work.
+it("shows progress once, then lets a failed install retry", async () => {
+  const install = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockResolvedValue({ name: "github", source: "builtin:github", parts: [] });
+  const c = toolsClient(
+    () => ({ ...info(), previewApps: [] }),
+    (cmd) => (cmd === "plugins.add" ? install() : undefined),
+  );
+  await open(c);
+  fireEvent.click(await screen.findByText("Discover"));
+  const b = await screen.findByRole("button", { name: "Install GitHub" });
+  fireEvent.click(b);
+  fireEvent.click(b);
+  expect(b.getAttribute("aria-busy")).toBe("true");
+  expect(await screen.findByText("Something went wrong")).toBeTruthy();
+  expect(install).toHaveBeenCalledTimes(1);
+  fireEvent.click(b);
+  expect(await screen.findByText(/GitHub sign-in is unavailable/)).toBeTruthy();
+  expect(screen.queryByLabelText("GitHub personal access token")).toBeNull();
+  expect(install).toHaveBeenCalledTimes(2);
+});
+
+// Dec 16: installed apps disappeared from Discover and lacked a direct uninstall control.
+it("keeps Discover free of parts and shows the bundle in Installed", async () => {
+  const c = toolsClient(() => ({
+    ...info(),
+    mcp: [],
+    previewApps: [
+      { name: "github", source: "builtin:github", setup: true, parts: [{ kind: "mcp", id: "mcp:github" }] },
+    ],
+  }));
+  await open(c);
+  fireEvent.click(await screen.findByText("Discover"));
+  expect(screen.queryByRole("button", { name: /View GitHub|GitHub components/ })).toBeNull();
+  expect(screen.queryByText("MCP server")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Installed" }));
+  expect(screen.queryByRole("switch", { name: "Enable GitHub" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Uninstall GitHub" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "GitHub components" }));
+  expect(screen.queryByText("MCP server")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Uninstall GitHub" }));
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+  expect(c.call).not.toHaveBeenCalledWith("plugins.remove", expect.anything());
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "GitHub components" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discover" }));
+  expect(screen.queryByRole("button", { name: "Playwright components" })).toBeNull();
+  expect(screen.queryByText(/@playwright\/mcp/)).toBeNull();
+  expect(c.call).not.toHaveBeenCalledWith("plugins.add", expect.anything());
+});
+
+// Dec 16: a registered client opens GitHub only after an explicit action. Closing cancels polling.
+it("starts and cancels GitHub device sign-in without a key field", async () => {
+  const c = toolsClient(
+    () => ({ ...info(), mcp: [], githubOAuth: true, previewApps: [] }),
+    (cmd) => {
+      if (cmd === "plugins.add")
+        return Promise.resolve({ name: "github", source: "builtin:github", parts: [] });
+      if (cmd === "plugins.github")
+        return Promise.resolve({ state: "pending", id: "flow", code: "ABCD-1234", wait: 5 });
+      return undefined;
+    },
+  );
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "Install GitHub" }));
+  expect(await screen.findByText("ABCD-1234")).toBeTruthy();
+  expect(openLink).toHaveBeenCalledWith("https://github.com/login/device");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(c.call).toHaveBeenCalledWith("plugins.github", { action: "cancel", id: "flow" });
+});
+
+// Dec 16, user report: local Playwright exposed unrelated credential controls.
+it("keeps local Playwright setup free of account controls", async () => {
+  const c = toolsClient(() => ({
+    ...info(),
+    mcp: [],
+    previewApps: [{ name: "playwright", source: "builtin:playwright", setup: false }],
+  }));
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "Installed" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Playwright components" }));
+  expect(screen.queryByText(/Manage access|Add key|Sign in/)).toBeNull();
+});
+
+// Dec 16: the Installed screen listed skill IDs without any readable instructions.
+it("reads the actual skill without remote images or active links", async () => {
+  const c = toolsClient(
+    () => ({
+      ...info(),
+      mcp: [],
+      previewApps: [
+        { name: "shop", source: "chat:Other", setup: false, parts: [{ kind: "skill", id: "skill:shop" }] },
+      ],
+    }),
+    (cmd) => {
+      if (cmd === "plugins.list")
+        return Promise.resolve([
+          {
+            name: "shop",
+            parts: [{ kind: "skill", id: "skill:shop", runsIn: "ion", on: false, uses: [], hash: "abc" }],
+          },
+        ]);
+      return cmd === "plugins.guide"
+        ? Promise.resolve([
+            {
+              name: "shop",
+              id: "skill:shop",
+              body: "## Ship safely\n\n[Read](https://example.com) ![image](https://example.com/x)",
+            },
+          ])
+        : undefined;
+    },
+  );
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "Installed" }));
+  fireEvent.click(await screen.findByRole("button", { name: "shop components" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Read Skill · shop" }));
+  expect(await screen.findByRole("heading", { name: "Ship safely" })).toBeTruthy();
+  expect(document.querySelector(".md img,.md a")).toBeNull();
+});
+
+// QA, Dec 16: a blocked custom app had no action, and a paused one hid all parts.
+it("keeps component identities when paused and exposes access when blocked", async () => {
+  const parts = [
+    { kind: "mcp", id: "mcp:shop" },
+    { kind: "skill", id: "skill:shop" },
+  ];
+  const c = toolsClient(() => ({
+    ...info(),
+    mcp: [],
+    previewApps: [
+      { name: "shop", source: "chat:Other", setup: true, parts },
+      { name: "parked", source: "chat:Other", setup: true, disabled: true, parts },
+    ],
+  }));
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "Installed" }));
+  expect(screen.getByRole("button", { name: "Review shop access" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "parked components" }));
+  expect(screen.getByRole("switch", { name: "Skill · shop" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("switch", { name: "MCP · shop" }).hasAttribute("disabled")).toBe(true);
+});
+
+// UI review, Dec 16: a custom package named github hid the real preset.
+it("distinguishes a custom namesake from the official GitHub app", async () => {
+  const c = toolsClient(() => ({
+    ...info(),
+    mcp: [],
+    previewApps: [{ name: "github", source: "chat:Other", setup: false }],
+  }));
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
+  expect(screen.getByText("GitHub")).toBeTruthy();
+  expect(screen.getByText("Name in use")).toBeTruthy();
 });

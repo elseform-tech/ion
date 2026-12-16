@@ -1,0 +1,102 @@
+Playwright .39, production launch policy and real local server
+{ tools: 25, hasTabs: true, error: false }
+{
+  ok: true,
+  error: false,
+  abort: false,
+  crash: false,
+  blank: true,
+  length: 41
+}
+{ reads: 1, stops: 0, denied: 2 }
+
+Independent QA, synthetic credentials
+paused? true
+App changed during approval. Review it again.
+still paused? true skills forwarded after pause? 0
+200 HTML auto-activated? false
+{
+  restart: false,
+  retainedFull: true,
+  retainedBrowse: true,
+  expiredActualNeeds: 'key',
+  expiredBrowseSetup: true
+}
+{
+  restart: true,
+  retainedFull: true,
+  retainedBrowse: true,
+  expiredActualNeeds: 'key',
+  expiredBrowseSetup: true
+}
+200 valid auto-activated? true
+{
+  restart: false,
+  retainedFull: true,
+  retainedBrowse: true,
+  expiredActualNeeds: 'key',
+  expiredBrowseSetup: false
+}
+{
+  restart: true,
+  retainedFull: true,
+  retainedBrowse: true,
+  expiredActualNeeds: 'key',
+  expiredBrowseSetup: false
+}
+auth connected
+{
+  restart: 0,
+  expired: false,
+  needs: undefined,
+  setup: false,
+  renew: 'connected',
+  requests: 1
+}
+{
+  restart: 1,
+  expired: false,
+  needs: undefined,
+  setup: false,
+  renew: 'connected',
+  requests: 1
+}
+{
+  restart: 2,
+  expired: true,
+  needs: 'key',
+  setup: true,
+  renew: 'pending',
+  requests: 2
+}
+Playwright staged [ { id: 'mcp:playwright', on: false, needs: false, setup: false } ]
+browse [ { setup: false, mcpOff: false } ]
+{ restart: false, on: true, needs: false, setup: false, keys: 0 }
+browse [ { setup: false, mcpOff: true } ]
+{ restart: true, on: false, needs: false, setup: false, keys: 0 }
+
+Worker checks
+appskill-CODEX
+│ 0       │ 'codex' │ 'two private stamps, no edits' │ true │ 'default' │
+      Tests  1 passed | 9 skipped (10)
+appskill-GROK
+│ 0       │ 'grok-build' │ 'two private stamps, no edits' │ true │ 'default' │
+      Tests  1 passed | 9 skipped (10)
+appskill-OPEN
+│ 0       │ 'opencode' │ 'two private stamps, no edits' │ true │ 'opencode-go/deepseek-v4.1-flash' │
+      Tests  1 passed | 9 skipped (10)
+builder24-CODEX
+│ 0       │ 'codex' │ 'app staged, held, no edits' │ true │ 'default' │
+      Tests  1 passed | 9 skipped (10)
+builder24-GROK
+│ 0       │ 'grok-build' │ 'app staged, held, no edits' │ true │ 'default' │
+      Tests  1 passed | 9 skipped (10)
+builder24-OPEN
+│ 0       │ 'opencode' │ 'app staged, held, no edits' │ true │ 'opencode-go/deepseek-v4.1-flash' │
+      Tests  1 passed | 9 skipped (10)
+
+Build .42
+pnpm check passed. Desktop 493 passed, daemon 2418 passed and 29 skipped.
+pnpm build passed, 13 of 13 tasks. Local signature and daemon module comparisons passed.
+Native daemon preflight refused with screen locked. Synthetic regression before fix returned pending, after fix refused with zero network calls.
+Unlocked screen and login Keychain, native daemon refused and security returned -25293. Synthetic item confirmed absent (44).

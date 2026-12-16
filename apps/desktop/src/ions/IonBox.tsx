@@ -1,9 +1,24 @@
 import type { IonClient } from "@ion/client/browser";
 import { ArrowUp, Square } from "@ion/design-system";
 import type { IonInfo } from "@ion/schema";
-import { useState } from "react";
-import { PickedBox, usePicker } from "../chats/Picks.js";
+import { useEffect, useState } from "react";
+import { CREATE_APP, PickedBox, usePicker } from "../chats/Picks.js";
 import { onEnter, QueueLines, submit, useDoubleEsc, useEditInto, useQueue } from "../chats/Queue.js";
+
+// Only in memory and scoped to this daemon connection and ion. A draft can contain private text.
+const drafts = new WeakMap<IonClient, Map<string, string>>();
+function draftsFor(client: IonClient) {
+  let map = drafts.get(client);
+  if (!map) {
+    map = new Map();
+    drafts.set(client, map);
+  }
+  return map;
+}
+export function prepareApp(client: IonClient, id: string) {
+  const map = draftsFor(client);
+  if (!map.has(id)) map.set(id, CREATE_APP);
+}
 
 /** Send, or Stop while the ion thinks (as a chat's box has). */
 function SendOrStop(p: { thinking: boolean; canSend: boolean; onSend: () => void; onStop: () => void }) {
@@ -33,7 +48,12 @@ function useIonComposer({
   ion: IonInfo;
   routineProject?: string | null;
 }) {
-  const [text, setText] = useState("");
+  const drafts = draftsFor(client);
+  const [text, setText] = useState(() => drafts.get(ion.ionId) ?? "");
+  useEffect(() => {
+    if (text) drafts.set(ion.ionId, text);
+    else drafts.delete(ion.ionId);
+  }, [drafts, ion.ionId, text]);
   const q = useQueue(client, { ionId: ion.ionId });
   const { ref, onEdit } = useEditInto(setText);
   const stop = (ionId: string) => void client.call("ion.stop", { ionId }).catch(() => {});

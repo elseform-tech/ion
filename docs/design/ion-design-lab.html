@@ -268,7 +268,15 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .snav b{padding:0 10px 10px;font-weight:600}
 .snav div{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:8px;color:var(--muted);cursor:default}
 .snav div.on{background:var(--sel);color:var(--ink)}
-.sbody{overflow:auto;padding:28px 40px;display:grid;align-content:start;gap:26px;max-width:760px}
+.sbody{overflow:auto;padding:28px clamp(18px,3vw,40px);display:grid;align-content:start;gap:26px;grid-template-columns:minmax(0,760px);justify-content:center;min-width:0}
+.sbody .spage{grid-template-columns:minmax(0,1fr);min-width:0}
+.sbody .spage>*{min-width:0;overflow-wrap:anywhere}
+.snav{min-height:0;overflow:auto}
+.sbody .tabs2{flex-wrap:wrap}
+@media(max-width:980px){.settings{grid-template-columns:182px minmax(0,1fr)}}
+.app-tabs{display:flex;gap:20px;user-select:none}
+.app-tabs button{font:inherit;color:var(--muted);background:none;padding:6px 0;border:0;border-bottom:2px solid transparent;cursor:pointer}
+.app-tabs button.on{color:var(--ink);border-color:currentColor}
 .sbody h4{margin:0 0 8px;font-size:12.5px;font-weight:500;color:var(--faint)}
 .s-version{margin:0;font-size:12.5px;color:var(--muted);user-select:text}
 .group{border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -297,7 +305,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .irow+.irow{border-top:1px solid var(--line)}
 .irow:hover{background:var(--hover)}
 .irow canvas{width:32px;height:32px}
-.irow .s{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.irow .s{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .irow .h{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .irow .h canvas{width:16px;height:16px}
 .irow>.lucide{color:var(--faint)}
@@ -355,6 +363,7 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .pin .lucide{color:var(--faint);width:18px;height:18px}
 .pin input{flex:1;border:0;background:transparent;font:inherit;font-size:15px;color:var(--ink);outline:none;min-width:0}
 .pin input::placeholder{color:var(--faint)}
+.settings kbd{color:var(--muted)}
 kbd{font-family:var(--body);font-size:11px;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:0 5px;min-width:18px;text-align:center;display:inline-block;line-height:17px}
 .pres{max-height:400px;overflow:auto;padding:6px}
 .pg{font-size:12px;color:var(--faint);font-weight:500;padding:8px 10px 4px}
@@ -1546,6 +1555,137 @@ details a{color:var(--accent)}
 .scene-pane{overflow:auto;padding:12px}
 .scene-pane[hidden]{display:none}
 .scene-pane .worker-list{padding:0}
+.tabs2 .fin {
+  flex: 1;
+  min-width: 0;
+}
+.tabs2 select {
+  background: transparent;
+  width: auto;
+  max-width: 128px;
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px;
+  font: inherit;
+}
+.tabs2 button:focus-visible,
+.trow button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.app-category {
+  margin: 24px 0;
+}
+.app-category h4 {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  margin: 0 0 6px;
+}
+.app-line,
+.app-open,
+.app-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.app-line {
+  min-height: 48px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.app-line strong,
+.app-open {
+  color: var(--ink);
+}
+.app-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  min-height: 46px;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.app-line {
+  user-select: none;
+}
+.app-line > .sp {
+  flex: 1;
+}
+.app-parts {
+  padding-inline-start: 30px;
+}
+.app-parts .app-line {
+  min-height: 36px;
+}
+.app-parts .app-line > svg {
+  width: 15px;
+  height: 15px;
+}
+.app-line .device-code {
+  user-select: all;
+  -webkit-user-select: all;
+}
+.app-guide {
+  min-width: 0;
+  max-width: 68ch;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.app-guide .md {
+  padding: 8px 0 16px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.app-guide .md pre {
+  overflow: auto;
+}
+.app-read {
+  font: inherit;
+  color: var(--ink);
+  padding: 3px 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--muted);
+}
+.app-logo,
+.app-logo img,
+.app-logo svg {
+  width: 23px;
+  height: 23px;
+  flex-shrink: 0;
+}
+.app-line button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.mention-logo {
+  position: relative;
+}
+.mention-logo > span {
+  opacity: 0;
+}
+.mention-logo > :is(img, svg) {
+  position: absolute;
+  inset: 50% auto auto 0;
+  transform: translateY(-50%);
+  max-width: 90%;
+}
+.mention-logo img,
+.mention-logo svg,
+.smenu img {
+  width: 1em;
+  height: 1em;
+}
 </style>
 
 <div class="wrap">
@@ -3903,17 +4043,46 @@ const TBODY={
 function renderTools(){
   const el=document.getElementById('sTools'); if(!el)return;
   const presets=[['GitHub','github','Development'],['Playwright','playwright','Browser']];
-  const rows=presets.map(([label,id,group])=>`<div class="trow" data-group="${group}"><span class="ti"><img width="24" height="24" style="border-radius:50%;background:white" alt="" src="../../apps/desktop/public/marks/${id}.svg"></span><div class="tname">${label}</div><button class="ib" type="button" title="Add ${label}" aria-label="Add ${label}"><i data-lucide="plus"></i></button></div>`).join('');
-  el.innerHTML=`<div class="${ionTools?'':'ionoff'}"><div class="tabs2"><input class="fin" style="flex:1;min-width:0" type="search" aria-label="Search apps" placeholder="Search apps"><select aria-label="Category"><option>All</option><option>Installed</option><option>Development</option><option>Browser</option><option>Productivity</option><option>Other</option></select><button class="ib" type="button" title="Add app" aria-label="Add app"><i data-lucide="plus"></i></button><button type="button" class="sw${ionTools?' on':''}" data-iontools aria-label="Use connected apps" aria-pressed="${ionTools}"></button></div>${rows}${plugInstalled()}${TBODY.mcp()}</div>`;
-  const filter=()=>{
-    const q=el.querySelector('input').value.toLowerCase(), c=el.querySelector('select').value;
-    for(const row of el.querySelectorAll('.trow')){
-      const name=row.querySelector('.tname')?.textContent.toLowerCase()||'';
-      const duplicate=!row.dataset.group&&presets.some(([,id])=>name===id);
-      row.style.display=!duplicate&&name.includes(q)&&(c==='All'||c===(row.dataset.group||'Other')||(c==='Installed'&&!row.dataset.group))?'':'none';
+  el.innerHTML=`<div class="${ionTools?'':'ionoff'}"><div class="tabs2"><div class="app-tabs"><button class="on">Discover</button><button>Installed</button></div><span class="sp"></span><button class="ib" title="Open config file"><i data-lucide="file-cog"></i></button><button type="button" class="sw${ionTools?' on':''}" data-iontools aria-label="Use connected apps" aria-pressed="${ionTools}"></button></div><div class="tabs2"><input class="fin" style="flex:1;min-width:0" type="search" aria-label="Search apps" placeholder="Search apps"><select aria-label="Category"><option>All</option><option>Development</option><option>Browser</option><option>Productivity</option><option>Other</option></select><button class="ib" type="button" title="Add app" aria-label="Add app"><i data-lucide="plus"></i></button></div><div data-list></div></div>`;
+  const tabs=el.querySelectorAll('.app-tabs button'), list=el.querySelector('[data-list]');
+  const installed=new Set(), disabled=new Set();
+  const logo=(id)=>`<img width="23" height="23" style="${id==='github'?'border-radius:50%;background:white;padding:2px':''}" alt="" src="../../apps/desktop/public/marks/${id}.svg">`;
+  let current=0;
+  function show(index){
+    current=index;
+    tabs.forEach((b,i)=>b.classList.toggle('on',i===index));
+    list.replaceChildren();
+    for(const [label,id,group] of [...presets].reverse()){
+      const has=installed.has(id), category=el.querySelector('select').value;
+      if(index&&!has||!label.toLowerCase().includes(el.querySelector('input').value.toLowerCase())||category!=='All'&&category!==group)continue;
+      const section=document.createElement('section');
+      section.className='app-category';
+      const button=(what,icon)=>`<button class="ib" aria-label="${what}" title="${what}"><i data-lucide="${icon}"></i></button>`;
+      const sign=id==='github';
+      const action=button(sign?'Sign in with GitHub':'Allow Playwright',sign?'log-in':'shield-check');
+      const controls=action+button(label+' components','chevron-right');
+      section.innerHTML=`<h4>${group}</h4><div class="app-line"><span class="app-open">${logo(id)} ${label}</span>${index?controls:has?'Installed':'<button class="btn sm">Install</button>'}</div>`;
+      if(index){
+        const [access,expand]=section.querySelectorAll('button');
+        const parts=document.createElement('div');
+        parts.className='app-parts';
+        parts.hidden=true;
+        parts.innerHTML=`<div class="app-line"><span>MCP · ${label}</span><span class="sp"></span><button class="sw" role="switch" aria-label="${label} MCP" aria-checked="false"></button></div><div class="app-line"><span class="sp"></span>${button('Uninstall '+label,'trash-2')}</div>`;
+        section.append(parts);
+        expand.setAttribute('aria-expanded','false');
+        expand.onclick=()=>{parts.hidden=!parts.hidden;expand.setAttribute('aria-expanded',String(!parts.hidden));expand.innerHTML='<i data-lucide="'+(parts.hidden?'chevron-right':'chevron-down')+'"></i>';icons(expand)};
+        const [toggle,remove]=parts.querySelectorAll('button');
+        access.onclick=toggle.onclick=()=>{toggle.classList.toggle('on');toggle.setAttribute('aria-checked',String(toggle.classList.contains('on')));access.hidden=toggle.classList.contains('on');};
+        remove.onclick=()=>{if(remove.textContent==='Confirm'){installed.delete(id);disabled.delete(id);show(current)}else remove.textContent='Confirm'};
+      }else if(!has)section.querySelector('.btn').onclick=()=>{installed.add(id);show(1)};
+      icons(section);
+      list.append(section);
     }
-  };
-  el.querySelector('input').oninput=filter; el.querySelector('select').onchange=filter; filter();
+    if(!list.children.length)list.textContent=index?'No installed apps found':'No matching apps';
+  }
+  tabs.forEach((b,i)=>b.onclick=()=>show(i));
+  el.querySelector('input').oninput=el.querySelector('select').onchange=()=>show(current);
+  show(0);
   hydrate(el); icons(el);
 }
 document.addEventListener('click',e=>{

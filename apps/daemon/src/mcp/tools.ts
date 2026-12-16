@@ -64,14 +64,18 @@ export function registerTools(server: McpServer, scope: RunScope, d: Deps): void
   historyTools(server, scope, d);
   memoryTools(server, scope, d);
   if (d.plugins)
-    registerApps(server, d.plugins, (name) =>
-      d.store.append({
-        chatId: scope.chatId,
-        runId: scope.runId,
-        origin: "daemon",
-        type: EV.toolAdded,
-        data: { kind: "mcp", name },
-      }),
+    registerApps(
+      server,
+      d.plugins,
+      (name) =>
+        d.store.append({
+          chatId: scope.chatId,
+          runId: scope.runId,
+          origin: "daemon",
+          type: EV.toolAdded,
+          data: { kind: "mcp", name },
+        }),
+      scope.skillAgent,
     );
   if (d.decisions) askTools(server, scope, { db: d.db, decisions: d.decisions });
 }

@@ -212,6 +212,16 @@ export type OwnInfo = {
 };
 
 export type ToolsInfo = {
+  /** Present only for browsing. No credentials or consent records have been checked. */
+  githubOAuth?: boolean;
+  previewApps?: {
+    name: string;
+    source: string;
+    setup: boolean;
+    mcpOff?: boolean;
+    disabled?: boolean;
+    parts?: { id: string; kind: string; event?: string; uses?: string[] }[];
+  }[];
   /** Your mcp.json, where connections are added (the app opens it). */
   mcpFile: string;
   /** Why mcp.json didn't load (the last good list is shown), or that others can read the keys in it. */
@@ -338,7 +348,7 @@ export type ToolCheck = ToolItem & {
 export type PickInfo = {
   name: string;
   description: string;
-  kind: "skill" | "command" | "server" | "resource";
+  kind: "skill" | "command" | "server" | "resource" | "app";
   from: "own" | "ion";
   server?: string;
   /** A resource's URI (a pick of it is the mention "<server> resource <uri>"). */
