@@ -69,7 +69,10 @@ class Connection {
   }
 
   /** Backlog then live events. Reads and appends are synchronous, so nothing can slip in between. */
-  private subscribe(id: string, q: { chatId?: string; afterId?: string; fromNow?: boolean }): void {
+  private subscribe(
+    id: string,
+    q: { chatId?: string; afterId?: string; fromNow?: boolean; recent?: number },
+  ): void {
     let backlog: IonEvent[];
     try {
       backlog = readBacklog(this.ctx.store, q);
@@ -77,8 +80,14 @@ class Connection {
       return this.fail(id, "invalid", (e as Error).message);
     }
     const sub = `s${++this.subN}`;
-    this.send({ id, ok: true, result: { sub } });
-    for (const event of backlog) this.send({ sub, event });
+    if (q.recent) {
+      this.send({
+        id,
+        ok: true,
+        result: { sub, backlog: backlog.slice(-q.recent), older: backlog.length > q.recent },
+      });
+    } else this.send({ id, ok: true, result: { sub } });
+    if (!q.recent) for (const event of backlog) this.send({ sub, event });
     const off = this.ctx.store.onAppend((event) => {
       if (q.chatId === undefined || event.chatId === q.chatId) this.send({ sub, event });
     });

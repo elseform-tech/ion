@@ -23,9 +23,15 @@ test("packaging keeps transitive production dependencies but drops build-only an
     put(dir, "node_modules/database", {});
     put(dir, "node_modules/vitest", {});
     put(dir, "node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64", {});
+    for (const file of ["main.js", "main.js.map", "main.d.ts", "tsconfig.tsbuildinfo", "LICENSE"])
+      writeFileSync(join(dir, "node_modules/database", file), "test");
     const run = spawnSync(process.execPath, ["scripts/prune-desktop-runtime.mjs", dir], { encoding: "utf8" });
     assert.equal(run.status, 0, run.stderr);
     assert.ok(existsSync(join(dir, "node_modules/database/package.json")));
+    for (const file of ["main.js.map", "main.d.ts", "tsconfig.tsbuildinfo"])
+      assert.ok(!existsSync(join(dir, "node_modules/database", file)));
+    for (const file of ["main.js", "LICENSE"])
+      assert.ok(existsSync(join(dir, "node_modules/database", file)));
     assert.ok(!existsSync(join(dir, "node_modules/vitest")));
     assert.ok(!existsSync(join(dir, "node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64")));
   } finally {

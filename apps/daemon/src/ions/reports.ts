@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Confirms } from "./confirms.js";
+
 import type { VerifyRequest } from "../mcp/ion-verification.js";
 import type { TurnOpts } from "./turn.js";
 import { EV, type IonCard, type ProjectInfo } from "@ion/schema";
@@ -174,51 +174,6 @@ export class IonReports {
     this.io.say(projectId, result, card, { turnId });
     this.io.ended(projectId);
     await this.reportToChief(card, result);
-  }
-
-  async answerVerification(
-    ionId: string,
-    heardId: string,
-    matches: string[],
-    confirms: Pick<Confirms, "answer">,
-  ): Promise<void> {
-    const at = { turnId: undefined, answers: heardId };
-    if (matches.length > 1) {
-      this.io.say(ionId, "Choose the question you want to send.", undefined, at);
-      return;
-    }
-    this.io.say(ionId, "I’ll send that question.", undefined, at);
-    try {
-      await confirms.answer(matches[0]!, true);
-    } catch (error) {
-      this.io.say(ionId, error instanceof UserError ? error.message : "Couldn’t send the question.");
-    }
-  }
-
-  async verifyFromProject(
-    { projectId, upstreamId, question }: VerifyRequest,
-    authorized: boolean,
-    confirms: Pick<Confirms, "ask">,
-  ): Promise<string | null> {
-    const request = { projectId, upstreamId, question };
-    if (authorized) return this.verify(request, true);
-    const projects = this.io.projects();
-    const source = projects.find((p) => p.id === projectId);
-    const upstream = projects.find((p) => p.id === upstreamId);
-    if (!source || !upstream || source.shareWithIon === false || upstream.shareWithIon === false)
-      throw new UserError("Choose two projects shared with ion chief");
-    confirms.ask(projectId, {
-      question: `Ask ${upstream.name ?? upstreamId} to verify?`,
-      detail: question,
-      yes: "Ask",
-      verificationTarget: { id: upstream.id, name: upstream.name ?? upstreamId },
-      act: async () => {
-        if (!this.projectsStillShared([source, upstream]))
-          throw new UserError("A project changed. Ask for verification again.");
-        await this.verify(request, true);
-      },
-    });
-    return null;
   }
 
   /** Send a check to its owning project through chief and return the evidence to the caller. */

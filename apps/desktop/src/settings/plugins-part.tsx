@@ -129,7 +129,7 @@ function PartMarks({ p }: { p: PluginPart }) {
  * "Can't fully run on Codex, …": the agents a part can't fully run on, and why on hover (a warning); a hook whose
  * rules on the conversation fire on Claude Code only, a muted note (the user, 2026-11-29); nothing when neither.
  */
-export function CantFully({ p, agents }: { p: PluginPart; agents: HarnessInfo[] }) {
+function CantFully({ p, agents }: { p: PluginPart; agents: HarnessInfo[] }) {
   return (
     <>
       {p.conversation && (
@@ -201,6 +201,20 @@ type RowProps = {
 export function PartRow(p: RowProps) {
   const first = p.row.parts[0]!;
   const access = p.acts.access;
+  if (first.setup)
+    return (
+      <>
+        <RowLine {...p} />
+        <div className="srow" role="status">
+          {first.setup}
+          {access && (
+            <button type="button" className="btn" onClick={access.saved}>
+              Retry
+            </button>
+          )}
+        </div>
+      </>
+    );
   if (first.kind === "mcp" && first.connection && access)
     return <ServerPartRow {...p} access={access} id={first.connection} />;
   return <RowLine {...p} />;
@@ -301,7 +315,7 @@ function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: Rea
         <Switch
           label={p.name}
           on={p.row.parts.some((x) => x.on)}
-          disabled={!!first.changed}
+          disabled={!!first.changed || (!!first.setup && !first.on)}
           onPick={(v) => p.acts.turn(p.row.parts, v)}
         />
       )}

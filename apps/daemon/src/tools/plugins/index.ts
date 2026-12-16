@@ -1,3 +1,4 @@
+import { preset, stageApp, type Draft } from "./connected.js";
 import { existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type SandboxKind, sandboxKind } from "@ion/adapter-kit";
@@ -44,6 +45,7 @@ import type { McpPart, RunPlugins } from "./shelf.js";
 export type Plugins = {
   dir: string;
   list(): Promise<InstalledPlugin[]>;
+  draft(d: Draft): Promise<InstalledPlugin>;
   /** `local`: a folder or file:// source, which you asked for (`--local`); it isn't pinned. */
   add(source: string, commit?: string, o?: { path?: string; local?: boolean }): Promise<InstalledPlugin>;
   catalog(source: string, commit?: string, o?: { local?: boolean }): Promise<PluginCatalog>;
@@ -294,6 +296,7 @@ async function readOne(o: Opts, source: string, commit?: string, local?: boolean
 /** Each plugin's source looked at now; a newer commit's changes are kept, one that can't be read is skipped. */
 async function checkAll(s: Here, o: Opts): Promise<InstalledPlugin[]> {
   for (const k of s.read()) {
+    if (k.source.startsWith("builtin:") || k.source.startsWith("chat:")) continue;
     const u = await checkOne(o, k).catch((e: Error) => {
       console.warn(`plugins: ${k.name}: couldn't look for an update: ${e.message}`);
       return undefined;
@@ -338,8 +341,14 @@ export function createPlugins(o: Opts): Plugins {
   return {
     dir: o.dir,
     list: async () => Promise.all(s.read().map((k) => view(s, k))),
+    draft: async (d) => view(s, await stageApp(s, o, d, "chat:" + d.category)),
     add: async (source, commit, a = {}) =>
-      view(s, await add(s, o, { source, ...(commit ? { commit } : {}), ...a })),
+      view(
+        s,
+        preset(source)
+          ? await stageApp(s, o, preset(source)!, source)
+          : await add(s, o, { source, ...(commit ? { commit } : {}), ...a }),
+      ),
     catalog: (source, commit, a = {}) => readOne(o, source, commit, a.local),
     setPart: (name, partId, on, a = {}) => setPart(s, { name, partId, on, ...a }),
     async remove(name) {

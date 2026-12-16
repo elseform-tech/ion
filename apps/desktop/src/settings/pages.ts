@@ -20,7 +20,7 @@ export const SETTINGS_PAGES: { id: SettingsPage; label: string; icon: LucideIcon
   { id: "agents", label: "Agents", icon: Plug },
   { id: "memory", label: "Memory", icon: NotebookText },
   { id: "ions", label: "Ions", icon: Orbit, tucked: true },
-  { id: "tools", label: "Tools", icon: Blocks, tucked: true },
+  { id: "tools", label: "Connected Apps", icon: Blocks, tucked: true },
   { id: "notifications", label: "Notifications", icon: Bell, tucked: true },
   { id: "shortcuts", label: "Shortcuts", icon: Keyboard, tucked: true },
 ];

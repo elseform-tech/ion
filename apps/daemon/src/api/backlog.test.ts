@@ -18,6 +18,9 @@ describe("readBacklog", () => {
           data: { title: "t", projectId: null },
         }).id,
     );
+    // Performance audit 2026-12-16: opening a chat used to send its entire history.
+    expect(readBacklog(store, { chatId: "c6", recent: 1 }).map((e) => e.id)).toEqual(ids.slice(-1));
+    expect(() => readBacklog(store, { recent: 1 })).toThrow();
     expect(readBacklog(store, {}, 3).map((e) => e.id)).toEqual(ids);
     expect(readBacklog(store, { afterId: ids[1] }, 2).map((e) => e.id)).toEqual(ids.slice(2));
   });

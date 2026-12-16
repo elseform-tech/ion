@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { IonClient } from "@ion/client/browser";
 import type { HarnessInfo, InstalledPlugin, PluginPart, SavedCatalog, ToolsInfo } from "@ion/schema";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SettingsData } from "./data.js";
 import { Tools } from "./Tools.js";
@@ -138,9 +138,9 @@ function daemon(
   return { client, call, set: (l: InstalledPlugin[]) => (list = l) };
 }
 
-const show = async (d: ReturnType<typeof daemon>, tab = "Plugins") => {
+const show = async (d: ReturnType<typeof daemon>) => {
   render(<Tools client={d.client} data={data} />);
-  fireEvent.click(await screen.findByRole("button", { name: tab }));
+  await screen.findByRole("button", { name: "Add app" });
 };
 const row = (name: string) => screen.getByText(name, { selector: ".tname" }).closest(".trow") as HTMLElement;
 const findRow = async (name: string) =>
@@ -208,6 +208,7 @@ describe("Settings → Tools → Plugins: installed", () => {
       answer: (cmd) => (cmd === "tools.signIn" ? { url: "https://auth.example.com/x" } : undefined),
     });
     await show(d);
+    expect(await screen.findByRole("button", { name: "Finish setup for hookify" })).toBeTruthy();
     expect(within(await findRow("hookify")).getByRole("img", { name: "Needs a key" })).toBeTruthy();
     fireEvent.click(row("hookify"));
     fireEvent.click(within(row("docs")).getByRole("button", { name: "Add key" }));
@@ -444,6 +445,10 @@ describe("Settings → Tools → Plugins: installed", () => {
     });
     await show(d);
     await screen.findByText("In your agents");
+    // Native tour, Dec 16: unmatched agent packages stayed in the filtered list.
+    fireEvent.change(screen.getByLabelText("Search apps"), { target: { value: "play" } });
+    expect(screen.queryByText("superpowers")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Search apps"), { target: { value: "" } });
     // One also in ion says so, with no button, not dimmed: ion's copy is what runs (the user, 2026-11-29: an agent's
     // own plugins never load in ion's chats, so the rest are dimmed).
     const both = screen
@@ -459,234 +464,5 @@ describe("Settings → Tools → Plugins: installed", () => {
     );
     // Nothing of the agent's own is turned off or removed.
     expect(d.call.mock.calls.filter(([c]) => /remove|setOn|setPart/.test(c))).toEqual([]);
-  });
-});
-
-describe("Settings → Tools → Plugins: Discover", () => {
-  const discover = async (d: ReturnType<typeof daemon>) => {
-    await show(d);
-    fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
-    fireEvent.click(await screen.findByRole("button", { name: /claude-plugins-official/ }));
-    await screen.findByText("commit-guard", { selector: ".tname" });
-  };
-
-  // The user, 2026-11-29: a catalog starts closed, so Discover stays short with many catalogs added.
-  it("a catalog starts closed with its count, and opens on click", async () => {
-    await show(daemon());
-    fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
-    const head = await screen.findByRole("button", { name: /claude-plugins-official/ });
-    expect(head.getAttribute("aria-expanded")).toBe("false");
-    expect(within(head).getByText("2 plugins")).toBeTruthy();
-    expect(screen.queryByText("commit-guard", { selector: ".tname" })).toBeNull();
-    fireEvent.click(head);
-    expect(head.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("commit-guard", { selector: ".tname" })).toBeTruthy();
-    fireEvent.click(head);
-    expect(screen.queryByText("commit-guard", { selector: ".tname" })).toBeNull();
-  });
-
-  it("a search opens the catalogs it finds plugins in, with how many", async () => {
-    await show(daemon());
-    fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
-    const head = await screen.findByRole("button", { name: /claude-plugins-official/ });
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search plugins" }), {
-      target: { value: "tests" },
-    });
-    expect(screen.getByText("commit-guard", { selector: ".tname" })).toBeTruthy();
-    expect(within(head).getByText("1 of 2")).toBeTruthy();
-    fireEvent.click(head);
-    expect(screen.queryByText("commit-guard", { selector: ".tname" })).toBeNull();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search plugins" }), { target: { value: "zzz" } });
-    expect(within(head).getByText("0 of 2")).toBeTruthy();
-    expect(head.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("searches and filters by category; installed ones say so; left out ones say why", async () => {
-    await discover(daemon());
-    expect(within(row("hookify")).getByText("Installed")).toBeTruthy();
-    expect(screen.getByRole("img", { name: "Left out: its pin abc isn't a commit's full SHA" })).toBeTruthy();
-    fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "security" } });
-    expect(screen.queryByText("commit-guard", { selector: ".tname" })).toBeNull();
-    fireEvent.change(screen.getByRole("combobox", { name: "Category" }), { target: { value: "" } });
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search plugins" }), {
-      target: { value: "tests" },
-    });
-    expect(screen.getByText("commit-guard", { selector: ".tname" })).toBeTruthy();
-    expect(screen.queryByText("hookify", { selector: ".tname" })).toBeNull();
-  });
-
-  it("a suggested catalog is added only on click", async () => {
-    const d = daemon();
-    await discover(d);
-    expect(d.call.mock.calls.some(([c]) => c === "plugins.addCatalog")).toBe(false);
-    fireEvent.click(within(row("superpowers-marketplace")).getByRole("button", { name: "Add" }));
-    await waitFor(() =>
-      expect(d.call).toHaveBeenCalledWith("plugins.addCatalog", {
-        source: "https://github.com/obra/superpowers-marketplace.git",
-      }),
-    );
-  });
-
-  it("installing asks per part, all off", async () => {
-    const fresh = hookify({
-      name: "commit-guard",
-      parts: [part("skill:commit-rules"), part("hook:PreToolUse", { runsIn: "ion", event: "PreToolUse" })],
-    });
-    const d = daemon({ answer: (cmd) => (cmd === "plugins.add" ? fresh : undefined) });
-    await discover(d);
-    fireEvent.click(within(row("commit-guard")).getByRole("button", { name: "Install" }));
-    await waitFor(() =>
-      expect(d.call).toHaveBeenCalledWith("plugins.add", {
-        source: "https://github.com/anthropics/claude-plugins-official.git",
-        path: "plugins/commit-guard",
-      }),
-    );
-    const rules = await findRow("commit-rules");
-    const sw = within(rules).getByRole("switch", { name: "commit-rules" });
-    expect(sw.getAttribute("aria-checked")).toBe("false");
-    expect(
-      within(row("Before a tool runs"))
-        .getByRole("switch", { name: "Before a tool runs" })
-        .getAttribute("aria-checked"),
-    ).toBe("false");
-    expect(screen.getByText("0 of 2 on")).toBeTruthy();
-    fireEvent.click(sw);
-    expect(screen.getByText("1 of 2 on")).toBeTruthy();
-    // Nothing is turned on until you click Install.
-    expect(d.call.mock.calls.some(([c]) => c === "plugins.setPart")).toBe(false);
-    const bar = screen.getByText("1 of 2 on").closest(".srow") as HTMLElement;
-    await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Install" })));
-    expect(d.call).toHaveBeenCalledWith("plugins.setPart", {
-      name: "commit-guard",
-      part: "skill:commit-rules",
-      on: true,
-      confirm: true,
-    });
-    expect(d.call.mock.calls.filter(([c]) => c === "plugins.setPart")).toHaveLength(1);
-  });
-
-  // Plan 24 Task 7 live check, 2026-11-29: fetching a plugin from GitHub took up to 10 s, and Install sat there
-  // unchanged, with no sign anything was happening; a second click fetched it again.
-  it("Install shows it's fetching until the parts are there", async () => {
-    let fetched: (k: InstalledPlugin) => void = () => {};
-    const fresh = hookify({ name: "commit-guard", parts: [part("skill:commit-rules")] });
-    const d = daemon({
-      answer: (cmd) => (cmd === "plugins.add" ? new Promise((r) => (fetched = r)) : undefined),
-    });
-    await discover(d);
-    fireEvent.click(within(row("commit-guard")).getByRole("button", { name: "Install" }));
-    expect(within(row("commit-guard")).queryByRole("button", { name: "Install" })).toBeNull();
-    expect(within(row("commit-guard")).getByRole("status", { name: "Fetching" })).toBeTruthy();
-    await act(async () => fetched(fresh));
-    expect(await findRow("commit-rules")).toBeTruthy();
-    expect(within(row("commit-guard")).queryByRole("status")).toBeNull();
-  });
-
-  it("Add on a suggested catalog and Add from URL show they're fetching", async () => {
-    let read: (x: unknown) => void = () => {};
-    const slow = (cmd: string) => cmd === "plugins.addCatalog" || cmd === "plugins.add";
-    const d = daemon({ answer: (cmd) => (slow(cmd) ? new Promise((r) => (read = r)) : undefined) });
-    await discover(d);
-    fireEvent.click(within(row("superpowers-marketplace")).getByRole("button", { name: "Add" }));
-    expect(within(row("superpowers-marketplace")).getByRole("status", { name: "Fetching" })).toBeTruthy();
-    await act(async () => read({}));
-    expect(within(row("superpowers-marketplace")).queryByRole("status")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Add catalog" }));
-    const url = screen.getByRole("textbox", { name: "URL" });
-    const bar = url.closest(".srow") as HTMLElement;
-    fireEvent.change(url, { target: { value: "/srv/cat" } });
-    fireEvent.click(within(bar).getByRole("button", { name: "Add" }));
-    expect(within(bar).getByRole("status", { name: "Fetching" })).toBeTruthy();
-    expect(within(bar).queryByRole("button", { name: "Add" })).toBeNull();
-  });
-});
-
-describe("Settings → Tools → Hooks with plugins", () => {
-  it("every event has Add; a plugin's hook sits under its event with its switch", async () => {
-    await show(daemon(), "Hooks");
-    expect(screen.getByRole("button", { name: "Add to A turn ends" })).toBeTruthy();
-    const plugRows = screen
-      .getAllByText("hookify", { selector: ".tname" })
-      .map((e) => e.closest(".trow") as HTMLElement);
-    expect(plugRows).toHaveLength(2);
-    expect(within(plugRows[0]!).getByRole("switch", { name: "hookify" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
-    // Plan 24 Task 7 live check, 2026-11-29: the Plugins tab said hookify's turn-end hook can't fully run outside
-    // Claude Code; its row under Hooks didn't (the lab's plugHooks does).
-    expect(within(plugRows[1]!).getByText("Rules on the conversation: Claude Code only")).toBeTruthy();
-  });
-});
-
-// Plan 22 Task 5, folded into Plan 24 Task 6: each agent's own tools show their size in the prompt; none is turned off.
-describe("Settings → Tools → Skills: sizes", () => {
-  // The user, 2026-11-30: Settings → Tools shows no commands or paths; a row is its name, icon, agents and state marks.
-  it("an agent's own skill shows no size or description line, its description on hover", async () => {
-    const skill = {
-      id: "~/.codex/skills/a11y",
-      name: "a11y",
-      description: "Checks changed screens for contrast and focus order",
-      whose: "codex" as const,
-      where: "~/.codex/skills/a11y",
-      on: false,
-      support: { codex: "own" as const },
-      hash: "b",
-      own: "codex",
-    };
-    const d = daemon({
-      answer: (cmd) => (cmd === "tools.list" ? { ...info(), skills: [skill] } : undefined),
-    });
-    await show(d, "Skills");
-    const r = await findRow("a11y");
-    expect(r.textContent).not.toContain("tokens");
-    expect(r.textContent).not.toContain("~/.codex");
-    expect(within(r).getByText("a11y", { selector: ".tname" }).getAttribute("title")).toBe(
-      "Checks changed screens for contrast and focus order",
-    );
-    expect(within(row("a11y")).queryByRole("switch")).toBeNull();
-  });
-});
-
-describe("a plugin's parts on the other tabs", () => {
-  it("its server under Connections and its skill under Skills, each saying which plugin, with the same switch", async () => {
-    const d = daemon();
-    render(<Tools client={d.client} data={data} />);
-    const docs = await findRow("docs");
-    expect(within(docs).getByTitle("From a plugin").textContent).toBe("hookify");
-    fireEvent.click(screen.getByRole("button", { name: "Skills" }));
-    fireEvent.click(within(await findRow("writing-rules")).getByRole("switch", { name: "writing-rules" }));
-    await waitFor(() =>
-      expect(d.call).toHaveBeenCalledWith("plugins.setPart", {
-        name: "hookify",
-        part: "skill:writing-rules",
-        on: false,
-      }),
-    );
-  });
-});
-
-describe("a catalog on this computer", () => {
-  // Tour, 2026-11-29: installing from a catalog you added from a folder said "needs --local".
-  it("installs its plugins as local, as you added it", async () => {
-    const local: SavedCatalog = {
-      ...shelf,
-      source: "/home/you/cat",
-      plugins: [{ name: "kit", source: "/home/you/cat", path: "plugins/kit" }],
-      notes: [],
-    };
-    const d = daemon({
-      answer: (cmd) => (cmd === "plugins.catalogs" ? { added: [local], suggested: [] } : undefined),
-    });
-    await show(d);
-    fireEvent.click(await screen.findByRole("button", { name: "Discover" }));
-    fireEvent.click(await screen.findByRole("button", { name: /claude-plugins-official/ }));
-    fireEvent.click(within(await findRow("kit")).getByRole("button", { name: "Install" }));
-    await waitFor(() =>
-      expect(d.call).toHaveBeenCalledWith("plugins.add", {
-        source: "/home/you/cat",
-        path: "plugins/kit",
-        local: true,
-      }),
-    );
   });
 });

@@ -24,7 +24,8 @@ describe("propose_hook", () => {
     expect(addHook).not.toHaveBeenCalled();
     expect(confirm).toHaveBeenCalledWith("chief", expect.objectContaining({ yes: "Add" }));
     const act = confirm.mock.lastCall![1].act as () => Promise<string>;
-    expect(await act()).toMatch(/^Added the hook "notes"/);
+    // Dec 16: the confirmation linked to the retired Tools page.
+    expect(await act()).toBe('Added the hook "notes".');
     expect(addHook).toHaveBeenCalledWith({ name: "notes", event: "turn.ended", run: "say done" });
   });
 

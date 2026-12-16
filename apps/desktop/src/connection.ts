@@ -126,6 +126,10 @@ export class IonConnection {
   private retry(): void {
     if (this.stopped) return;
     clearTimeout(this.timer);
+    if (this.state === "starting" && this.d.retryMs === undefined) {
+      this.timer = setTimeout(() => void this.attempt(), 100);
+      return;
+    }
     // Full jitter: random × min(cap, base × 2^n); half the base at least, so it never spins.
     const base = this.d.retryMs ?? 2000;
     const ceiling = Math.min(this.d.capMs ?? 30_000, base * 2 ** Math.min(30, this.failures++));

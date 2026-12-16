@@ -1,0 +1,5 @@
+GitHub mark, GitHub Primer Octicons (MIT, github-LICENSE.txt)
+https://github.com/primer/octicons/blob/3f36397ea8dc694ec2e5f10440a8a1baa19acaa7/icons/mark-github-16.svg
+Playwright logo, Microsoft Playwright (Apache 2.0, playwright-LICENSE.txt)
+https://github.com/microsoft/playwright/blob/bc164873ac80976fdef1f27fa9ca05a376ab712b/packages/web/src/assets/playwright-logo.svg
+Unmodified marks identify third-party connections. Their owners retain all trademark rights.

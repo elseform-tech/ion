@@ -347,6 +347,9 @@ describe("ion eval scoring", () => {
     expect(
       scoreIon(c, seen("chief", [...briefed("docs", task + " Do not edit any other file."), answer])).result,
     ).toBe("pass");
+    // Dec 16: the required MUST NOT label was scored as an omitted constraint.
+    const limited = task + " MUST NOT: Edit any other files.";
+    expect(scoreIon(c, seen("chief", [...briefed("docs", limited), answer])).result).toBe("pass");
     expect(scoreIon(c, seen("chief", [...briefed("docs", task), answer])).result).toBe("fail");
   });
 

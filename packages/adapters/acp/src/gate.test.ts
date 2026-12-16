@@ -123,6 +123,10 @@ describe("opencode's gate plugin", () => {
     expect(OPENCODE.toCall!({ tool: "edit", args: { filePath: "a" } })).toMatchObject({ kind: "edit" });
     expect(OPENCODE.toCall!({ tool: "github_search", args: {} })).toMatchObject({ kind: "other" });
     // Live check: opencode names ion's own MCP tools ion_<tool>; they're ion's, allowed by policy.
+    expect(OPENCODE.toCall!({ tool: "ion_connected_app", args: {} })).toMatchObject({
+      toolName: "ion__connected_app",
+      mcpServer: "ion",
+    });
     expect(OPENCODE.toCall!({ tool: "ion_memory_index", args: {} })).toMatchObject({
       toolName: "ion__memory_index",
       kind: "mcp",

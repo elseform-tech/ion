@@ -45,6 +45,7 @@ export type PluginPart = {
    * still needs before a chat can use it, and the keys not given yet.
    */
   connection?: string;
+  setup?: string;
   needs?: "key" | "sign in" | "sign in again";
   missing?: string[];
   /**

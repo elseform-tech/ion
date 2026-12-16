@@ -1,3 +1,5 @@
+import { EV } from "@ion/schema";
+import { registerApps } from "./connected-app.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NeedInfo } from "@ion/schema";
 import { z } from "zod";
@@ -29,6 +31,7 @@ export type Deps = {
   configFile?: string;
   /** The plugins' subagents, for a chat's run's `subagent` tool (Plan 27). */
   subagents?: Subagents;
+  plugins?: import("../tools/plugins/index.js").Plugins;
 };
 
 export const SEARCH_MAX = 20;
@@ -60,6 +63,16 @@ export const needsData = (needs: NeedInfo[], label = (n: NeedInfo) => n.chatId) 
 export function registerTools(server: McpServer, scope: RunScope, d: Deps): void {
   historyTools(server, scope, d);
   memoryTools(server, scope, d);
+  if (d.plugins)
+    registerApps(server, d.plugins, (name) =>
+      d.store.append({
+        chatId: scope.chatId,
+        runId: scope.runId,
+        origin: "daemon",
+        type: EV.toolAdded,
+        data: { kind: "mcp", name },
+      }),
+    );
   if (d.decisions) askTools(server, scope, { db: d.db, decisions: d.decisions });
 }
 

@@ -1,5 +1,6 @@
 /** The MCP tools ion gives a run's agent (server "ion"). */
 export const ION_RUN_TOOLS = [
+  "connected_app",
   "chat_history",
   "search_chats",
   "open_needs",

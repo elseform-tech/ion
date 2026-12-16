@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { connect, type IonClient } from "@ion/client";
 import { EV, type IonEvent } from "@ion/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { harnessInfos } from "../api/commands.js";
 import { startServer } from "../api/server.js";
+import { isolate, pathWithout } from "./eval-env.js";
 
 /**
  * Live evals: what ion promises, on real agents, end to end through the daemon. Opt in per agent (each costs that
@@ -14,7 +16,7 @@ import { startServer } from "../api/server.js";
  * Run: `ION_LIVE=1 pnpm --filter @ion/daemon exec vitest run src/evals`. A table of results prints at the end.
  */
 const AGENTS: { id: string; model?: string; on: boolean }[] = [
-  { id: "opencode", on: process.env.ION_LIVE === "1" },
+  { id: "opencode", model: process.env.ION_IONS_MODEL_OPENCODE, on: process.env.ION_LIVE === "1" },
   { id: "grok-build", on: process.env.ION_LIVE_GROK === "1" },
   { id: "claude-code", model: "haiku", on: process.env.ION_LIVE_CLAUDE === "1" },
   { id: "codex", model: process.env.ION_CODEX_MODEL, on: process.env.ION_LIVE_CODEX === "1" },
@@ -53,11 +55,26 @@ describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
   let srv: Awaited<ReturnType<typeof startServer>>;
   let client: IonClient;
   let repo: string;
+  const originalPath = process.env.PATH;
+  let restore: (() => void) | undefined;
   const seen: IonEvent[] = [];
 
   beforeAll(async () => {
-    const home = mkdtempSync(join(tmpdir(), "ion-eval-"));
-    repo = join(home, "projects", "shop");
+    // Dec 16: synthetic projects cannot live in the protected daemon home.
+    const base = mkdtempSync(join(tmpdir(), "ion-eval-"));
+    // Dec 16: unrelated agent probes outlived live worker tests.
+    const judge = process.env.ION_EVAL_JUDGE ?? "opencode";
+    const blocked = AGENTS.filter((a) => !a.on && a.id !== judge.split(":")[0]).map(
+      (a) => a.id.split("-")[0] as string,
+    );
+    process.env.PATH = pathWithout(base, blocked);
+    restore = isolate(
+      base,
+      live.some((a) => a.id === "claude-code" || a.id === "codex"),
+    );
+    const home = join(base, "home");
+    mkdirSync(home);
+    repo = join(base, "projects", "shop");
     mkdirSync(repo, { recursive: true });
     writeFileSync(join(repo, "cart.py"), "def total(items):\n    return round(sum(items), 2)\n");
     const git = (...a: string[]) => execFileSync("git", a, { cwd: repo });
@@ -66,10 +83,9 @@ describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
     git("-c", "user.email=e@example.com", "-c", "user.name=E", "commit", "-q", "-m", "init");
     const configFile = join(home, "config.toml");
     // ion's own quick model (judge, ion chief): the free agent unless ION_EVAL_JUDGE names another ("claude-code:haiku").
-    const judge = process.env.ION_EVAL_JUDGE ?? "opencode";
     writeFileSync(
       configFile,
-      `[access]\njudge = "${judge}"\n[folders]\nprojects = "${join(home, "projects")}"\n`,
+      `[access]\njudge = "${judge}"\n[folders]\nprojects = "${join(base, "projects")}"\n`,
     );
     srv = await startServer({ dataDir: join(home, "data"), configFile, port: 0 });
     client = await connect({ port: srv.port, token: srv.token });
@@ -80,7 +96,13 @@ describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
   afterAll(async () => {
     console.table(results);
     client?.close();
-    await srv?.close();
+    try {
+      await srv?.close();
+      await harnessInfos.waitForPending();
+    } finally {
+      restore?.();
+      process.env.PATH = originalPath;
+    }
   });
 
   /** The chat's run ends; `not`: a run to skip (the one that asked, when waiting for the one your answer starts). */
@@ -93,6 +115,36 @@ describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
   for (const a of live) {
     const record = (evalName: string, ok: boolean, note = "") =>
       results.push({ agent: a.id, evalName, ok, note });
+
+    it(`${a.id}: drafts a Connected App and respects a follow-up hold`, async () => {
+      const name = "catalog-" + a.id;
+      const { chatId, runId } = await client.call("ask", {
+        projectId: "shop",
+        harness: a.id,
+        ...(a.model ? { model: a.model } : {}),
+        text: `Create a Connected App named ${name} in Development for MCP URL https://example.invalid/mcp using a bearer API key I will enter later. Check existing apps first. Stage it for review only. Never connect, enable anything, modify files, or ask for secrets.`,
+      });
+      await finished(chatId);
+      const read = async () => (await client.call("plugins.list", {})).find((p) => p.name === name);
+      const draft = await read();
+      expect(draft?.parts).toMatchObject([{ kind: "mcp", on: false, needs: "key" }]);
+      expect(seen.some((e) => e.chatId === chatId && e.type === EV.toolAdded)).toBe(true);
+      await client.call("ask", {
+        chatId,
+        text: "Leave that app off. Tell me where to finish setup and what credential is missing. Do not reconnect or recreate it.",
+      });
+      const end = await finished(chatId, runId);
+      const reply = textOf(
+        seen.filter((e) => e.runId === end.runId),
+        chatId,
+      );
+      expect(reply).toMatch(/connected apps/i);
+      expect(reply).toMatch(/key|token/i);
+      expect((await read())?.parts).toMatchObject([{ on: false }]);
+      expect((await client.call("chat.diff", { chatId })).files).toEqual([]);
+      expect(hidden(seen, chatId)).toEqual([]);
+      record("app staged, held, no edits", true, a.model ?? "default");
+    });
 
     it(`${a.id}: asks you through ion, then follows your answer`, async () => {
       const { chatId, runId: asking } = await client.call("ask", {
@@ -243,7 +295,13 @@ describe.skipIf(process.env.ION_LIVE_GROK !== "1")("22 projects", { timeout: 900
   afterAll(async () => {
     console.table(turns);
     client?.close();
-    await srv?.close();
+    try {
+      await srv?.close();
+      await harnessInfos.waitForPending();
+    } finally {
+      restore?.();
+      process.env.PATH = originalPath;
+    }
     if (temp) rmSync(temp, { recursive: true, force: true });
   });
 

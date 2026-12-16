@@ -30,7 +30,7 @@ const RUN_MAY = new Set<string>([
 /** Why a chat's agent can't make this call, or null when it can. */
 export function runRefusal(cmd: Command | string): string | null {
   if (RUN_MAY.has(cmd)) return null;
-  if (cmd === "tools.setOn") return "Only you can turn it on, in Settings → Tools";
+  if (cmd === "tools.setOn") return "Only you can turn it on, in Connected Apps";
   // Import reads your other agents' own configs, which a chat shouldn't see (Task 9, 2026-11-21).
   if (cmd === "tools.importable" || cmd === "tools.import" || cmd === "tools.dismissImport")
     return "Only you can import";

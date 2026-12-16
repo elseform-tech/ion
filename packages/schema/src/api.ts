@@ -223,8 +223,8 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   /** fromNow: only events from now on, no backlog. */
   "events.unsubscribe": { args: { sub: string }; result: null };
   "events.subscribe": {
-    args: { chatId?: string; afterId?: string; fromNow?: boolean };
-    result: { sub: string };
+    args: { chatId?: string; afterId?: string; fromNow?: boolean; recent?: number };
+    result: { sub: string; backlog?: IonEvent[]; older?: boolean };
   };
   ask: {
     args: {

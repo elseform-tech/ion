@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { isStandardEnv, type McpSpec } from "@ion/adapter-kit";
+import { isStandardEnv, whichOnPath, type McpSpec } from "@ion/adapter-kit";
 import { keyAccount, oauthAccount, type Secrets } from "../secrets/index.js";
 import { type Lookup, refsOf } from "./fill.js";
 import { filledUrl } from "./index.js";
@@ -89,6 +89,13 @@ const placed = (spec: McpSpec, name: string, p: McpPart, dataDir: string): McpSp
   return { ...spec, name, read: [p.folder], letOut: { key: `plugin:${p.plugin}:${p.id}`, hash: p.hash } };
 };
 
+/** Bare commands use ion's PATH. Relative commands are resolved inside the run's sandbox. */
+export function missingCommand(s: McpServer): string | undefined {
+  if (s.transport === "stdio" && !s.command.includes("/") && !whichOnPath(s.command))
+    return "Install the missing command or grant execute permission, then retry.";
+  return undefined;
+}
+
 /** One server's place in the run: given (with its keys to redact and a fresh token), or a line why not. */
 async function addOne(
   d: { fill: Fill; dataDir: string },
@@ -102,6 +109,8 @@ async function addOne(
     return void out.skipped.push(without(name, `${name} (${p.plugin}) can't run: ${s}`));
   if (a.taken.has(lower(name)))
     return void out.skipped.push(without(name, `${p.plugin}'s ${name} has the name of another server`));
+  const issue = missingCommand(s);
+  if (issue) return void out.skipped.push(without(name, issue));
   const r = await specOf(d.fill, s, a.agent, name);
   if ("text" in r) return void out.skipped.push(r);
   a.taken.add(lower(name));

@@ -59,6 +59,12 @@ for (let i = 0; i < 5; i++) {
   for (const event of events) wire += JSON.stringify({ sub: "s1", event }).length;
   samples.push({ ms: performance.now() - start, wire });
 }
+const history = readBacklog(store, { chatId: "a", recent: 500 });
+const recentWire = JSON.stringify({
+  id: "1",
+  ok: true,
+  result: { sub: "s1", backlog: history.slice(-500), older: history.length > 500 },
+}).length;
 console.log(
   JSON.stringify({
     prompts,
@@ -67,6 +73,7 @@ console.log(
     reply: workerReportEvidence(store, "a", "r").reply,
     dbBytes: db.pragma("page_count", { simple: true }) * db.pragma("page_size", { simple: true }),
     samples,
+    recentWire,
   }),
 );
 db.close();

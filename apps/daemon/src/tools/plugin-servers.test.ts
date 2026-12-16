@@ -176,3 +176,17 @@ describe("a plugin's MCP servers", () => {
     }
   });
 });
+
+// Dec 16: a blocked app still reached the gateway after consent.
+it("withholds a missing local command even after approval", async () => {
+  const { plugins, chat } = setUp();
+  await plugins.draft({
+    name: "missing",
+    category: "Other",
+    server: { command: "ion-fixture-missing-binary", args: [] },
+  });
+  await plugins.setPart("missing", "mcp:missing", true);
+  const got = await chat(agent);
+  expect(got.specs).toEqual([]);
+  expect(got.skipped).toHaveLength(1);
+});

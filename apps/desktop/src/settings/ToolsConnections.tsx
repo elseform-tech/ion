@@ -84,6 +84,7 @@ function ServerRow(p: { s: McpToolInfo; part: Part; r: Merged<McpToolInfo>; all:
     <>
       <ToolRow
         icon={PlugZap}
+        mark={s.mark}
         name={s.name}
         chip={chip}
         {...(chip === "Differs" && r.differs ? { chipTitle: r.differs } : {})}

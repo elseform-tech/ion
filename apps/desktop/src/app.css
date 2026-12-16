@@ -761,3 +761,21 @@ body.resizing {
 .trow.at {
   background: var(--hover);
 }
+
+.tabs2 .fin {
+  flex: 1;
+  min-width: 0;
+}
+.tabs2 select {
+  background: var(--hover);
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px;
+  font: inherit;
+}
+.tabs2 button:focus-visible,
+.trow button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

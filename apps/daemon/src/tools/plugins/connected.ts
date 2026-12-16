@@ -1,0 +1,75 @@
+import { mkdirSync, writeFileSync, rmSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { GITHUB_MCP, PLAYWRIGHT_ARGS } from "@ion/schema";
+import { UserError } from "../../api/errors.js";
+import { enter, type AddOpts } from "./add.js";
+import type { Shelf } from "./shelf.js";
+import { hashTree } from "./tree.js";
+
+export type Draft = {
+  name: string;
+  category: string;
+  server?: { url: string; headers?: Record<string, string> } | { command: string; args: string[] };
+  skill?: string;
+  agent?: string;
+  hook?: string;
+};
+
+export function preset(source: string): Draft | undefined {
+  if (source === "builtin:github")
+    return { name: "github", category: "Development", server: { url: GITHUB_MCP } };
+  if (source === "builtin:playwright")
+    return {
+      name: "playwright",
+      category: "Browser",
+      server: { command: "npx", args: [...PLAYWRIGHT_ARGS] },
+    };
+  return undefined;
+}
+
+/** Fixed filenames only. A draft can never supply an install path, executable bit or activation. */
+export async function stageApp(s: Shelf, o: AddOpts, d: Draft, source: string) {
+  const { name } = d;
+  if (!/^[a-z][a-z0-9_-]{0,62}$/.test(name) || ["plugins", "constructor", "prototype"].includes(name))
+    throw new UserError("Invalid app name");
+  if (!d.server && !d.skill && !d.agent && !d.hook) throw new UserError("Choose at least one part");
+  mkdirSync(o.dir, { recursive: true, mode: 0o700 });
+  if (readdirSync(o.dir).some((n) => n.toLowerCase() === name)) throw new UserError("App already installed");
+  const folder = s.folderOf(name);
+  mkdirSync(folder, { mode: 0o700 });
+  try {
+    writeParts(folder, d);
+    const commit = hashTree(folder);
+    return await enter(s, o, { name, notes: [], src: { source, local: true }, commit });
+  } catch (e) {
+    rmSync(folder, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+function writeParts(folder: string, d: Draft) {
+  const { name, category } = d;
+  for (const side of ["source", "copy"]) {
+    const put = (dir: string, file: string, text: string) => {
+      const root = join(folder, side, dir);
+      mkdirSync(root, { recursive: true, mode: 0o700 });
+      writeFileSync(join(root, file), text, { mode: 0o600, flag: "wx" });
+    };
+    put(".claude-plugin", "plugin.json", JSON.stringify({ name, category }));
+    if (d.skill) put("skills/" + name, "SKILL.md", d.skill);
+    if (d.agent) put("agents", name + ".md", d.agent);
+    if (side === "source") writeActive(put, d);
+  }
+}
+function writeActive(put: (dir: string, file: string, text: string) => void, d: Draft) {
+  const { name } = d;
+  if (d.server) put("", ".mcp.json", JSON.stringify({ mcpServers: { [name]: d.server } }));
+  if (d.hook)
+    put(
+      "hooks",
+      "hooks.json",
+      JSON.stringify({
+        hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: d.hook }] }] },
+      }),
+    );
+}

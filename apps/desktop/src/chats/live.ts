@@ -97,10 +97,11 @@ export function useLive(client: IonClient) {
     refreshHarnesses();
     let stop: (() => void) | undefined;
     let gone = false;
+    const burst = coalesce(() => void refresh().catch(quiet));
     // Live events first, then the lists: nothing can happen between reading them and listening.
     void client
       .subscribe({ fromNow: true }, (e) => {
-        if (CHANGES.has(e.type)) void refresh().catch(quiet);
+        if (CHANGES.has(e.type)) burst.schedule();
         if (e.type === EV.chatCreated) void client.call("projects.list", {}).then(setProjects, quiet);
       })
       .then((s) => {
@@ -110,6 +111,7 @@ export function useLive(client: IonClient) {
       })
       .catch(quiet);
     return () => {
+      burst.stop();
       gone = true;
       stop?.();
     };
@@ -119,4 +121,19 @@ export function useLive(client: IonClient) {
     [client],
   );
   return { chats, needs, projects, harnesses, ions, refreshHarnesses, refreshProjects };
+}
+
+function coalesce(read: () => void) {
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  return {
+    schedule() {
+      pending ??= setTimeout(() => {
+        pending = undefined;
+        read();
+      }, 32);
+    },
+    stop() {
+      clearTimeout(pending);
+    },
+  };
 }

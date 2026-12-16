@@ -388,7 +388,9 @@ export function Chats({
   client,
   openId,
   setOpenId,
+  onContext,
 }: {
+  onContext?: (id: string) => void;
   client: IonClient;
   /** The open chat, kept by the window so it stays open across a reconnect. */
   openId: string | null;
@@ -401,6 +403,8 @@ export function Chats({
   // The project the sidebar shows: a new chat starts there (the user, 2026-11-29).
   const [here, setHere] = useState<string | null>(null);
   const chat = live.chats.find((c) => c.chatId === openId);
+  const target = chat?.projectId ?? here;
+  useEffect(() => onContext?.(target && target !== "default" ? target : "chief"), [target, onContext]);
   const sent = (chatId: string) => {
     endFirst();
     setOpenId(chatId);

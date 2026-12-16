@@ -34,10 +34,15 @@ export function useArtifacts(
         (a) => live && setMade(a),
         () => {},
       );
-    read();
-    const timer = setInterval(read, ARTIFACTS_MS);
+    const visible = () => {
+      if (!document.hidden) read();
+    };
+    visible();
+    document.addEventListener("visibilitychange", visible);
+    const timer = setInterval(visible, ARTIFACTS_MS);
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", visible);
       clearInterval(timer);
     };
   }, [client, chatId, active]);

@@ -1,4 +1,4 @@
-import { Avatar, Layers } from "@ion/design-system";
+import { Avatar } from "@ion/design-system";
 import type { HarnessInfo, PluginBundles, ToolsInfo } from "@ion/schema";
 import { createContext, useContext } from "react";
 import { ToolRow } from "./tools-parts.js";
@@ -73,31 +73,6 @@ export function Faces({ who, agents }: { who: string[]; agents: HarnessInfo[] })
       <Face id={id} />
     </span>
   ));
-}
-
-/** Under the tabs (Hooks stay ion's): All, ion, then each agent, by face, named on hover. */
-export function WhoseChips(p: { whose: Whose; agents: HarnessInfo[]; onPick: (w: Whose) => void }) {
-  const chips: [Whose, string][] = [
-    ["all", "All"],
-    ["ion", "ion"],
-    ...p.agents.map((h): [Whose, string] => [h.id, h.label]),
-  ];
-  return (
-    <span className="seg sm whose" role="group" aria-label="Whose">
-      {chips.map(([id, label]) => (
-        <button
-          key={id}
-          type="button"
-          className={p.whose === id ? "on" : ""}
-          title={label}
-          aria-label={label}
-          onClick={() => p.onPick(id)}
-        >
-          {id === "all" ? <Layers /> : <Face id={id} />}
-        </button>
-      ))}
-    </span>
-  );
 }
 
 /**

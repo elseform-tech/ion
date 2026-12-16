@@ -71,7 +71,7 @@ export function proposeHook(o: HookToolOpts, a: Args): string {
     yes: "Add",
     act: async () => {
       await add({ name, event: a.event, run });
-      return `Added the hook "${name}". It's in Settings → Tools → Hooks.`;
+      return `Added the hook "${name}".`;
     },
   });
   return `Asked the user: ${question}`;

@@ -15,7 +15,7 @@ import { type PluginsData, partName, rowsOf } from "./plugins-data.js";
 import { InstallAsk, partActs } from "./plugins-install.js";
 import { KIND, PartRow, ReviewPanel, Tokens, Uses, Where } from "./plugins-part.js";
 import { bundled, Faces, type Merged, merge, STATE, type Whose, whoseRows } from "./tools-own.js";
-import { ToolRow } from "./tools-parts.js";
+import { AppMark, ToolRow } from "./tools-parts.js";
 import { ErrorLine, Mark } from "./marks.js";
 import { toast } from "../toast.js";
 
@@ -49,7 +49,6 @@ function Counts({ parts }: { parts: { kind: PluginPartKind }[] }) {
     );
   });
 }
-export { Counts };
 
 /** A plugin's menu: check for a newer commit now, Remove. */
 function PluginMenu(p: { name: string; onCheck: () => void; onRemove: () => void }) {
@@ -140,7 +139,7 @@ function UpdateRows(p: {
 }
 
 /** Where it's from, short: "anthropics/claude-plugins-official" for a GitHub URL. */
-export const shortSource = (s: string) => s.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "");
+const shortSource = (s: string) => s.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "");
 
 type RowProps = {
   plugin: InstalledPlugin;
@@ -164,7 +163,11 @@ function PluginHead(
   return (
     <div className={`trow plug${p.open ? " open" : ""}`} aria-expanded={p.open} onClick={p.toggle}>
       <span className="ti">
-        <Puzzle />
+        {k.source === "builtin:github" || k.source === "builtin:playwright" ? (
+          <AppMark name={k.name} />
+        ) : (
+          <Puzzle />
+        )}
       </span>
       <div>
         <span className="tname" title={k.local ? k.source : undefined}>
@@ -184,9 +187,7 @@ function PluginHead(
           </span>
         </div>
       </div>
-      <span className="hsup">
-        <Counts parts={k.parts} />
-      </span>
+      <SetupAction k={k} open={p.open} toggle={p.toggle} />
       <HeadActs {...p} on={on} all={rows.length} />
     </div>
   );
@@ -255,8 +256,8 @@ function OpenParts(
 }
 
 /** A plugin: its row, then its parts when open (a changed one's review under it), or the update's changes. */
-function PluginRow(p: RowProps) {
-  const [open, setOpen] = useState(false);
+function PluginRow(p: RowProps & { initial?: boolean }) {
+  const [open, setOpen] = useState(!!p.initial);
   const [upd, setUpd] = useState(false);
   const [reviewing, setReviewing] = useState<PluginPart | null>(null);
   const k = p.plugin;
@@ -361,7 +362,8 @@ function InYourAgents(p: OwnProps) {
 }
 
 /** Installed: ion's plugins (for All and ion), a plugin being added by URL, then your agents' own. */
-export function Installed(p: {
+type InstalledProps = {
+  focus?: string;
   client: IonClient;
   info: ToolsInfo;
   agents: HarnessInfo[];
@@ -369,7 +371,8 @@ export function Installed(p: {
   data: PluginsData;
   asking: InstalledPlugin | null;
   setAsking: (k: InstalledPlugin | null) => void;
-}) {
+};
+export function Installed(p: InstalledProps) {
   const [error, run, clear] = useCallError();
   const list = (p.data.list ?? []).filter((k) => k.name !== p.asking?.name);
   const mine = p.whose === "all" || p.whose === "ion";
@@ -390,7 +393,15 @@ export function Installed(p: {
       {mine && list.length > 0 && (
         <div className="group">
           {list.map((k) => (
-            <PluginRow key={k.name} plugin={k} agents={p.agents} client={p.client} data={p.data} run={run} />
+            <PluginRow
+              initial={p.focus === k.name}
+              key={k.name}
+              plugin={k}
+              agents={p.agents}
+              client={p.client}
+              data={p.data}
+              run={run}
+            />
           ))}
         </div>
       )}
@@ -404,5 +415,27 @@ export function Installed(p: {
         put={p.data.put}
       />
     </>
+  );
+}
+
+function SetupAction({ k, open, toggle }: { k: InstalledPlugin; open: boolean; toggle: () => void }) {
+  return (
+    <span className="hsup">
+      {(k.parts.some((x) => x.needs) || k.parts.some((x) => x.setup)) && !open ? (
+        <button
+          type="button"
+          className="btn"
+          aria-label={"Finish setup for " + k.name}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggle();
+          }}
+        >
+          Finish setup
+        </button>
+      ) : (
+        <Counts parts={k.parts} />
+      )}
+    </span>
   );
 }

@@ -49,4 +49,19 @@ function trimModules(parent) {
   }
 }
 trimModules(join(root, "node_modules"));
+// Keep native prebuilds and license files. No compiler runs in an installed desktop.
+for (const file of readdirSync(root, { recursive: true, withFileTypes: true })) {
+  if (!file.isFile()) continue;
+  const path = join(file.parentPath, file.name);
+  if (
+    /\.(?:map|d\.[cm]?ts|tsbuildinfo)$/.test(file.name) ||
+    (/\.test\.js$/.test(file.name) && path.includes("/dist/"))
+  )
+    rmSync(path);
+}
+for (const dir of keep) {
+  const name = manifest(dir).name;
+  if (name === "better-sqlite3") rmSync(join(dir, "deps", "sqlite3"), { recursive: true, force: true });
+  if (name?.startsWith("@ion/")) rmSync(join(dir, "src"), { recursive: true, force: true });
+}
 rmSync(join(root, ".ion-runtime-stage"));
