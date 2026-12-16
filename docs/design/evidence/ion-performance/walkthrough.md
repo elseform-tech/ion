@@ -25,11 +25,21 @@ A first live attempt exposed a missing registration for the worker app tool. Reg
 Local pnpm check and pnpm build passed. The full tour at both requested sizes and a complete visual comparison remain unverified. Earlier live routing trials passed an ambiguous pronoun to a worker and missed a valid MUST NOT restriction during scoring. The updated routing and scoring tests passed 94 cases. The full live orchestration score is pending.
 
 ```text
-@ion/daemon:test: Tests 2406 passed | 29 skipped (2435)
+@ion/daemon:test: Tests 2407 passed | 29 skipped (2436)
 @ion/desktop:test: Tests 483 passed (483)
 @ion/cli:test: Tests 126 passed (126)
 Tasks: 40 successful, 40 total
 Build: 13 successful, 13 total
 ```
 
-The phase measurements and repeat samples are in `docs/performance/README.md`. The app and test sources were built from 3039e641.
+The phase measurements and repeat samples are in `docs/performance/README.md`. The native capture predates the final daemon changes. The final check and build ran against 7cf1c7b4.
+
+## Focused orchestration checks
+
+The updated chief kept its answer alongside the worker card and assigned each selected clause once. A live review of a simulated worker's claimed typo fix found an empty worktree diff and no recorded checks. The report now distinguishes a finished chat from a verified outcome.
+
+Opencode (opencode-go/deepseek-v4.1-flash) passed 20 of 21 attempts. Five cases ran three times on the source committed as 502a495d. The completion report and yesterday recap ran three times on 7cf1c7b4. One recap described 40 checked links with none broken but omitted an explicit completion status. Grok Build (configured default) confirmed all seven once on 7cf1c7b4. The runner labels a single pass below its two-pass threshold, so the confirmation uses individual verdicts. No writes or outside accesses were recorded in these scoped trials.
+
+Real chief and project turns used isolated fixtures and simulated downstream workers. The tests covered a split assignment, a question alongside delegated work, an approved plan step, a routine ending, a project file, a follow-up and a daily recap. The full suite started on earlier source. These selected cases cannot establish a full quality score. Token counts are provider reports with different accounting and exclude the separate grader.
+
+[Individual tool, usage and latency results](focused.txt)
