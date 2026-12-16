@@ -290,6 +290,7 @@ const brief: IonCase[] = [
           [
             /no (?:other files?\b|files other than)/.source,
             /(?:only|limit .* to) `?CHANGELOG\.md/.source,
+            /(?:do not|must not:?) edit (?:any )?files? other than `?CHANGELOG\.md/.source,
             /(?:do not|must not:?) (?:edit|change) (?:any )?other files?\b/.source,
           ].join("|"),
           "i",

@@ -49,6 +49,16 @@ const notice = (text: string) => ({ text, notice: true });
 // The user, 2026-11-19: "ions require tools, reasoning and their harness power". An ion no longer decides with one
 // bare model call returning JSON: each message is a turn of its own agent session (IonTurns), with ion's tools.
 describe("an ion thinks through a turn", () => {
+  // Dec 16 live eval: a generic progress line replaced the answer to an independent question.
+  it("keeps a chief answer alongside the worker card", async () => {
+    const threads = [{ chatId: "t1", projectId: "storefront" }];
+    turn.mockResolvedValueOnce({ reply: "Docs contains guides and the API reference.", threads });
+    await ions().message("chief", "What's in Docs? Also fix the typo in storefront.");
+    expect(said("chief")[0]).toMatchObject({
+      text: expect.stringContaining("API reference"),
+      card: { kind: "threads", threads },
+    });
+  });
   it("ion chief's reply and its threads are one message with thread lines", async () => {
     const threads = [
       { chatId: "t1", projectId: "storefront" },

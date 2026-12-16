@@ -351,6 +351,8 @@ it("copies each joined task and gives its worker the original constraints", asyn
     }
     expect(startThread).not.toHaveBeenCalled();
     await call({ projectId: "shop", requestPart: "1", context: ["Leave full refunds unchanged."] });
+    // Dec 16 live eval: both projects got the first task instead of distinct parts.
+    expect(await call({ projectId: "app", requestPart: "1" })).toMatchObject({ isError: true });
     await call({
       projectId: "app",
       requestPart: "2",
