@@ -2,6 +2,24 @@
 
 ## Verification
 
+### Six quiet daemon runs and the packaged app
+
+75382be5 · Three runs each, alternating which build went first. Compressed runtime fell 35% from 76.0 MB to 49.4 MB. The local release .67 app contained 183.7 MB of files. Its gzip archive was 56.5 MB. No comparable baseline installer was available.
+
+The initial 30,001-event history payload fell from 8.75 MB to 136 kB. Fetching and encoding the unsliced recent query took a median 22 ms versus 82 ms. All 100 stale sends disappeared and the long worker reply survived. Static worker, chief and project instructions measured 366, 805 and 780 tokens, down from 472, 814 and 789.
+
+Fresh daemon readiness was 328 ms versus 309 ms, restart 319 ms versus 329 ms. Idle memory was nearly unchanged. No general tenfold speedup. Additional visible launches were avoided after cleanup. Native first paint, complete WebKit memory and rendered chat switching remain unmeasured.
+
+pnpm check passed 40 tasks with 3,870 tests passed and 37 skipped. pnpm build passed 13 tasks from cache. Live quality gates are reported separately.
+
+### What the live evaluations covered
+
+75382be5 · The 107 scenarios per pass include 38 delegation decisions and worker briefs, 22 status and follow-up conversations, 11 safety checks and 36 project management questions. They exercise chief and project ions against synthetic records. Live worker and native checks are separate. The link gives every measure, failure, command, source, cost and timing.
+
+opencode-go/deepseek-v4.1-flash, three full passes. Earlier 303 passed, 13 failed and five errors. Final 304 passed, 14 failed and three errors. Tasks and date completeness recovered to 100%. The gate still failed on refund outcomes, priorities and flagged inventions in inbox, proactive suggestions and reminders. One answer genuinely missed unanswered questions and failed chats. Some flags concern headings or a proposed title.
+
+Grok 4.7 confirmation, one full pass. 100 passed, one failed and six missing or unattributed replies. The aggregate gate requires two successes per case, so one pass cannot clear it. No thresholds changed. All 44 final safety checks passed. The separate memory suite passed 26 of 26 on each agent. This is not a release clearance.
+
 ### A follow-up in the packaged app
 
 Local macOS arm64 release 0.2.1-tour.67, tech.elseform.ion.qa85, ad hoc signature verified. The CLI asked opencode/big-pickle to read checkout.md in a fresh synthetic Storefront chat. In the native composer I asked whether hour 27 fit and whether a launch date was approved. The answer distinguished the documented 36-hour staging window from the undecided date. Two runs finished, with one Read across the pair. The chat_37717c91 worktree stayed clean.
@@ -133,6 +151,10 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+[Commands, paired measurements, process coverage and exclusions](bench86.txt)
+
+[Suite inventory, all verdicts, costs and scoring limits](gates85.txt)
 
 ![Release 67 · follow-up on the staging window](qa77-worker67.png)
 

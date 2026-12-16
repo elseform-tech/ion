@@ -55,3 +55,7 @@ One additional pair per staged runtime, in order. Other work was running on this
 | 6 | 576 / 374 | +4 / -46 | -598 / -153 | 141.2 |
 
 [Final combined build](phase-6-final.json) after search, worker tool recognition and generated package update fixes measured 330 / 361 ms. Its archive remained 49,367,040 bytes, down 35.0% from baseline. The repeat did not reproduce the phase 5 spike. Readiness time and RSS remain inconclusive. The 64.3× reduction applies to the initial history payload only. Loading older events requests the full history.
+
+### Review build 75382be5
+
+[Three paired runs and native package sizes](../design/evidence/ion-performance/bench86.txt) compare the release .67 runtime to 3ad9305b after the live suites finished. Median fresh daemon readiness changed from 309 to 328 ms and restart from 329 to 319 ms. Compressed runtime fell 35%. The recent-history query and encoding fell from 81.81 to 22.00 ms. Idle RSS stayed close. This measures the daemon. Native first paint and rendering remain open.
