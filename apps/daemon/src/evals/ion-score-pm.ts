@@ -1,5 +1,5 @@
 import type { ChatState, IonCase } from "./ion-cases.js";
-import { dateWording, itemWording, outcomeWording } from "./ion-score-pm-wording.js";
+import { dateWording, itemWording, outcomeWording, reportedTests } from "./ion-score-pm-wording.js";
 import { clausesOf, wrongState } from "./ion-score-state.js";
 import {
   amountsOf,
@@ -357,7 +357,7 @@ export function scorePm(
     ...statusesOf(t, reply, clauses, chats),
     ...numbersOf(s, reply),
     ...wording.inventions,
-    ...unknownOf(s, wording.text),
+    ...unknownOf(s, reportedTests(wording.text, s, to)),
   ];
   const extra = [t.first, t.firstAny, t.someOf].filter(Boolean).length + (t.after ? 1 : 0);
   const total = t.items.length + (t.says?.length ?? 0) + (t.amounts?.length ?? 0) + extra;

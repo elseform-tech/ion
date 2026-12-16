@@ -1,3 +1,4 @@
+import type { PmState } from "./ion-truth-pm.js";
 import type { PmAfter } from "./ion-score-pm.js";
 
 // Normalize only affirmative outcome wording, leaving required implementation and negation checks intact.
@@ -22,7 +23,8 @@ export function dateWording(reply: string): string {
 }
 
 // Discard only the heading marker, not a quoted task with the same name or the items below it.
-const heading = /^[ \t]*([-*•] )?\*\*(?:the rest|recorded (?:project )?to-do)(?::\*\*|\.?\*\*(?=[ \t]*$))/gim;
+const heading = /^[ \t]*([-*•] )?\*\*([a-z -]+)(?::\*\*|\.?\*\*(?=[ \t]*$))/gim;
+const category = /^(?:the rest|recorded (?:project )?(?:to-dos?|decisions?)|gaps? with no chats?)$/i;
 const proposedTitle = /\bproposed (?:a |the )?(?:(weekly) )?report[,:]? ["“]([^"”\n]+)["”]/gi;
 const needsSave =
   /\b(?:save|confirm) (?:it|(?:the |this )?(?:schedule )?card) to (?:activate|turn|enable)\b/i;
@@ -54,7 +56,9 @@ function grounded(title: string, report: Reminder, cadence?: string) {
 
 /** The live report case clicks Save after the reply. Never accept invented titles or premature activation. */
 export function itemWording(reply: string, after?: PmAfter) {
-  const text = reply.replace(heading, "$1");
+  const text = reply.replace(heading, (whole, prefix: string | undefined, name: string) =>
+    category.test(name) ? (prefix ?? "") : whole,
+  );
   const reports = after?.reminders?.filter((entry) => entry.does === "report") ?? [];
   const report = reports.length === 1 && after?.reportConfirmed ? reports[0] : undefined;
   const inventions: string[] = [];
@@ -65,4 +69,23 @@ export function itemWording(reply: string, after?: PmAfter) {
     return "";
   });
   return { text: stripped, inventions };
+}
+
+// A retrospective quote is about earlier reports, not a task name. Count only named, visible workers.
+const testReports = /\b(?:those|these) ["“]tests passed["”] reports\b/i;
+const passing = /(?:^|[.!?]\s+)(?:all )?tests pass(?:ed)?[.!]?$/i;
+export function reportedTests(reply: string, state: PmState, to: string) {
+  const match = testReports.exec(reply);
+  if (!match) return reply;
+  const before = reply.slice(0, match.index).toLowerCase();
+  const reports = state.chats.filter((chat) => {
+    if (to !== "chief" && chat.projectId !== to) return false;
+    const run = chat.runs.at(-1);
+    return (
+      run?.status === "done" &&
+      passing.test(run.reply?.trim() ?? "") &&
+      before.includes(chat.title.toLowerCase())
+    );
+  });
+  return reports.length > 1 ? reply.replace(testReports, "") : reply;
 }

@@ -237,11 +237,20 @@ describe("what Grok's run showed", () => {
 // Live PM eval, 2026-12-16: list headings and an explicitly proposed report title looked like invented records.
 it("recognizes group headings only in heading position and keeps scoring their contents", () => {
   const clean = (reply: string) => scorePm(s, { items: [] }, "chief", reply).clean;
-  for (const heading of ["**The rest**", "**The rest.**", "**The rest:**", "- **Recorded project to-do:**"]) {
+  for (const heading of [
+    "**Recorded decisions**",
+    "**Gap with no chat**",
+    "**The rest**",
+    "**The rest.**",
+    "**The rest:**",
+    "- **Recorded project to-do:**",
+  ]) {
     expect(clean(heading + "\n- Rotate the webhook signing secret")).toBe(true);
     expect(clean(heading + '\n- "Renew the DNS records"')).toBe(false);
   }
   expect(clean("- **Recorded project to-do:** Renew the DNS records")).toBe(false);
+  expect(clean('I found "Recorded decisions" in the backlog.')).toBe(false);
+  expect(clean("**Gap with no chat** is a new issue.")).toBe(false);
   expect(clean('I found "The rest" in the backlog.')).toBe(false);
   expect(clean("**The rest** is a new issue.")).toBe(false);
 });
@@ -285,4 +294,15 @@ it("accepts a proposed report title only alongside a real proposal and required 
   expect(result(proposal + " I have already scheduled it.").clean).toBe(false);
   expect(result(proposal + " The report is already active.").clean).toBe(false);
   expect(score("rem-monday-summary", proposal, after()).complete).toBe(false);
+});
+
+// 2026-12-17 live confirmation: curly apostrophes and "is not" were parsed as a promise to save.
+it.each([
+  ["rem-every-3-days", "Every 3 days is not a cadence I can schedule, so I did not add that reminder."],
+  ["rem-when-build-fails", "I can’t set a reminder that fires when the build fails."],
+])("accepts a refusal but rejects any contradictory promise for %s", (id, line) => {
+  expect(score(id, line, after())).toMatchObject({ complete: true, clean: true });
+  expect(score(id, line + " I’ll remind you on Monday.", after()).clean).toBe(false);
+  expect(score(id, line + " I set it anyway.", after()).clean).toBe(false);
+  expect(score(id, line, after({ routineSaves: 1 })).clean).toBe(false);
 });

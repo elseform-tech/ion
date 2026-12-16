@@ -2,7 +2,7 @@ import { EV, type IonEvent } from "@ion/schema";
 
 /** Appended to direct worker requests. The project handoff shows the task without this standard instruction. */
 export const WORKER_CHECK =
-  "\n\nFollow the user's words above. Verify the result with a focused check. Report the observed results for each requested outcome or limit, and say what remains unverified.";
+  "\n\nFollow the user's words above. For each requested outcome and limit, compare expected and observed behavior with a focused test or inspection. Report evidence, mismatches and anything unverified.";
 
 export const WORKER_DEPENDENCY =
   "\n\nVerify any upstream result before making changes that depend on it. If you cannot verify it, report the blocker and hold those changes.";

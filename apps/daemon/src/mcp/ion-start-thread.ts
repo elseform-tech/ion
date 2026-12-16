@@ -219,20 +219,23 @@ function scopedAssignment(scope: IonScope, selectedTask: string, context: string
     )
       throw new UserError("Quote only relevant context from the current request, without other assignments.");
   }
-  const limits = [...new Set([...sharedContext(request), ...context])].filter(
-    (line) => !selectedTask.includes(line),
-  );
-  if (
-    /^\w+\s+(?:it|them)\b/i.test(selectedTask) &&
-    !context.some(
+  const dependent = /^\w+\s+(?:it|them)\b/i.test(selectedTask);
+  const subject =
+    dependent &&
+    context.find(
       (q) => q.trim().length > 2 && !selectedTask.includes(q) && siblings.some((t) => t.includes(q)),
-    )
-  )
+    );
+  if (dependent && !subject)
     throw new UserError(
       "Name the subject of this task in context. Quote its noun phrase from the other task, without its action.",
     );
-  const supplied = limits.length ? `\n\nRelevant context from the user:\n${limits.join("\n")}` : "";
-  const brief = `${selectedTask}${PART_CHECK}${supplied}${WORKER_DEPENDENCY}`;
+  const source = subject
+    ? `\n\nSubject from another task: ${subject}. You MUST verify its actual output against the upstream worker's evidence.`
+    : "";
+  const limits = [...new Set([...sharedContext(request), ...context])];
+  const rest = limits.filter((line) => line !== subject && !selectedTask.includes(line));
+  const supplied = rest.length ? `\n\nRelevant context from the user:\n${rest.join("\n")}` : "";
+  const brief = `${selectedTask}${source}${PART_CHECK}${supplied}${WORKER_DEPENDENCY}`;
   if (brief.length > MAX_BRIEF) throw new UserError("Pass a scoped brief with the task and its limits");
   return { selectedTask, brief };
 }

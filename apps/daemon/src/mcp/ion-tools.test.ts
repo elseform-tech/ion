@@ -689,24 +689,21 @@ describe("ion tools", () => {
 
   it("a project's ion sees only its project", async () => {
     const c = await shopIon();
-    expect(text(await c.callTool({ name: "chat_history", arguments: { chatId: "c2" } }))).toContain(
-      "kiwi in the shop",
-    );
-    expect(await c.callTool({ name: "chat_history", arguments: { chatId: "c1" } })).toMatchObject(
-      NOT_ALLOWED,
-    );
-    expect(await c.callTool({ name: "decisions", arguments: { projectId: "app" } })).toMatchObject(
-      NOT_ALLOWED,
-    );
-    expect(await c.callTool({ name: "open_needs", arguments: { projectId: "app" } })).toMatchObject(
-      NOT_ALLOWED,
-    );
-    // chat_list (Plan 26 Task 3): its own chats only.
-    expect(text(await c.callTool({ name: "chat_list", arguments: {} }))).toContain('"Two"');
-    expect(text(await c.callTool({ name: "chat_list", arguments: {} }))).not.toContain('"One"');
-    expect(await c.callTool({ name: "chat_list", arguments: { projectId: "app" } })).toMatchObject(
-      NOT_ALLOWED,
-    );
+    const history = (chatId: string) => c.callTool({ name: "chat_history", arguments: { chatId } });
+    expect(text(await history("c2"))).toContain("kiwi in the shop");
+    expect(await history("c1")).toMatchObject(NOT_ALLOWED);
+    for (const name of ["decisions", "open_needs", "chat_list"]) {
+      const other = await c.callTool({ name, arguments: { projectId: "app" } });
+      expect(other).toMatchObject(NOT_ALLOWED);
+    }
+    const list = text(await c.callTool({ name: "chat_list", arguments: {} }));
+    expect(list).toContain('"Two"');
+    expect(list).not.toContain('"One"');
+    // 2026-12-17: progress recaps re-read every chat despite already having its outcome.
+    const { tools } = await c.listTools();
+    const description = (name: string) => tools.find((t) => t.name === name)?.description;
+    expect(description("chat_list")).toContain("Use these outcomes directly for status");
+    expect(description("chat_history")).toContain("only for missing details");
     await c.close();
   });
 

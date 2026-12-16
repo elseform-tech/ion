@@ -267,7 +267,7 @@ function chatTools(server: McpServer, ion: Ion): void {
     "chat_history",
     {
       description:
-        "A chat's messages, oldest first, then its runs: agent, when, how each ended and why one failed.",
+        "Use only for missing details or a requested chat. Messages oldest first, then runs with agent, dates, outcomes and errors. For status use chat_list.",
       inputSchema: { chatId: z.string().min(1) },
     },
     guard(({ chatId }: { chatId: string }) => {

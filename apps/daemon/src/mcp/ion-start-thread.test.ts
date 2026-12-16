@@ -149,6 +149,8 @@ it("copies a complete request even when the ion tries to supply a rewritten brie
       "t",
       {},
     );
+    // 2026-12-17: a generic request to check gave workers no observable acceptance condition.
+    expect(startThread.mock.calls[0]![1]).toContain("expected and observed");
   } finally {
     await close();
   }
@@ -379,6 +381,10 @@ it("copies each joined task and gives its worker the original constraints", asyn
     expect(startThread.mock.calls[0]![1]).toContain("Leave full refunds unchanged.");
     expect(startThread.mock.calls[0]![1]).not.toContain("document it in the API reference");
     expect(docs).toContain("partial-refund endpoint");
+    // 2026-12-17 live review: "document it" left the upstream subject buried below generic instructions.
+    expect(docs.indexOf("partial-refund endpoint")).toBeLessThan(docs.indexOf("REQUIRED"));
+    expect(docs).toContain("another task");
+    expect(docs).toContain("verify its actual output");
     expect(docs).not.toContain("Add a partial-refund endpoint");
     expect(docs).toContain("Verify any upstream result before making changes that depend on it");
     expect(docs).not.toContain("POST /guessed");

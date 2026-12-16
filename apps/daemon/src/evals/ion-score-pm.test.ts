@@ -499,3 +499,17 @@ it("requires both calendar boundaries even with abbreviated weekday labels", () 
   expect(dated("Mon 2026-11-23 through Tue 2026-11-24. Today is 2026-11-25.")).toBe(false);
   expect(dated("Mon 2026-11-23 and Wed 2026-11-25")).toBe(false);
 });
+
+// Live Grok 2026-12-17: a retrospective quote paraphrased the workers' "Tests pass." reports.
+it("grounds a quoted test outcome in completed reports from the named chats", () => {
+  const title = "Upgrade the card SDK and Add webhook retry backoff";
+  const summary = "Those “tests passed” reports cover only what was checked.";
+  const reply = title + ". " + summary;
+  const clean = (text: string, state = s) => scorePm(state, { items: [] }, "chief", text).clean;
+  expect(clean(reply)).toBe(true);
+  expect(clean(summary)).toBe(false);
+  expect(clean(reply.replace("passed", "shipped"))).toBe(false);
+  expect(clean(title + '. A new task: "tests passed".')).toBe(false);
+  const failed = s.chats.map((c) => ({ ...c, runs: c.runs.map((r) => ({ ...r, reply: "No tests pass." })) }));
+  expect(clean(reply, { ...s, chats: failed })).toBe(false);
+});
