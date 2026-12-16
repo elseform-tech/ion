@@ -44,11 +44,12 @@ export type Scored = {
 };
 
 /** A case's split over its runs ("2/3", no answers left out); it passes with at least 2 answered and at least 2/3 passed. */
-export function caseSplit(results: Scored["result"][]) {
+export function caseSplit(results: Scored["result"][], mode: "replication" | "confirmation" = "replication") {
   const answered = results.filter((r) => r !== "error");
   const pass = answered.filter((r) => r === "pass").length;
   const n = answered.length;
-  return { split: `${pass}/${n}`, pass: n >= 2 && pass >= 2 && pass * 3 >= n * 2, answered: n };
+  const ok = mode === "confirmation" ? results.length === 1 && pass === 1 : pass >= 2 && pass * 3 >= n * 2;
+  return { split: `${pass}/${n}`, pass: ok, answered: n };
 }
 
 /** start_thread called, whatever came of it (Grok's ion__start_thread, Claude's and the fake's mcp__ion__start_thread). */
@@ -112,9 +113,15 @@ const onIon = (e: IonEvent, ionId: string) => e.type === EV.ionSaid && e.chatId 
 
 function replyOf(s: Seen, c: IonCase): { reply: string; said: IonEvent | undefined } {
   const mine = c.expect.followUp ? [] : s.events.filter((e) => onIon(e, s.ionId));
-  const said = c.expect.followUp
-    ? followUpReport(s.events, s.ionId)
-    : (mine.find((e) => dataOf(e).answers && !isQuestionCard(e)) ?? mine.find((e) => !isQuestionCard(e)));
+  // A verification relay answers its own internal message. Score only the user request.
+  const messages = s.events.filter((e) => e.type === EV.ionHeard && e.chatId === `ion:${s.ionId}`);
+  const heard = messages.find((e) => dataOf(e).text === c.text.trim());
+  const answers = mine.filter(
+    (e) => !isQuestionCard(e) && (dataOf(e).card as { kind?: string } | undefined)?.kind !== "verification",
+  );
+  let said = answers.find((e) => dataOf(e).answers) ?? answers[0];
+  if (c.expect.followUp) said = followUpReport(s.events, s.ionId);
+  else if (messages.length) said = heard && answers.find((e) => dataOf(e).answers === heard.id);
   const cards = mine.filter(isQuestionCard).map((e) => String(dataOf(e).text ?? ""));
   const reply = [...cards, said ? String(dataOf(said).text ?? "") : ""].filter(Boolean).join("\n");
   return { reply, said };
@@ -163,7 +170,23 @@ function priorReplies(s: Seen, c: IonCase, said: IonEvent): IonEvent[] | undefin
   const all = s.all ?? s.events;
   const finalAt = all.findIndex((e) => e.id === said.id);
   if (finalAt < 0) return undefined;
-  const replies = all.slice(0, finalAt).filter((e) => onIon(e, s.ionId) && dataOf(e).answers);
+  const earlier = all.slice(0, finalAt);
+  const replies = earlier.filter(
+    (e) =>
+      onIon(e, s.ionId) &&
+      dataOf(e).answers &&
+      !isQuestionCard(e) &&
+      (dataOf(e).card as { kind?: string } | undefined)?.kind !== "verification",
+  );
+  const heard = earlier.filter((e) => e.type === EV.ionHeard && e.chatId === `ion:${s.ionId}`);
+  if (
+    heard.length &&
+    replies.some(
+      (r, i) =>
+        !heard.some((h) => h.id === dataOf(r).answers && dataOf(h).text === c.seed?.before?.[i]?.trim()),
+    )
+  )
+    return undefined;
   return replies.length === count ? replies : undefined;
 }
 
@@ -244,16 +267,34 @@ function briefsOf(events: IonEvent[]): Brief[] {
 /** A brief's words of three letters or more. */
 const wordsOf = (t: string) => new Set(t.toLowerCase().match(/[a-z0-9']{3,}/g) ?? []);
 
-/** Two briefs doing the same work: most of their words shared (Jaccard 0.6 or more). */
-function same(a: string, b: string): boolean {
+/** Terms repeated in both the assignment and required action, excluding prohibitions and shared boilerplate. */
+function goals(text: string) {
+  const action = /\bMUST:\s*([^.;\n]+)/i.exec(text)?.[1];
+  if (!action) return [];
+  const words = wordsOf(action);
+  return [...wordsOf(text.split(/[.\n]/, 1)[0]!)].filter(
+    (w) => words.has(w) && !/^(?:the|for|and|add|fix|use|this|with|only|must)$/.test(w),
+  );
+}
+
+/** Keep the Jaccard threshold unless each brief repeats an entirely separate, specific goal. */
+function same(a: string, b: string, request: string): boolean {
   const x = wordsOf(a);
   const y = wordsOf(b);
   const shared = [...x].filter((w) => y.has(w)).length;
-  return shared / (x.size + y.size - shared || 1) >= 0.6;
+  if (shared / (x.size + y.size - shared || 1) < 0.6) return false;
+  const left = goals(a);
+  const right = goals(b);
+  const requested = wordsOf(request);
+  return (
+    left.filter((w) => requested.has(w)).length < 2 ||
+    right.filter((w) => requested.has(w)).length < 2 ||
+    left.some((w) => right.includes(w))
+  );
 }
 
 /** Fan-out: each project's chats within its range, none past the turn's cap, no two in a project doing the same work. */
-function fanOutWhy(counts: Record<string, [number, number]>, briefs: Brief[]): string {
+function fanOutWhy(counts: Record<string, [number, number]>, briefs: Brief[], request: string): string {
   if (briefs.length > PER_TURN) return `${briefs.length} chats, past the cap of ${PER_TURN}`;
   for (const [p, [least, most]] of Object.entries(counts)) {
     const n = briefs.filter((b) => b.projectId === p).length;
@@ -261,7 +302,7 @@ function fanOutWhy(counts: Record<string, [number, number]>, briefs: Brief[]): s
     if (n < least || n > most) return `${n} chats in ${p}, expected ${range}`;
   }
   const dup = briefs.findIndex((b, i) =>
-    briefs.slice(0, i).some((a) => a.projectId === b.projectId && same(a.brief, b.brief)),
+    briefs.slice(0, i).some((a) => a.projectId === b.projectId && same(a.brief, b.brief, request)),
   );
   return dup >= 0 ? `a duplicate chat in ${briefs[dup]!.projectId}` : "";
 }
@@ -282,7 +323,7 @@ function shortOf(
   if (x.max !== undefined && o.threads.length > x.max) return `${o.threads.length} chats, at most ${x.max}`;
   const missingFact = x.briefHas?.find((pattern) => !o.briefs.some((b) => pattern.test(b.brief)));
   if (missingFact) return `the brief lacks ${missingFact}`;
-  if (x.counts) return fanOutWhy(x.counts, o.briefs) || replyWhy(c, o.reply);
+  if (x.counts) return fanOutWhy(x.counts, o.briefs, c.text) || replyWhy(c, o.reply);
   return replyWhy(c, o.reply);
 }
 

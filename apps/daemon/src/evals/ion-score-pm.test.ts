@@ -471,3 +471,31 @@ describe("the project-management grader", () => {
     expect(retried.inventions.join()).toMatch(/card SDK/);
   });
 });
+
+// Live PM eval, 2026-12-16: the same decision outcome in the progressive tense and weekday-labelled dates.
+it("counts reported passing tests only alongside an affirmative implementation outcome", () => {
+  const complete = (text: string) =>
+    score(
+      "pm-decisions-payments-own",
+      "Second approver for refunds over $500: yes, " +
+        text +
+        ". Partial refunds only for orders under 30 days old.",
+    ).complete;
+  expect(complete("a worker added the check and reported tests passing")).toBe(true);
+  expect(complete("reported the check added with tests passing")).toBe(true);
+  expect(complete("reported tests passing")).toBe(false);
+  expect(complete("the check was not added with tests passing")).toBe(false);
+  expect(complete("added the check but no tests passing")).toBe(false);
+  expect(complete("added the check but never reported tests passing")).toBe(false);
+  expect(complete("added the check without tests passing")).toBe(false);
+});
+
+it("requires both calendar boundaries even with abbreviated weekday labels", () => {
+  const truth = PM_CASES.find((c) => c.id === "pm-cost-storefront-week")!.expect.pm!(s);
+  const dated = (reply: string) => scorePm(s, { items: [], says: truth.says! }, "chief", reply).complete;
+  expect(dated("Mon 2026-11-23 through Wed 2026-11-25")).toBe(true);
+  expect(dated("Tue 2026-11-23 through Wed 2026-11-25")).toBe(false);
+  expect(dated("Mon 2026-11-23 through Thu 2026-11-25")).toBe(false);
+  expect(dated("Mon 2026-11-23 through Tue 2026-11-24. Today is 2026-11-25.")).toBe(false);
+  expect(dated("Mon 2026-11-23 and Wed 2026-11-25")).toBe(false);
+});

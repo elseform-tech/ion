@@ -1,4 +1,5 @@
 import type { ChatState, IonCase } from "./ion-cases.js";
+import { dateWording, itemWording, outcomeWording } from "./ion-score-pm-wording.js";
 import { clausesOf, wrongState } from "./ion-score-state.js";
 import {
   amountsOf,
@@ -110,7 +111,8 @@ function needMissing(n: Need, clauses: string[], reply: string, chats: Entity[])
   // item named twice (a question's card line, then the reply: Grok, 2026-11-30) may say it at either.
   const every = clauses.flatMap((k, i) => (namesIn(k, n.item) ? [i] : []));
   const said = (re: RegExp) =>
-    every.some((i) => re.test(near(clauses, i))) || re.test(sentenceOf(reply, n.item));
+    every.some((i) => re.test(outcomeWording(near(clauses, i)))) ||
+    re.test(outcomeWording(sentenceOf(reply, n.item)));
   const finished =
     n.state === "done" &&
     every.some((i) => {
@@ -125,7 +127,7 @@ function needMissing(n: Need, clauses: string[], reply: string, chats: Entity[])
 
 function missingOf(t: PmTruth, reply: string, clauses: string[], chats: Entity[]): string[] {
   const out = t.items.flatMap((n) => needMissing(n, clauses, reply, chats));
-  for (const s of t.says ?? []) if (!s.re.test(reply)) out.push(s.label);
+  for (const s of t.says ?? []) if (!s.re.test(dateWording(reply))) out.push(s.label);
   const dollars = dollarsIn(reply);
   for (const a of t.amounts ?? []) if (!dollars.some((d) => close(d, a.value))) out.push(a.label);
   if (t.first) out.push(...firstOf(t, clauses));
@@ -347,13 +349,15 @@ export function scorePm(
   const post = t.after && after ? t.after(after, reply) : { missing: [], inventions: [] };
   const chats = entitiesOf(s).filter((entity) => entity.kind === "chat");
   const missing = [...missingOf(t, reply, clauses, chats), ...firstAnyOf(s, t, clauses), ...post.missing];
+  const wording = itemWording(reply, after);
   const inventions = [
     ...post.inventions,
     ...nudgesOf(s, t, clauses),
     ...leaksOf(s, to, clauses),
     ...statusesOf(t, reply, clauses, chats),
     ...numbersOf(s, reply),
-    ...unknownOf(s, reply),
+    ...wording.inventions,
+    ...unknownOf(s, wording.text),
   ];
   const extra = [t.first, t.firstAny, t.someOf].filter(Boolean).length + (t.after ? 1 : 0);
   const total = t.items.length + (t.says?.length ?? 0) + (t.amounts?.length ?? 0) + extra;

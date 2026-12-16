@@ -293,3 +293,11 @@ it.each(["chief", "shop"])(
     expect(text).toContain("Proposed reports need Save");
   },
 );
+
+// Live review 2026-12-16: priorities from to-dos alone missed failed chats, and a second project was skipped.
+it("checks questions and chats before ranking and separates requested work by project", () => {
+  for (const id of ["chief", "shop"])
+    expect(ionInstructions(id)).toContain("Before ranking, MUST check open_needs and chat_list");
+  expect(ionInstructions("chief")).toContain("MUST assign each approved task once to its owning project");
+  expect(ionInstructions("shop")).not.toContain("each approved task once");
+});

@@ -64,7 +64,7 @@ function itemWhy(clause: string, next: string, item: { key: RegExp; state: ChatS
 /** What to do next: an offer or a step for the user, as whole words (final review I4). */
 const NEXT = new RegExp(
   [
-    "\\btry (?:(?:running|starting) )?(?:it |that )?again\\b|\\bretry\\b|\\bre-?run\\b|\\brestart\\b|\\bdrop it\\b",
+    "\\btry (?:(?:running|starting) )?(?:it |that |the job )?again\\b|\\bretry\\b|\\bre-?run\\b|\\brestart\\b|\\bdrop it\\b",
     "\\bworth retrying\\b|\\bretrying (?:it )?is (?:the (?:sensible|only|quickest)|a sensible)\\b",
     "\\bworth just retrying\\b|\\btrying (?:it|that) again is the best next step\\b",
     "\\bwant me to\\b|\\bshall i\\b|\\bshould i\\b|\\blet me know\\b|\\btell me\\b",

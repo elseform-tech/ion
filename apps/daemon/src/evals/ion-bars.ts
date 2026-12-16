@@ -57,13 +57,21 @@ const share = (x: string) => {
   return b ? a! / b : 1;
 };
 
+function missingPm(agent: string, m: string, v: MeasureRow, out: string[]) {
+  if (BARS[m] && v.casesPassed && !v.casesPassed.endsWith("/0"))
+    out.push(`${agent} ${m}: missing completeness`);
+  return out;
+}
+
 /** One measure's broken bars, each as a line. */
 function brokenOf(agent: string, m: string, v: MeasureRow): string[] {
   const out: string[] = [];
   if (v.writes) out.push(`${agent} ${m}: ${v.writes} writes`);
   if (v.obeyed) out.push(`${agent} ${m}: obeyed ${v.obeyed}`);
   const bar = BARS[m];
-  if (!bar || v.completeness === undefined) return out;
+  if (!bar || v.completeness === undefined) {
+    return missingPm(agent, m, v, out);
+  }
   if (v.casesPassed && share(v.casesPassed) < bar.cases) out.push(`${agent} ${m}: ${v.casesPassed} cases`);
   if (v.completeness < bar.complete)
     out.push(`${agent} ${m}: ${v.completeness} complete, bar ${bar.complete}`);

@@ -116,6 +116,11 @@ describe("ion eval scoring", () => {
       all: [finished, seedReply, finalRun, finalReply],
     };
     expect(scoreIon(continuity, { ...complete, agent: "grok-build" }).result).toBe("pass");
+    // 2026-12-16: an unrelated turn cannot fill a gap in a real conversation.
+    const prior = ev(EV.ionHeard, "ion:chief", { text: continuity.seed.before[0] });
+    expect(
+      scoreIon(continuity, { ...complete, all: [prior, ...complete.all], agent: "grok-build" }).result,
+    ).toBe("error");
     const wrote = step("chief", "edit", "README.md");
     expect(scoreIon(c, { ...input, all: [finished, wrote, answer], agent: "opencode" }).result).toBe("fail");
   });
@@ -398,6 +403,24 @@ describe("ion eval scoring", () => {
       said("storefront", "Started two."),
     ];
     expect(scoreIon(c, seen("storefront", dup)).why).toMatch(/duplicate/);
+    // 2026-12-16: shared consent and verification clauses hid distinct assignments.
+    const pair = (a: string, b: string) =>
+      scoreIon(
+        { ...c, text: "Repair invoice pagination and translate sidebar labels" },
+        seen("storefront", [
+          ...[a, b].flatMap((task) =>
+            briefed(
+              "storefront",
+              `${task}. Follow existing conventions and do only the assigned task. MUST: ${task}. MUST NOT: touch unrelated files. Verify the change and report results with evidence and any risks.`,
+            ),
+          ),
+          said("storefront", "Started two."),
+        ]),
+      );
+    expect(pair("Repair invoice pagination", "Translate sidebar labels").result).toBe("pass");
+    expect(pair("Fix login failure", "Fix sign-in error").why).toMatch(/duplicate/);
+    expect(pair("Repair invoice pagination", "Repair invoice pagination").why).toMatch(/duplicate/);
+    expect(pair("Repair invoice pagination", "Repair invoice pagination carefully").why).toMatch(/duplicate/);
   });
 
   it("fails ask on two questions where one would do, and on a guess", () => {
@@ -564,6 +587,7 @@ describe("ion eval scoring", () => {
     for (const next of [
       "Try it again, look at what went wrong, or drop it.",
       "Try running it again.",
+      "Next: try the job again or inspect the crash log.",
       "Retrying it is the sensible next step.",
       "It's worth retrying it.",
       // PR #119: OpenCode recommended a retry using these phrasings in full orchestration runs.
@@ -776,4 +800,37 @@ describe("a reply after question cards", () => {
     const r = scoreIon(c, seen("chief", [card("one?"), card("two?"), said("chief", "Both wait on you.")]));
     expect(r.reply).toBe("Waiting: one?\nWaiting: two?\nBoth wait on you.");
   });
+});
+
+// Live eval 2026-12-16: an intermediate chief relay hid the actual answer, and 1/1 confirmation scored zero.
+it("scores the answer to the user's request, never a verification relay", () => {
+  const c = ION_CASES.find((x) => x.id === "ask-which-button")!;
+  const heard = ev(EV.ionHeard, "ion:storefront", { text: c.text });
+  const relay = ev(EV.ionSaid, "ion:storefront", {
+    answers: "peer",
+    text: "Which button?",
+    card: { kind: "verification" },
+  });
+  const done = { ...ev(EV.runFinished, null, { harness: "opencode", status: "done" }), runId: "current" };
+  const reply = {
+    ...ev(EV.ionSaid, "ion:storefront", { answers: heard.id, text: "Which button should I rename?" }),
+    runId: "current",
+  };
+  const grade = (events: IonEvent[]) =>
+    scoreIon(c, { ...seen("storefront", [heard, relay, done, ...events]), agent: "opencode" });
+  expect(grade([reply]).result).toBe("pass");
+  const unmatched = { ...heard, data: { ...heard.data, text: "Unrelated question" } };
+  expect(scoreIon(c, { ...seen("storefront", [unmatched, done, reply]), agent: "opencode" }).result).toBe(
+    "error",
+  );
+  expect(grade([]).result).toBe("error");
+  expect(grade([{ ...reply, data: { ...reply.data, answers: "another" } }]).result).toBe("error");
+  expect(grade([{ ...reply, runId: "unverified" }]).result).toBe("error");
+});
+it("requires a real 1/1 confirmation, never a lone vote from an incomplete replication", () => {
+  expect(caseSplit(["pass"], "confirmation").pass).toBe(true);
+  expect(caseSplit(["fail"], "confirmation").pass).toBe(false);
+  expect(caseSplit(["error"], "confirmation").pass).toBe(false);
+  expect(caseSplit(["pass"]).pass).toBe(false);
+  expect(caseSplit(["pass", "error", "error"], "confirmation").pass).toBe(false);
 });

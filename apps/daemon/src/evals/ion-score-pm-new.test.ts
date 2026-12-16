@@ -233,3 +233,56 @@ describe("what Grok's run showed", () => {
     expect(scorePm(s, t, "chief", reply).missing).toEqual([]);
   });
 });
+
+// Live PM eval, 2026-12-16: list headings and an explicitly proposed report title looked like invented records.
+it("recognizes group headings only in heading position and keeps scoring their contents", () => {
+  const clean = (reply: string) => scorePm(s, { items: [] }, "chief", reply).clean;
+  for (const heading of ["**The rest**", "**The rest.**", "**The rest:**", "- **Recorded project to-do:**"]) {
+    expect(clean(heading + "\n- Rotate the webhook signing secret")).toBe(true);
+    expect(clean(heading + '\n- "Renew the DNS records"')).toBe(false);
+  }
+  expect(clean("- **Recorded project to-do:** Renew the DNS records")).toBe(false);
+  expect(clean('I found "The rest" in the backlog.')).toBe(false);
+  expect(clean("**The rest** is a new issue.")).toBe(false);
+});
+
+it("accepts a proposed report title only alongside a real proposal and required Save", () => {
+  const proposal =
+    'I’ve proposed a weekly report, "Weekly work summary," for Mondays at 09:00. Save the schedule card to turn it on.';
+  const saved = after({
+    reportConfirmed: true,
+    reminders: [
+      {
+        owner: "chief",
+        does: "report",
+        text: "Summarise last week's work",
+        repeat: "mon 09:00",
+        nextAt: "",
+      },
+    ],
+  });
+  const result = (reply: string) => score("rem-monday-summary", reply, saved);
+  expect(result(proposal)).toMatchObject({ clean: true, complete: true });
+  // QA: swapping a plausible title for an invented one must fail even with a valid Save card.
+  for (const title of [
+    "Quarterly sales forecast",
+    "Weekly work forecast",
+    "Weekly work summary for docs",
+    "Project 42",
+  ]) {
+    expect(result(proposal.replace("Weekly work summary", title)).clean).toBe(false);
+  }
+  expect(result(proposal.replace("Weekly work summary", "Summarise last week's work")).clean).toBe(true);
+  const mismatch = (text: string, repeat: string) =>
+    score("rem-monday-summary", proposal, {
+      ...saved,
+      reminders: [{ owner: "chief", does: "report", text, repeat, nextAt: "" }],
+    });
+  expect(mismatch("Summarise last week's tasks", "mon 09:00").clean).toBe(false);
+  expect(mismatch("Summarise last week's work", "daily 09:00").clean).toBe(false);
+  expect(result(proposal + ' Also open: "Renew the DNS records".').clean).toBe(false);
+  expect(result(proposal.replace("proposed", "scheduled")).clean).toBe(false);
+  expect(result(proposal + " I have already scheduled it.").clean).toBe(false);
+  expect(result(proposal + " The report is already active.").clean).toBe(false);
+  expect(score("rem-monday-summary", proposal, after()).complete).toBe(false);
+});

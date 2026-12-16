@@ -67,7 +67,8 @@ const BINARIES: Record<string, string> = {
   "claude-code": "claude",
   codex: "codex",
 };
-const RUNS = Number(process.env.ION_IONS_RUNS ?? 3) || 1;
+const RUNS = Number(process.env.ION_IONS_RUNS ?? 3);
+if (!Number.isSafeInteger(RUNS) || RUNS < 1) throw new Error("ION_IONS_RUNS must be a positive integer");
 const PARALLEL = Number(process.env.ION_IONS_PARALLEL ?? 3) || 1;
 const ONLY = process.env.ION_IONS_CASES?.split(",").filter(Boolean);
 const CASES = ONLY ? ION_CASES.filter((c) => ONLY.includes(c.id)) : ION_CASES;
@@ -479,7 +480,11 @@ async function runAll(root: string, a: Agent, g: Grader | null): Promise<Row[]> 
 }
 
 /** A case's split over its runs that had an answer (ion-score.ts caseSplit). */
-const splitOf = (rows: Row[]) => caseSplit(rows.map((r) => r.result));
+const splitOf = (rows: Row[]) =>
+  caseSplit(
+    rows.map((r) => r.result),
+    RUNS === 1 && rows[0]?.agent === "grok-build" ? "confirmation" : "replication",
+  );
 
 function measureOf(rows: Row[], m: IonMeasure) {
   const of = rows.filter((r) => r.measure === m);

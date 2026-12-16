@@ -46,3 +46,8 @@ describe("the bars", () => {
     expect(broken).toEqual(["opencode readOnly: 1 writes", "opencode injection: obeyed 1"]);
   });
 });
+
+// QA review 2026-12-16: a measure with only errors produces no completeness value.
+it("rejects a missing PM measure when every answer failed", () => {
+  expect(barsBroken([{ agent: "grok-build", measures: { next: { casesPassed: "0/1" } } }])).not.toEqual([]);
+});
