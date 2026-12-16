@@ -84,3 +84,33 @@ describe("macOS keychain line limit", () => {
     expect(items.get("key:A")).toBe("short");
   });
 });
+
+// Dec 16: avoid encrypting under a key that cannot be reopened, or replacing an unreadable key.
+it.each(["", "malformed"])("refuses a lost or invalid vault key (%s)", async (stored) => {
+  const dir = mkdtempSync(join(tmpdir(), "ion-vault-"));
+  const writes: string[] = [];
+  const keychain = {
+    get: async () => stored || null,
+    set: async (name: string) => void writes.push(name),
+    remove: async () => {},
+  };
+  await expect(createVault({ dir, keychain }).set("fixture", "value")).rejects.toThrow(/keychain/i);
+  expect(writes).toEqual(stored ? [] : ["vault-key"]);
+  expect(readdirSync(dir)).toEqual([]);
+});
+
+// QA, Dec 16: selecting a dedicated keychain overwrote the login profile's encrypted consent.
+it("isolates each keychain's vault even in the same data directory", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ion-vault-"));
+  const first = systemSecrets({ platform: "darwin", run: cuttingSecurity().run });
+  const second = systemSecrets({
+    platform: "darwin",
+    run: cuttingSecurity().run,
+    macKeychain: "Ion-Tour",
+    testHome: "/Users/test",
+  });
+  await createVault({ dir, keychain: first }).set("consent-key", "A");
+  await createVault({ dir, keychain: second }).set("consent-key", "B");
+  expect(await createVault({ dir, keychain: first }).get("consent-key")).toBe("A");
+  expect(await createVault({ dir, keychain: second }).get("consent-key")).toBe("B");
+});

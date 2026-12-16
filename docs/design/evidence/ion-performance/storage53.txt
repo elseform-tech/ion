@@ -1,0 +1,43 @@
+Local Ion Tour 0.2.1-tour.53 · ad hoc signature and daemon source comparison
+verified signature
+match api/github
+match api/connection
+match api/connections
+match secrets/index
+match secrets/vault
+match ions/report-evidence
+4530ffa254b6f9db6541c7c79b29b72e0bd076a21d72ae826f9a7c5db505beda
+Login Keychain · Apple Security.framework, no passwords passed to probe
+default 0 status 0 unlocked true read true write true
+settings -25293
+Separate bundled Node processes · random disposable item · no credential data
+66719 write failed KeychainError
+67227 read failed Error
+66715 clean pass
+No successful write, so nothing to read on restart. Cleanup confirmed absence.
+Regression tests with fake secure storage, before and after
+      Tests  4 failed | 36 passed (40)
+      Tests  1 failed | 40 passed (41)
+      Tests  3 failed | 39 passed (42)
+      Tests  45 passed (45)
+Workspace checks
+ Tasks:    13 successful, 13 total
+@ion/schema:test:       Tests  106 passed (106)
+@ion/design-system:test:       Tests  23 passed (23)
+@ion/health:test:       Tests  13 passed (13)
+@ion/test-temp:test:       Tests  12 passed (12)
+@ion/config:test:       Tests  60 passed (60)
+@ion/client:test:       Tests  10 passed (10)
+@ion/lint-rules:test:       Tests  66 passed (66)
+@ion/policy:test:       Tests  17 passed (17)
+@ion/adapter-kit:test:       Tests  98 passed | 1 skipped (99)
+@ion/desktop:test:       Tests  498 passed (498)
+@ion/adapter-codex:test:       Tests  92 passed | 3 skipped (95)
+@ion/adapter-claude-code:test:       Tests  85 passed | 2 skipped (87)
+@ion/adapter-fake:test:       Tests  14 passed (14)
+@ion/adapter-acp:test:       Tests  161 passed | 2 skipped (163)
+@ion/daemon:test:       Tests  2435 passed | 29 skipped (2464)
+@ion/cli:test:       Tests  126 passed (126)
+ Tasks:    40 successful, 40 total
+Code health: no metric got worse.
+ Tasks:    13 successful, 13 total

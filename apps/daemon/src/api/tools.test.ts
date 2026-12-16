@@ -434,6 +434,13 @@ it("checks GitHub bearer tokens and permits a retry", async () => {
   await client.call("plugins.remove", { name: "github" });
   const reused = await client.call("plugins.add", { source: "builtin:github" });
   expect(reused.parts[0]?.on).toBe(true);
+  // Dec 16: permission and transport failures do not justify another authorization.
+  status = 403;
+  await expect(client.call("plugins.github", { action: "begin" })).rejects.toThrow(/read access/);
+  status = 503;
+  await expect(client.call("plugins.github", { action: "begin" })).rejects.toThrow(/verify GitHub/);
+  expect(await secrets.get(account)).toBe("synthetic");
+  status = 200;
   // QA: expiry must be visible after install even when a consent record remains.
   const expiry = Date.now() + 10000;
   await secrets.set(account, JSON.stringify({ token: "synthetic", expires: expiry }));
@@ -517,7 +524,13 @@ it("handles device consent, rate limits, cancellation and scoped OAuth storage",
     expect((await request("poll", next.id)).wait).toBe(10);
     token = { access_token: "private-access", token_type: "bearer" };
     now.mockReturnValue(at + 30000);
-    expect(await request("poll", next.id)).toEqual({ state: "connected" });
+    // Dec 16: a successful probe did not guarantee storage of the actual account.
+    const lost = vi.spyOn(keys, "set").mockResolvedValueOnce(undefined);
+    await expect(request("poll", next.id)).rejects.toThrow(/verify saved access/i);
+    lost.mockRestore();
+    const retry = await request("begin");
+    now.mockReturnValue(at + 45000);
+    expect(await request("poll", retry.id)).toEqual({ state: "connected" });
     expect(await keys.get(keyAccount("plugin:github:github", "GITHUB_TOKEN"))).toBe("private-access");
     expect(allText(home)).not.toContain("private-access");
   } finally {
@@ -549,8 +562,17 @@ it("reports the keychain blocker without exposing private error text or enabling
   const write = vi.spyOn(keys, "set").mockRejectedValue(new KeychainError("private diagnostic"));
   const request = () =>
     client.call("plugins.setPart", { name: "github", part: "mcp:github", on: true, confirm: true });
-  await expect(request()).rejects.toThrow("Check your login keychain and retry.");
+  await expect(request()).rejects.toThrow("Check the keychain Ion uses and retry.");
   write.mockRestore();
   expect((await client.call("plugins.list", {}))[0]?.parts[0]?.on).toBe(false);
   expect((await request()).parts[0]?.on).toBe(true);
+});
+
+// Dec 16, native tour: an unreadable saved login was mistaken for a missing token.
+it("stops before device authorization when reading saved access fails", async () => {
+  const keys = memorySecrets();
+  await start(keys);
+  await client.call("plugins.add", { source: "builtin:github" });
+  vi.spyOn(keys, "get").mockRejectedValueOnce(new KeychainError("private"));
+  await expect(client.call("plugins.github", { action: "begin" })).rejects.toThrow(/keychain/i);
 });

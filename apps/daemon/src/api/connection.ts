@@ -64,7 +64,7 @@ class Connection {
       this.send({ id, ok: true, result: await h(args, this.ctx) } as Reply);
     } catch (e) {
       if (e instanceof AskFirst) this.fail(id, "confirm", e.message);
-      else if (e instanceof KeychainError) this.fail(id, "invalid", "Check your login keychain and retry.");
+      else if (e instanceof KeychainError) this.fail(id, "invalid", "Check the keychain Ion uses and retry.");
       else if (e instanceof UserError) this.fail(id, "invalid", e.message);
       else this.fail(id, "internal", "Something went wrong");
     }

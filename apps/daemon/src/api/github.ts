@@ -9,6 +9,7 @@ import { UserError } from "./errors.js";
 import type { Ctx } from "./commands.js";
 import { connectionOf } from "./tools-oauth.js";
 
+class RejectedLogin extends UserError {}
 export async function checkGithub(net: Ctx["net"], key: string) {
   const response = await send(
     net,
@@ -37,7 +38,7 @@ export async function checkGithub(net: Ctx["net"], key: string) {
   if (response?.status === 403)
     throw new UserError("Check that the GitHub App is installed for the repository and has read access.");
   if (response?.status === 401)
-    throw new UserError("GitHub refused access. Check your permissions and sign in again.");
+    throw new RejectedLogin("GitHub refused access. Check your permissions and sign in again.");
   const answer =
     response &&
     answerOf(response.text, !!response.header("content-type")?.startsWith("text/event-stream"), 1);
@@ -63,15 +64,19 @@ async function request(net: Net, path: string, data: Record<string, string>) {
 }
 export async function githubReady(ctx: Ctx) {
   const saved = githubCredential(
-    await ctx.tools.secrets.get(keyAccount(account, "GITHUB_TOKEN")).catch(() => null),
+    await ctx.tools.secrets.get(keyAccount(account, "GITHUB_TOKEN")).catch(() => {
+      throw new UserError("Can’t read saved GitHub access. Check your keychain and retry.");
+    }),
   );
   if (!saved) return false;
-  const valid = await checkGithub(ctx.net, saved.token).then(
-    () => true,
-    () => false,
-  );
-  if (valid) ctx.plugins.githubExpiry(saved.expires);
-  return valid;
+  try {
+    await checkGithub(ctx.net, saved.token);
+  } catch (error) {
+    if (error instanceof RejectedLogin) return false;
+    throw error;
+  }
+  ctx.plugins.githubExpiry(saved.expires);
+  return true;
 }
 async function checkStorage(keys: Secrets) {
   const account = "probe:" + randomUUID();
@@ -80,7 +85,7 @@ async function checkStorage(keys: Secrets) {
     await keys.set(account, marker);
     if ((await keys.get(account)) !== marker) throw new Error();
   } catch {
-    throw new UserError("Can’t save access. Check your login keychain in Keychain Access, then retry.");
+    throw new UserError("Can’t save access. Check the keychain Ion uses and retry.");
   } finally {
     await keys.remove(account);
   }
@@ -124,9 +129,15 @@ async function finish(ctx: Ctx, f: Flow, token: string, ttl: unknown) {
   cancelGithub(ctx.tools.secrets);
   const expires = typeof ttl === "number" ? Date.now() + 1000 * ttl : 0;
   const stored = expires ? JSON.stringify({ token, expires }) : token;
-  await ctx.tools.secrets.set(keyAccount(account, "GITHUB_TOKEN"), stored).catch(() => {
-    throw new UserError("GitHub authorized. Couldn’t save access. Check your keychain and retry.");
-  });
+  const key = keyAccount(account, "GITHUB_TOKEN");
+  try {
+    await ctx.tools.secrets.set(key, stored);
+    if ((await ctx.tools.secrets.get(key)) !== stored) throw new Error();
+  } catch {
+    throw new UserError(
+      "GitHub authorized Ion, but Ion couldn’t verify saved access. Check your keychain and retry.",
+    );
+  }
   ctx.plugins.githubExpiry(expires);
 }
 type Device = Commands["plugins.github"];

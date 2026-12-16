@@ -23,7 +23,8 @@ type ConnOpts = { configFile: string; dataDir: string; secrets?: Secrets; net?: 
 
 /** Your connections (mcp.json beside the config file) and the keychain. */
 const toolsOf = (o: Pick<ConnOpts, "configFile" | "secrets" | "dataDir">) => {
-  const secrets = o.secrets ?? systemSecrets();
+  const macKeychain = process.env.ION_MAC_KEYCHAIN;
+  const secrets = o.secrets ?? systemSecrets(macKeychain === undefined ? {} : { macKeychain });
   // Tokens are too big for the keychain: they're in the vault, whose key is in the keychain.
   return createTools({
     configFile: o.configFile,

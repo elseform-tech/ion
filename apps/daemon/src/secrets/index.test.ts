@@ -141,3 +141,38 @@ it("uses the OS home only for the macOS security subprocess", async () => {
   expect(keychainEnvironment("secret-tool", env)).toBe(env);
   expect(env.HOME).toBe("/synthetic");
 });
+
+// Dec 16: an unlocked login Keychain could not read or write. An explicitly
+// selected profile must never fall through to login, even on a missing item.
+it("pins all security operations to one separate keychain and service", async () => {
+  const { run, calls } = fakeRun(() => ({ code: 0, out: "" }));
+  const s = systemSecrets({
+    platform: "darwin",
+    run,
+    macKeychain: "Ion-Tour",
+    testHome: "/Users/test",
+  });
+  await s.set("key:A", "fixture");
+  await s.get("key:A");
+  await s.remove("key:A");
+  expect(calls[0]?.input).toMatch(
+    /-s ion\.Ion-Tour .* "\/Users\/test\/Library\/Keychains\/Ion-Tour.keychain-db"\n$/,
+  );
+  for (const c of calls.slice(1)) {
+    expect(c.args.at(-1)).toBe("/Users/test/Library/Keychains/Ion-Tour.keychain-db");
+    expect(c.args).toContain("ion.Ion-Tour");
+  }
+  expect(JSON.stringify(calls)).not.toContain("fixture");
+  expect(() => systemSecrets({ platform: "darwin", run, macKeychain: '/bad"\ncommand' })).toThrow(
+    /keychain/i,
+  );
+});
+
+it.each([44, 51, 1])("never falls through from the dedicated keychain on exit %i", async (code) => {
+  const { run, calls } = fakeRun(() => ({ code, out: "" }));
+  const s = systemSecrets({ platform: "darwin", run, macKeychain: "Ion-Tour", testHome: "/Users/test" });
+  if (code === 44) expect(await s.get("key:A")).toBeNull();
+  else await expect(s.get("key:A")).rejects.toThrow(/keychain/i);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.args.at(-1)).toBe("/Users/test/Library/Keychains/Ion-Tour.keychain-db");
+});

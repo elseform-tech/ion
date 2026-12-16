@@ -2,6 +2,12 @@
 
 ## Verification
 
+GitHub storage · Dec 16, 2026 · local macOS Ion Tour 0.2.1-tour.53 after a5b19502. Open Settings → More settings → Connected Apps → Installed. The real GitHub preset still needs sign-in. The system reports unlocked, readable and writable, but Apple’s settings call returns −25293. Reading the existing vault key failed, and a new random item failed to save in the signed bundle’s runtime. Cleanup confirmed absence. Authorization was withheld. There is no live GitHub model read or persistence proof.
+
+Ion now distinguishes a refused credential read from a missing login, keeps permission and network failures separate from expiration, and checks saved credentials and new vault keys by reading them back. A malformed existing vault key stops the write. QA reproduced an overwrite when changing keychains. The fix separates encrypted filenames, and both reviewers rechecked the changes. The UI layout is unchanged from the Design Lab. Verification used simulated credential stores for success cases.
+
+Optional macOS configuration for an isolated profile · ION_MAC_KEYCHAIN=Ion-Tour selects an existing, unlocked, user-created Ion-Tour.keychain-db under the OS user’s Library/Keychains. Use the same environment for every daemon launch. It applies to all of that daemon’s secrets, selects a separate service and vault namespace, and never imports old credentials. Use a fresh data directory. Unlock only in macOS. No dedicated Keychain was created in this check.
+
 Connected Apps · native release 0.2.1-tour.52 · December 16, 2026 · codex/ion-performance after 528ca8fc. These local Capture recordings use invented data. The live test used a separate copy of the release, a synthetic shop project, the built-in Playwright server and an installed local Dispatch skill. The screenshots precede the report and GitHub header fixes. The final Installed image shows the restarted tour profile with those fixes.
 
 Plain chat · Select @Playwright and ask for the North browser title and Dispatch stamp. Ask again for West without @. Both answers matched independent server hits and the package. West called Playwright again and reused the skill from context. Fresh paired runs below check skill discovery without a mention. A mention selects a reference and grants no access.
@@ -59,6 +65,10 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+![Installed with GitHub waiting for sign-in](storage53.png)
+
+[Storage checks and build](storage53.txt)
 
 [Select Playwright and send the chief brief · silent video](chief52.webm)
 
