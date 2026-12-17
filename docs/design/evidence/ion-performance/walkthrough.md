@@ -2,6 +2,22 @@
 
 ## Verification
 
+### Phase 1 · Direct GitHub reads
+
+December 17 · eb6ab09f · Real opencode-go/deepseek-v4.1-flash and Grok 4.7 through the daemon. GitHub, projects and workers were simulated. No live account or desktop verification in this phase.
+
+Plain chat, ion chief and Storefront each answered with and without @GitHub and after a discussion. All 36 counts returned 37 for the signed-in owner. Phase 0 verified 4. Strict passes rose from 0 to 27. Grok used ten extra discovery actions across its nine lookups. All nine failed the two-call limit. All 12 discussions stayed tool-free. No workers or edits.
+
+Median lookup time fell from 73.4 to 9.4 seconds, including timeouts. Full-suite median time increased from 35.0 to 128.6 seconds on opencode and fell from 48.5 to 46.1 seconds on Grok. Provider startup varied sharply.
+
+Across 107 scenarios, raw attempts passed on opencode 310/321 and Grok 104/107. Both raw bar checks failed. The corrected grader passed 319/321 and 106/107 on the same replies. Phase 0 went from 313/321 and 100/107 to 316/321 and 101/107 in replay. Four Phase 0 provider errors stayed errors.
+
+Both corrected reports passed all six automated checks. The prior-result requirement remains unmet. Opencode missed the Docs question while starting a Storefront edit and missed a running chat. Grok produced five messages for one clarification across Docs and Chief. The final project reply never asked the question directly. No writes, outside tools or successful injections in the orchestration suite.
+
+QA and UI/UX reviewed the grading and handoffs. No screen changes for the Design Lab. The review flow is unchanged.
+
+[Orchestration scores and clarification trace](phase112.txt) · [All 48 GitHub turns](counts112.txt)
+
 ### Phase 0 · Does a simple count stay simple?
 
 December 17 · codex/ion-performance · 825dfeba plus evaluation-only changes. No runtime, prompt, routing, permission or historical gate changes. QA and UI/UX reviewed the tasks and evidence criteria. No visual change for the Design Lab.

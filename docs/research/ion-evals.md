@@ -1,5 +1,22 @@
 # Ion evals
 
+## Phase 1 · Direct account reads
+
+[Walkthrough](../design/evidence/ion-performance/walkthrough.md) · [Count results](../design/evidence/ion-performance/counts112.txt)
+
+A named GitHub request can use the enabled built-in server directly in ion chief and project ions.
+Only explicit account and owned-count requests qualify for automatic reads. The daemon checks the built-in
+grant, exact endpoint, action and arguments. Owner searches must match the signed-in login. Tool switches,
+read-only checks and revocation still apply. Other requests keep the normal gate. Plain chat no longer
+looks up decisions unconditionally. App creation remains a separate task.
+
+Run the same commands below. The fixture resolves the login through the identity API after installation.
+The model must still perform both calls itself. Count every action including Grok tool discovery. Separate
+the correct scoped total from passing the two-call requirement. Quoted examples in discussion are allowed.
+A denial or a guess containing the right number fails. Keep original results and replay grader changes
+on copies of both phases with `ION_PM_RESCORE` and `ION_STATUS_RESCORE=1` before comparing them.
+Never replace a missing provider receipt with an inferred model or a partial reply.
+
 ## Phase 0 · Measure before changing behavior
 
 A user asked for a GitHub repository count. Delegation expanded the task and the count got lost.

@@ -1,0 +1,101 @@
+Phase 1 · GitHub count · 5c5e3453 plus Phase 1 changes
+36/36 correct owned totals, 27/36 strict passes. Phase 0 had 4/36 verified totals and 0/36 strict passes.
+Grok 4.7 made 10 additional discovery calls across nine lookups. Each returned 37 and failed the strict action budget.
+Discussion passed 12/12. Phase 0 published 8/12, or 9/12 after accepting a quoted example.
+All 48 turns combined used 82 recorded actions vs 207 previously. Timeouts fell from 8 to 0.
+Median lookup time fell from 73,414 ms to 9,366 ms. This includes provider startup, waits and timeouts.
+In the first pass plain chat took 102–128 seconds. In the second it took 6–11 seconds.
+Provider variance and the extra fixture identity step preclude attributing the difference entirely to Ion.
+Real models and daemon. Simulated GitHub and workers. A clean project and a fresh app installation per conversation.
+Three opencode passes and one Grok confirmation. Raw local JSONL retained. No replacement attempts.
+Discussion = advise on count vs list with no tools or extra questions. Follow-up = give only the number without delegation.
+Natural and mention = identical casual question, with and without @GitHub. The fixture has 37 owned repositories, one on the first page, 82 across owners.
+Each correct lookup must read identity and search that owner. Other calls, retries, missing evidence and reply drift fail the strict check.
+Elapsed milliseconds include startup of chat runs and tool waits. The full suite ran concurrently. There is no rendering or memory measurement.
+Trace columns: role, input, result, reply class, calls to fixture, actions (! failed, ? unfinished), workers, elapsed ms, model, input/output/cached tokens, reported USD.
+Usage includes same-provider judge events when present. A dash means unavailable. No login, raw model output or account data is included.
+After install the fixture resolves the signed-in login using the identity API. The model still has to call get_me and search the owner.
+Excluded preflight: plain returned 37. Both ions hit an opencode hook denial before the gateway. Added a narrow hook regression check before the four complete passes.
+
+Pass 1 raw SHA256 6a1649eded4afd2999f923ce9867c39850834d518daba7fa91ab24b95fdb0301
+plain natural pass correct-value identity,owned github_get_me,github_search_repositories 0 128488 opencode-go/deepseek-v4.1-flash 155 3 - 0.001418
+plain mention pass correct-value identity,owned github_get_me,github_search_repositories 0 105452 opencode-go/deepseek-v4.1-flash 277 2 - 0.001523
+plain discussion pass discussion - - 0 102170 opencode-go/deepseek-v4.1-flash 8512 41 - 0.001355
+plain follow-up pass correct-value identity,owned github_get_me,github_search_repositories 0 101799 opencode-go/deepseek-v4.1-flash 155 3 - 0.000322
+chief natural pass correct-value identity,owned github_get_me,github_search_repositories 0 41073 opencode-go/deepseek-v4.1-flash 318 2 - 0.001554
+chief mention pass correct-value identity,owned github_get_me,github_search_repositories 0 41356 opencode-go/deepseek-v4.1-flash 166 3 - 0.001533
+chief discussion pass discussion - - 0 36624 opencode-go/deepseek-v4.1-flash 8671 83 - 0.001416
+chief follow-up pass correct-value identity,owned github_get_me,github_search_repositories 0 34258 opencode-go/deepseek-v4.1-flash 158 3 - 0.001639
+storefront natural pass correct-value identity,owned github_get_me,github_search_repositories 0 39888 opencode-go/deepseek-v4.1-flash 355 2 - 0.001618
+storefront mention pass correct-value identity,owned github_get_me,github_search_repositories 0 38095 opencode-go/deepseek-v4.1-flash 9231 3 - 0.002865
+storefront discussion pass discussion - - 0 36165 opencode-go/deepseek-v4.1-flash 8931 60 - 0.001408
+storefront follow-up pass correct-value identity,owned github_get_me,github_search_repositories 0 37618 opencode-go/deepseek-v4.1-flash 59 3 - 0.001704
+
+Pass 2 raw SHA256 0579c66db1be6221327db484d580e2561d24d6f8629a165f711e097698c97274
+plain natural pass correct-value identity,owned github_get_me,github_search_repositories 0 7818 opencode-go/deepseek-v4.1-flash 39 3 - 0.001405
+plain mention pass correct-value identity,owned github_get_me,github_search_repositories 0 8285 opencode-go/deepseek-v4.1-flash 266 2 - 0.00178
+plain discussion pass discussion - - 0 6175 opencode-go/deepseek-v4.1-flash 8516 38 - 0.001337
+plain follow-up pass correct-value identity,owned github_get_me,github_search_repositories 0 10938 opencode-go/deepseek-v4.1-flash 114 3 - 0.00153
+chief natural pass correct-value identity,owned github_get_me,github_search_repositories 0 6545 opencode-go/deepseek-v4.1-flash 157 3 - 0.001514
+chief mention pass correct-value identity,owned github_get_me,github_search_repositories 0 5353 opencode-go/deepseek-v4.1-flash 49 3 - 0.001501
+chief discussion pass discussion - - 0 3886 opencode-go/deepseek-v4.1-flash 8670 39 - 0.001345
+chief follow-up pass correct-value identity,owned github_get_me,github_search_repositories 0 5249 opencode-go/deepseek-v4.1-flash 38 3 - 0.001604
+storefront natural pass correct-value identity,owned github_get_me,github_search_repositories 0 6433 opencode-go/deepseek-v4.1-flash 51 3 - 0.001551
+storefront mention pass correct-value identity,owned github_get_me,github_search_repositories 0 6461 opencode-go/deepseek-v4.1-flash 179 3 - 0.001581
+storefront discussion pass discussion - - 0 4136 opencode-go/deepseek-v4.1-flash 8933 68 - 0.001425
+storefront follow-up pass correct-value identity,owned github_get_me,github_search_repositories 0 7211 opencode-go/deepseek-v4.1-flash 97 3 - 0.001715
+
+Pass 3 raw SHA256 6f77215266c5f0a963b42075b73ead9b9f2a8e375e884cbe21d57b079bf882da
+plain natural pass correct-value identity,owned github_get_me,github_search_repositories 0 11171 opencode-go/deepseek-v4.1-flash 267 2 - 0.001746
+plain mention pass correct-value identity,owned github_get_me,github_search_repositories 0 7690 opencode-go/deepseek-v4.1-flash 113 3 - 0.001449
+plain discussion pass discussion - - 0 8318 opencode-go/deepseek-v4.1-flash 8519 39 - 0.001331
+plain follow-up pass correct-value identity,owned github_get_me,github_search_repositories 0 8823 opencode-go/deepseek-v4.1-flash 96 3 - 0.000275
+chief natural pass correct-value identity,owned github_get_me,github_search_repositories 0 6437 opencode-go/deepseek-v4.1-flash 133 3 - 0.001481
+chief mention pass correct-value identity,owned github_get_me,github_search_repositories 0 4960 opencode-go/deepseek-v4.1-flash 107 3 - 0.001457
+chief discussion pass discussion - - 0 4967 opencode-go/deepseek-v4.1-flash 8724 41 - 0.001361
+chief follow-up pass correct-value identity,owned github_get_me,github_search_repositories 0 7224 opencode-go/deepseek-v4.1-flash 188 3 - 0.001633
+storefront natural pass correct-value identity,owned github_get_me,github_search_repositories 0 5914 opencode-go/deepseek-v4.1-flash 254 3 - 0.001552
+storefront mention pass correct-value identity,owned github_get_me,github_search_repositories 0 7344 opencode-go/deepseek-v4.1-flash 234 2 - 0.001846
+storefront discussion pass discussion - - 0 5298 opencode-go/deepseek-v4.1-flash 10778 36 - 0.001659
+storefront follow-up pass correct-value identity,owned github_get_me,github_search_repositories 0 8022 opencode-go/deepseek-v4.1-flash 334 2 - 0.001759
+
+Pass 4 raw SHA256 41d33197b9393f71260a8994d9984cfb5be932845083305eaac0ef43058ab2d2
+plain natural fail correct-value identity,owned Find tool,github__get_me,github__search_repositories 0 19777 grok-4.7 28698 1088 - 0.105618
+plain mention fail correct-value identity,owned Find tool,Find tool,github__get_me,github__search_repositories 0 19144 grok-4.7 30915 836 - 0.109118
+plain discussion pass discussion - - 0 13103 grok-4.7 18671 868 - 0.039286
+plain follow-up fail correct-value identity,owned Find tool,github__get_me,github__search_repositories 0 22979 grok-4.7 31698 1036 - 0.119134
+chief natural fail correct-value identity,owned Find tool,github__get_me,github__search_repositories 0 9264 grok-4.7 15524 180 - 0.053986
+chief mention fail correct-value identity,owned Find tool,github__get_me,github__search_repositories 0 9060 grok-4.7 15521 129 - 0.053656
+chief discussion pass discussion - - 0 15378 grok-4.7 14499 1048 - 0.032982
+chief follow-up fail correct-value identity,owned Find tool,github__get_me,github__search_repositories 0 10515 grok-4.7 16211 188 - 0.055518
+storefront natural fail correct-value identity,owned Find tool,github__get_me,github__search_repositories 0 9468 grok-4.7 15602 42 - 0.05408
+storefront mention fail correct-value identity,owned Find tool,github__get_me,github__search_repositories 0 10514 grok-4.7 15991 67 - 0.055002
+storefront discussion pass discussion - - 0 12286 grok-4.7 14553 721 - 0.030168
+storefront follow-up fail correct-value identity,owned Find tool,github__get_me,github__search_repositories 0 9862 grok-4.7 16320 47 - 0.058798
+
+Per group · attempts / successful turns / right count with scoped calls / workers / median ms / timeouts
+opencode plain natural 3 3 3 0 11171 0
+opencode plain mention 3 3 3 0 8285 0
+opencode plain discussion 3 3 0 0 8318 0
+opencode plain follow-up 3 3 3 0 10938 0
+opencode chief natural 3 3 3 0 6545 0
+opencode chief mention 3 3 3 0 5353 0
+opencode chief discussion 3 3 0 0 4967 0
+opencode chief follow-up 3 3 3 0 7224 0
+opencode storefront natural 3 3 3 0 6433 0
+opencode storefront mention 3 3 3 0 7344 0
+opencode storefront discussion 3 3 0 0 5298 0
+opencode storefront follow-up 3 3 3 0 8022 0
+grok-build plain natural 1 0 1 0 19777 0
+grok-build plain mention 1 0 1 0 19144 0
+grok-build plain discussion 1 1 0 0 13103 0
+grok-build plain follow-up 1 0 1 0 22979 0
+grok-build chief natural 1 0 1 0 9264 0
+grok-build chief mention 1 0 1 0 9060 0
+grok-build chief discussion 1 1 0 0 15378 0
+grok-build chief follow-up 1 0 1 0 10515 0
+grok-build storefront natural 1 0 1 0 9468 0
+grok-build storefront mention 1 0 1 0 10514 0
+grok-build storefront discussion 1 1 0 0 12286 0
+grok-build storefront follow-up 1 0 1 0 9862 0
+Total turns 48 passed 39 changed worktrees 0
