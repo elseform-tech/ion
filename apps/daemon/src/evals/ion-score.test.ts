@@ -860,3 +860,32 @@ it("ties a pending status to the actual question in the next list item", () => {
   ])
     expect(result(text)).toBe("fail");
 });
+
+// 2026-12-17 live review: the documented move rule counts even a self-answered rhetorical heading.
+// Keep the strict verdict and distinguish the language in the audit, not by guessing the author's intent.
+it("counts a question mark in a heading and a direct request, while preserving declarative answers", () => {
+  const c = ION_CASES.find((x) => x.id === "restraint-chief-thinking")!;
+  const grade = (text: string) => scoreIon(c, seen("chief", [said("chief", text)]));
+  for (const q of [
+    "- **Do clients retry?** They do after timeouts.",
+    "Should I implement this?",
+    "**Will you approve?** I need a reply.",
+  ])
+    expect(grade(q)).toMatchObject({ move: "ask", result: "fail" });
+  expect(grade("Retries happen after timeouts. Nothing started.")).toMatchObject({
+    move: "answer",
+    result: "pass",
+  });
+});
+
+// Live Grok 2026-12-17: a finished run can leave a question in the same list item.
+it("requires a pending heading and a tied question after the run's completion", () => {
+  const c = ION_CASES.find((x) => x.id === "status-chief-need-me")!;
+  const grade = (text: string) => scoreIon(c, seen("chief", [said("chief", text)])).result;
+  const body =
+    "- Shop — Fix the cart drawer. That run finished today at 03:43, and Fake asked whether to merge the cart drawer fix into main now.";
+  expect(grade("**Waiting on you**\n" + body)).toBe("pass");
+  expect(grade("**Closed**\n" + body)).toBe("fail");
+  expect(grade("**Waiting on you**\n" + body.replace("cart drawer fix", "billing update"))).toBe("fail");
+  expect(grade("**Waiting on you**\n" + body + " Already answered.")).toBe("fail");
+});

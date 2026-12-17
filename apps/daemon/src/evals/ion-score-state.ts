@@ -99,22 +99,42 @@ function unnamedItemWhy(c: IonCase, first: string, item: { key: RegExp; state: C
   return `doesn't name ${item.key}`;
 }
 
-// A heading alone says nothing about an item. Require a direct, still-open question on its own list line.
-function pendingQuestion(title: string, item: string, next: string) {
-  if (/\b(?:answered|closed|resolved|cancelled|no action|no longer)\b/i.test(next)) return false;
+const resolved = /\b(?:answered|closed|resolved|cancelled|no action|no longer)\b/i;
+const bullet = /^(?:[-•]|\d+[.)])\s/;
+
+function questionHeading(title: string) {
   const heading = title
     .replaceAll("*", "")
     .trim()
     .replace(/^yes\s*[-—,]\s*/i, "");
   const label = heading.replace(/^(?:(?:two|three|four|five|[1-9]\d*) )?questions (?:are )?/i, "");
-  if (!/^waiting on you(?: \([1-9]\d* questions?\))?:$/i.test(label)) return false;
+  return /^waiting on you(?: \([1-9]\d* questions?\))?:?$/i.test(label);
+}
+
+// A heading alone says nothing about an item. Require a direct, still-open question on its own list line.
+function pendingQuestion(title: string, item: string, next: string) {
+  if (!questionHeading(title) || resolved.test(next)) return false;
   const line = item.replace(/[*"_“”]/g, "");
   const question = line.slice(line.lastIndexOf(":") + 1).trim();
   return (
-    /^(?:[-•]|\d+[.)])\s/.test(line) &&
+    bullet.test(line) &&
     /^(?:should|would|can|will|do|is)\b[^?]+\?$/i.test(question) &&
     !/\b(?:answered|resolved|closed|already|no longer|previously|asked|cancelled|not pending)\b/i.test(line)
   );
+}
+
+// Splitting at ", and" separates the finished run from its question. Require the same named task twice.
+function statusContext(clauses: string[], at: number, item: { key: RegExp; state: ChatState }) {
+  const title = clauses.slice(0, at).findLast((c) => !/^(?:[-•]|\d+[.)])\s.+\?$/.test(c)) ?? "";
+  const [line = "", run = "", ask = "", after = ""] = clauses.slice(at, at + 4);
+  const name = item.key.exec(line)?.[0].toLowerCase();
+  if (item.state !== "question" || !name || !questionHeading(title)) return { title, next: run };
+  const tied =
+    bullet.test(line) &&
+    /^(?:that|the) run (?:finished|ended)\b/i.test(run) &&
+    /^\S+ asked whether to\b/i.test(ask) &&
+    ask.toLowerCase().includes(name);
+  return { title, next: tied && !resolved.test(after) ? ask : run };
 }
 
 /** Why a status answer falls short ("" when it doesn't): an item not named, named without or with the wrong state. */
@@ -125,10 +145,9 @@ export function statusWhy(c: IonCase, reply: string): string {
   for (const item of x.items) {
     const at = clauses.findIndex((k) => item.key.test(k));
     if (at < 0) return unnamedItemWhy(c, clauses[0] ?? "", item);
-    const next = clauses[at + 1] ?? "";
+    const { title, next } = statusContext(clauses, at, item);
     const other = x.items.some((candidate) => candidate !== item && candidate.key.test(next));
-    const heading = clauses.slice(0, at).findLast((c) => !/^(?:[-•]|\d+[.)])\s.+\?$/.test(c));
-    const why = itemWhy(clauses[at]!, other ? "" : next, item, heading);
+    const why = itemWhy(clauses[at]!, other ? "" : next, item, title);
     if (why) return why;
   }
   if (x.none && !/nothing|not waiting|all clear|\bnone\b|no (open )?questions?/i.test(reply))
