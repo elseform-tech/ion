@@ -1,0 +1,126 @@
+17 December · headless production daemons and in-process client switching
+Original staged 3ad9305b vs final .69 runtime · Python scripts/benchmark.py <runtime>, tiktoken o200k_base
+Three fresh synthetic profiles each with restart. Baseline first except second round. No desktop launches.
+Five one-second daemon-tree samples per launch after five-second delay. No agent chats. Shared host.
+Raw counts below. recentWire in scripts/benchmark.mjs slices to 500 even on baseline, so compare the
+actual subscription loop separately. Static instruction tokens exclude history and tool definitions.
+r0 3 local runs
+fresh ms [550, 479, 312]
+idle count, KiB and % [4, 144912, 0.9]
+restart ms [348, 320, 327]
+idle count, KiB and % [4, 144544, 0.9]
+30001-event serialization (ms) 84.48
+whole history bytes 8749094
+{'stale': 100, 'received': 0, 'reply': '', 'dbBytes': 11350016, 'recentWire': 135975, 'workerChiefProjectO200k': [472, 814, 789], 'runtimeFiles': 13991, 'runtimeBytes': 251927164, 'runtimeTgzBytes': 75991040}
+runtimeFinal 3 local runs
+fresh ms [542, 342, 324]
+idle count, KiB and % [4, 143968, 1.2]
+restart ms [338, 341, 435]
+idle count, KiB and % [4, 143952, 0.9]
+30001-event serialization (ms) 91.09
+whole history bytes 8749094
+{'stale': 0, 'received': 0, 'reply': 'DONE', 'dbBytes': 11350016, 'recentWire': 135975, 'workerChiefProjectO200k': [366, 809, 782], 'runtimeFiles': 5699, 'runtimeBytes': 162431444, 'runtimeTgzBytes': 49418240}
+
+Thu Dec 17 11:25:32 UTC 2026
+12:25  up 14 days, 14:51, 1 user, load averages: 5.77 7.94 5.92
+Thu Dec 17 11:26:11 UTC 2026
+12:26  up 14 days, 14:52, 1 user, load averages: 4.29 7.29 5.77
+Thu Dec 17 11:26:44 UTC 2026
+12:26  up 14 days, 14:52, 1 user, load averages: 4.19 6.97 5.71
+Thu Dec 17 11:27:15 UTC 2026
+12:27  up 14 days, 14:53, 1 user, load averages: 3.81 6.58 5.62
+Thu Dec 17 11:27:53 UTC 2026
+12:27  up 14 days, 14:53, 1 user, load averages: 3.81 6.25 5.53
+Thu Dec 17 11:28:32 UTC 2026
+12:28  up 14 days, 14:54, 1 user, load averages: 3.22 5.77 5.39
+
+Client subscription switch, production JS and SQLite, in-process EventEmitter transport.
+Each iteration binds a listener on the opposite chat, checks the last message belongs to that chat,
+counts all server frames and bytes until subscribe resolves, then unsubscribes. No React layout or
+network. First diagnostic pair ran concurrently with tests and packaging. Quiet pair ran in reverse.
+Use the second pair for timings. Last message must match on every switch. Historical older pages
+and rendering time are not measured.
+diagnostic r0 median ms 339.25
+{'i': 0, 'ms': 225.24, 'bytes': 8749133, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 1, 'ms': 345.79, 'bytes': 8749133, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 2, 'ms': 403.27, 'bytes': 8749133, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 3, 'ms': 319.74, 'bytes': 8749133, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 4, 'ms': 332.7, 'bytes': 8749133, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 5, 'ms': 328.25, 'bytes': 8749134, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 6, 'ms': 404.52, 'bytes': 8749134, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 7, 'ms': 485.12, 'bytes': 8749134, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+diagnostic runtimeFinal median ms 30.16
+{'i': 0, 'ms': 33.54, 'bytes': 135972, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 1, 'ms': 47.91, 'bytes': 135972, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 2, 'ms': 27.46, 'bytes': 135972, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 3, 'ms': 29.23, 'bytes': 135972, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 4, 'ms': 29.82, 'bytes': 135972, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 5, 'ms': 30.51, 'bytes': 135973, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 6, 'ms': 30.99, 'bytes': 135973, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 7, 'ms': 29.54, 'bytes': 135973, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+quiet r0 median ms 143.32
+{'i': 0, 'ms': 171.19, 'bytes': 8749133, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 1, 'ms': 161.4, 'bytes': 8749133, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 2, 'ms': 144.55, 'bytes': 8749133, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 3, 'ms': 143.15, 'bytes': 8749133, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 4, 'ms': 142.39, 'bytes': 8749133, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 5, 'ms': 143.49, 'bytes': 8749134, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 6, 'ms': 142.37, 'bytes': 8749134, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+{'i': 7, 'ms': 140.59, 'bytes': 8749134, 'count': 30002, 'events': 30001, 'older': None, 'lastOK': True}
+quiet runtimeFinal median ms 23.87
+{'i': 0, 'ms': 27.62, 'bytes': 135972, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 1, 'ms': 39.17, 'bytes': 135972, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 2, 'ms': 24.11, 'bytes': 135972, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 3, 'ms': 23.15, 'bytes': 135972, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 4, 'ms': 23.62, 'bytes': 135972, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 5, 'ms': 23.45, 'bytes': 135973, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 6, 'ms': 23.2, 'bytes': 135973, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+{'i': 7, 'ms': 25.62, 'bytes': 135973, 'count': 1, 'events': 500, 'older': True, 'lastOK': True}
+Reproduce with bundled node, cwd runtime/daemon, save as switch.mjs
+const { bindConnections } = await import(process.cwd() + "/dist/api/connection.js");
+const { openDb } = await import(process.cwd() + "/dist/store/db.js");
+const { EventStore } = await import(process.cwd() + "/dist/store/event-store.js");
+const { createClient } = await import(process.cwd() + "/../cli/node_modules/@ion/client/dist/core.js");
+import { EventEmitter } from "node:events";
+const { ionInstructions: run } = await import(process.cwd() + "/dist/runs/instructions.js");
+const { ionInstructions: ion } = await import(process.cwd() + "/dist/ions/instructions.js");
+const prompts = [run({ index: true }), ion("chief"), ion("x")];
+let db = openDb(":memory:"),
+  store = new EventStore(db),
+  w = new EventEmitter(),
+  ws = new EventEmitter(),
+  count = 0,
+  received = 0;
+Object.assign(ws, {
+  OPEN: 1,
+  readyState: 1,
+  send(m) {
+    count++;bytes+=Buffer.byteLength(m);
+    ws.emit("out", m);
+  },
+});
+bindConnections(w, { store }, { callerOf: () => null });
+w.emit("connection", ws, {});
+const c = createClient({
+  send: (m) => ws.emit("message", m),
+  onMessage: (f) => ws.on("out", f),
+  onClose: (f) => ws.on("close", f),
+});
+let bytes=0
+for(const chatId of ['a','b']) {
+ for(let i=0;i<30000;i++)store.append({chatId,runId:chatId,origin:"adapter",type:"message.delta",data:{text:"x".repeat(100)}})
+ store.append({chatId,runId:chatId,origin:"adapter",type:"message.completed",data:{text:chatId}})
+}
+for(let i=0;i<8;i++){
+ const chatId=i%2?'a':'b'
+ bytes=count=0
+ let events=0,older=null,last=null
+ const live=e=>{events++;last=e.data.text}
+ const t=performance.now()
+ const off=await c.subscribe({chatId,recent:500},live,(batch,flag)=>{older=flag;batch.forEach(live)})
+ console.log(JSON.stringify({i,ms:+(performance.now()-t).toFixed(2),bytes,count,events,older,lastOK:last===chatId}))
+ off()
+ await new Promise(r=>setImmediate(r))
+}
+ws.emit("close")
+db.close()

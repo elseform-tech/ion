@@ -2,6 +2,18 @@
 
 ## Verification
 
+### Startup measurements and GitHub recovery · December 17
+
+Local macOS production builds on codex/ion-performance at 15a75d5a. Native .68 captures show a synthetic first run, composer and unsent input. The .69 package includes the final daemon changes. It was built and checked headlessly after the user stopped repeated launches. No new layout or Design Lab change. The existing sign-in control now follows the daemon’s rejection event.
+
+Two complete matched rounds at 1280 × 787. Median fresh Home fell from 1.57 s to 1.27 s. First visible pixels took 0.50 s and 0.53 s respectively. Warm Home varied considerably, including a 2.63 s baseline. Early CPU did not improve. The final bundle contained 183.8 MB of regular files compared with 276.1 MB. See the traces for the interrupted run, capture cadence, process sampling and limits. No repeat at the other window sizes.
+
+Eight alternating subscriptions to two 30,001-event chats took a median 143 ms before and 24 ms after. The initial transfer dropped from 8.75 MB to 136 kB, with older history available separately. This measures client and daemon processing in memory. It excludes screen rendering and network time.
+
+Open Installed, expand GitHub tools and collapse while discovery is pending. With a simulated rejected grant the catalog offers sign-in even after collapse. A permission denial keeps the grant. Tests verified the event publisher and subscriber separately. The staged gateway also rejected stale credentials against a loopback provider.
+
+The real stored deadline passed. A fresh macOS process could not write to the login Keychain. No live reconnect, private metadata, outstanding six GitHub tools or new model runs are claimed. Earlier public reads are documented separately. Claude was excluded by request.
+
 ### Priorities, delegation and evaluation integrity · December 17
 
 Local codex/ion-performance. Compare gates85 with the three full cycles linked below. No release or merge. This work changes daemon instructions, worker routing and evaluation code. There is no new desktop surface or Design Lab component. The evidence is sanitized command output. No extra app windows were opened.
@@ -165,6 +177,18 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+![Native .68 · startup screen, synthetic profile](native106-1.png)
+
+![Native .68 · settled Home](native106-3.png)
+
+![Native .68 · typed input, unsent](native106-5.png)
+
+[Native first paint, input, process tree and package sizes](native106.txt)
+
+[Headless daemon trials and alternating chat subscriptions](switch106.txt)
+
+[GitHub expiry, Keychain diagnosis, regressions and verification scope](recovery106.txt)
 
 [Final live results, replay audit and local checks](quality98.txt)
 
