@@ -1025,3 +1025,56 @@ it("switches GitHub accounts without approving the plugin again", async () => {
   expect(c.call).toHaveBeenCalledWith("plugins.github", expect.objectContaining({ action: "switch" }));
   expect(c.call).not.toHaveBeenCalledWith("plugins.setPart", expect.anything());
 });
+
+// Dec 17: a missing GitHub name should arrive while the user is already browsing tools.
+it("fills a missing GitHub name without reopening sign-in or resetting tools", async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let found = false;
+  let login = "fixture-existing";
+  let attempts = 0;
+  const c = toolsClient(
+    () =>
+      info({
+        mcp: [],
+        githubOAuth: true,
+        previewApps: [
+          {
+            name: "github",
+            source: "builtin:github",
+            setup: false,
+            parts: [{ kind: "mcp", id: "mcp:github", on: true }],
+            ...(found ? { githubLogin: login } : {}),
+          },
+        ],
+      }),
+    (cmd) => {
+      if (cmd === "plugins.actions") return Promise.resolve(["get_file_contents"]);
+      if (cmd === "plugins.github")
+        return pending.then(() => {
+          if (++attempts === 1) return { state: "unavailable" };
+          found = true;
+          return { state: "connected" };
+        });
+    },
+  );
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "GitHub components" }));
+  const button = screen.getByRole("button", { name: "GitHub tools" });
+  fireEvent.click(button);
+  button.focus();
+  expect(await screen.findByText("Get file contents")).toBeTruthy();
+  expect(c.call).toHaveBeenCalledWith("plugins.github", { action: "identity" });
+  await act(async () => finish());
+  fireEvent.focus(window);
+  expect(await screen.findByText("@fixture-existing")).toBeTruthy();
+  expect(document.activeElement).toBe(button);
+  expect(screen.getByText("Get file contents")).toBeTruthy();
+  expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.github")).toHaveLength(2);
+  login = "fixture-other";
+  c.emit(EV.toolSignedIn, { id: "plugin:github:github" });
+  expect(await screen.findByText("@fixture-other")).toBeTruthy();
+  expect(screen.queryByText("Get file contents")).toBeNull();
+});

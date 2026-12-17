@@ -47,7 +47,7 @@ import type { McpPart, RunPlugins } from "./shelf.js";
 export type Plugins = {
   dir: string;
   setEnabled(name: string, enabled: boolean): void;
-  githubExpiry(expires: number, login?: string): void;
+  githubExpiry(expires: number | undefined, login?: string): void;
   guide(name: string): Promise<{ id: string; name: string; description: string; body: string }[]>;
   preview(): NonNullable<import("@ion/schema").ToolsInfo["previewApps"]>;
   list(): Promise<InstalledPlugin[]>;

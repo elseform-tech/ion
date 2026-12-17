@@ -1,3 +1,4 @@
+import { IonTools } from "./tools-own.js";
 import type { IonClient } from "@ion/client/browser";
 import type { InstalledPlugin, PluginPart } from "@ion/schema";
 import { type Run } from "../callError.js";
@@ -36,7 +37,7 @@ export function partActs(
   };
 }
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useContext } from "react";
 import { openLink } from "../opener.js";
 import { Spinner } from "@ion/design-system";
 import { why } from "../callError.js";
@@ -183,4 +184,28 @@ export function Setup(props: SetupProps) {
       <ErrorLine error={error} onClear={() => fail(null)} />
     </section>
   );
+}
+
+export function useGithubIdentity(client: IonClient, missing: boolean, refresh: () => void) {
+  const enabled = useContext(IonTools);
+  const latest = useRef(refresh);
+  latest.current = refresh;
+  useEffect(() => {
+    if (!enabled || !missing) return;
+    let active = true;
+    const read = () => {
+      void client
+        .call("plugins.github", { action: "identity" })
+        .then((result) => {
+          if (active && result.state === "connected") latest.current();
+        })
+        .catch(() => {});
+    };
+    read();
+    window.addEventListener("focus", read);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", read);
+    };
+  }, [client, missing, enabled]);
 }

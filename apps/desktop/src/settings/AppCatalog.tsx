@@ -1,3 +1,4 @@
+import { useGithubIdentity } from "./plugins-install.js";
 import { AppActions } from "./AppActions.js";
 import { groupedParts, partName } from "./plugins-data.js";
 import { Switch } from "./Switch.js";
@@ -274,7 +275,9 @@ function Identity({ a, p }: Pick<RowProps, "a" | "p">) {
   );
 }
 function SwitchAccount({ a, p }: Pick<RowProps, "a" | "p">) {
-  if (a.mark !== "github" || !p.info.githubOAuth || !requested(a) || a.pkg?.setup) return null;
+  const active = a.mark === "github" && !!p.info.githubOAuth && requested(a) && !a.pkg?.setup;
+  useGithubIdentity(p.client, active && !githubLogin(a), p.refresh);
+  if (!active) return null;
   return (
     <button
       type="button"
@@ -333,8 +336,7 @@ function AppRow(props: RowProps) {
 }
 export function AppCatalog(p: CatalogProps) {
   const [selected, select] = useState(p.initial ? "app:" + p.initial : "");
-  const all = catalog(p.info, p.discover);
-  const visible = all.filter((a) => p.matches(a.label, a.group));
+  const visible = catalog(p.info, p.discover).filter((a) => p.matches(a.label, a.group));
   if (!visible.length) return <p>{p.discover ? "No matching apps" : "No installed apps found"}</p>;
   return [...new Set(visible.map((a) => a.group))].sort().map((group) => (
     <section className="app-category" key={group}>
@@ -362,7 +364,7 @@ function Bundle({ a, p }: { a: App; p: CatalogProps }) {
         <h5>MCP</h5>
         {requested(a) ? (
           <AppActions
-            key={a.pkg.githubLogin}
+            login={githubLogin(a)}
             client={p.client}
             label={a.label}
             name={a.name}

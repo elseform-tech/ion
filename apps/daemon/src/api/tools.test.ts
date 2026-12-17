@@ -764,3 +764,86 @@ it("switches only after identity and access are verified, preserving A on cancel
   expect(app?.githubLogin).toBeUndefined();
   expect(app?.setup).toBe(true);
 });
+
+// Dec 17, user: a profile connected before usernames were shown remained blank forever.
+it.each(["cached", "changed", "signed out", "retry", "off"])(
+  "fills missing GitHub names safely: %s",
+  async (mode) => {
+    const keys = memorySecrets(),
+      id = keyAccount("plugin:github:github", "GITHUB_TOKEN");
+    const gate = Promise.withResolvers<void>(),
+      seen = Promise.withResolvers<void>();
+    let calls = 0;
+    await start(
+      keys,
+      {},
+      {
+        dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
+        send: async (url, init) => {
+          if (url.hostname === "api.githubcopilot.com") return answer(200, initialized);
+          expect(url.href).toBe("https://api.github.com/user");
+          expect(init.method).toBe("GET");
+          calls++;
+          seen.resolve();
+          await gate.promise;
+          return answer(mode === "retry" && calls === 1 ? 503 : 200, { login: "fixture-existing", id: 12 });
+        },
+      },
+    );
+    const vault = savedGithub(keys);
+    await vault.set(id, "old");
+    await client.call("plugins.add", { source: "builtin:github" });
+    const list = async () => (await client.call("tools.list", { browse: true })).previewApps?.[0];
+    const lookup = () => client.call("plugins.github", { action: "identity" });
+    expect((await list())?.githubLogin).toBeUndefined();
+    expect(calls).toBe(0);
+    const first = lookup();
+    await Promise.race([seen.promise, first]);
+    const second = lookup();
+    expect((await list())?.githubLogin).toBeUndefined();
+    if (mode === "off") await client.call("settings.set", { patch: { ionTools: false } });
+    if (mode === "changed") await vault.set(id, "new");
+    if (mode === "signed out") await client.call("tools.signOut", { id: "plugin:github:github" });
+    gate.resolve();
+    await Promise.all([first, second]);
+    expect(calls).toBe(1);
+    if (mode === "retry") {
+      expect((await lookup()).state).toBe("unavailable");
+      expect(calls).toBe(1);
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61000);
+      try {
+        await lookup();
+      } finally {
+        clock.mockRestore();
+      }
+    }
+    await lookup();
+    expect((await list())?.githubLogin).toBe(
+      ["cached", "retry"].includes(mode) ? "fixture-existing" : undefined,
+    );
+    const retained = mode === "changed" ? "new" : "old";
+    expect(await vault.get(id)).toBe(mode === "signed out" ? null : retained);
+    expect(calls).toBe(mode === "retry" ? 2 : 1);
+  },
+);
+
+// QA Dec 17: turning apps off during a slow Keychain read must prevent even the identity request.
+it("rechecks permission before a missing GitHub identity leaves the device", async () => {
+  await start(memorySecrets());
+  const { githubSignIn } = await import("./github.js");
+  const dns = vi.fn(async () => []);
+  const get = async () => {
+    await client.call("settings.set", { patch: { ionTools: false } });
+    return "fixture";
+  };
+  const ctx = {
+    configFile: join(home, "config.toml"),
+    tools: { secrets: { get } },
+    plugins: { preview: () => [{ source: "builtin:github", parts: [{ id: "mcp:github", on: true }] }] },
+    net: { dns },
+  };
+  expect(
+    (await githubSignIn(ctx as unknown as Parameters<typeof githubSignIn>[0], { action: "identity" })).state,
+  ).toBe("unavailable");
+  expect(dns).not.toHaveBeenCalled();
+});

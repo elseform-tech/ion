@@ -1,4 +1,12 @@
-import { exchangeUrl, refreshGithub, cancelRefresh, saveGithub } from "../secrets/github.js";
+import { ionToolsOn, loadUserConfig } from "@ion/config";
+import {
+  githubAccount,
+  githubSaving,
+  exchangeUrl,
+  refreshGithub,
+  cancelRefresh,
+  saveGithub,
+} from "../secrets/github.js";
 import { CallbackPort } from "../secrets/oauth-callback.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { EV, GITHUB_MCP, type Commands } from "@ion/schema";
@@ -284,6 +292,10 @@ async function finish(ctx: Ctx, f: Flow, token: string, t: Record<string, unknow
 }
 type Login = Commands["plugins.github"];
 export async function githubSignIn(ctx: Ctx, a: Login["args"]): Promise<Login["result"]> {
+  if (a.action === "identity") return { state: (await existingLogin(ctx)) ? "connected" : "unavailable" };
+  return signIn(ctx, a);
+}
+async function signIn(ctx: Ctx, a: Login["args"]): Promise<Login["result"]> {
   const keys = ctx.tools.secrets;
   const f = flows.get(keys);
   if (a.action === "cancel") {
@@ -301,4 +313,47 @@ export async function githubSignIn(ctx: Ctx, a: Login["args"]): Promise<Login["r
   cancelGithub(keys);
   if (f.error) throw f.error;
   return { state: "connected" };
+}
+
+// Installed renders the shelf first. A name lookup must never begin OAuth or rotate a grant.
+const identities = new WeakMap<Secrets, { pending: Promise<boolean>; retry: number }>();
+function installedGithub(ctx: Ctx) {
+  if (!ionToolsOn(loadUserConfig(ctx.configFile).config)) return undefined;
+  return ctx.plugins
+    .preview()
+    .find(
+      (p) =>
+        p.source === "builtin:github" &&
+        !p.disabled &&
+        !p.setup &&
+        p.parts?.some((part) => part.id === "mcp:github" && part.on),
+    );
+}
+async function resolveLogin(ctx: Ctx) {
+  const keys = ctx.tools.secrets;
+  const saved = await keys.get(githubAccount);
+  const grant = githubCredential(saved);
+  if (!grant || githubSaving(keys) || !installedGithub(ctx)) return false;
+  const login = await identity(ctx.net, grant.token);
+  if ((await keys.get(githubAccount)) !== saved || githubSaving(keys) || !githubCredential(saved))
+    return false;
+  const app = installedGithub(ctx);
+  if (!app || app.githubLogin) return false;
+  ctx.plugins.githubExpiry(undefined, login);
+  return true;
+}
+function existingLogin(ctx: Ctx) {
+  const keys = ctx.tools.secrets;
+  const app = installedGithub(ctx);
+  if (!app || githubSaving(keys)) return false;
+  if (app.githubLogin) return true;
+  const previous = identities.get(keys);
+  if (previous && previous.retry > Date.now()) return previous.pending;
+  const entry = { pending: resolveLogin(ctx).catch(() => false), retry: Infinity };
+  identities.set(keys, entry);
+  void entry.pending.then((ok) => {
+    if (ok) identities.delete(keys);
+    else entry.retry = Date.now() + 30000;
+  });
+  return entry.pending;
 }

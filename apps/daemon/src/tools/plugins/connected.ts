@@ -91,7 +91,12 @@ export const appBuilder = {
   ],
 } as const;
 
-export function saveGithubExpiry(s: Shelf, expires: number, rejected?: () => void, login?: string) {
+export function saveGithubExpiry(
+  s: Shelf,
+  expires: number | undefined,
+  rejected?: () => void,
+  login?: string,
+) {
   const apps = s.read();
   const github = apps.find((k) => k.source === "builtin:github");
   if (!github || (github.githubExpires === expires && (login === undefined || login === github.githubLogin)))
@@ -101,7 +106,7 @@ export function saveGithubExpiry(s: Shelf, expires: number, rejected?: () => voi
       k === github
         ? {
             ...k,
-            githubExpires: expires,
+            ...(expires === undefined ? {} : { githubExpires: expires }),
             ...(login !== undefined ? { githubLogin: login || undefined } : {}),
           }
         : k,
