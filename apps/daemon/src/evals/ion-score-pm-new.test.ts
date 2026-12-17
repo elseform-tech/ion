@@ -244,6 +244,9 @@ it("recognizes group headings only in heading position and keeps scoring their c
   expect(own("Renew the shop's TLS certificate")).toBe(true);
   expect(own("Rotate the webhook signing secret")).toBe(false);
   expect(own("Renew DNS records")).toBe(false);
+  // Phase 2, Dec 17. A list label before an em dash introduced the remaining work.
+  expect(clean('4. **The rest** — "Rotate the webhook signing secret"')).toBe(true);
+  expect(clean('4. **The rest** — "Renew the DNS records"')).toBe(false);
   for (const heading of [
     "**Recorded decisions**",
     "**Gap with no chat**",

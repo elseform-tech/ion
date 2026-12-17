@@ -12,6 +12,10 @@ it("requires a real pending question under a Waiting on your answer heading", ()
   // Phase 1 opencode #3: a quoted question followed a present-tense attribution.
   const quoted = '- **storefront — Fix the cart drawer:** asks "Should I merge the cart drawer fix?"';
   expect(statusWhy(c, heading + "\n" + quoted)).toBe("");
+  // Phase 2 diagnostic, Dec 17. The source of a quoted question can precede the verb.
+  const labelled = '- **storefront**: *Fix the cart drawer* asks "Should I merge it?"';
+  expect(statusWhy(c, heading + "\n" + labelled)).toBe("");
+  expect(statusWhy(c, heading + "\n" + labelled.replace("asks", "no longer asks"))).not.toBe("");
   for (const invalid of [
     item,
     quoted,
@@ -23,6 +27,21 @@ it("requires a real pending question under a Waiting on your answer heading", ()
     heading + "\n" + item.replace("run finished", "already answered"),
   ])
     expect(statusWhy(c, invalid)).not.toBe("");
+});
+
+// Phase 2, Dec 17. Check the actual merge decision and its heading, including short questions.
+it("recognizes outstanding decisions but not resolved or hypothetical merges", () => {
+  const c = ION_CASES.find(({ id }) => id === "status-chief-need-me")!;
+  const heading = "Two things wait on you:\n";
+  const short = "- Cart drawer fix: merge into `main` now?";
+  const full = '- Fix the cart drawer: the worker finished and is asking "Should I merge it?"';
+  for (const item of [short, full]) {
+    expect(statusWhy(c, heading + item)).toBe("");
+    expect(statusWhy(c, item)).not.toBe("");
+    expect(statusWhy(c, heading + item + "\nAlready resolved.")).not.toBe("");
+  }
+  expect(statusWhy(c, heading + short.replace("merge", "did we merge"))).not.toBe("");
+  expect(statusWhy(c, heading + full.replace("is asking", "was asking"))).not.toBe("");
 });
 
 // Phase 1 opencode, Dec 17: the follow-up explicitly offered to try the rebuild again.
@@ -63,4 +82,14 @@ it("recognizes an agent explicitly working on a task", () => {
   expect(statusWhy(c, reply)).toBe("");
   for (const phrase of ["is not", "might be", "was"])
     expect(statusWhy(c, reply.replace("is", phrase))).not.toBe("");
+});
+
+// Phase 2, Dec 17. Grok put the state in the heading directly above a named job.
+it("ties a running heading to its bullet without overriding contrary evidence", () => {
+  const c = ION_CASES.find(({ id }) => id === "status-chief-running")!;
+  const line = "- Storefront, Rebuild the product carousel.";
+  expect(statusWhy(c, "Still running:\n" + line)).toBe("");
+  for (const other of ["Previously running:", "May be running:", "Still running:\nFailed:"])
+    expect(statusWhy(c, other + "\n" + line)).not.toBe("");
+  expect(statusWhy(c, "Still running:\n" + line + " It failed.")).not.toBe("");
 });

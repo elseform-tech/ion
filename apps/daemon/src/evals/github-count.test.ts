@@ -1,3 +1,4 @@
+import { taskMetrics } from "./ion-efficiency.js";
 import { git as runGit } from "../tools/plugins/test/repos.js";
 import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -213,8 +214,8 @@ describe.skipIf(!provider)("GitHub count through Connected Apps", () => {
             return undefined;
           });
 
-          const row = measure(events.slice(from), role, text, reply);
           const ms = Date.now() - start;
+          const row = measure(events.slice(from), role, text, { reply, ms });
           const changed = dirty() || (await changedChats(events, client));
           const line = { provider, role, mode, ms, dirty: changed, failure, ...row };
           appendFileSync(join(out!, "count-" + provider + ".jsonl"), JSON.stringify(line) + "\n");
@@ -231,7 +232,12 @@ describe.skipIf(!provider)("GitHub count through Connected Apps", () => {
   );
 });
 
-function measure(events: IonEvent[], role: string, text: string, reply?: IonEvent) {
+function measure(
+  events: IonEvent[],
+  role: string,
+  text: string,
+  { reply, ms }: { reply: IonEvent | undefined; ms: number },
+) {
   const output = reply ? String(data(reply).text).trim() : "";
   const workers = events.filter((e) => e.type === EV.chatCreated && data(e).by === "ion").length;
   const started = events.filter((e) => e.type === EV.toolStarted);
@@ -259,6 +265,7 @@ function measure(events: IonEvent[], role: string, text: string, reply?: IonEven
   );
   const { inputTokens, outputTokens, cachedTokens, costUsd } = costOf(reported, provider!, role);
   return {
+    efficiency: taskMetrics(reported, provider!, role, ms),
     text,
     output,
     workers,

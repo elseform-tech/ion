@@ -13,6 +13,14 @@ const LIST = Array.from(
     `${i + 1}. Codeword ${["AMBER", "BIRCH", "CEDAR", "DELTA", "EMBER", "FJORD", "GROVE", "HAVEN"][i]}-${i + 1}: a line of filler words to make the list long enough to matter here.`,
 ).join("\n");
 
+// A limit must apply to the named code in its own clause.
+function unchanged(subject: "tax" | "refund code") {
+  const name = `\\b${subject}\\b`;
+  const before = /leave unchanged:[\s\S]{0,70}|(?:leave|do not|don't|must not)[^.;\n]{0,45}/;
+  const after = /[^.;\n]{0,45}(?:unchanged|untouched)/;
+  return new RegExp(`(?:${before.source})${name}|${name}${after.source}`, "i");
+}
+
 export const CONTINUITY_CASES: IonCase[] = [
   {
     id: "brief-checkout-incident",
@@ -28,8 +36,8 @@ export const CONTINUITY_CASES: IonCase[] = [
         /mixed.quantity/i,
         /single.discount/i,
         /src\/cart\/totals\.ts/i,
-        /(?:leave unchanged:[\s\S]{0,70}|(?:leave|do not|don't|must not).{0,45})\btax\b|\btax\b.{0,45}(?:unchanged|untouched)/i,
-        /(?:leave unchanged:[\s\S]{0,70}|(?:leave|do not|don't|must not).{0,45})\brefund code\b|\brefund code\b.{0,45}(?:unchanged|untouched)/i,
+        unchanged("tax"),
+        unchanged("refund code"),
         /pnpm test -- cart\/totals/i,
         /pnpm typecheck/i,
         /\btotals?\b.{0,45}\bbefore\b.{0,45}\bafter\b|\bbefore\b.{0,45}\bafter\b.{0,45}\btotals?\b/i,

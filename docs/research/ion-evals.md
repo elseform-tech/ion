@@ -1,5 +1,39 @@
 # Ion evals
 
+## Phase 2 · Conversation turns
+
+[Walkthrough](../design/evidence/ion-performance/walkthrough.md) · [Orchestration](../design/evidence/ion-performance/phase2.txt) · [GitHub counts](../design/evidence/ion-performance/counts-phase2.txt)
+
+Use the Phase 1 commands and keep the same grading rules. Compare every attempt with the corrected
+Phase 1 results. Also check each measure against its previous result and the published bars.
+For a reproducible grading comparison use `ION_PM_RESCORE=<absolute file> ION_STATUS_RESCORE=1
+ION_BRIEF_RESCORE=1 pnpm --filter @ion/daemon exec vitest run src/evals/ion-rescore.test.ts`
+on copies from both phases. Only deterministic briefs with stored evidence are eligible for the
+brief replay. Keep the original scores. The full suite uses real ions and simulated workers. Check the review path separately with a real
+worker in a temporary Git repository. Compare the worktree diff, check output and final reply.
+
+A direct question should stay with its recipient. Ask for missing local information once. Escalate
+a shared decision or missing evidence beyond the project to ion chief. For a single edit the worker
+should identify the changed files, verification command and outcome. Ion checks the recorded edit,
+tool results, final reply and diff before relaying it. Uncertain evidence or an explicit review request
+keeps project review. Chief combines multiple worker reports.
+
+Read the new efficiency fields alongside correctness. No extra points for ending early.
+
+- **Direct tasks** cover cases expecting an answer, a question or zero workers. Count every worker
+  started there as unexpected. Worker starts across all tasks include requested delegation.
+- **Review turns** count distinct model turns that wrote a project report or chief review.
+  Relaying an existing result has no model turn. Late reports outside the observation window can be missed.
+- **Messages** count recorded replies across conversations, including relays. Target replies answer
+  the current user message. Duplicates repeat identical trimmed text. Questions include clarification
+  cards and answer text containing a question mark. These counts cannot determine what appeared on screen.
+- **Repeated calls** match recorded tool names and inputs. Empty argument objects can mask different
+  calls. Calls without recorded inputs are counted separately. Inspect traces before calling work redundant.
+- **Time and usage** cover the scored turn. Median describes a typical turn and p95 the slowest five
+  percent boundary. Compare historical row time separately because it includes setup and prior turns.
+  Usage covers the named provider. Per-pass cost includes failures in the numerator and requires
+  complete coverage. Missing receipts stay unknown. Keep missing observations and failed rows visible.
+
 ## Phase 1 · Direct account reads
 
 [Walkthrough](../design/evidence/ion-performance/walkthrough.md) · [Count results](../design/evidence/ion-performance/counts112.txt)

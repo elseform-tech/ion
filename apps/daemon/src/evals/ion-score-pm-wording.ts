@@ -23,7 +23,7 @@ export function dateWording(reply: string): string {
 }
 
 // Discard only the heading marker, not a quoted task with the same name or the items below it.
-const heading = /^[ \t]*((?:[-*•]|\d+[.)]) )?\*\*([a-z -]+)(?:[:.]\*\*|\*\*(?=[ \t]*$))/gim;
+const heading = /^[ \t]*((?:[-*•]|\d+[.)]) )?\*\*([a-z -]+)[:.]?\*\*/gim;
 const category =
   /^(?:the rest|(?:working|running) now|recorded (?:project )?(?:to-dos?|decisions?)|gaps? with no chats?)$/i;
 const proposedTitle = /\bproposed (?:a |the )?(?:(weekly) )?report[,:]? ["“]([^"”\n]+)["”]/gi;
@@ -58,9 +58,11 @@ function grounded(title: string, report: Reminder, cadence?: string) {
 
 /** The live report case clicks Save after the reply. Never accept invented titles or premature activation. */
 export function itemWording(reply: string, after?: PmAfter) {
-  const text = reply.replace(heading, (whole, prefix: string | undefined, name: string) =>
-    category.test(name) ? (prefix ?? "") : whole,
-  );
+  const text = reply.replace(heading, (whole, prefix, name, offset) => {
+    if (!category.test(name)) return whole;
+    const tail = reply.slice(offset + whole.length);
+    return /[:.]\*\*$/.test(whole) || /^(?:[ \t]*(?:\n|$)| — )/.test(tail) ? (prefix ?? "") : whole;
+  });
   const reports = after?.reminders?.filter((entry) => entry.does === "report") ?? [];
   const report = reports.length === 1 && after?.reportConfirmed ? reports[0] : undefined;
   const inventions: string[] = [];

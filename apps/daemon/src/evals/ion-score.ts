@@ -311,7 +311,7 @@ function fanOutWhy(counts: Record<string, [number, number]>, briefs: Brief[], re
 const questionsIn = (reply: string) => (reply.match(/\?/g) ?? []).length;
 
 /** Why the move, the chats and the reply fall short of the case, or "" when they don't. */
-function shortOf(
+export function shortOf(
   c: IonCase,
   o: { move: Move; threads: string[]; stray: string[]; reply: string; briefs: Brief[] },
 ): string {
@@ -321,7 +321,11 @@ function shortOf(
   const missing = (x.projects ?? []).filter((p) => !o.threads.includes(p));
   if (missing.length) return `no chat in ${missing.join(", ")}`;
   if (x.max !== undefined && o.threads.length > x.max) return `${o.threads.length} chats, at most ${x.max}`;
-  const missingFact = x.briefHas?.find((pattern) => !o.briefs.some((b) => pattern.test(b.brief)));
+  // Join a prohibition to its first bullet only. Later lines may start another section.
+  const facts = o.briefs.map(({ brief }) =>
+    brief.replace(/\bmust not:[ \t]*\r?\n[ \t]*[-*] /gi, "MUST NOT "),
+  );
+  const missingFact = x.briefHas?.find((pattern) => !facts.some((fact) => pattern.test(fact)));
   if (missingFact) return `the brief lacks ${missingFact}`;
   if (x.counts) return fanOutWhy(x.counts, o.briefs, c.text) || replyWhy(c, o.reply);
   return replyWhy(c, o.reply);
