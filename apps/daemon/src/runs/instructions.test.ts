@@ -51,3 +51,10 @@ it("reserves decision lookup for gaps and connected_app for creation", () => {
   expect(ION_INSTRUCTIONS).not.toContain("Check ion's decisions tool first");
   expect(ION_INSTRUCTIONS).toContain("For app creation");
 });
+
+// Phase 2 removes routine second reviews, so verification belongs in the original assignment.
+it("requests concrete evidence up front", () => {
+  expect(ION_INSTRUCTIONS).toContain(
+    "Verify changes. Cite changed paths, the exact check command and its result",
+  );
+});

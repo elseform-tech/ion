@@ -117,9 +117,7 @@ describe("what an ion is told about managing work", () => {
   });
 
   it("ion chief answers from a profile when it answers the question (fanout-question-and-work started a chat)", () => {
-    expect(ionInstructions("chief")).toContain(
-      "Answer project overviews from profiles first, then say what work you started.",
-    );
+    expect(ionInstructions("chief")).toContain("Use profiles for overviews. Name work started.");
   });
 });
 
@@ -167,9 +165,7 @@ it("keeps blocker replies scoped and does not infer a work state from a due date
 // PR #119: the live reply named the running carousel chat but left out the agent.
 it("names active agents with their tasks when asked who is working", () => {
   for (const id of ["chief", "shop"])
-    expect(ionInstructions(id)).toContain(
-      "For who is working, use chat_list runningOnly and name agents with tasks.",
-    );
+    expect(ionInstructions(id)).toContain("Who is working: chat_list runningOnly, agents and tasks.");
 });
 
 // PR #119: chief skipped the open to-do list in an overview and omitted an overdue item in a priorities reply.
@@ -317,5 +313,30 @@ it("answers app reads directly in both ions", () => {
     const prompt = ionInstructions(id, { projects: [], request: "Count my GitHub repos with the plugin" });
     expect(prompt).toContain("get_me");
     expect(prompt).not.toContain("connected_app");
+  }
+});
+
+// Phase 1 Grok forwarded local ambiguity to Chief. Opencode dropped the question beside a task.
+it("keeps local clarification and mixed questions in the conversation", () => {
+  const local = ionInstructions("docs", {
+    projects: ["docs"],
+    verificationPeers: [{ id: "chief", name: "ion chief" }],
+  });
+  expect(local).toContain("Ask the user directly for missing local details");
+  expect(local).toContain("only for a shared decision");
+  expect(ionInstructions("chief")).toContain("Answer every question");
+  for (const id of ["chief", "docs"])
+    expect(ionInstructions(id)).toContain("Handle simple requests directly");
+});
+
+// Phase 2, Dec 17. Real turns guessed an owner, offered work during discussion,
+// asked for the choice and its replacement at once, and saved one reminder twice.
+it("stops at the first unanswered choice or the completed request", () => {
+  expect(ionInstructions("chief")).toContain("Multiple projects fit? Ask which first.");
+  for (const id of ["chief", "shop"]) {
+    const told = ionInstructions(id);
+    expect(told).toContain("Opinion only: answer and stop.");
+    expect(told).toContain("Wait before asking more");
+    expect(told).toContain("Never duplicate a reminder as a to-do.");
   }
 });

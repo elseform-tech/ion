@@ -58,7 +58,7 @@ export function registerVerification(
     "verify_project",
     {
       description:
-        "Ask a shared project ion to check a material dependency. Use chief for a missing decision or for shared context. Chief can ask the user if it cannot answer from shared records. You MUST NOT contact a peer unless the current user request explicitly directs that exact check. Use for the current task only, with no private data.",
+        "Check a material cross-project dependency once. Use chief only for shared evidence or a prior decision. Ask the user directly about unclear local intent. You MUST NOT contact a peer unless the current user request explicitly directs that exact check. Use for the current task only, with no private data.",
       inputSchema: {
         upstreamId: z.string().describe(`Shared projects (IDs): ${JSON.stringify(peers)}`),
         question: z

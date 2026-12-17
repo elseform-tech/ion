@@ -9,7 +9,8 @@ import { queueView } from "../views/queue.js";
 import type { At, IonsDeps, Thread } from "./service.js";
 import { goesOn } from "../runs/recover.js";
 import {
-  chiefDelegation,
+  delegationFor,
+  singleRequest,
   chiefReviewEvidence,
   completeBriefing,
   pendingClarification,
@@ -149,7 +150,7 @@ export class IonReports {
     };
   }
 
-  /** A project ion reviews each terminal worker result in a read-only turn. */
+  /** Relay a single supported worker result. Keep project review for missing or conflicting evidence. */
   private async report(
     projectId: string,
     chat: { chatId: string; title: string },
@@ -160,20 +161,38 @@ export class IonReports {
     const types = [EV.runQueued, EV.runStarted, EV.runFinished];
     const latestRun = () =>
       this.d.store.read({ chatId: chat.chatId, types, newest: true, limit: 1 })[0]?.runId;
-    const snapshot = latestRun() === runId ? await workerDiffEvidence(this.d, projectId, chat.chatId) : "";
-    const diff = latestRun() === runId ? snapshot : "A newer run may have changed the worktree.";
-    if (chatsView.list(this.d.db).some((item) => item.chatId === chat.chatId && item.notRemembered)) return;
-    const { text, turnId } = await this.draftReport(
-      projectId,
-      reportPrompt(chat, { status, ...evidence, diff }),
-      { verification: true },
-    );
+    const snapshot = await workerDiffEvidence(this.d, projectId, chat.chatId, evidence.changed);
+    let chief = delegationFor(this.d.store, chat.chatId, "chief");
+    if (this.fromChief.has(chat.chatId) && !chief) {
+      // A quick worker can finish while its delegation is still being written.
+      await this.io.chiefAnswering();
+      if (this.io.stopped()) return;
+      chief = delegationFor(this.d.store, chat.chatId, "chief");
+    }
+    if (
+      this.io.stopped() ||
+      chatsView.list(this.d.db).some((item) => item.chatId === chat.chatId && item.notRemembered)
+    )
+      return;
+    const current = latestRun() === runId;
+    const diff = current ? snapshot.text : "A newer run may have changed the worktree.";
+    const direct =
+      status === "done" &&
+      current &&
+      snapshot.agrees &&
+      evidence.checked &&
+      singleRequest(this.d.store, chief ?? delegationFor(this.d.store, chat.chatId, projectId));
+    const { text, turnId } = direct
+      ? { text: evidence.reply, turnId: undefined }
+      : await this.draftReport(projectId, reportPrompt(chat, { status, ...evidence, diff }), {
+          verification: true,
+        });
     const workerReply = plainReport(reportTitle(chat.title), status, evidence.reply);
     const result = text || `Project review unavailable. Unverified worker result: ${workerReply}`;
     const card = { kind: "projectReport", projectId, chatId: chat.chatId } as const;
     this.io.say(projectId, result, card, { turnId });
     this.io.ended(projectId);
-    await this.reportToChief(card, result);
+    await this.reportToChief(card, result, chief);
   }
 
   /** Send a check to its owning project through chief and return the evidence to the caller. */
@@ -241,9 +260,7 @@ export class IonReports {
         { ...card, clarification: "question", projectPathHash: pathHash(sourcePath) },
         { turnId, answers: ids.chief },
       );
-      const waiting = `Ion chief is waiting for the user to clarify: ${prompt}`;
-      this.io.say(projectId, waiting, card, { turnId: undefined, answers: ids.source });
-      return waiting;
+      return "Ion chief is waiting for the user. Do not repeat the question or start work.";
     } finally {
       this.io.ended("chief");
     }
@@ -339,19 +356,18 @@ export class IonReports {
     );
   }
 
-  private async reportToChief(card: Extract<IonCard, { kind: "projectReport" }>, text: string) {
-    const delegation = () => chiefDelegation(this.d.store, card.chatId)?.id;
-    let answerId = delegation();
-    if (!answerId) {
-      // A quick worker can finish while its delegation is still being written.
-      await this.io.chiefAnswering();
-      answerId = delegation();
-    }
+  private async reportToChief(
+    card: Extract<IonCard, { kind: "projectReport" }>,
+    text: string,
+    chief: ReturnType<typeof delegationFor>,
+  ) {
+    const answerId = chief?.id;
+    if (!answerId && !this.fromChief.has(card.chatId)) return;
     if (this.io.stopped() || !this.sharedProjects().has(card.projectId)) return;
     if (chatsView.list(this.d.db).some((chat) => chat.chatId === card.chatId && chat.notRemembered)) return;
-    if (!answerId && !this.fromChief.has(card.chatId)) return;
+    if (chief?.single) this.waitingForReports.delete(chief.id);
     this.io.say("chief", text, answerId ? { ...card, answerId } : card);
-    if (answerId) await this.reviewForChief(answerId);
+    if (chief && !chief.single) await this.reviewForChief(chief.id);
   }
 
   private async reviewForChief(answerId: string): Promise<void> {

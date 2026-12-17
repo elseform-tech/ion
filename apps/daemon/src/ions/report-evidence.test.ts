@@ -50,7 +50,7 @@ it("reads only the reviewed run's evidence and preserves the chat brief before i
   try {
     const store = new EventStore(db);
     const base = { chatId: "c", runId: "new", origin: "adapter" as const };
-    const send = (data: object) =>
+    const send = (data: Record<string, unknown>) =>
       store.append({ ...base, runId: null, origin: "daemon", type: EV.messageSent, data });
     const output = (runId: string, text: string) =>
       store.append({ ...base, runId, type: EV.toolOutput, data: { toolId: "check", text } });
@@ -80,6 +80,7 @@ it("reads only the reviewed run's evidence and preserves the chat brief before i
       reply: "Done",
       brief: "Check the change",
       changed: ["one.txt"],
+      checked: false,
       checks: "test (exit 0)\npassed",
     });
     const rows = read.mock.results.flatMap((result) => result.value as { runId: string | null }[]);

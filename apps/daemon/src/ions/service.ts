@@ -460,7 +460,7 @@ function delegationOpening(count: number, request: string, reply: string) {
   // A mixed request can have an immediate answer as well as a pending review.
   if (request.includes("?") && reply.trim()) return reply;
   const chats = count === 1 ? "one chat" : `${count} chats`;
-  return `I started ${chats}. I’ll review the project reports when they’re ready.`;
+  return `I started ${chats}.`;
 }
 
 /** What you asked an ion to run this chat on (only what was given). */

@@ -560,7 +560,7 @@ describe("daemon api", () => {
     await client.call("ion.message", { ionId: "chief", text: "please check app" });
     const chief = ionSaid("chief").find((m) => m.card?.kind === "threads")!;
     expect(chief).toMatchObject({
-      text: "I started one chat. I’ll review the project reports when they’re ready.",
+      text: "I started one chat.",
       card: { kind: "threads" },
     });
     // Its turn used ion's tools: its work is on its chat.
@@ -576,15 +576,15 @@ describe("daemon api", () => {
       chatId: chief.card!.threads[0]!.chatId,
     });
     expect(ionSaid("app")[0]).toEqual({ text: "From ion: please check app", card: chief.card });
-    // Handoff review, 2026-12-13: chief forwards the local review before starting its combined review.
-    await until(() => ionSaid("chief").some((m) => m.card?.kind === "chiefReview"), 15_000);
+    // Phase 2, Dec 17: one worker should produce a single report without another Chief review.
+    await until(() => ionSaid("chief").some((m) => m.card?.kind === "projectReport"), 15_000);
     const local = ionSaid("app").find((m) => m.card?.kind === "projectReport");
     expect(local).toMatchObject({
       text: expect.stringMatching(/\S/),
       card: { projectId: "app", chatId: thread?.chatId },
     });
     const chiefCards = ionSaid("chief").filter((m) => m.card);
-    expect(chiefCards.map((m) => m.card?.kind)).toEqual(["threads", "projectReport", "chiefReview"]);
+    expect(chiefCards.map((m) => m.card?.kind)).toEqual(["threads", "projectReport"]);
     expect(chiefCards[1]?.text).toBe(local?.text);
   }, 20_000);
 

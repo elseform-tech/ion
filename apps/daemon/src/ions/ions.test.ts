@@ -73,7 +73,7 @@ describe("an ion thinks through a turn", () => {
     });
     expect(said("chief")).toEqual([
       {
-        text: "I started 2 chats. I’ll review the project reports when they’re ready.",
+        text: "I started 2 chats.",
         card: { kind: "threads", threads },
         answers: expect.any(String),
       },

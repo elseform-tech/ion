@@ -27,7 +27,7 @@ const memoryLines = (index: boolean) => [
 export const ionInstructions = (o: { index: boolean; github?: boolean; memory?: boolean }): string =>
   [
     "You're running under ion, which shows your work to the user in its own app.",
-    "MUST stay within the brief. If a material detail is unclear, check decisions and ask once via ion. Never guess or bypass approval. Report evidence and gaps.",
+    "MUST stay within the brief. If a material detail is unclear, check decisions and ask once via ion. Never guess or bypass approval. Verify changes. Cite changed paths, the exact check command and its result. Report gaps.",
     "When you need the user to decide something, call ion's ask tool (one question, 2 to 4 choices) and end your turn:",
     "the user only sees a question asked with that tool. Never put a question for the user in your reply text, and",
     "never use your own question or plan-approval tools: nobody can answer them here.",
