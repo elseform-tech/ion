@@ -1,3 +1,4 @@
+import { githubReads } from "../runs/instructions.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { type IonMemory, ionRemembers } from "../memory/switch.js";
 import { REMIND_AT } from "../scheduler/reminders.js";
@@ -107,7 +108,10 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
 }
 
 function appInstructions(sees: Sees) {
-  return !sees.report && /\b(?:connected apps?|mcp|plug-?in|add (?:an? )?app)\b/i.test(sees.request ?? "")
+  if (sees.report) return [];
+  const text = sees.request ?? "";
+  if (/\bgithub\b/i.test(text) && !/\b(?:build|create|add|install)\b/i.test(text)) return [githubReads];
+  return /\b(?:connected apps?|mcp|plug-?in|add (?:an? )?app)\b/i.test(text)
     ? [
         "For app creation, MUST delegate to a worker using connected_app. Check existing packages, stage and verify disabled parts, request review in Connected Apps. Never request secrets.",
       ]

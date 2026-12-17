@@ -46,8 +46,9 @@ child processes only in `apps/daemon/src/workspace`, `apps/daemon/src/secrets` (
 
 - Run keys can stage disabled components. Only user actions grant consent. Recheck pinned hashes
   before use and disable changed parts until reviewed. Keep credentials inside the daemon.
-- Gate every remote and local MCP call. Use a separate key per run or ion turn. The current ion path
-  can use eligible read-only user servers. Plugin servers, skills and hooks belong to worker chats.
+- Gate every remote and local MCP call. Use a separate key per run or ion turn. Ions can read eligible
+  user servers and the enabled built-in GitHub server when the current request names GitHub. Keep other
+  plugin servers, skills and hooks in chats. Never extend a permission by matching a server name alone.
 - Plugin subagents read only, cannot nest and have no MCP server. Keep their five-minute and $0.50 limits.
 
 ## Words

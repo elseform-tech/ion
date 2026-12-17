@@ -45,3 +45,9 @@ describe("what a run is told about the memory index", () => {
     expect(runMcp({ ...ion, index: true }).instructions).toContain("at the top");
   });
 });
+
+// Dec 17, user: simple app reads made unrelated calls.
+it("reserves decision lookup for gaps and connected_app for creation", () => {
+  expect(ION_INSTRUCTIONS).not.toContain("Check ion's decisions tool first");
+  expect(ION_INSTRUCTIONS).toContain("For app creation");
+});

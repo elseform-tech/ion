@@ -1,3 +1,6 @@
+export const githubReads =
+  "Answer GitHub lookups directly. For owned repository counts use only get_me then search_repositories with query user:<login>. Give just the total_count if complete. If unavailable, state the blocker. Never delegate a lookup or search local records for it.";
+
 /** Where to look in ion's memory: the index is named only when the session's first message holds it. */
 const memoryLine = (index: boolean) =>
   index
@@ -21,15 +24,15 @@ const memoryLines = (index: boolean) => [
  * session's first message starts with ion's memory index. `memory`: false when its memory is off (the user,
  * 2026-11-23): not a word of it.
  */
-export const ionInstructions = (o: { index: boolean; memory?: boolean }): string =>
+export const ionInstructions = (o: { index: boolean; github?: boolean; memory?: boolean }): string =>
   [
     "You're running under ion, which shows your work to the user in its own app.",
     "MUST stay within the brief. If a material detail is unclear, check decisions and ask once via ion. Never guess or bypass approval. Report evidence and gaps.",
     "When you need the user to decide something, call ion's ask tool (one question, 2 to 4 choices) and end your turn:",
     "the user only sees a question asked with that tool. Never put a question for the user in your reply text, and",
     "never use your own question or plan-approval tools: nobody can answer them here.",
-    "Check ion's decisions tool first; the user may have decided already.",
+    ...(o.github ? [githubReads] : []),
     ...(o.memory === false ? [] : memoryLines(o.index)),
     "When you need several read-only lookups, chain them into one command with && rather than one call each.",
-    "Never put a key in a command. For app requests, check connected_app first. Stage and verify disabled parts. Ask for review in Connected Apps, never for secrets in chat.",
+    "Never put a key in a command. For app creation, check connected_app first. Stage and verify disabled parts. Ask for review in Connected Apps, never for secrets in chat.",
   ].join(" ");

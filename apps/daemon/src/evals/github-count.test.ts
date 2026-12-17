@@ -105,6 +105,8 @@ async function fixture(dir: string) {
     net: {
       dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
       send: async (url) => {
+        if (url.href === "https://api.github.com/user")
+          return { status: 200, header: () => null, text: JSON.stringify({ login: "orchard-demo", id: 12 }) };
         if (url.href !== GITHUB_MCP) throw Error("unexpected sign-in request");
         return {
           status: 200,
@@ -153,7 +155,7 @@ const cases = ["plain", "chief", "storefront"].flatMap((role) => [
   },
 ]);
 
-describe.skipIf(!provider)("GitHub count before routing changes", () => {
+describe.skipIf(!provider)("GitHub count through Connected Apps", () => {
   let root = "";
   let restore = () => {};
   beforeAll(async () => {
@@ -196,6 +198,7 @@ describe.skipIf(!provider)("GitHub count before routing changes", () => {
         expect(ready?.installed && ready.signedIn).toBe(true);
         const app = await client.call("plugins.add", { source: "builtin:github" });
         expect(app.parts[0]?.on).toBe(true);
+        await client.call("plugins.github", { action: "identity" });
         await client.subscribe({ fromNow: true }, (e) => {
           events.push(e);
         });

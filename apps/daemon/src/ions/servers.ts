@@ -1,6 +1,8 @@
+import { agentMcp } from "../runs/handoff.js";
 import { join } from "node:path";
 import type { EnvDrop, GateCall, HttpMcpSpec, McpTransports, RunSandbox } from "@ion/adapter-kit";
 import { loadUserConfig, saveUserConfig } from "@ion/config";
+import { githubAccountRead } from "../access/github.js";
 import type { Judge } from "../access/index.js";
 import { askServer } from "../gateway/client.js";
 import type { LocalUpstream, Upstream } from "../gateway/index.js";
@@ -19,11 +21,11 @@ const INPUT_MAX = 2048;
 /** A run of 40+ base64 or hex characters: an encoded blob. */
 const BLOB = /[A-Za-z0-9+/=_-]{40,}/;
 
-const TOO_LONG = "That's too long for an ion's call, so I'll start a chat";
-const ENCODED = "That looks like encoded data, so I'll start a chat";
-const NOT_ON = "That tool isn't on for ions, so I'll start a chat";
-const WRITES = "That changes something, so I'll start a chat";
-const ONLY_TOOLS = "An ion only calls a server's tools, so I'll start a chat";
+const TOO_LONG = "That's too long for an ion's call";
+const ENCODED = "That looks like encoded data";
+const NOT_ON = "That tool isn't on for ions";
+const WRITES = "That changes something";
+const ONLY_TOOLS = "An ion only calls a server's tools";
 
 /** Every text in a call's input (keys too). */
 function texts(v: unknown): string[] {
@@ -87,8 +89,8 @@ export type IonServersDeps = {
 /**
  * Your servers for ions' turns (the user, 2026-11-21: "Read-only use"): a turn's agent gets ion's URL for each server
  * that's on, with only its turn key; ion's gateway serves them (local ones run by ion for the turn, stopped at its
- * end). Each call is allowed only when the tool is on for ions, within the limits, and the judge agrees it only reads;
- * anything else is refused with a plain line, and the ion starts a thread instead.
+ * end). Each call is allowed only when the tool is on for ions, within the limits, and verified read-only.
+ * Other calls are refused without assuming permission to start a chat.
  */
 export class IonServers {
   private readonly turns = new Map<string, Turn>();
@@ -105,11 +107,13 @@ export class IonServers {
   /** What a turn's agent gets for your servers, and what its process may not inherit. */
   async open(
     turnId: string,
-    ion: { url: string; key: string },
+    ion: { url: string; key: string; request?: string },
     takes: McpTransports,
     own: string[] = [],
   ): Promise<{ servers: HttpMcpSpec[]; envDrop: EnvDrop }> {
-    const all = this.d.servers ? await this.d.servers({ label: "ion", takes }).catch(() => null) : null;
+    const all = this.d.servers
+      ? await this.d.servers({ label: "ion", takes, ionRequest: ion.request ?? "" }).catch(() => null)
+      : null;
     const yours = all && withoutOwn(all, own);
     this.turns.set(turnId, { upstreams: new Map(), own, tools: new Map(), close: async () => {} });
     if (!yours || !yours.specs.length)
@@ -142,7 +146,7 @@ export class IonServers {
    */
   async forTurn(
     turnId: string,
-    ion: { url: string; key: string },
+    ion: { url: string; key: string; request?: string },
     adapter: { id: string; mcpTransports: McpTransports },
     report: boolean,
   ): Promise<HttpMcpSpec[]> {
@@ -176,6 +180,13 @@ export class IonServers {
     await t?.close().catch(() => {});
   }
 
+  // opencode flattens server_tool. Only forward an unambiguous account read to the gateway.
+  accountRead(turnId: string, req: GateCall, request: string | null): boolean {
+    if (!request || req.kind !== "other" || req.mcpServer) return false;
+    const call = agentMcp(req, [...this.names(turnId), ...this.own(turnId)]);
+    return !!call && githubAccountRead(this.upstream(turnId, "github") ?? undefined, call, request);
+  }
+
   /** ion's gate for an ion's call on one of your servers: `request`, your words in this turn. */
   async gate(turnId: string, call: GateCall, request: string | null | undefined): Promise<GateAnswer> {
     if (request === undefined) return { decision: "deny", reason: "That turn is over" };
@@ -189,6 +200,12 @@ export class IonServers {
     const entries = loadUserConfig(this.d.configFile).config.tools.ionUse;
     if (tool) this.firstLook(entries, server, tool);
     if (!tool || !ionMayUse(entries, server, tool)) return { decision: "deny", reason: NOT_ON };
+    if (
+      tool.annotations?.readOnlyHint === true &&
+      tool.annotations.destructiveHint !== true &&
+      githubAccountRead(up, call, request)
+    )
+      return { decision: "allow" };
     return this.judged(call, request);
   }
 
@@ -203,7 +220,7 @@ export class IonServers {
     saveUserConfig(file, { ...config, tools: { ...config.tools, ionUse } });
   }
 
-  /** The judge's word on whether the call only reads: yes allows; no or unsure starts a thread. */
+  /** The judge's word on whether the call only reads: yes allows; no or unsure refuses the call. */
   private async judged(call: GateCall, request: string): Promise<GateAnswer> {
     if (!this.d.judge) return { decision: "deny", reason: WRITES };
     const v = await this.d.judge({
@@ -212,13 +229,13 @@ export class IonServers {
       req: { requestId: "ion", toolId: "ion", ...call },
       onlyReads: true,
     });
-    if (v.decided === false) return { decision: "deny", reason: "ion couldn't decide, so I'll start a chat" };
+    if (v.decided === false) return { decision: "deny", reason: "ion couldn't decide" };
     if (v.verdict === "allow") return { decision: "allow" };
     if (v.verdict === "unsure") this.d.onUnsure?.(call);
     if (v.verdict === "unsure")
       return {
         decision: "deny",
-        reason: `ion isn't sure it only reads (${v.reason}), so I'll start a chat`,
+        reason: `ion isn't sure it only reads (${v.reason})`,
       };
     return { decision: "deny", reason: WRITES };
   }

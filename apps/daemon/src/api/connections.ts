@@ -18,6 +18,7 @@ import { runSkillsOf } from "../skills/run.js";
 import type { Db, EventStore } from "../store/index.js";
 import { setDropLookup } from "../tools/env-drop.js";
 import { createTools, type Tools } from "../tools/index.js";
+import { ionToolsOff } from "../runs/config-reads.js";
 import { chatServersOf, pluginRemote } from "../tools/plugin-servers.js";
 import { serversFor } from "../tools/run-servers.js";
 import { cliOf } from "./run-calls.js";
@@ -79,11 +80,14 @@ export function connectionsOf(
   const ionBin = ionLauncher(opts.dataDir);
   const plugins = { plugins: cli.plugins, dataDir: opts.dataDir };
   const oauth = oauthOf(tools, store, opts.net, pluginRemote({ ...plugins, secrets: tools.secrets }));
-  const servers = serversFor({ tools, oauth, configFile: opts.configFile });
-  // A chat's servers: yours and the plugin servers you turned on; ions' turns get yours alone.
+  const base = serversFor({ tools, oauth, configFile: opts.configFile });
   const renew = (rejected?: string) =>
     refreshGithub({ keys: tools.secrets, plugins: cli.plugins, net: opts.net ?? systemNet }, rejected);
-  const chatServers = chatServersOf(servers, { ...plugins, secrets: tools.secrets, oauth, renew });
+  const chatServers = chatServersOf(base, { ...plugins, secrets: tools.secrets, oauth, renew });
+  const servers: typeof base = (agent) =>
+    /\bgithub\b/i.test(agent.ionRequest ?? "") && !ionToolsOff(opts.configFile).noIonTools
+      ? chatServers(agent)
+      : base(agent);
   return { tools, oauth, skills, forRuns, cli, ionBin, servers, chatServers };
 }
 

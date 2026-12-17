@@ -1,13 +1,15 @@
 import type { ApprovalRequest, Decision, GateCall } from "@ion/adapter-kit";
 import { EV, type IonEvent } from "@ion/schema";
+import { githubAccountRead } from "../access/github.js";
 import { type Access, type AccessVerdict, hardRuleFor, onlyPlugin, waryData } from "../access/index.js";
 import { type TheirRules, theirSay } from "../access/agent-rules.js";
 import type { Blocked, Held } from "../decisions/blocked.js";
 import { type GateAnswer, GateAllows } from "../gate/index.js";
 import type { EventStore } from "../store/index.js";
-import { agentKey, gatewayKey, HANDOFF_MS, sameCallKey } from "./handoff.js";
+import { agentKey, agentMcp, gatewayKey, HANDOFF_MS, sameCallKey } from "./handoff.js";
 import { type CheckPoint, HookMemo } from "./hook-memo.js";
 import { AfterGate } from "./after-gate.js";
+import type { Served } from "./servers.js";
 import { decideByPolicy } from "./policy.js";
 
 /** What a permission decision needs to know about the run asking. */
@@ -19,10 +21,13 @@ export type AskingRun = {
   projectId: string;
   /** What you asked in this run (the judge sees this, never replayed history). */
   request: string;
+  /** A worker brief, never direct user permission to read an account. */
+  prompt?: string;
   access: "auto" | "full";
   mcpKey?: string;
   /** Your servers this run reaches through ion's gateway (ion decides each of their calls there). */
   viaIon?: string[];
+  upstreams?: ReadonlyMap<string, Served>;
   /** This run's skills plugin (in ion's data folder): it may read and run the files there, never write them. */
   pluginDir?: string;
   /** The skills you picked with "/" for this message (the judge is told, in ion's words). */
@@ -384,6 +389,7 @@ export class Approvals {
     const hooks = await this.hooksOn(r, req, at);
     if (hooks && "decision" in hooks) return hooks;
     const how = { ...yours, checksFailed: !!hooks?.checksFailed };
+    if (isAccountRead(r, req, at, how)) how.allowedBy = "Read the connected GitHub account";
     const v = await this.afterHooks(r, req, roots, { own, how });
     // A hook that asks first (Task 3 review, Minor 2), only about what would otherwise go ahead (scan, 2026-11-28: it
     // came first, so ion's no became a question): you're asked in Auto; in Full it's a note on the step.
@@ -529,4 +535,12 @@ export class Approvals {
     if (this.requested.has(`seen:${requestId}`)) return Promise.resolve();
     return new Promise((resolve) => this.requested.set(requestId, resolve));
   }
+}
+
+function isAccountRead(r: AskingRun, req: ApprovalRequest, at: CheckPoint, how: AutoHow): boolean {
+  if (how.allowedBy || how.checksFailed || r.prompt !== undefined || !r.upstreams) return false;
+  if (req.kind !== "mcp" && req.kind !== "other") return false;
+  if (req.mcpServer && req.mcpServer !== "github") return false;
+  const call = at === "gateway" ? req : agentMcp(req, r.viaIon ?? []);
+  return !!call && githubAccountRead(r.upstreams.get("github"), call, r.request);
 }

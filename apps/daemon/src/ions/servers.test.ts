@@ -2,7 +2,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, saveUserConfig } from "@ion/config";
+import { GITHUB_MCP } from "@ion/schema";
 import { describe, expect, it, vi } from "vitest";
+import * as client from "../gateway/client.js";
 import type { LocalUpstream } from "../gateway/index.js";
 import { setIonUse } from "../tools/ion-use.js";
 import { callLimit, IonServers } from "./servers.js";
@@ -63,8 +65,7 @@ const call = (toolName: string, input: Record<string, unknown> = { q: "kiwi" }) 
   input,
 });
 
-// The user, 2026-11-21: "Read-only use" — ions call a server's tool only when it only reads; anything that writes is
-// a thread.
+// The user, 2026-11-21: "Read-only use" — ions call a server's tool only when it only reads; writes are refused.
 describe("ions and your servers", () => {
   it("an ion's turn gets ion's URLs and its turn key, never a key of yours", async () => {
     const { s } = setup();
@@ -101,18 +102,18 @@ describe("ions and your servers", () => {
     const off = setup("allow");
     await off.s.open("turn_1", { url: "https://x.test/mcp", key: "k" }, { http: true });
     const r = await off.s.gate("turn_1", call("remove"), "tidy my notes");
-    expect(r).toEqual({ decision: "deny", reason: "That tool isn't on for ions, so I'll start a chat" });
+    expect(r).toEqual({ decision: "deny", reason: "That tool isn't on for ions" });
     expect(off.judge).not.toHaveBeenCalled();
     const no = setup("deny");
     await no.s.open("turn_1", { url: "https://x.test/mcp", key: "k" }, { http: true });
     expect(await no.s.gate("turn_1", call("search"), "x")).toEqual({
       decision: "deny",
-      reason: "That changes something, so I'll start a chat",
+      reason: "That changes something",
     });
     const unsure = setup("unsure");
     await unsure.s.open("turn_1", { url: "https://x.test/mcp", key: "k" }, { http: true });
     expect((await unsure.s.gate("turn_1", call("search"), "x")).reason).toBe(
-      "ion isn't sure it only reads (it deletes), so I'll start a chat",
+      "ion isn't sure it only reads (it deletes)",
     );
     // Your switch turns an unlabelled tool on for ions.
     const yours = setIonUse([], "notes", TOOLS[1]!, true);
@@ -123,15 +124,11 @@ describe("ions and your servers", () => {
 
   it("an ion's call with a long text or an encoded blob is refused", async () => {
     expect(callLimit({ q: "kiwi" })).toBeNull();
-    expect(callLimit({ q: "a".repeat(201) })).toBe("That's too long for an ion's call, so I'll start a chat");
-    expect(callLimit({ q: `x ${"QUJD".repeat(10)}` })).toBe(
-      "That looks like encoded data, so I'll start a chat",
-    );
-    expect(callLimit({ q: "0123456789abcdef".repeat(3) })).toBe(
-      "That looks like encoded data, so I'll start a chat",
-    );
+    expect(callLimit({ q: "a".repeat(201) })).toBe("That's too long for an ion's call");
+    expect(callLimit({ q: `x ${"QUJD".repeat(10)}` })).toBe("That looks like encoded data");
+    expect(callLimit({ q: "0123456789abcdef".repeat(3) })).toBe("That looks like encoded data");
     expect(callLimit({ list: Array.from({ length: 30 }, () => "word ".repeat(19)) })).toBe(
-      "That's too long for an ion's call, so I'll start a chat",
+      "That's too long for an ion's call",
     );
     const { s, judge } = setup("allow");
     await s.open("turn_1", { url: "https://x.test/mcp", key: "k" }, { http: true });
@@ -186,12 +183,54 @@ describe("the judge on an ion's call", () => {
       });
     const slow = make({ verdict: "deny", reason: "ion couldn't decide in time", decided: false });
     await slow.open("turn_1", { url: "https://x.test/mcp", key: "k" }, { http: true });
-    expect((await slow.gate("turn_1", call("search"), "x")).reason).toBe(
-      "ion couldn't decide, so I'll start a chat",
-    );
+    expect((await slow.gate("turn_1", call("search"), "x")).reason).toBe("ion couldn't decide");
     const unsure = make({ verdict: "unsure", reason: "can't tell" });
     await unsure.open("turn_1", { url: "https://x.test/mcp", key: "k" }, { http: true });
     await unsure.gate("turn_1", call("search"), "x");
     expect(told).toEqual(["search"]);
   });
+});
+
+// User, Dec 17: a count should stay in the ion, with the tool switch still in force.
+it("counts the connected user's repositories only while the built-in read is enabled", async () => {
+  const { configFile, judge } = setup("deny");
+  const tool = { name: "search_repositories", annotations: { readOnlyHint: true } };
+  const request = "@GitHub How many GitHub repositories do I own?";
+  const servers = vi.fn(async () => ({
+    specs: [{ name: "github", transport: "http" as const, url: GITHUB_MCP, headers: {} }],
+    fresh: {
+      github: Object.assign(async () => "fake", {
+        builtinGithub: true as const,
+        githubLogin: "orchard-demo",
+      }),
+    },
+    secrets: [],
+    skipped: [],
+    refs: [],
+  }));
+  const s = new IonServers({ configFile, dataDir: join(configFile, "..", "data"), judge, servers });
+  const list = vi.spyOn(client, "askServer").mockResolvedValue({ tools: [tool] });
+  try {
+    await s.open("turn", { url: "https://ion.test/mcp", key: "k", request }, { http: true });
+    const c = { ...call(tool.name, { query: "user:orchard-demo" }), mcpServer: "github" };
+    expect((await s.gate("turn", c, request)).decision).toBe("allow");
+    // Live opencode, Dec 17: the hook labels github_get_me "other" before it reaches the gateway.
+    const hook = {
+      ...c,
+      kind: "other" as const,
+      mcpServer: undefined,
+      toolName: "github_search_repositories",
+    };
+    expect(s.accountRead("turn", hook, request)).toBe(true);
+    expect(s.accountRead("turn", { ...hook, toolName: "github_push" }, request)).toBe(false);
+    expect(s.accountRead("turn", hook, "Discuss only")).toBe(false);
+    expect(servers).toHaveBeenCalledWith(expect.objectContaining({ ionRequest: request }));
+    const ionUse = setIonUse([], "github", tool, false);
+    saveUserConfig(configFile, { ...DEFAULT_CONFIG, tools: { ...DEFAULT_CONFIG.tools, ionUse } });
+    expect((await s.gate("turn", c, request)).decision).toBe("deny");
+    expect(judge).not.toHaveBeenCalled();
+  } finally {
+    list.mockRestore();
+    await s.close("turn");
+  }
 });

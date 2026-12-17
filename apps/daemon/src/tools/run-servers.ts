@@ -26,7 +26,7 @@ export type RunServers = {
 };
 
 /** The agent a run is on: its name and the kinds of server it takes. */
-export type RunAgent = { label: string; takes: McpTransports };
+export type RunAgent = { ionRequest?: string; label: string; takes: McpTransports };
 
 export const without = (id: string, why: string): Skipped => ({
   id,

@@ -1,3 +1,4 @@
+import { throughIon } from "../runs/servers.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -281,4 +282,20 @@ it("binds hook approval to the displayed version and leaves hooks off on resume"
   await expect(plugins.setPart(k.name, part.id, true)).rejects.toThrow(/Enable/);
   plugins.setEnabled(k.name, true);
   expect((await plugins.list())[0]?.parts[0]?.on).toBe(false);
+});
+
+// Dec 17, user: ions couldn't reach the signed-in GitHub app for a direct read.
+it("binds only the requested built-in GitHub grant to the turn", async () => {
+  const { plugins, chat, secrets } = setUp();
+  await plugins.add("builtin:github");
+  await plugins.setPart("github", "mcp:github", true);
+  await secrets.set(keyAccount("plugin:github:github", "GITHUB_TOKEN"), "synthetic-token");
+  plugins.githubExpiry(undefined, "orchard-demo");
+  expect((await chat({ ...agent, ionRequest: "Read githubish" })).specs).toEqual([]);
+  const got = await chat({ ...agent, ionRequest: "How many GitHub repositories do I own?" });
+  const turn = throughIon(got, { url: "http://localhost/mcp", key: "turn" });
+  expect(turn.upstreams.get("github")).toMatchObject({ builtinGithub: true, githubLogin: "orchard-demo" });
+  expect(JSON.stringify(turn.servers)).not.toContain("synthetic-token");
+  await plugins.setPart("github", "mcp:github", false);
+  expect(await got.fresh.github!()).toBeNull();
 });
