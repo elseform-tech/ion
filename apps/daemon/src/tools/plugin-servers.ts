@@ -80,9 +80,9 @@ export function githubCredential(value: string | null) {
   if (!value) return null;
   if (!value.startsWith("{")) return { token: value, expires: 0 };
   try {
-    const { token, expires } = JSON.parse(value);
+    const { token, expires, until } = JSON.parse(value);
     return typeof token === "string" && typeof expires === "number" && Date.now() < expires
-      ? { token, expires }
+      ? { token, expires: typeof until === "number" ? until : expires }
       : null;
   } catch {
     return null;
@@ -100,6 +100,7 @@ export const pluginRemote =
   };
 
 export type PluginServersDeps = {
+  renew?: (rejected?: string) => Promise<void>;
   plugins: Pick<Plugins, "servers" | "githubExpiry" | "preview">;
   /** Your keychain: a plugin server's keys are read only from here, under its own id. */
   secrets: Pick<Secrets, "get">;
@@ -128,11 +129,7 @@ export function missingCommand(s: McpServer): string | undefined {
 }
 
 // A running chat may keep using its own grant, never a replacement belonging to a different account.
-function githubGrant(
-  d: { fill: Fill; plugins: PluginServersDeps["plugins"] },
-  server: string,
-  spec: McpSpec,
-) {
+function githubGrant(d: PluginServersDeps & { fill: Fill }, server: string, spec: McpSpec) {
   if (
     server !== "plugin:github:github" ||
     spec.transport !== "http" ||
@@ -162,14 +159,25 @@ function githubGrant(
   };
   return Object.assign(read, {
     rejected: async () => {
-      if (await sameGrant()) d.plugins.githubExpiry(-1);
+      const token = await sameGrant();
+      if (!token) return;
+      if (d.renew && active()) return d.renew(token);
+      d.plugins.githubExpiry(-1);
     },
   });
 }
 
+async function prepared(d: PluginServersDeps, s: McpServer) {
+  if (s.name !== "plugin:github:github" || !d.renew) return true;
+  return d.renew().then(
+    () => true,
+    () => false,
+  );
+}
+
 /** One server's place in the run: given (with its keys to redact and a fresh token), or a line why not. */
 async function addOne(
-  d: { fill: Fill; dataDir: string; plugins: PluginServersDeps["plugins"] },
+  d: PluginServersDeps & { fill: Fill },
   out: RunServers,
   p: McpPart,
   a: { agent: RunAgent; taken: Set<string> },
@@ -182,6 +190,8 @@ async function addOne(
     return void out.skipped.push(without(name, `${p.plugin}'s ${name} has the name of another server`));
   const issue = missingCommand(s);
   if (issue) return void out.skipped.push(without(name, issue));
+  if (!(await prepared(d, s)))
+    return void out.skipped.push(without(name, "Couldn’t renew GitHub access. Retry in Connected Apps."));
   const r = await specOf(d.fill, s, a.agent, name);
   if ("text" in r)
     return void out.skipped.push(

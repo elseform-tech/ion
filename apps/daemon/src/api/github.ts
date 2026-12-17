@@ -1,11 +1,18 @@
+import { exchangeUrl, refreshGithub, cancelRefresh, saveGithub } from "../secrets/github.js";
 import { CallbackPort } from "../secrets/oauth-callback.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { GITHUB_MCP, type Commands } from "@ion/schema";
+import { EV, GITHUB_MCP, type Commands } from "@ion/schema";
 import { InitializeResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { answerOf } from "../gateway/client.js";
 import { githubCredential } from "../tools/plugin-servers.js";
 import { send, post } from "../secrets/oauth-net.js";
-import { KeychainDenied, keyAccount, type Secrets } from "../secrets/index.js";
+import {
+  KeychainError,
+  KEYCHAIN_LOCKED,
+  KeychainDenied,
+  keyAccount,
+  type Secrets,
+} from "../secrets/index.js";
 import { UserError } from "./errors.js";
 import type { Ctx } from "./commands.js";
 import { connectionOf } from "./tools-oauth.js";
@@ -50,22 +57,36 @@ export async function checkGithub(net: Ctx["net"], key: string) {
 const account = "plugin:github:github";
 // Public GitHub App identifier of github.com/apps/ion-by-elseform. Each user signs in separately.
 export const githubClient = () => "Iv23lihl5eDqvIPur13F";
-export async function githubReady(ctx: Ctx) {
+export async function githubReady(ctx: Ctx, rejected?: string): Promise<boolean> {
+  await refreshGithub({ keys: ctx.tools.secrets, plugins: ctx.plugins, net: ctx.net }, rejected).catch(
+    (e) => {
+      storageError(e);
+      throw new UserError("Couldn’t read or renew saved GitHub access. Retry.");
+    },
+  );
   const saved = githubCredential(
     await ctx.tools.secrets.get(keyAccount(account, "GITHUB_TOKEN")).catch((error) => {
-      if (error instanceof KeychainDenied) throw error;
+      storageError(error);
       throw new UserError("Can’t read saved GitHub access. Check your keychain and retry.");
     }),
   );
-  if (!saved) return false;
+  if (!saved || saved.token === rejected) return false;
   try {
     await checkGithub(ctx.net, saved.token);
   } catch (error) {
-    if (error instanceof RejectedLogin) return false;
+    if (error instanceof RejectedLogin) return rejected ? false : githubReady(ctx, saved.token);
     throw error;
   }
-  ctx.plugins.githubExpiry(saved.expires);
+  const login = saved.expires ? await identity(ctx.net, saved.token).catch(() => undefined) : undefined;
+  const current = await ctx.tools.secrets.get(keyAccount(account, "GITHUB_TOKEN"));
+  if (githubCredential(current)?.token !== saved.token) throw new UserError("GitHub account changed. Retry.");
+  ctx.plugins.githubExpiry(saved.expires, login);
   return true;
+}
+function storageError(error: unknown) {
+  if (error instanceof KeychainDenied || error instanceof UserError) throw error;
+  if (error instanceof KeychainError && error.message === KEYCHAIN_LOCKED)
+    throw new UserError("Unlock your keychain, then retry.");
 }
 async function checkStorage(keys: Secrets) {
   const account = "probe:" + randomUUID();
@@ -74,10 +95,10 @@ async function checkStorage(keys: Secrets) {
     await keys.set(account, marker);
     if ((await keys.get(account)) !== marker) throw new Error();
   } catch (error) {
-    if (error instanceof KeychainDenied) throw error;
+    storageError(error);
     if (process.platform === "darwin")
       throw new UserError(
-        "Can’t save access to Keychain. If you logged back in to macOS, finish active chats, quit Ion, run ion daemon stop for this same profile and reopen Ion.",
+        "Ion can’t save GitHub access. Check your login keychain in Keychain Access, then retry.",
       );
     throw new UserError("Can’t save access. Check the keychain Ion uses and retry.");
   } finally {
@@ -99,6 +120,7 @@ type Flow = {
 };
 const flows = new WeakMap<Secrets, Flow>();
 export function cancelGithub(keys: Secrets) {
+  cancelRefresh(keys);
   const f = flows.get(keys);
   if (!f) return;
   if (f.saving) {
@@ -110,7 +132,7 @@ export function cancelGithub(keys: Secrets) {
   void f.port.close().catch(() => {});
 }
 const redirect = "http://127.0.0.1:49173/oauth/callback";
-const exchangeUrl = new URL("https://ion-github-auth.vercel.app/api/exchange");
+
 const random = () => randomBytes(32).toString("base64url");
 async function exchange(ctx: Ctx, f: Flow, code: string) {
   for (let i = 0; i < 3; i++) {
@@ -135,7 +157,7 @@ async function exchange(ctx: Ctx, f: Flow, code: string) {
       t.token_type !== "bearer"
     )
       break;
-    await finish(ctx, f, t.access_token, t.expires_in);
+    await finish(ctx, f, t.access_token, t);
     return;
   }
   throw new UserError("Couldn’t complete GitHub sign-in. Retry sign-in.");
@@ -159,15 +181,16 @@ async function callback(ctx: Ctx, f: Flow, q: URLSearchParams) {
     f.saving = false;
     if (f.closed || Date.now() >= f.expires) {
       clearTimeout(f.timer);
+      void f.port.close().catch(() => {});
       if (flows.get(ctx.tools.secrets) === f) flows.delete(ctx.tools.secrets);
     }
   }
 }
-async function begin(ctx: Ctx, client: string) {
+async function begin(ctx: Ctx, client: string, switching = false) {
   const keys = ctx.tools.secrets;
   if (flows.has(keys)) throw new UserError("GitHub sign-in already open.");
-  if (await githubReady(ctx)) return { state: "connected" as const };
-  await checkStorage(keys);
+  if (!switching && (await githubReady(ctx))) return { state: "connected" as const };
+  await checkStorage(ctx.tools.tokens);
   const id = randomUUID(),
     state = random(),
     verifier = random();
@@ -185,6 +208,7 @@ async function begin(ctx: Ctx, client: string) {
   const f: Flow = { id, state, verifier, port, timer, used: false, expires: Date.now() + 300000 };
   flows.set(keys, f);
   const params = new URLSearchParams({
+    ...(switching ? { prompt: "select_account" } : {}),
     client_id: client,
     redirect_uri: redirect,
     state,
@@ -202,8 +226,37 @@ function valid(keys: Secrets, f: Flow) {
   if (flows.get(keys) !== f || Date.now() >= f.expires)
     throw new UserError("GitHub sign-in expired. Try again.");
 }
-async function finish(ctx: Ctx, f: Flow, token: string, ttl: unknown) {
+async function identity(net: Ctx["net"], token: string) {
+  const res = await send(
+    net,
+    new URL("https://api.github.com/user"),
+    {
+      method: "GET",
+      headers: {
+        Authorization: "Bearer " + token,
+        accept: "application/vnd.github+json",
+        "User-Agent": "Ion",
+      },
+      maxBytes: 65536,
+    },
+    { local: false },
+  );
+  if (res.status === 200) {
+    const { login, id } = JSON.parse(res.text);
+    if (
+      Number.isSafeInteger(id) &&
+      id > 0 &&
+      typeof login === "string" &&
+      /^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(login)
+    )
+      return login;
+  }
+  throw new UserError("Couldn’t verify GitHub identity. Retry.");
+}
+
+async function finish(ctx: Ctx, f: Flow, token: string, t: Record<string, unknown>) {
   await checkGithub(ctx.net, token);
+  const login = await identity(ctx.net, token);
   const s = await connectionOf(ctx, account);
   valid(ctx.tools.secrets, f);
   if (s?.transport !== "http" || s.url !== GITHUB_MCP || s.headers.Authorization !== "Bearer ${GITHUB_TOKEN}")
@@ -211,19 +264,23 @@ async function finish(ctx: Ctx, f: Flow, token: string, ttl: unknown) {
 
   // The provider grant is verified. From here the Keychain write and readback are one commit.
   f.saving = true;
-  const expires = typeof ttl === "number" ? Date.now() + 1000 * ttl : 0;
-  const stored = expires ? JSON.stringify({ token, expires }) : token;
-  const key = keyAccount(account, "GITHUB_TOKEN");
+  cancelRefresh(ctx.tools.secrets);
   try {
-    await ctx.tools.secrets.set(key, stored);
-    if ((await ctx.tools.secrets.get(key)) !== stored) throw new Error();
+    await saveGithub({ keys: ctx.tools.secrets, plugins: ctx.plugins }, t, login);
+    ctx.store.append({
+      chatId: null,
+      runId: null,
+      origin: "daemon",
+      type: EV.toolSignedIn,
+      data: { id: account },
+    });
   } catch (error) {
     if (error instanceof KeychainDenied) throw new UserError("GitHub authorized Ion. " + error.message);
+    storageError(error);
     throw new UserError(
       "GitHub authorized Ion, but Ion couldn’t verify saved access. Check your keychain and retry.",
     );
   }
-  ctx.plugins.githubExpiry(expires);
 }
 type Login = Commands["plugins.github"];
 export async function githubSignIn(ctx: Ctx, a: Login["args"]): Promise<Login["result"]> {
@@ -236,7 +293,7 @@ export async function githubSignIn(ctx: Ctx, a: Login["args"]): Promise<Login["r
   const client = githubClient();
   if (!ctx.plugins.preview().some((p) => p.name === "github" && p.source === "builtin:github" && !p.disabled))
     throw new UserError("Install and enable GitHub first.");
-  if (a.action === "begin") return begin(ctx, client);
+  if (a.action === "begin" || a.action === "switch") return begin(ctx, client, a.action === "switch");
   if (!f || f.id !== a.id || a.action !== "poll") throw new UserError("GitHub sign-in expired. Try again.");
   if (Date.now() >= f.expires) cancelGithub(keys);
   valid(keys, f);

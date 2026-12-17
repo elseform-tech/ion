@@ -1,5 +1,6 @@
+import { cancelRefresh, githubAccount, githubSaving } from "../secrets/github.js";
 import { GITHUB_MCP } from "@ion/schema";
-import { checkGithub, githubClient } from "./github.js";
+import { checkGithub, githubClient, cancelGithub } from "./github.js";
 import { loadUserConfig, type UserConfig } from "@ion/config";
 import type { Commands, SkillInfo, ToolsInfo } from "@ion/schema";
 import { toolSupport } from "../adapters/registry.js";
@@ -220,8 +221,17 @@ async function setKey(
     name === "GITHUB_TOKEN" &&
     s.transport === "http" &&
     s.url === GITHUB_MCP
-  )
+  ) {
+    const managed = () =>
+      githubSaving(tools.secrets) ||
+      ctx.plugins.preview().some((p) => p.source === "builtin:github" && p.githubLogin);
+    if (managed()) throw new UserError("Use Switch GitHub account in Connected Apps.");
+    const before = await tools.secrets.get(githubAccount);
     await checkGithub(ctx.net, key);
+    if (before !== (await tools.secrets.get(githubAccount)) || managed())
+      throw new UserError("GitHub account changed. Retry.");
+    cancelRefresh(tools.secrets);
+  }
   await tools.secrets.set(keyAccount(id, name), key).catch((e: Error) => {
     throw new UserError(e.message);
   });
@@ -281,7 +291,13 @@ export const toolsHandlers: Pick<
     return ctx.oauth.signIn(id, given);
   },
   "tools.signOut": async (a, ctx) => {
-    await ctx.oauth.signOut(await remoteToSignIn(ctx, a.id));
+    if (a.id === "plugin:github:github" && ctx.plugins.preview().some((p) => p.source === "builtin:github")) {
+      const keys = ctx.tools.secrets;
+      if (githubSaving(keys)) throw new UserError("GitHub account is changing. Retry.");
+      cancelGithub(keys);
+      await keys.remove(githubAccount);
+      ctx.plugins.githubExpiry(-1, "");
+    } else await ctx.oauth.signOut(await remoteToSignIn(ctx, a.id));
     return toolsInfo(ctx);
   },
 };

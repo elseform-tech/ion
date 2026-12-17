@@ -4,7 +4,7 @@ import { Setup } from "./plugins-install.js";
 import { usePlugins } from "./plugins-data.js";
 import { Installed, OpenParts } from "./ToolsPlugins.js";
 import type { InstalledPlugin, PluginPart, ToolsInfo } from "@ion/schema";
-import { AppCatalog, pendingPreset, presets } from "./AppCatalog.js";
+import { AppCatalog, useSwitchFocus, pendingPreset, presets } from "./AppCatalog.js";
 import type { IonClient } from "@ion/client/browser";
 import { Spinner, Blocks, FileCog, Plus } from "@ion/design-system";
 import { useState, useEffect } from "react";
@@ -189,7 +189,7 @@ function useAppState({ client, data, at, create }: Props) {
     choice ??
     ((!at?.name && !!info?.previewApps?.some(pendingPreset)) ||
       (info?.previewApps?.length === 0 && !info.mcp.length));
-  const [setup, stage] = useState<string | null>(null);
+  const [setup, stage] = useState<{ name: string; switching?: boolean } | null>(null);
   const { busy, add } = useInstall(
     client,
     setError,
@@ -205,7 +205,7 @@ function useAppState({ client, data, at, create }: Props) {
         });
       else plugins.put(k);
       tab(true);
-      stage(pending ? k.name : null);
+      stage(pending ? { name: k.name } : null);
     },
     set,
   );
@@ -234,14 +234,16 @@ function useApps(props: Props) {
   const state = useAppState(props);
   const { info, set, plugins, ion, error, setError, focus } = state.data;
   const { discover, setup, stage, busy, add, matches, toolbar, done, change } = state.actions;
+  useSwitchFocus(setup);
   const body = () => {
     if (setup)
       return (
         <Setup
           registered={!!info?.githubOAuth}
-          hash={presetHash(info, setup)}
+          hash={presetHash(info, setup.name)}
+          switching={!!setup.switching}
           client={client}
-          name={setup}
+          name={setup.name}
           done={done}
         />
       );
@@ -251,9 +253,9 @@ function useApps(props: Props) {
         <AppCatalog
           key={String(discover)}
           {...{ client, info, matches, discover, busy, add }}
-          setup={(name) => {
+          setup={(name, switching = false) => {
             setError(null);
-            stage(name);
+            stage({ name, switching });
           }}
           refresh={done}
           initial={focus}

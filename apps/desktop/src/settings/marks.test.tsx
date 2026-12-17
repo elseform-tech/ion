@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ApiCallError } from "@ion/client/browser";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCallError } from "../callError.js";
 import { ErrorLine, HeadMark, Mark } from "./marks.js";
 
@@ -83,4 +83,38 @@ describe("ErrorLine", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("alert")).toBeNull();
   });
+});
+
+// Dec 17: real macOS -25293 persisted although the login keychain reported unlocked.
+it("offers only a fixed private Terminal unlock on Keychain denial", () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  try {
+    const onClear = vi.fn();
+    const { rerender } = render(<ErrorLine error="Login expired" onClear={onClear} />);
+    expect(screen.queryByRole("button", { name: "Copy unlock command" })).toBeNull();
+    rerender(
+      <ErrorLine
+        error="macOS denied Keychain access. Unlock the login keychain in Keychain Access and retry."
+        onClear={onClear}
+      />,
+    );
+    expect(screen.getByText(/only in Terminal/)).toBeTruthy();
+    const denied = "macOS denied Keychain access. Unlock the login keychain in Keychain Access and retry.";
+    rerender(<ErrorLine error={"Remote: " + denied} onClear={onClear} />);
+    expect(screen.queryByRole("button", { name: "Copy unlock command" })).toBeNull();
+    rerender(<ErrorLine error={"GitHub authorized Ion. " + denied} onClear={onClear} />);
+    expect(screen.getByText(/only in Terminal/)).toBeTruthy();
+    expect(writeText).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Copy unlock command" }));
+    expect(writeText).toHaveBeenCalledWith(
+      'security unlock-keychain "$HOME/Library/Keychains/login.keychain-db"',
+    );
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(onClear).not.toHaveBeenCalled();
+  } finally {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
 });

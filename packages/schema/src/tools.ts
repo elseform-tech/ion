@@ -215,6 +215,7 @@ export type ToolsInfo = {
   /** Present only for browsing. No credentials or consent records have been checked. */
   githubOAuth?: boolean;
   previewApps?: {
+    githubLogin?: string;
     name: string;
     source: string;
     setup: boolean;

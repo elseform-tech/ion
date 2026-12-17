@@ -1,6 +1,8 @@
+import { copy } from "../toast.js";
 import {
   Ban,
   CircleAlert,
+  Copy,
   CircleArrowUp,
   FileDiff,
   GitCompare,
@@ -79,6 +81,30 @@ export const clearing =
     for (const c of clears) c();
   };
 
+const denied = "macOS denied Keychain access. Unlock the login keychain in Keychain Access and retry.";
+const unlock = 'security unlock-keychain "$HOME/Library/Keychains/login.keychain-db"';
+
+function UnlockLogin() {
+  return (
+    <span className="unlock-login">
+      Already unlocked? Run this command in Terminal. Enter your login keychain password only in Terminal when
+      prompted, then retry.
+      <span>
+        <code>{unlock}</code>
+        <button
+          type="button"
+          className="ib"
+          title="Copy unlock command"
+          aria-label="Copy unlock command"
+          onClick={() => copy(unlock)}
+        >
+          <Copy />
+        </button>
+      </span>
+    </span>
+  );
+}
+
 /**
  * Why something you just did failed, by its control: gone when it next works (the caller's `useCallError` clears it)
  * or when you close it.
@@ -87,7 +113,10 @@ export function ErrorLine({ error, onClear }: { error: string | null | undefined
   if (!error) return null;
   return (
     <div className="perr x" role="alert">
-      <span>{error}</span>
+      <span>
+        {error}
+        {(error === denied || error === "GitHub authorized Ion. " + denied) && <UnlockLogin />}
+      </span>
       <button className="ib" type="button" title="Close" aria-label="Close" onClick={onClear}>
         <X />
       </button>

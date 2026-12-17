@@ -835,7 +835,7 @@ it("resumes a staged GitHub installation from Discover without adding it twice",
   expect(screen.queryByRole("button", { name: "GitHub components" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Discover" }));
   fireEvent.click(await screen.findByRole("button", { name: "Install GitHub" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Retry sign-in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await waitFor(() => expect(ready).toBe(true));
   expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.add")).toHaveLength(0);
   expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.setPart")).toHaveLength(1);
@@ -983,4 +983,45 @@ it.each([true, false])("refreshes GitHub setup on discovery failure, collapsed=%
   reject();
   expect(await screen.findByRole("button", { name: "Sign in with GitHub" })).toBeTruthy();
   expect(screen.queryByText("Retry")).toBeNull();
+});
+
+// Dec 17: the active GitHub account and an explicit switch belong only in Installed.
+it("switches GitHub accounts without approving the plugin again", async () => {
+  let githubLogin = "fixture-a";
+  const c = toolsClient(
+    () =>
+      info({
+        mcp: [],
+        githubOAuth: true,
+        previewApps: [
+          {
+            name: "github",
+            source: "builtin:github",
+            setup: false,
+            githubLogin,
+            parts: [{ kind: "mcp", id: "mcp:github", on: true }],
+          },
+        ],
+      }),
+    (cmd) => {
+      if (cmd === "plugins.github") {
+        githubLogin = "fixture-b";
+        return Promise.resolve({ state: "connected" });
+      }
+    },
+  );
+  await open(c);
+  fireEvent.click(await screen.findByText("Discover"));
+  expect(screen.queryByText("@fixture-a")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Installed" }));
+  expect(await screen.findByText("@fixture-a")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Switch GitHub account" }));
+  expect(await screen.findByText("@fixture-b")).toBeTruthy();
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Switch GitHub account");
+  expect(document.activeElement?.getAttribute("aria-describedby")).toBe("github-login");
+  fireEvent.click(screen.getByRole("button", { name: "GitHub components" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign out of GitHub" }));
+  expect(c.call).toHaveBeenCalledWith("tools.signOut", { id: "plugin:github:github" });
+  expect(c.call).toHaveBeenCalledWith("plugins.github", expect.objectContaining({ action: "switch" }));
+  expect(c.call).not.toHaveBeenCalledWith("plugins.setPart", expect.anything());
 });
