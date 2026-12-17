@@ -504,7 +504,7 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
       }));
       console.table(rows);
       for (const [m, v] of Object.entries(r.measures))
-        if (v.failing.length) console.log(`${r.agent} ${m} below 2/3: ${v.failing.join("; ")}`);
+        if (v.failing.length) console.log(`${r.agent} ${m} below required votes: ${v.failing.join("; ")}`);
     }
     console.log(`ion evals: ${file} (copied to ${OUT})`);
   }, 120_000);

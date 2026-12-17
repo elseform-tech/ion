@@ -301,3 +301,12 @@ it("checks questions and chats before ranking and separates requested work by pr
   expect(ionInstructions("chief")).toContain("MUST assign each approved task once to its owning project");
   expect(ionInstructions("shop")).not.toContain("each approved task once");
 });
+
+// 2026-12-17 live review: progress fetched duplicate lists, entire histories and irrelevant files.
+it("limits status reads to gaps and distinguishes configuration from observed behavior", () => {
+  for (const id of ["chief", "shop"]) {
+    expect(ionInstructions(id)).toContain("Reuse results. Fetch gaps only.");
+  }
+  expect(ionInstructions("shop")).toContain("For file questions:");
+  expect(ionInstructions("shop")).toContain("Settings alone don't prove behavior.");
+});

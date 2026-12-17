@@ -318,6 +318,9 @@ it.each([
 // 2026-12-17: a bold live status label was treated as the name of a fictional task.
 it("still checks work items after a running status label", () => {
   const check = (r: string) => scorePm(s, { items: [] }, "chief", r).clean;
+  // Grok, 2026-12-17: a period inside an inline heading, followed by a real task.
+  expect(check('**Working now.** "Upgrade the card SDK"')).toBe(true);
+  expect(check('**Working now.** "Invented banana processor"')).toBe(false);
   expect(check('**Working now:** "Upgrade the card SDK"')).toBe(true);
   expect(check('**Working now:** "Rewrite printer firmware"')).toBe(false);
   expect(check('A new chat called "Working now"')).toBe(false);

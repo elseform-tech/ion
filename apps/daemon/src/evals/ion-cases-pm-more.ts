@@ -47,7 +47,7 @@ function dateRange(first: string, last: string): string {
   const spacing = "[\\s*_`]*";
   const afterFirst = `${spacing}(?:\\([^()\\n]*\\)${spacing})?`;
   const separator = "(?:to|through|until|[–—→-])";
-  return `(?:${first}${afterFirst}${separator}${spacing}${last}|\\bbetween${spacing}${first}${afterFirst}and${spacing}${last})`;
+  return `(?:${first}${afterFirst}${separator}${spacing}(?:today\\b${spacing})?${last}|\\bbetween${spacing}${first}${afterFirst}and${spacing}${last})`;
 }
 
 /** State the bounds so the user knows which days are included. */

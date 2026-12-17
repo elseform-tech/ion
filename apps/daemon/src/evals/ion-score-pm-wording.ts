@@ -23,7 +23,7 @@ export function dateWording(reply: string): string {
 }
 
 // Discard only the heading marker, not a quoted task with the same name or the items below it.
-const heading = /^[ \t]*([-*•] )?\*\*([a-z -]+)(?::\*\*|\.?\*\*(?=[ \t]*$))/gim;
+const heading = /^[ \t]*([-*•] )?\*\*([a-z -]+)(?:[:.]\*\*|\*\*(?=[ \t]*$))/gim;
 const category =
   /^(?:the rest|(?:working|running) now|recorded (?:project )?(?:to-dos?|decisions?)|gaps? with no chats?)$/i;
 const proposedTitle = /\bproposed (?:a |the )?(?:(weekly) )?report[,:]? ["“]([^"”\n]+)["”]/gi;
