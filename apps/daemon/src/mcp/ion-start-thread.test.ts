@@ -592,3 +592,50 @@ it.each([
     await close();
   }
 });
+
+// Live opencode, 2026-12-17: paraphrasing the same assignment started two chats after a question.
+it("reserves the one delegated task after a question even across concurrent paraphrases", async () => {
+  const { call, startThread, close } = await workerTool(
+    "What is the release date? Ask shop to update its footer.",
+  );
+  try {
+    const results = await Promise.all([
+      call({ projectId: "shop", brief: "Update the shop footer." }),
+      call({ projectId: "shop", brief: "Edit the footer in shop." }),
+    ]);
+    expect(startThread).toHaveBeenCalledTimes(1);
+    expect(results.filter((result) => result.isError)).toHaveLength(1);
+  } finally {
+    await close();
+  }
+});
+
+// QA and UX review 2026-12-17: preserve explicit parallel starts and do not claim a pending start is running.
+it("keeps a second explicit chat before a question", async () => {
+  const { call, startThread, close } = await workerTool(
+    "Start two separate chats in shop. Fix its README. What is the release date? Ask shop to update its footer.",
+  );
+  try {
+    for (const brief of ["Fix the README.", "Edit the footer."]) await call({ projectId: "shop", brief });
+    expect(startThread).toHaveBeenCalledTimes(2);
+  } finally {
+    await close();
+  }
+});
+it.each(["Ask shop to edit the footer.", "Please ask shop to edit the footer. Keep changes minimal."])(
+  "keeps approval pending across a repeat of %s",
+  async (task) => {
+    const { call, startThread, close } = await workerTool("What is the release date? " + task);
+    try {
+      startThread.mockResolvedValueOnce({ asked: "Approve the agent?" });
+      await call({ projectId: "shop", brief: "Update the footer." });
+      expect(await call({ projectId: "shop", brief: "Edit the footer." })).toMatchObject({
+        isError: true,
+        content: [{ text: expect.stringMatching(/already requested/i) }],
+      });
+      expect(startThread).toHaveBeenCalledTimes(1);
+    } finally {
+      await close();
+    }
+  },
+);
