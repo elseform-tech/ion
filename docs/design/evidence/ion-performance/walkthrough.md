@@ -2,6 +2,14 @@
 
 ## Verification
 
+### Existing GitHub accounts · December 17
+
+23f26eb3 · Ion Tour 0.2.1-tour.71. Installed displays the app immediately and requests a missing login with the current grant. A failed lookup can retry on a subsequent window focus or reopen after 30 seconds. Discover and list browsing do not request credentials. No browser authorization, account switch or sign-out.
+
+The active profile already contained a username by the time verification began. To avoid changing it, a test view omitted just that field in memory. Two concurrent requests and a later cache hit made one real GitHub GET /user. Its result matched the cached login. The local release restarted once, preserving the credential and name. On-device text recognition verified an exact match on the actual native Installed screen. Real account pixels and identifiers were not saved.
+
+The screenshots below use a synthetic desktop component at two viewport sizes. They show the existing Design Lab account label and open tools after a delayed response. No new layout. QA and UI/UX reviewed the permission checks, retry and focus behavior.
+
 ### GitHub renewal, accounts and Keychain recovery · December 17
 
 3c041942 · codex/ion-performance. The deployed Ion OAuth service exchanged a new isolated browser grant and rotated both its access token and sealed renewal ticket. The previous grant was genuinely expired and had no renewal ticket. It was left untouched. Existing grants without renewal data need one new sign-in.
@@ -189,6 +197,12 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+[Live identity, native verification and test results](name108.txt)
+
+![Synthetic delayed username with tools still open · 900 × 700](name108-900.png)
+
+![Synthetic delayed username with tools still open · 1440 × 900](name108-1440.png)
 
 [Real tool events, expiry controls and limits](renew107.txt)
 

@@ -1,0 +1,49 @@
+December 17 · macOS arm64 · codex/ion-performance · Ion Tour 0.2.1-tour.71
+Native production Tauri app, ad hoc signed. codesign --verify --strict --deep passed. The bundled api/github, api/tools, secrets/index, secrets/github and tools/plugins/connected modules matched the staged runtime. Same app identifier, same synthetic home and existing Keychain service as .70.
+
+Real OAuth grant, live GitHub, no login or switching. The running profile already had a cached label. In an isolated in-memory shelf, omit only githubLogin and use the built githubSignIn identity action. Restrict its network to GET https://api.github.com/user and its vault access to get only. Verify two simultaneous lookups and one cached lookup. Writes count only the simulated shelf, never the active user profile. Compare the returned login with the original profile name without emitting either value.
+{
+  pid: 6740,
+  authenticated: true,
+  reads: 1,
+  writes: 1,
+  agrees: true,
+  expiryUnchanged: true,
+  unchanged: true
+}
+
+Single native restart. Old app 6715, new app 32676. Zero unfinished runs, zero windows between instances. Same grant and label compared in memory via daemon client and vault. Before booleans indicate presence of cached name and credential. New daemon path verified in the .71 app resources. Settings > Connected Apps > Installed. One on-screen window and one Accessibility window, Switch GitHub account available. ScreenCaptureKit main-window frame checked in memory with Apple Vision. No real account screenshot saved.
+before 6740 true true
+after 33190 cached label identical true grant identical true
+native main windows 1
+Installed true GitHub true exact match true case insensitive true
+
+Regression commands and observations
+pnpm --filter @ion/daemon exec vitest run src/api/tools.test.ts -t "missing GitHub"
+pnpm --filter @ion/desktop exec vitest run src/settings/Tools.test.tsx -t "missing GitHub"
+      Tests  6 passed | 27 skipped (33)
+      Tests  1 passed | 39 skipped (40)
+Cases: cached, changed grant, signed out, failure/retry, globally disabled mid-request, disabled during initial Keychain read, delayed username with preserved focus and tool disclosure then a known identity change. The retry clock is controlled in the daemon test. The browser test uses a mock response to window focus. Headless Chromium measured 488/488 and 728/728 scroll/client widths in synthetic components, with the original tool still visible.
+
+pnpm check && pnpm build
+ Tasks:    13 successful, 13 total
+@ion/schema:test:       Tests  106 passed (106)
+@ion/test-temp:test:       Tests  12 passed (12)
+@ion/config:test:       Tests  60 passed (60)
+@ion/design-system:test:       Tests  23 passed (23)
+@ion/health:test:       Tests  13 passed (13)
+@ion/lint-rules:test:       Tests  66 passed (66)
+@ion/client:test:       Tests  10 passed (10)
+@ion/adapter-kit:test:       Tests  98 passed | 1 skipped (99)
+@ion/policy:test:       Tests  17 passed (17)
+@ion/adapter-acp:test:       Tests  161 passed | 2 skipped (163)
+@ion/adapter-codex:test:       Tests  92 passed | 3 skipped (95)
+@ion/adapter-fake:test:       Tests  14 passed (14)
+@ion/adapter-claude-code:test:       Tests  85 passed | 2 skipped (87)
+@ion/desktop:test:       Tests  543 passed (543)
+@ion/daemon:test:       Tests  2495 passed | 29 skipped (2524)
+@ion/cli:test:       Tests  126 passed (126)
+ Tasks:    40 successful, 40 total
+Code health: no metric got worse.
+ Tasks:    13 successful, 13 total
+The native .71 build preceded a one-line cleanup that inlined a local array variable in AppCatalog. The final source passed the code health gate. No second launch.
