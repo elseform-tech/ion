@@ -1,0 +1,49 @@
+December 17 · macOS login Keychain
+The login Keychain reported unlocked/readable/writable. Native disposable add and settings lookup returned -25293 even outside Ion. Aggregate diagnostic counts are correlation only.
+loginwindow SecKeychainLogin 24h exit 0 matches 5 incl -25293 3
+securityd CSSMERR_CSP_INVALID_DATA 20m exit 0 matches 21 incl -25293 0
+User ran security unlock-keychain "$HOME/Library/Keychains/login.keychain-db" privately in Terminal. Never pass a password on a command line or in chat. Ion only copies this fixed command on explicit request. No reset, logout, lock, alternate keychain, permission changes or insecure fallback.
+After the user action, native independent probes and separate Ion systemSecrets processes:
+session lookup 0 graphics true
+default 0 status 0 unlocked true read true write true
+settings 0
+default 0 status 0 flags 7 settings 0 explicit 0
+default add 0 read 0 match true cleanup 0 absence -25300
+explicit add 0 read 0 match true cleanup 0 absence -25300
+protected add -34018 read -25300 match false cleanup -25300 absence -25300
+
+write & read true
+cross-process-match true
+absent true
+No claim of a permanent OS fix. A previously opened vault uses its existing encryption key. A cold start with denied access requires recovery. Data Protection Keychain was unavailable to this development identity (-34018). No signing changes.
+
+Local tests · provider fixtures and real loopback sockets
+pnpm --filter @ion/daemon exec vitest run src/api/tools.test.ts src/secrets/github.test.ts src/gateway/gateway.test.ts src/tools/plugin-servers.test.ts
+pnpm --filter @ion/desktop exec vitest run src/settings/Tools.test.tsx src/settings/marks.test.tsx
+      Tests  73 passed (73)
+      Tests  46 passed (46)
+Coverage: occupied port and retry, pending cancellation, state and PKCE, synthetic identity A to B via prompt=select_account, denied identity, stale legacy validation, rollback on metadata failure, sign-out including silent OS removal failure, refresh cancellation and replacement, 401 and 403 distinction, profile isolation, restart and retry, keyboard focus and recovery copy. Public client, one browser sign-in per machine at a time. Separate vault per profile. Only the canonical OS home can read a global legacy GitHub item. Successful switches replace the current profile login, not a simultaneous account list. A running chat cannot borrow the new account.
+Headless component captures: Chromium, React AppCatalog and ErrorLine, production CSS and official local icon, synthetic fixture-a, injected denial, no external traffic. Narrow 488/488, wide 728/728 scroll/client widths. The disclosure interaction is tested in the DOM, not shown expanded in these images.
+Review: independent QA and UI/UX. No real account switch, sign-out or access expansion. No Claude calls. No desktop shell re-launch.
+
+pnpm check && pnpm build
+ Tasks:    13 successful, 13 total
+@ion/schema:test:       Tests  106 passed (106)
+@ion/design-system:test:       Tests  23 passed (23)
+@ion/health:test:       Tests  13 passed (13)
+@ion/config:test:       Tests  60 passed (60)
+@ion/test-temp:test:       Tests  12 passed (12)
+@ion/adapter-kit:test:       Tests  98 passed | 1 skipped (99)
+@ion/client:test:       Tests  10 passed (10)
+@ion/lint-rules:test:       Tests  66 passed (66)
+@ion/policy:test:       Tests  17 passed (17)
+@ion/adapter-acp:test:       Tests  161 passed | 2 skipped (163)
+@ion/adapter-codex:test:       Tests  92 passed | 3 skipped (95)
+@ion/adapter-fake:test:       Tests  14 passed (14)
+@ion/adapter-claude-code:test:       Tests  85 passed | 2 skipped (87)
+@ion/desktop:test:       Tests  542 passed (542)
+@ion/daemon:test:       Tests  2489 passed | 29 skipped (2518)
+@ion/cli:test:       Tests  126 passed (126)
+ Tasks:    40 successful, 40 total
+Code health: no metric got worse.
+ Tasks:    13 successful, 13 total

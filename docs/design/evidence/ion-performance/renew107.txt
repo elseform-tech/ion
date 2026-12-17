@@ -1,0 +1,41 @@
+GitHub Connected App · 17 December 2026 · macOS arm64 · codex/ion-performance
+Headless staged daemon, bundled Node, separate Ion home and separate service name inside the login keychain. No user chats, credentials or profile files copied.
+Source checkpoints: df8c3606 plus renewal changes for the first three reads, account switch work in progress for read four, fully rebuilt TypeScript including sign-out for read five. The walkthrough gives the final code commit.
+
+Service: https://ion-github-auth.vercel.app/api/exchange
+Production deployment dpl_HkgxZ8wvzsXPWxibT8LhF2Si32Ua · Vercel ion-github-auth only.
+node --test scripts/github-auth/exchange.test.mjs · 3/3 passed. Production handler matches tested source.
+Production probes in order: invalid method, empty body, forged ticket, disallowed browser origin.
+GET 405 private, no-store True
+POST 400 private, no-store True
+POST 400 private, no-store True
+POST 403 private, no-store True
+
+Previous isolated profile had expired, no renewal material, no changes to it.
+Fresh login through GitHub in the user's browser, S256 PKCE, http://127.0.0.1:49173/oauth/callback.
+For the second daemon only, Node registerHooks replaced Date.now() in the local due comparison once with the saved deadline + 1000 ms. No system time, credential, provider response or issuer clock edits. Request plugin discovery, compare grants in memory, then read. All following restarts used normal time. The old access token was not deliberately reused.
+initial grant renewable true
+new access true new ticket true later expiry true lifetime hours 8
+X-MCP-Readonly true, tools 28 readOnlyHint 28 destructiveHint 0
+
+Independent verification: for each run join run.started, tool.started, matching approval.resolved allow, tool.output, tool.finished OK, run.finished done and message.completed. Verify reference lines present in output and answer, absent from prompt. Check the per-chat worktree with git status --porcelain. Model prompts requested only GitHub Connected App get_file_contents at github/github-mcp-server main.
+1 go.mod module and go version
+2 Dockerfile first FROM line including digest
+3 go.mod first three direct dependencies with versions
+4 Dockerfile first WORKDIR and COPY lines
+5 go.mod jsonschema-go and jd dependency lines
+before 48912 opencode/big-pickle github_get_file_contents ion allowed, finished OK, worktree clean True public lines matched 2 output characters 1796
+after 65527 opencode/big-pickle github_get_file_contents ion allowed, finished OK, worktree clean True public lines matched 1 output characters 2350
+restart 69958 opencode/big-pickle github_get_file_contents ion allowed, finished OK, worktree clean True public lines matched 3 output characters 1796
+final 93542 opencode/big-pickle github_get_file_contents ion allowed, finished OK, worktree clean True public lines matched 2 output characters 2350
+verified 37702 opencode/big-pickle github_get_file_contents ion allowed, finished OK, worktree clean True public lines matched 2 output characters 1796
+
+Additional real opencode/big-pickle tool outputs with gate approval:
+github_run_secret_scanning only on supplied harmless text “The cup is blue.”, 15 bytes, one blob, zero matches. No repository scan.
+github_search_users synthetic non-existent login, complete zero results.
+Separate metadata-only Ion gateway test, redacted before any model. Synthetic team/user inputs. Private metadata query scoped to approved owner elseform-tech. Empty results do not prove absence.
+get_me returned login true
+get_teams provider refused unspecified
+get_team_members provider refused unspecified
+list_repository_collaborators provider refused 403
+search_repositories private metadata matched false no results true

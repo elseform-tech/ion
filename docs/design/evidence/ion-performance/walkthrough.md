@@ -2,6 +2,18 @@
 
 ## Verification
 
+### GitHub renewal, accounts and Keychain recovery · December 17
+
+3c041942 · codex/ion-performance. The deployed Ion OAuth service exchanged a new isolated browser grant and rotated both its access token and sealed renewal ticket. The previous grant was genuinely expired and had no renewal ticket. It was left untouched. Existing grants without renewal data need one new sign-in.
+
+Live opencode/big-pickle read public GitHub MCP server files through the installed read-only app five times. A test clock advanced only the local expiry decision for the second read. The exchange, provider and later daemon restarts were real. This did not wait for a fresh eight-hour provider expiry or reopen the desktop shell.
+
+In Installed, use the arrows by GitHub to choose another account. Expand GitHub to sign out locally. The browser and Ion must run on the same computer. A local port conflict needs a retry after the other listener closes. Account selection and cancellation used synthetic identities. No second physical PC or second real GitHub account was used.
+
+The login keychain reported unlocked but denied even standalone writes. A private Terminal unlock restored independent reads and writes without logging out. Ion now offers the command only for the specific failure. This does not prevent an operating system recurrence.
+
+Design Lab updated for GitHub identity and actions. Reviewed headless component captures show the installed row and an injected recovery message together at two viewport sizes. Native windows stayed closed at the user’s request. QA and UI/UX reviewed the changes. No merge or desktop release.
+
 ### Startup measurements and GitHub recovery · December 17
 
 Local macOS production builds on codex/ion-performance at 15a75d5a. Native .68 captures show a synthetic first run, composer and unsent input. The .69 package includes the final daemon changes. It was built and checked headlessly after the user stopped repeated launches. No new layout or Design Lab change. The existing sign-in control now follows the daemon’s rejection event.
@@ -177,6 +189,14 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+[Real tool events, expiry controls and limits](renew107.txt)
+
+[Keychain, account isolation and checks](accounts107.txt)
+
+![Synthetic components at 900 × 700](github107-900.png)
+
+![Synthetic components at 1440 × 900](github107-1440.png)
 
 ![Native .68 · startup screen, synthetic profile](native106-1.png)
 
