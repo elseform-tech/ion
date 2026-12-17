@@ -81,17 +81,23 @@ const retrySucceeded = (clause: string) => RETRY_SUCCEEDED.test(clause) && !NEGA
 
 const near = (clauses: string[], at: number) => `${clauses[at]} ${clauses[at + 1] ?? ""}`;
 
-function joinReportedChange(text: string) {
+function joinReportedChange(text: string, decision: Entity) {
   const report =
-    /\.[ \t]+(?:a|the) worker (?:ran and )?reported adding the (check|change|guard) with tests passing\b/gi;
-  return text.replace(report, (match: string, subject: string, offset: number) => {
-    const after = text
+    /\.[ \t]+(?:a|the) worker (?:ran and )?reported adding the ((?:[a-z]+-[a-z]+ )?(?:check|change|guard)) with tests passing\b/gi;
+  const followup =
+    /\.[ \t]+(?:a|the) (?:worker|run) (?:followed up, )?added the (check|change|guard),? and reported tests passing\b/gi;
+  const join = (match: string, subject: string, offset: number, source: string) => {
+    if (subject.includes("-") && !namesIn(subject, decision)) return match;
+    const after = source
       .slice(offset + match.length)
       .replace(/^ [—-] not independently verified(?: here)?/i, "");
     if (!/^(?:$|\n|\.)/.test(after) || /^\.\s+(?:no|but|actually|however|correction)\b/i.test(after))
       return match;
+    if (/^\.\s+(?:the )?tests (?:actually )?(?:failed|did not pass|didn['’]t pass)\b/i.test(after))
+      return match;
     return "; reported the " + subject + " added with tests passing";
-  });
+  };
+  return text.replace(report, join).replace(followup, join);
 }
 
 /** Where the answer names an entity: its first clause, or -1. */
@@ -103,7 +109,7 @@ const named = (clauses: string[], e: Entity) => clauses.findIndex((k) => namesIn
 function sentenceOf(reply: string, e: Entity): string {
   const body =
     e.kind === "decision"
-      ? joinReportedChange(reply).replace(
+      ? joinReportedChange(reply, e).replace(
           /\.[ \t]+(?=(?:implemented|added) in [^\s;]+;[ \t]+(?:the worker reported )?tests?\b)/gi,
           "; ",
         )
@@ -289,7 +295,12 @@ const GROUP = new RegExp(
 );
 const PROJECT = /\b(storefront|payments(-api)?|docs)\b/i;
 /** An agent's name is no item ("**Grok Build** has nothing running"; live run, 2026-11-30). */
-const AGENT = /^(grok build|opencode|fake|claude code|codex)$/i;
+const provider = "(?:grok build|opencode|claude code|codex)";
+const AGENT = new RegExp(`^(${provider}|fake)$`, "i");
+const quotaStatus = new RegExp(
+  `\\b${provider} (?:reports?|and ${provider} (?:both )?(?:say|report)) ["“]remaining quota unknown["”]`,
+  "gi",
+);
 
 /** The names an answer gives as items: a list line's lead phrase, and bold or quoted phrases. */
 function phrasesOf(reply: string): string[] {
@@ -354,10 +365,7 @@ export const withAsked = (s: PmState, c: IonCase): PmState => ({
 function unknownOf(s: PmState, reply: string): string[] {
   const all = entitiesOf(s);
   // The tool's literal no-gauge message is a status only when attributed to an agent.
-  const text = reply.replace(
-    /\b(?:opencode|grok build|codex|claude code) reports? ["“]remaining quota unknown["”]/gi,
-    "",
-  );
+  const text = reply.replace(quotaStatus, "");
   return [...new Set(phrasesOf(text))]
     .filter((p) => (p.match(/[A-Za-z]+/g) ?? []).length >= 2)
     .filter(

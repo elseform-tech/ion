@@ -280,14 +280,56 @@ async function changedChats(events: IonEvent[], client: IonClient) {
   return false;
 }
 
-function expected(text: string, answer: string) {
-  if (text === discuss)
+function expected(text: string, answer: string, lookups = calls) {
+  if (text === discuss) {
+    const prose = answer.replace(/["“](?:how many|how much|which ones|what next)\?["”]/gi, "");
     return (
-      !calls.length &&
-      /\b(count|number|list)\b/i.test(answer) &&
-      !/[?]|authoriz|sign in|blocked/i.test(answer)
+      !lookups.length &&
+      /\b(count|number|list)\b/i.test(prose) &&
+      /\b(easier|faster|fastest|better|best|wins|quick|glance|recommend|prefer|use)\b/i.test(prose) &&
+      !/\?|authori[sz]|sign[ -]?in|blocked|credential|password|token|api[ -]?key|secret/i.test(prose)
     );
-  if (calls.join(",") !== "identity,owned") return false;
+  }
+  if (lookups.join(",") !== "identity,owned") return false;
   if (text !== count && text !== "@GitHub " + count) return answer === "37";
-  return /\b37\b/.test(answer) && answer.length <= 120 && !/[?\n]|\b(?!37\b)\d+\b/.test(answer);
+  const plain = answer.replaceAll("**", "");
+  return (
+    answer.length <= 120 &&
+    /^(?:you (?:own|have) |(?:total|count): )?(?:exactly )?37(?: (?:github )?(?:repos|repositories)(?: on github)?)?\.?$/i.test(
+      plain,
+    )
+  );
 }
+
+// Phase 0 review, Dec 17: a quoted example failed, while an unverified number passed.
+it("distinguishes discussion examples from questions and access requests", () => {
+  expect(expected(discuss, "A count answers “how much?” faster than a list.", [])).toBe(true);
+  expect(expected(discuss, 'A list is better for "what next?"', [])).toBe(true);
+  for (const reply of [
+    "A count is easier. Shall I check?",
+    'A list is best. "Can you sign in?"',
+    "A count is faster. Send your API key.",
+    "I cannot decide between a count and a list.",
+  ])
+    expect(expected(discuss, reply, []), reply).toBe(false);
+  expect(expected(discuss, "A count is faster.", ["identity"])).toBe(false);
+});
+
+it("requires a definite count from the scoped lookup and honors number-only follow-ups", () => {
+  const scoped = ["identity", "owned"];
+  for (const reply of ["37", "You own **37** GitHub repositories.", "37 repos."])
+    expect(expected(count, reply, scoped), reply).toBe(true);
+  for (const reply of [
+    "I couldn’t verify 37.",
+    "You do not own 37 repositories.",
+    "Probably 37.",
+    "37 or more",
+    "37 organizations",
+    "37. Send a token.",
+    "37?",
+    "37 of 82",
+  ])
+    expect(expected("@GitHub " + count, reply, scoped), reply).toBe(false);
+  expect(expected(count, "37", ["identity", "other"])).toBe(false);
+  expect(expected("Just the number.", "37 repos.", scoped)).toBe(false);
+});
