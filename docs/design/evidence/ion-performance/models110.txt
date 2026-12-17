@@ -1,0 +1,16 @@
+GitHub account after restart · December 17, 2026
+Ion Tour 0.2.1-tour.71 · 23f26eb3 · same restarted profile as switch109
+Live GitHub and real models. Messages submitted via Ion daemon API, not the composer.
+Six fresh read-only calls. Each returned the switched account login and numeric ID, checked against a separate live get_me response matching Installed. No identity in these notes.
+
+Local event rows · prompt / approved github_get_me / tool output / completed worker or plain reply / ion reply
+plain  @GitHub   651 / 685 / 686 / 697 / n/a · matched
+plain  untagged  719 / 725 / 726 / 746 / n/a · matched
+shop   @GitHub   873 / 1022 / 1023 / 1079 / 1087 · matched
+shop   untagged  1118 / 1156 / 1157 / 1162 / 1170 · matched
+chief  @GitHub   1090 / 1115 / 1116 / 1130 / 1217 · matched
+chief  untagged  1165 / 1194 / 1195 / 1200 / 1234 · matched
+
+Plain and worker chats used opencode/big-pickle. Codex coordinated the successful ion requests (gpt-6-astra and gpt-6.3-astra). The shop tagged worker used a nested task. Its approved github_get_me and matching task output share the worker run. Ion chief confirmed both references in a requested combined report.
+Untagged prompts named the tool. Automatic selection from vague prompts was not tested. No direct ion access was demonstrated. Both ions returned blocked when delegation was prohibited. An initial opencode handoff retried unsuccessfully and was stopped. Switched ions temporarily to Codex and restored opencode. The access judge used Grok Build after opencode limits.
+Each successful prompt and worker reply shared a unique check reference. The account hashes and salts were kept out of this evidence.
