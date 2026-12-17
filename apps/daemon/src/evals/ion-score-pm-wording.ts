@@ -90,3 +90,18 @@ export function reportedTests(reply: string, state: PmState, to: string) {
   });
   return reports.length > 1 ? reply.replace(testReports, "") : reply;
 }
+
+// A possessive action label ("your approval") needs the exact personal task on the same line.
+export function personalLabels(reply: string, s: PmState) {
+  return reply.replace(
+    /^([-•] )\*\*your ([a-z]+)al\*\*:[ \t]*([^\n]+)/gim,
+    (whole, bullet: string, verb: string, body: string) => {
+      const task = body.split(" (", 1)[0]!.trim().toLowerCase();
+      const action = task.split(" ", 1)[0];
+      const matches = action === verb.toLowerCase() || action === verb.toLowerCase() + "e";
+      return matches && s.todos.some((t) => t.projectId === null && t.name.toLowerCase() === task)
+        ? bullet + body
+        : whole;
+    },
+  );
+}

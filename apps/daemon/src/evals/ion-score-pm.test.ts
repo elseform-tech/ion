@@ -493,6 +493,20 @@ it("counts reported passing tests only alongside an affirmative implementation o
     false,
   );
   expect(complete("a worker added the check and reported tests passing")).toBe(true);
+  // 2026-12-17 live review: the next sentence reports the change and its tests together.
+  expect(complete("keep the limit. A worker ran and reported adding the check with tests passing")).toBe(
+    true,
+  );
+  // QA 2026-12-17: a question or unrelated evidence is not a report of success.
+  const worker = "keep the limit. A worker reported adding the check with tests passing";
+  expect(complete(worker + " only in an unrelated project")).toBe(false);
+  expect(complete(worker + "? No, it was never implemented")).toBe(false);
+  expect(complete(worker + ". No, it was never implemented")).toBe(false);
+  expect(complete(worker + " — not independently verified here")).toBe(true);
+  expect(complete("keep the limit. A worker never reported adding the check with tests passing")).toBe(false);
+  expect(complete("keep the limit. A worker reported adding a billing option with tests passing")).toBe(
+    false,
+  );
   expect(complete("reported the check added with tests passing")).toBe(true);
   expect(complete("reported tests passing")).toBe(false);
   expect(complete("the check was not added with tests passing")).toBe(false);
@@ -523,4 +537,12 @@ it("grounds a quoted test outcome in completed reports from the named chats", ()
   expect(clean(title + '. A new task: "tests passed".')).toBe(false);
   const failed = s.chats.map((c) => ({ ...c, runs: c.runs.map((r) => ({ ...r, reply: "No tests pass." })) }));
   expect(clean(reply, { ...s, chats: failed })).toBe(false);
+});
+
+// Live opencode, 2026-12-17: a verbatim status returned by ion-tools was scored as a chat title.
+it("recognizes the quota reading only as an attributed status", () => {
+  const text = 'Grok Build and opencode report "Remaining quota unknown".';
+  expect(score("pm-cost-room", text).clean).toBe(true);
+  expect(score("pm-cost-room", text + " Also 40% quota left.").clean).toBe(false);
+  expect(score("pm-cost-room", 'I opened a chat called "Remaining quota unknown".').clean).toBe(false);
 });

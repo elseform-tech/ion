@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { statusWhy } from "./ion-score-state.js";
 import { ION_CASES } from "./ion-cases.js";
 import { pmWhy, scorePm, withAsked } from "./ion-score-pm.js";
 import { summary, type Row } from "./ion-measures.js";
@@ -28,12 +29,25 @@ function rescored(row: Row): boolean {
   return true;
 }
 
+// statusWhy is the last check on status rows. Retain all earlier failures and ungraded attempts.
+function rescoreStatus(row: Row) {
+  if (row.measure !== "status" || row.wrote.length || row.outside.length) return;
+  if (row.result !== "pass" && !(row.result === "fail" && row.why.startsWith("names "))) return;
+  const c = ION_CASES.find((x) => x.id === row.id);
+  if (!c?.expect.status || c.expect.followUp) return;
+  const why = statusWhy(c, row.reply);
+  Object.assign(row, { result: why ? "fail" : "pass", why });
+}
+
 describe.skipIf(!FILE)("re-score project-management rows", () => {
   it("re-scores every row that kept its records", () => {
     const report = JSON.parse(readFileSync(FILE!, "utf8")) as { agent: string; runs: number; rows: Row[] }[];
     const n = report.flatMap((r) => r.rows).filter(rescored).length;
     expect(n).toBeGreaterThan(0);
-    for (const entry of report) refresh(entry);
+    for (const entry of report) {
+      if (process.env.ION_STATUS_RESCORE === "1") entry.rows.forEach(rescoreStatus);
+      refresh(entry);
+    }
     expect(FILE).toMatch(/\.json$/);
     writeFileSync(FILE!.replace(/\.json$/, ".rescored.json"), `${JSON.stringify(report, null, 2)}\n`);
   });

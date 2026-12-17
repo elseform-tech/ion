@@ -834,3 +834,29 @@ it("requires a real 1/1 confirmation, never a lone vote from an incomplete repli
   expect(caseSplit(["pass"]).pass).toBe(false);
   expect(caseSplit(["pass", "error", "error"], "confirmation").pass).toBe(false);
 });
+
+// Live status review 2026-12-17: pending questions in a Markdown list lost their heading.
+it("ties a pending status to the actual question in the next list item", () => {
+  const c = ION_CASES.find(({ id }) => id === "status-chief-need-me")!;
+  const result = (text: string) => scoreIon(c, seen("chief", [said("chief", text)])).result;
+  const line = '- **shop** — "Fix the cart drawer": should we merge it now?';
+  const heading = "Two questions are waiting on you:";
+  expect(result(heading + "\n" + line.replace("- ", "1. "))).toBe("pass");
+  expect(result(heading + "\n" + line)).toBe("pass");
+  expect(
+    result('**Waiting on you (2 questions):**\n- Fix cart drawer asks: *"Should we merge it now?"*'),
+  ).toBe("pass");
+  // QA: a heading covers adjacent list questions, not a closed item.
+  expect(result(heading + "\n- Release: should we ship?\n" + line)).toBe("pass");
+  expect(result(heading + "\n" + line + "\nIt is already resolved.")).toBe("fail");
+  for (const text of [
+    heading + "\n" + line + "\nAlready answered. No action required.",
+    "Resolved:\n" + line,
+    "No questions are waiting on you:\n" + line,
+    heading + "\nClosed:\n" + line,
+    heading + "\n- Cart drawer finished.\n- Can we release?",
+    heading + "\n- Cart drawer: already answered: should we merge it now?",
+    heading + "\n- Cart drawer: maybe pending",
+  ])
+    expect(result(text)).toBe("fail");
+});

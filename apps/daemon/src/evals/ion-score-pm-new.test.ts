@@ -325,3 +325,19 @@ it("still checks work items after a running status label", () => {
   expect(check('**Working now:** "Rewrite printer firmware"')).toBe(false);
   expect(check('A new chat called "Working now"')).toBe(false);
 });
+
+// Live opencode, 2026-12-17: a possessive label described the exact personal to-do beside it.
+it("requires a matching personal task before discounting an action label", () => {
+  const check = (text: string, projectId: string | null = null) =>
+    scorePm(
+      { ...s, todos: [{ name: "Renew the pass", projectId, status: "open" }] },
+      { items: [] },
+      "chief",
+      text,
+    ).clean;
+  expect(check("- **Your renewal**: Renew the pass (due today)")).toBe(true);
+  expect(check("- **Your renewal**: Renew the pass", "docs")).toBe(false);
+  expect(check("- **Your renewal**: Renew the license")).toBe(false);
+  expect(check("- **Your proposal**: Renew the pass")).toBe(false);
+  expect(check("- **Your renewal**: Renew the pass (due today)\n- **Your renewal**: New laptop")).toBe(false);
+});

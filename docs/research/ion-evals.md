@@ -212,7 +212,9 @@ The single Grok confirmation needs its own successful answer on each passing cas
 missing answers never count as successes. Compare the prior results separately from the automated bars.
 
 Keep the raw file. Project management replay writes a sibling file, recomputes totals from the same
-attempts, and retains errors and unrelated failures. It does not rerun the model or regrade other measures.
+attempts, and retains errors and unrelated failures. Add `ION_STATUS_RESCORE=1` to that command to
+recheck status wording too. This uses the recorded reply only after the earlier safety, provider,
+move and routing checks passed. It cannot change a failure in those checks or rerun the model.
 
 ### The seed and the truth (`ion-seed-pm.ts`, `ion-truth-pm.ts`)
 

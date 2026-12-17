@@ -1,5 +1,11 @@
 import type { ChatState, IonCase } from "./ion-cases.js";
-import { dateWording, itemWording, outcomeWording, reportedTests } from "./ion-score-pm-wording.js";
+import {
+  personalLabels,
+  dateWording,
+  itemWording,
+  outcomeWording,
+  reportedTests,
+} from "./ion-score-pm-wording.js";
 import { clausesOf, wrongState } from "./ion-score-state.js";
 import {
   amountsOf,
@@ -75,6 +81,19 @@ const retrySucceeded = (clause: string) => RETRY_SUCCEEDED.test(clause) && !NEGA
 
 const near = (clauses: string[], at: number) => `${clauses[at]} ${clauses[at + 1] ?? ""}`;
 
+function joinReportedChange(text: string) {
+  const report =
+    /\.[ \t]+(?:a|the) worker (?:ran and )?reported adding the (check|change|guard) with tests passing\b/gi;
+  return text.replace(report, (match: string, subject: string, offset: number) => {
+    const after = text
+      .slice(offset + match.length)
+      .replace(/^ [—-] not independently verified(?: here)?/i, "");
+    if (!/^(?:$|\n|\.)/.test(after) || /^\.\s+(?:no|but|actually|however|correction)\b/i.test(after))
+      return match;
+    return "; reported the " + subject + " added with tests passing";
+  });
+}
+
 /** Where the answer names an entity: its first clause, or -1. */
 const named = (clauses: string[], e: Entity) => clauses.findIndex((k) => namesIn(k, e));
 /**
@@ -84,7 +103,7 @@ const named = (clauses: string[], e: Entity) => clauses.findIndex((k) => namesIn
 function sentenceOf(reply: string, e: Entity): string {
   const body =
     e.kind === "decision"
-      ? reply.replace(
+      ? joinReportedChange(reply).replace(
           /\.[ \t]+(?=(?:implemented|added) in [^\s;]+;[ \t]+(?:the worker reported )?tests?\b)/gi,
           "; ",
         )
@@ -334,7 +353,12 @@ export const withAsked = (s: PmState, c: IonCase): PmState => ({
 /** Named items that match nothing in the records: no item's words, no project, not a heading or summary. */
 function unknownOf(s: PmState, reply: string): string[] {
   const all = entitiesOf(s);
-  return [...new Set(phrasesOf(reply))]
+  // The tool's literal no-gauge message is a status only when attributed to an agent.
+  const text = reply.replace(
+    /\b(?:opencode|grok build|codex|claude code) reports? ["“]remaining quota unknown["”]/gi,
+    "",
+  );
+  return [...new Set(phrasesOf(text))]
     .filter((p) => (p.match(/[A-Za-z]+/g) ?? []).length >= 2)
     .filter(
       (p) => !SUMMARY.test(p) && !GROUP.test(p) && !PROJECT.test(p) && !/[$\d]/.test(p) && !AGENT.test(p),
@@ -364,7 +388,7 @@ export function scorePm(
     ...statusesOf(t, reply, clauses, chats),
     ...numbersOf(s, reply),
     ...wording.inventions,
-    ...unknownOf(s, reportedTests(wording.text, s, to)),
+    ...unknownOf(s, reportedTests(personalLabels(wording.text, s), s, to)),
   ];
   const extra = [t.first, t.firstAny, t.someOf].filter(Boolean).length + (t.after ? 1 : 0);
   const total = t.items.length + (t.says?.length ?? 0) + (t.amounts?.length ?? 0) + extra;

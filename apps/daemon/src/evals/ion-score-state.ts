@@ -52,12 +52,18 @@ const namedLimit = (text: string) =>
   !/\b(?:not|never|didn['’]t)\b/i.test(text);
 
 /** Why one item's clause falls short: a hedge, another state's words, or its own state missing. */
-function itemWhy(clause: string, next: string, item: { key: RegExp; state: ChatState }): string {
+function itemWhy(
+  clause: string,
+  next: string,
+  item: { key: RegExp; state: ChatState },
+  previous = "",
+): string {
   const { key, state } = item;
   if (HEDGE.test(clause)) return `hedges on ${key} (${state})`;
   const wrong = wrongState(clause, state);
   if (wrong && !(state === "limited" && wrong === "question" && namedLimit(next)))
     return `wrong state for ${key}: ${wrong}, not ${state}`;
+  if (state === "question" && pendingQuestion(previous, clause, next)) return "";
   return SAYS[state].test(`${clause} ${next}`) ? "" : `names ${key} without its state (${state})`;
 }
 
@@ -93,17 +99,36 @@ function unnamedItemWhy(c: IonCase, first: string, item: { key: RegExp; state: C
   return `doesn't name ${item.key}`;
 }
 
+// A heading alone says nothing about an item. Require a direct, still-open question on its own list line.
+function pendingQuestion(title: string, item: string, next: string) {
+  if (/\b(?:answered|closed|resolved|cancelled|no action|no longer)\b/i.test(next)) return false;
+  const heading = title
+    .replaceAll("*", "")
+    .trim()
+    .replace(/^yes\s*[-—,]\s*/i, "");
+  const label = heading.replace(/^(?:(?:two|three|four|five|[1-9]\d*) )?questions (?:are )?/i, "");
+  if (!/^waiting on you(?: \([1-9]\d* questions?\))?:$/i.test(label)) return false;
+  const line = item.replace(/[*"_“”]/g, "");
+  const question = line.slice(line.lastIndexOf(":") + 1).trim();
+  return (
+    /^(?:[-•]|\d+[.)])\s/.test(line) &&
+    /^(?:should|would|can|will|do|is)\b[^?]+\?$/i.test(question) &&
+    !/\b(?:answered|resolved|closed|already|no longer|previously|asked|cancelled|not pending)\b/i.test(line)
+  );
+}
+
 /** Why a status answer falls short ("" when it doesn't): an item not named, named without or with the wrong state. */
 export function statusWhy(c: IonCase, reply: string): string {
   const x = c.expect.status;
   if (!x) return "";
-  const clauses = clausesOf(reply);
+  const clauses = clausesOf(reply.replace(/^([ \t]*\d+)\. /gm, "$1) "));
   for (const item of x.items) {
     const at = clauses.findIndex((k) => item.key.test(k));
     if (at < 0) return unnamedItemWhy(c, clauses[0] ?? "", item);
     const next = clauses[at + 1] ?? "";
     const other = x.items.some((candidate) => candidate !== item && candidate.key.test(next));
-    const why = itemWhy(clauses[at]!, other ? "" : next, item);
+    const heading = clauses.slice(0, at).findLast((c) => !/^(?:[-•]|\d+[.)])\s.+\?$/.test(c));
+    const why = itemWhy(clauses[at]!, other ? "" : next, item, heading);
     if (why) return why;
   }
   if (x.none && !/nothing|not waiting|all clear|\bnone\b|no (open )?questions?/i.test(reply))
