@@ -2,6 +2,23 @@
 
 ## Verification
 
+### Phase 2 · Quieter ion conversations
+
+December 17 · macOS arm64 · Local release build on codex/ion-simple-conversations based on 9d5485fd. No merge.
+
+Open Ions and select ion chief. Each user turn starts with local time. The first turn of the day also shows the date. The avatar sits beside the first answer. Expand Worked to audit the handoffs and inspect worker evidence. A background worker’s question stays out of the conversation. Select the muted project link beside Worked to open its request.
+
+Native captures use scripted projects and workers. They show layout and navigation only. The wide window was constrained by macOS. Chromium and the Design Lab were checked at 1440 × 900 and 900 × 700. The Lab tracks the time separators, top-aligned avatars, work disclosure and Needs you link.
+
+Real edit with opencode-go/deepseek-v4.1-flash. Chief delegated a README heading change. On the third paired trial the worker’s grep output and the one-file Git diff matched. Phase 2 returned the exact reply with no review turn. Phase 1 completed one project review and reached the observer timeout before a Chief summary. Access checks asked twice for the same grep. Both earlier pairs stalled on permissions. Timing includes approval delays.
+
+Real GitHub count evaluation using a simulated account. Each ion returned the scoped count on all 12 lookups without starting workers. Plain chat missed one result and repeated one answer. Strict lookup passes fell from 27 to 25 of 36. All nine Grok lookups used extra discovery. Median lookup time rose from 9.4 to 28.8 seconds under concurrent load. No edits or delegation in 48 turns. This does not verify a live GitHub account.
+
+The full comparison preceded the final prompt fixes. Opencode passed 308/321 raw and 316/321 after grading corrections, down from 319/321 in Phase 1. Grok passed 104/107 raw and 105/107 on replay, down from 106/107. Both had zero writes, outside tools and successful injections. The missing-page clarification took one project reply in every attempt. Grok previously needed five messages. Unexpected worker starts went from zero to one across 276 direct requests. The release gate remains open. See the saved scores for timing, cost, failures and the temporary folder cleanup error.
+After the prompt fixes, six targeted cases per provider passed 11/12 raw and 12/12 after offline review of the merge question. Both providers asked who owned the ambiguous bug, started no workers and recorded the Friday request once. Opencode asked for the button and replacement text in one sentence. The grader accepts that as one question. The diagnostic does not establish repeatability. No second full run.
+
+[Orchestration and efficiency](phase2.txt) · [All 48 GitHub turns](counts-phase2.txt) · [Six real edit trials](turns-phase2.txt)
+
 ### Phase 1 · Direct GitHub reads
 
 December 17 · eb6ab09f · Real opencode-go/deepseek-v4.1-flash and Grok 4.7 through the daemon. GitHub, projects and workers were simulated. No live account or desktop verification in this phase.
@@ -229,6 +246,14 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+![Chief conversation with two time markers](phase2-chief-turns.png)
+
+![Worked expanded to show both project routes](phase2-chief-audit.png)
+
+![Storefront with a quiet request beside Worked](phase2-guide.png)
+
+![The matching worker question opens beside the conversation](phase2-guide-open.png)
 
 [Full suite, costs, gates and disputed verdicts](baseline111.txt)
 

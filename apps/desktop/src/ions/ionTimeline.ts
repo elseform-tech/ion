@@ -3,10 +3,12 @@ import { thinking, toolFinished, toolStarted, type Work, workEnded } from "../ch
 import type { Picked } from "../chats/Picks.js";
 import { empty, type Timeline } from "../chats/timeline.js";
 
+type Heard = { kind: "you"; text: string; picked?: Picked; ts: string; startsDay: boolean };
+
 /** One thing an ion's chat shows: your message, a turn's work while it runs, or the ion's line with its card. */
 export type IonItem =
   /** `picked`: what you picked with "/" and "@" (shown as chips). */
-  | { kind: "you"; text: string; picked?: Picked }
+  | Heard
   /** A turn's thinking and tool calls (Plan 14) while it runs; once it replies, they go above its reply. */
   | { kind: "work"; work: Work }
   /**
@@ -31,11 +33,12 @@ type Answer = { keep: boolean; mute?: true; failed?: true };
 export type UndoOutcome = "removed" | "changed";
 
 /** Your message to an ion, with its picks when it had any. */
-function heardOf(d: Record<string, unknown>): Extract<Raw, { kind: "you" }> {
+function heardOf(e: IonEvent, startsDay: boolean): Heard {
+  const d = e.data as D;
   const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   const picked = { skills: names(d.skills), mentions: names(d.mentions) };
   const any = picked.skills.length + picked.mentions.length > 0;
-  return { kind: "you", text: String(d.text ?? ""), ...(any ? { picked } : {}) };
+  return { kind: "you", ts: e.ts, startsDay, text: String(d.text ?? ""), ...(any ? { picked } : {}) };
 }
 type D = Record<string, unknown>;
 const suggestionIdOf = (c: IonCard | undefined) => (c && "suggestionId" in c ? c.suggestionId : undefined);
@@ -48,10 +51,7 @@ const STEPS: Record<string, (t: Timeline, d: D, e: IonEvent) => Timeline> = {
 };
 
 /** In order: your messages, a turn's work (by its id, where it started), the ion's lines (a reply: its turn's id). */
-type Raw =
-  | { kind: "you"; text: string; picked?: Picked }
-  | { kind: "work"; runId: string }
-  | { kind: "said"; e: IonEvent };
+type Raw = Heard | { kind: "work"; runId: string } | { kind: "said"; e: IonEvent };
 
 /** What the reducer remembers: the lines so far, the turns' work, and when you last spoke (a turn's start). */
 type Acc = { raw: Raw[]; t: Timeline; heard: string | null };
@@ -159,16 +159,19 @@ export function ionTimeline(events: IonEvent[]): IonItem[] {
         return [undoId, changed ? "changed" : "removed"] as const;
       }),
   );
+  let previousDay: string | undefined;
   let acc: Acc = { raw: [], t: empty(), heard: null };
   for (const e of events) {
     const reduce = e.runId ? STEPS[e.type] : undefined;
-    if (e.type === EV.ionHeard)
+    if (e.type === EV.ionHeard) {
+      const day = new Date(e.ts).toDateString();
       acc = {
-        raw: [...acc.raw, heardOf(e.data as D)],
+        raw: [...acc.raw, heardOf(e, day !== previousDay)],
         t: endOpen(acc.t, e),
         heard: e.ts,
       };
-    else if (reduce) acc = step(acc, e, reduce);
+      previousDay = day;
+    } else if (reduce) acc = step(acc, e, reduce);
     else if (e.type === EV.ionSaid) acc = said(acc, e);
     else if (e.type === EV.ionTurnEnded) acc.t = workEnded(acc.t, e);
   }

@@ -144,7 +144,7 @@ function Confirm({ card, ...p }: CardProps & { card: Extract<IonCard, { kind: "c
 }
 
 export function Card(p: Omit<CardProps, "card"> & { card: Exclude<IonCard, { kind: "verification" }> }) {
-  if (p.card.kind === "chiefReview") return <div className="note">ion chief’s review</div>;
+  if (p.card.kind === "chiefReview") return <div className="ion-sr-only">ion chief’s review</div>;
   if (p.card.kind === "threads") return <ThreadLines {...p} threads={p.card.threads} />;
   if (p.card.kind === "projectReport") return <ThreadLines {...p} threads={[p.card]} evidence />;
   if (p.card.kind === "suggest") return <Suggest {...p} card={p.card} />;

@@ -121,7 +121,7 @@ describe("ionTimeline", () => {
     const card = { kind: "threads", threads: [{ chatId: "t1", projectId: "storefront" }] };
     const reply = ev("ion:storefront", EV.ionSaid, { text: "On it.", card });
     expect(ionTimeline([ev("ion:storefront", EV.ionHeard, { text: "Fix the cart" }), reply])).toEqual([
-      { kind: "you", text: "Fix the cart" },
+      { kind: "you", text: "Fix the cart", ts: "2026-11-18T10:00:00.000Z", startsDay: true },
       { kind: "ion", id: reply.id, text: "On it.", card },
     ]);
   });
@@ -268,6 +268,8 @@ describe("Ions", () => {
       },
     ]);
     const { container } = render(<Ions client={c} onOpenChat={onOpenChat} />);
+    expect(await screen.findByText("Use QA?", { selector: ".pins.mini .peek" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Working" }));
     const line = await screen.findByRole("button", { name: /storefront.*Working/i });
     expect(line.querySelector("canvas")).not.toBeNull();
     expect(line.textContent).not.toContain("Read package.json");
@@ -344,6 +346,7 @@ describe("Ions", () => {
       ev("ion:chief", EV.ionSaid, { text: "Asked 2 projects.", card: { kind: "threads", threads: two } }),
     ]);
     render(<Ions client={c} onOpenChat={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Working" }));
     const row = await screen.findByRole("group", { name: "Delegated projects" });
     expect(row.querySelectorAll("button")).toHaveLength(2);
   });
@@ -360,6 +363,7 @@ describe("Ions", () => {
       }),
     ]);
     const { container } = render(<Ions client={c} onOpenChat={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Worked" }));
     const source = await screen.findByRole("group", { name: "Project report source" });
     fireEvent.click(within(source).getByRole("button", { name: /storefront.*worker evidence/i }));
     expect(container.querySelector("aside.tpeek .title")?.textContent).toBe("Fix the cart");
@@ -680,4 +684,70 @@ it("counts a new chief clarification once while viewing another ion, and clears 
   expect(count()).toBe("3");
   await deliver(answered);
   expect(count()).toBe("2");
+});
+
+// Dec 17. A worker question appeared as a second yellow action in the middle of chief's reply.
+it("leaves a worker question in Needs you and the worker preview without hiding chief's question", async () => {
+  const assigned = {
+    text: "I started one chat.",
+    card: { kind: "threads", threads: [{ chatId: "t1", projectId: "storefront" }] },
+  };
+  const c = client([
+    ev("ion:storefront", EV.ionSaid, assigned),
+    ev("ion:chief", EV.ionSaid, assigned),
+    ev("ion:chief", EV.ionSaid, {
+      text: "Which release?",
+      card: { kind: "verification", clarification: "question", projectId: "storefront", upstreamId: "chief" },
+    }),
+    {
+      ...ev("t1", EV.needRaised, {
+        needId: "n1",
+        kind: "ask",
+        summary: "Use QA?",
+        detail: null,
+        choices: [{ id: "y", label: "Yes", consequence: "Use the test environment." }],
+      }),
+      runId: "r1",
+    },
+  ]);
+  const { container } = render(<Ions client={c} onOpenChat={() => {}} />);
+  expect(await screen.findByText("Use QA?", { selector: ".pins.mini .peek" })).toBeTruthy();
+  expect(container.querySelector(".bcol")?.textContent).not.toContain("Use QA?");
+  expect(container.querySelector(".bcol")?.textContent).toContain("Which release?");
+  const guide = () => screen.getByRole("button", { name: "storefront needs you" });
+  fireEvent.click(guide());
+  expect(c.call).toHaveBeenCalledWith("needs.question", { needId: "n1" });
+  expect(container.querySelector(".pin-review")?.textContent).toContain("Fix the cart");
+  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+  fireEvent.click(screen.getByRole("button", { name: "Working" }));
+  fireEvent.click(await screen.findByRole("button", { name: /ion chief to storefront.*Needs you/i }));
+  await waitFor(() => expect(container.querySelector(".tpeek")?.textContent).toContain("Use QA?"));
+  fireEvent.click(container.querySelector(".pmain")!);
+  await screen.findByLabelText("Message storefront");
+  fireEvent.click(guide());
+  await waitFor(() => expect(container.querySelector(".tpeek")?.textContent).toContain("Use QA?"));
+});
+
+// A question the target ion already presented must keep its answer controls, without a second link.
+it("omits a worker guide for a question already shown by the ion", async () => {
+  const c = client([
+    ev("ion:chief", EV.ionSaid, {
+      text: "I started one chat.",
+      card: { kind: "threads", threads: [{ chatId: "t1", projectId: "storefront" }] },
+    }),
+    ev("ion:chief", EV.ionSaid, {
+      text: "Use QA?",
+      card: {
+        kind: "question",
+        needId: "n1",
+        chatId: "t1",
+        projectId: "storefront",
+        question: "Use QA?",
+        choices: [{ label: "Use staging", consequence: "Uses a test account." }],
+      },
+    }),
+  ]);
+  render(<Ions client={c} onOpenChat={() => {}} />);
+  expect(await screen.findByRole("button", { name: /Use staging/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "storefront needs you" })).toBeNull();
 });

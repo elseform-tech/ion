@@ -46,6 +46,8 @@ button{font:inherit;color:inherit}
 .switch button[aria-pressed="true"]{background:var(--hover);color:var(--ink)}
 @media (max-width:760px){.switch{margin-left:0}}
 
+#win:has(.mode.ions:not([hidden])){min-width:min(840px,100%);width:min(100%,100vw - 54px)}
+
 /* window */
 .scroller{overflow-x:auto;padding:2px 2px 24px}
 .win{min-width:1180px;height:760px;border-radius:14px;background:var(--win);border:1px solid var(--line);box-shadow:var(--shadow);display:grid;grid-template-columns:64px minmax(0,1fr);overflow:hidden;position:relative}
@@ -233,23 +235,30 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .ichat .head canvas{width:28px;height:28px}
 .ichat .head .role{color:var(--faint);font-size:12.5px}
 .bubbles{overflow:auto;padding:28px 0 12px}
-.bcol{max-width:640px;margin:0 auto;padding:0 28px;display:grid;gap:14px}
+.bcol{max-width:640px;margin:0 auto;padding:0 28px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .bm{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:end}
-.bm canvas{width:28px;height:28px}
-.bi{background:var(--hover);border-radius:18px 18px 18px 6px;padding:9px 14px;justify-self:start;max-width:86%}
-.bu{justify-self:end;background:var(--ink);color:var(--win);border-radius:18px 18px 6px 18px;padding:9px 14px;max-width:78%}
-.tls{display:flex;gap:8px;overflow-x:auto;margin-top:8px;padding:2px 2px 6px;scroll-snap-type:x proximity}
-.tl{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:3px 6px 3px 0;border:0;background:transparent;color:var(--muted);font-size:13px;text-align:left;cursor:pointer}
-.tl:hover,.tl.on{color:var(--ink)} .tl b{font-weight:500;color:var(--ink);white-space:nowrap}
-.tl canvas{width:16px;height:16px;flex-shrink:0} .tl .lucide{width:14px;height:14px;flex-shrink:0;color:var(--faint)} .tl .lucide-circle-alert{color:var(--wait)}
-.tl .tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tl .wn{color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
-.tl .wd{width:7px;height:7px;border-radius:50%;background:var(--wait);flex-shrink:0} .tl>.lucide:last-child{opacity:0} .tl:hover>.lucide:last-child,.tl.on>.lucide:last-child{opacity:1}
-.tls .tl{flex:1 0 138px;min-width:0;max-width:230px;min-height:54px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--win);scroll-snap-align:start}
-.tls .tl:hover,.tls .tl.on{background:var(--hover)}
-.tls .tl canvas{width:26px;height:26px}
-.tl-label{display:grid;min-width:0;flex:1;gap:3px}
-.tl-label b{overflow:hidden;text-overflow:ellipsis}
-.tl-label .tt{display:flex;align-items:center;gap:4px;font-size:12px}
+.bm canvas{width:28px;height:28px}.bm>.av{align-self:start;margin-top:5px}
+.bi{width:fit-content;background:var(--hover);border-radius:6px 18px 18px 18px;overflow-wrap:anywhere;padding:9px 14px;justify-self:start;max-width:86%}
+.ion-time{justify-self:center;display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;line-height:16px}
+.ion-time::before,.ion-time::after{content:"";height:1px;width:28px;background:var(--line)}
+.bu{overflow-wrap:anywhere;justify-self:end;background:var(--ink);color:var(--win);border-radius:18px 18px 6px 18px;padding:9px 14px;max-width:78%}
+.tls{display:flex;flex-wrap:wrap;gap:4px 12px;min-width:0}
+.bi+.tls{margin-top:6px}
+.tl{display:inline-flex;align-items:center;gap:9px;min-width:0;max-width:100%;min-height:32px;padding:2px 6px 2px 0;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:13px;text-align:left;cursor:pointer}
+.tl:hover,.tl.on{background:var(--hover);color:var(--ink)}
+.tl b{font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl>.lucide,.tl-label .lucide{width:14px;height:14px;flex-shrink:0;color:var(--faint)}
+.tl>.lucide:last-child{opacity:0}.tl:hover>.lucide:last-child,.tl:focus-visible>.lucide:last-child,.tl.on>.lucide:last-child{opacity:1}
+.tl-label{display:flex;align-items:center;gap:8px;min-width:0}
+.tl-label .tt{display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ion-route{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--muted);font-size:14px;line-height:1}
+.ion-route canvas{width:20px;height:20px}.ion-route .lucide{width:16px;height:16px}
+.ion-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ion-result,.bm .wb{min-width:0;overflow-wrap:anywhere}
+.ion-return+.ion-return{margin-top:8px}
+.ion-guide{border:none;background:none;padding:3px 0;margin-inline-start:12px;max-width:calc(100% - 12px);color:var(--muted);font-size:12px;line-height:18px;cursor:pointer;overflow-wrap:anywhere}
+.ion-guide:hover,.ion-guide:focus-visible{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.ion-exchange{display:flex;align-items:center;gap:8px;min-height:32px}
 .tl-label .done{color:var(--good)}.tl-label .waiting{color:var(--wait)}.tl-label .failed,.tl-label .failed .lucide{color:var(--bad)}
 .tl-label .working::before{content:"";width:7px;height:7px;border:1px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-left:38px}
@@ -1442,8 +1451,8 @@ details a{color:var(--accent)}
 .qtype input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;padding:2px 0;outline:none}
 .qtype input::placeholder{color:var(--muted)}
 .qtype .k{border:1px solid var(--line);border-radius:5px;padding:1px 3px;width:20px;height:17px}
-.qcard{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;max-width:620px}
-.qcard canvas{width:44px;height:44px}
+.qcard{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:start;margin-inline-start:-38px}
+.qcard canvas{width:28px;height:28px;margin-top:8px}
 .qbox.done{box-shadow:none;gap:6px}.qbox.done .qtext{font-size:13.5px}
 .qbox.done>.btn{justify-self:start}
 .qdone{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}.qdone .lucide{width:14px;height:14px;color:var(--good)}
@@ -3833,11 +3842,20 @@ const MEM={
   storefront:[['Staging needs the QA login for e2e','4 CI failures · this week'],['Money is summed in cents, rounded once','PR #482'],['Checks: pnpm test && pnpm build','ion.toml']],
   'payments-api':[['Webhooks retry with backoff, max 5','Webhook retry backoff chat'],['Migrations need your approval','Rules · ask before merging']]};
 const memOf=k=>MEM[k]||[[`Default branch is main`,'Read from the repo'],[`Tests: pnpm test`,'package.json']];
-function workHTML(id){
-  const w=WORK[id]; if(!w) return '';
+function questionGuide([pk,st,txt]){
+  if(st!=='wait') return '';
+  const n=NEEDS.find(item=>item.k===pk&&item.sub===txt);
+  if(!n) return '';
+  const link=curIon==='lead'?`data-guide="${esc(n.id)}"`:`data-peek="${esc(pk)}" data-pt="${esc(txt)}" data-ps="wait"`;
+  return `<button type="button" class="ion-guide" ${link}>${esc(IONS[pk]?.name||pk)} needs you</button>`;
+}
+function workHTML(id,routes=[]){
+  const w=WORK[id]||(routes.length?{steps:[]}:null); if(!w) return '';
+  const audit=routes.length?`<div class="tls">${routes.map(r=>tlHTML(...r)).join('')}</div>`:'';
+
   const tools=w.steps.reduce((n,s)=>n+(s.k==='group'?s.items.length:s.k==='tool'?1:0),0);
   const cur=w.steps[w.steps.length-1];
-  const head=w.live
+  const head=routes.some(r=>r[1]==='run')?'<span class="now">Working</span>':audit&&!w.dur?'<i data-lucide="wrench"></i>Worked':w.live
     ?`<span class="now">${esc(cur.n)} ${esc(cur.a||'')}</span><span class="wn">· ${w.dur}</span>`
     :`<i data-lucide="${w.sys===2?'brain':tools?'wrench':'sparkles'}"></i><span>${tools?`Worked for ${w.dur}`:`Thought for ${w.dur}`}</span>`;
   const step=(s,i)=>{
@@ -3847,8 +3865,8 @@ function workHTML(id){
     if(s.k==='sum') return `<div class="wsum">${s.t}</div>`;
     return '';
   };
-  const open=w.live||workOpen.has(id);
-  return `<div class="work${open?' open':''}" data-work="${id}"><button class="wh" type="button" data-wtog="${id}" aria-expanded="${open}"><i data-lucide="chevron-right" class="cv"></i>${head}</button><div class="wb">${w.steps.map(step).join('')}</div></div>`;
+  const open=(!audit&&w.live)||workOpen.has(id);
+  return `<div class="work${open?' open':''}" data-work="${id}"><button class="wh" type="button" data-wtog="${id}" aria-expanded="${open}"><i data-lucide="chevron-right" class="cv"></i>${head}</button>${routes.map(questionGuide).join('')}<div class="wb">${w.steps.map(step).join('')}${audit}</div></div>`;
 }
 function paintWork(root=document){ root.querySelectorAll('[data-wslot]').forEach(el=>{ el.outerHTML=workHTML(el.dataset.wslot); }); }
 document.addEventListener('click',e=>{
@@ -3862,7 +3880,7 @@ const IONS={
       {f:'i',t:'Morning. 4 things need you across 3 projects. They’re pinned above, most urgent first.',meta:'deep',work:'brief'},
       {sugg:'friday'},{sugg:'tw4'},
       {f:'u',t:'The checkout rounding bug might be in other services too. Check.'},
-      {work:'fan',fanout:[['payments-api','run','Read src/money/round.ts','42s','usually 40–120k tokens'],['billing','ok','Not affected: already sums in cents','1m 12s'],['mobile-app','ok','Not affected: uses payments-api totals','38s'],['storefront','run','Waiting — 4 ion chats running','']]},
+      {work:'fan',fanout:[['payments-api','run','Read src/money/round.ts','42s','usually 40–120k tokens'],['billing','ok','Not affected: already sums in cents','1m 12s'],['mobile-app','ok','Not affected: uses payments-api totals','38s'],['storefront','wait','Cart drawer e2e','']]},
       /* Security scan, 2026-11-24: what an ion's model can't do alone waits for your one click (Not now / Save). */
       {f:'u',t:'From now on, run storefront’s chats on Codex.'},
       {confirm:'Save: storefront’s chats run on Codex?',yes:'Save'},
@@ -4492,7 +4510,7 @@ function fitNeeds(){
 const needsGrp=document.getElementById('needsGrp');
 function renderSidebarNeeds(){
   needsGrp.innerHTML=`<div class="gl"><span class="pinl"><i data-lucide="pin"></i>Needs you</span><span>${NEEDS.length}</span></div>`+NEEDS.map(n=>
-    `<button class="r" type="button" data-proj="${esc(n.p)}" data-need="${n.id}" data-a="open">${n.k?`<canvas class="av" data-ion="${n.k}" aria-hidden="true"></canvas>`:'<span></span>'}<span><span class="tt">${esc(n.t)}</span><span class="sub">${esc(needWho(n))}</span></span><i class="wd${n.urgent?' urg':''}"></i></button>`).join('');
+    `<button class="r" type="button" data-proj="${esc(n.p)}" data-need="${n.id}" data-a="open">${n.k?`<canvas class="av" data-ion="${n.k}" aria-hidden="true"></canvas>`:'<span></span>'}<span><span class="tt">${esc(n.t)}</span><span class="sub">${esc(n.p)}</span></span><i class="wd${n.urgent?' urg':''}"></i></button>`).join('');
   needsGrp.hidden=!NEEDS.length; hydrate(needsGrp); icons(needsGrp);
 }
 function refreshAttention(){
@@ -4520,12 +4538,18 @@ document.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='b')
 function tlHTML(pk,st,txt,time,est){
   const say=st==='wait'?'Needs you':st==='run'?'Working':st==='fail'?'Failed':'Done';
   const state=st==='wait'?'waiting':st==='run'?'working':st==='ok'?'done':'idle';
-  return `<button class="tl" type="button" title="${esc([txt,time,est].filter(Boolean).join(' · '))}" data-peek="${esc(pk)}" data-pt="${esc(txt)}" data-ps="${st}"><canvas class="av" data-ion="${esc(pk)}" data-state="${state}" aria-hidden="true"></canvas><span class="tl-label"><b>${esc(pk)}</b><span class="tt ${state}">${say}</span></span><i data-lucide="chevron-right"></i></button>`;
+  const project=`<canvas class="av" data-ion="${esc(pk)}" aria-hidden="true"></canvas>`;
+  const chief=curIon==='lead';
+  const from=chief?'<canvas class="av" data-ion="lead" aria-hidden="true"></canvas>':project;
+  const to=chief?project:'<i data-lucide="square-terminal" aria-hidden="true"></i>';
+  const label=esc(chief?'ion chief to '+pk:pk+' to worker');
+  return `<button class="tl" type="button" title="${esc([txt,time,est].filter(Boolean).join(' · '))}" data-peek="${esc(pk)}" data-pt="${esc(txt)}" data-ps="${st}"><span class="ion-route" role="img" aria-label="${label}" title="${label}">${from}<span aria-hidden="true">→</span>${to}</span><span class="tl-label"><b>${esc(pk)}</b><span class="tt ${state}">${say}</span></span><i data-lucide="chevron-right"></i></button>`;
 }
 function peekHTML(pk,txt,st){
+  const n=st==='wait'&&NEEDS.find(item=>item.k===pk&&item.sub===txt);
   const steps=st==='run'?[['file-text','Read','package.json','ok'],['search','Grep','round(','ok'],['file-text','Read',txt.replace(/^\S+ /,''),'run']]:[['file-text','Read','package.json','ok'],['square-terminal','Bash','pnpm test','ok']];
   return `<aside class="tpeek" aria-label="${esc(txt)}"><header class="head"><span class="title">${esc(st==='run'?'Totals rounding check':txt)}</span><span class="muted">${esc(pk)}</span><span class="sp"></span><button class="ib" type="button" title="Open in Chats" data-go="code"><i data-lucide="maximize-2"></i></button><button class="ib" type="button" title="Close" data-peekx="1"><i data-lucide="x"></i></button></header>
-    <details class="worker-brief"><summary>Worker brief</summary><p>${esc(st==='run'?'Check whether payments has storefront’s rounding bug.':txt)}</p></details><div class="msgs"><div class="col"><div class="work open"><button class="wh" type="button">${st==='run'?`<span class="now">${esc(txt)}</span><span class="wn">· 42s</span>`:'<i data-lucide="wrench"></i><span>Worked for 1m 12s</span>'}</button><div class="wb">${steps.map(([ic,n,a,s2])=>`<div class="ws w-${s2}">${s2==='run'?'<i class="spin"></i>':`<i data-lucide="${ic}"></i>`}<div class="wl"><b>${n}</b> <code>${esc(a)}</code></div><span></span></div>`).join('')}</div></div>${st==='run'?'':`<div class="a">${esc(txt)}.</div>`}</div></div></aside>`;
+    <details class="worker-brief"><summary>Worker brief</summary><p>${esc(st==='run'?'Check whether payments has storefront’s rounding bug.':txt)}</p></details><div class="msgs"><div class="col"><div class="work open"><button class="wh" type="button">${st==='run'?`<span class="now">${esc(txt)}</span><span class="wn">· 42s</span>`:'<i data-lucide="wrench"></i><span>Worked for 1m 12s</span>'}</button><div class="wb">${steps.map(([ic,n,a,s2])=>`<div class="ws w-${s2}">${s2==='run'?'<i class="spin"></i>':`<i data-lucide="${ic}"></i>`}<div class="wl"><b>${n}</b> <code>${esc(a)}</code></div><span></span></div>`).join('')}</div></div>${st==='run'||n?'':`<div class="a">${esc(txt)}.</div>`}</div></div>${n?pinQuestion(n):''}</aside>`;
 }
 function labRoutineButton(icon,label,attr){
   return `<button class="ib" type="button" title="${label}" aria-label="${label}" ${attr}><i data-lucide="${icon}"></i></button>`;
@@ -4596,6 +4620,14 @@ chatEl.addEventListener('submit',e=>{
   refreshLabRoutines();
 });
 document.addEventListener('click',e=>{
+  const guide=e.target.closest('[data-guide]');
+  if(guide){
+    pinSelected=guide.dataset.guide;
+    pinsOpen=true;
+    renderIon(curIon);
+    chatEl.querySelector('.floating-needs [data-pinstoggle]')?.focus({preventScroll:true});
+    return;
+  }
   const t=e.target.closest('[data-peek]'), x=e.target.closest('[data-peekx]');
   if(!t&&!x) return;
   chatEl.querySelector('.tpeek')?.remove(); chatEl.querySelectorAll('.tl.on').forEach(b=>b.classList.remove('on'));
@@ -4611,29 +4643,33 @@ function renderIon(k,ph){
   let h=`<div class="head"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>${k==='lead'?'<span class="title brand hname" aria-label="ion">i<i>o</i>n</span>':`<span class="title">${esc(v.name)}</span>`}<span class="sp"></span>
     ${k==='lead'&&openTodos().length?`<button class="ib todos" type="button" title="${openTodos().length} open to-dos" aria-label="${openTodos().length} open to-dos" data-gotodos><i data-lucide="list-todo"></i><span class="ct">${openTodos().length}</span></button>`:''}<button class="ib" type="button" title="Chats started by ${esc(v.name)}"><i data-lucide="list"></i></button><button class="ib routines-toggle" type="button" title="Routines" aria-label="Routines" aria-pressed="false" data-lab-routines><i data-lucide="calendar-clock"></i><span>Routines</span>${v.routines.length?`<span class="routine-count" aria-hidden="true">${v.routines.length}</span>`:''}</button><button class="ib" type="button" title="Ion settings" data-ionedit="${esc(k)}"><i data-lucide="sliders-horizontal"></i></button></div>
     ${k==='lead'?'<div class="needs-host">'+(NEEDS.length?floatingNeeds():''):''}<div class="bubbles"><div class="bcol">`;
+  let turn=0;
   v.msgs.forEach((m,i)=>{
-    const isI=x=>x&&(x.f==='i'||x.newIon||x.route||x.fanout||x.routineAdded||x.sugg||x.confirm);
-    const next=v.msgs[i+1], showAv=isI(m)&&!isI(next);
-    if(m.fanout){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div>${m.work?workHTML(m.work):''}<div class="tls">${m.fanout.map(r=>tlHTML(...r)).join('')}</div></div></div>`; return; }
+    const isI=x=>x?.f==='i' && x.t && !x.link;
+    const showAv=isI(m)&&!isI(v.msgs[i-1]);
+    if(m.fanout||m.link||m.route){
+      const routes=m.fanout||[m.link||[m.route.k,'run','Delegating']];
+      h+=`<div class="bm"><span></span><div>${workHTML(m.work||k+'-'+i,routes)}</div></div>`;
+      return;
+    }
     if(m.routineAdded){ const {k:rk,ri,removed}=m.routineAdded, r=removed||IONS[rk].routines[ri];
       if(!r) return;
       const body=`<div class="ncard"><span class="aico sm"><i data-lucide="calendar-clock"></i></span><div><b>${esc(r.n)}</b><div class="s">${esc(rk)} · ${esc(r.w)}</div></div>
         ${removed?`<div class="done"><i data-lucide="check"></i>Schedule removed</div>`:`<div class="acts"><button class="btn" type="button" data-rtadd="undo" data-k="${esc(rk)}" data-i="${ri}">Undo</button></div>`}</div>`;
       h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div>${body}</div></div>`; return; }
-    if(m.route){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div><div class="tls">${tlHTML(m.route.k,'run','Delegating')}</div></div></div>`; return; }
     if(m.newIon){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div>${newIonCard(m.newIon)}</div></div>`; return; }
     if(m.quick){ h+=`<div class="quick">${m.quick.map(q=>`<button type="button">${esc(q)}</button>`).join('')}</div>`; return; }
     if(m.typing){ h+=`<div class="bm"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas><span class="typing"><i></i><i></i><i></i></span></div>`; return; }
-    if(m.f==='u'){ h+=`<div class="bu">${esc(m.t)}</div>`; return; }
+    if(m.f==='u'){ const stamp=new Date(2026,11,17,9,turn*6); h+=`<time class="ion-time" datetime="${stamp.toISOString()}">${turn++?'':'Dec 17 · '}${stamp.toTimeString().slice(0,5)}</time><div class="bu">${esc(m.t)}</div>`; return; }
     if(m.qcard){ const c=m.qcard; h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div><div class="qcard"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas><div class="qbox" role="group" aria-label="Question"><div class="qhead"><i data-lucide="circle-help"></i><p class="qtext">${c.q}</p></div><div class="qnote">${esc(c.p)}</div><ul class="qopts">${c.o.map(([l,w],i)=>`<li><button type="button" class="qopt" title="${esc(w)}"><span class="n">${i+1}</span><span class="lab">${esc(l)}</span><span class="why">${esc(w)}</span></button></li>`).join('')}</ul></div></div></div></div>`; return; }
     if(m.confirm){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div><div class="ncard"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas><div><b>${esc(m.confirm)}</b></div><div class="acts"><span class="sp"></span><button class="btn" type="button">Not now</button><button class="btn pri" type="button">${esc(m.yes)}</button></div></div></div></div>`; return; }
     if(m.sugg){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div>${suggHTML(m.sugg)}</div></div>`; return; }
     if(m.workOnly){ h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div>${workHTML(m.workOnly)}</div></div>`; return; }
-    const inner=m.link?`<div class="tls">${tlHTML(...m.link)}</div>`:`<div class="bi">${esc(m.t)}</div>`;
+    const inner=`<div class="bi">${esc(m.t)}</div>`;
     const s2=m.meta==='deep'||m.meta==='reflect';
     const metaText=m.meta?`${m.meta==='deep'?'Briefing · Deep':m.meta==='reflect'?'Suggestions · Deep':'Quick'} · ${s2?IONBRAIN.deep[1]:IONBRAIN.fast[1]}${s2?' · '+effLabel(IONBRAIN.eff):''}`:'';
     const proof=m.proof==='none'?`<div class="proof warn"><i data-lucide="triangle-alert"></i>No tests run<span>·</span><button type="button">Ask for proof</button></div>`:'';
-    h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div title="${esc(metaText)}">${m.work?workHTML(m.work):''}${inner}${proof}</div></div>`;
+    h+=`<div class="bm">${showAv?`<canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>`:'<span></span>'}<div title="${esc(metaText)}">${inner}${proof}${m.work?workHTML(m.work):''}</div></div>`;
   });
   // While the ion thinks (something waits in its queue, or it's typing), its box has Stop, as a chat's does.
   const thinking=Boolean(v.queue||v.msgs.at(-1)?.typing);

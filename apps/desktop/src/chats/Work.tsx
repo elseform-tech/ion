@@ -13,7 +13,7 @@ import {
   Wrench,
 } from "@ion/design-system";
 import { stripControl } from "@ion/schema";
-import { memo, useEffect, useState } from "react";
+import { memo, type ReactNode, useEffect, useState } from "react";
 import { type Step, type ToolStep, type Work, workSeconds } from "./steps.js";
 
 /** "2m 04s", "45s". */
@@ -24,7 +24,7 @@ function duration(seconds: number): string {
 }
 
 /** "Worked for 2m 04s"; under a second, just "Worked". */
-const doneLabel = (verb: string, secs: number) => (secs < 1 ? verb : `${verb} for ${duration(secs)}`);
+export const doneLabel = (verb: string, secs: number) => (secs < 1 ? verb : `${verb} for ${duration(secs)}`);
 
 /** The lab's icon for each kind of tool. */
 const ICONS: Record<string, LucideIcon> = {
@@ -186,6 +186,34 @@ const current = (w: Work) => {
   return summary ? `${name} ${summary}` : name;
 };
 
+export function WorkDisclosure({
+  heading,
+  beside,
+  children,
+}: {
+  heading: ReactNode;
+  beside?: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`work${open ? " open" : ""}`}>
+      <button className="wh" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <ChevronRight className="cv" />
+        {heading}
+      </button>
+      {beside}
+      {open && <div className="wb">{children}</div>}
+    </div>
+  );
+}
+
+export function WorkSteps({ steps, live = false }: { steps: Work["steps"]; live?: boolean }) {
+  return steps.map((s, i) =>
+    s.kind === "tool" ? <ToolRow key={i} s={s} live={live} /> : <ThinkRow key={i} s={s} />,
+  );
+}
+
 /**
  * One turn's work, as the lab's `.work`: "Worked for 2m 04s" (or "Thought for" with no tools), closed once done;
  * while live, a spinner, the current step and the time so far.
@@ -200,36 +228,26 @@ export const WorkBlock = memo(function WorkBlock({
   liveLabel?: string | undefined;
 }) {
   const live = !w.ended;
-  const [open, setOpen] = useState(false);
   const now = useNow(live);
   const steps = foldSubagents ? w.steps.filter((s) => s.kind !== "tool" || !s.folded) : w.steps;
   if (!steps.length) return null;
   const tools = steps.some((s) => s.kind === "tool");
   const Head = tools ? Wrench : Sparkles;
+  const heading = live ? (
+    <>
+      <span className="now">{liveLabel ?? current({ ...w, steps })}</span>
+      {/* Under a second, no time: "0s" says nothing. */}
+      {workSeconds(w, now) > 0 && <span className="wn">· {duration(workSeconds(w, now))}</span>}
+    </>
+  ) : (
+    <>
+      <Head />
+      <span>{doneLabel(tools ? "Worked" : "Thought", workSeconds(w))}</span>
+    </>
+  );
   return (
-    <div className={`work${open ? " open" : ""}`}>
-      <button className="wh" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <ChevronRight className="cv" />
-        {live ? (
-          <>
-            <span className="now">{liveLabel ?? current({ ...w, steps })}</span>
-            {/* Under a second, no time: "0s" says nothing. */}
-            {workSeconds(w, now) > 0 && <span className="wn">· {duration(workSeconds(w, now))}</span>}
-          </>
-        ) : (
-          <>
-            <Head />
-            <span>{doneLabel(tools ? "Worked" : "Thought", workSeconds(w))}</span>
-          </>
-        )}
-      </button>
-      {open && (
-        <div className="wb">
-          {steps.map((s, i) =>
-            s.kind === "tool" ? <ToolRow key={i} s={s} live={live} /> : <ThinkRow key={i} s={s} />,
-          )}
-        </div>
-      )}
-    </div>
+    <WorkDisclosure heading={heading}>
+      <WorkSteps steps={steps} live={live} />
+    </WorkDisclosure>
   );
 });

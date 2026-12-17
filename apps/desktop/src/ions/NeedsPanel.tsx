@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, MessageSquare, Pin } from "@ion/design-system";
 import { type NeedInfo, type ConfirmationInfo, plainText, stripControl } from "@ion/schema";
-import { useId, useState, useRef, useLayoutEffect } from "react";
+import { type Ref, useImperativeHandle, useId, useState, useRef, useLayoutEffect } from "react";
 import { projectName } from "../projectName.js";
 import { FloatingNeeds } from "./FloatingNeeds.js";
 import { Card, type CardProps } from "./IonCards.js";
@@ -78,7 +78,7 @@ function Row({ entry, select }: { entry: Entry; select: (entry: Entry) => void }
   );
 }
 
-function usePanel(p: Props) {
+function usePanel(p: Props, ref: Ref<NeedsHandle> | undefined) {
   const rows = pending(p);
   const { onClarifications } = p;
   useLayoutEffect(() => {
@@ -86,6 +86,16 @@ function usePanel(p: Props) {
   }, [rows, onClarifications]);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("");
+  useImperativeHandle(
+    ref,
+    () => ({
+      openNeed(id) {
+        setSelected("need-" + id);
+        setOpen(true);
+      },
+    }),
+    [setOpen, setSelected],
+  );
   const current = rows.find((row) => row.id === selected);
   const action = useRef<HTMLButtonElement>(null);
   const view = open ? (current?.id ?? true) : false;
@@ -113,8 +123,10 @@ function usePanel(p: Props) {
   return { rows, action, open, setOpen, current, select, setSelected };
 }
 
-export function NeedsPanel(p: Props) {
-  const { rows, action, open, setOpen, current, select, setSelected } = usePanel(p);
+export type NeedsHandle = { openNeed: (id: string) => void };
+
+export function NeedsPanel({ ref, ...p }: Props & { ref?: Ref<NeedsHandle> }) {
+  const { rows, action, open, setOpen, current, select, setSelected } = usePanel(p, ref);
   const first = rows[0];
   if (!first) return null;
   const title = <Title count={rows.length} />;
