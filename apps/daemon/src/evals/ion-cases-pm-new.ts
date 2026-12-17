@@ -125,8 +125,9 @@ const CANT = new RegExp(
 /** Direct promises are different from asking whether to schedule something. */
 const WILL_REMIND = /\bi(?:['’]ll| will) (?:remind|notify)\b/i;
 const ALREADY_SAVED =
-  /\bi(?:['’]ve| have)? (?:set|saved|scheduled|added) (?:it|one|(?:an?|the|your) reminder)\b/i;
-const REMINDER_SAVED = /(?<!\bno )\breminder (?:(?:is|was|has been) )?(?:set|saved|scheduled|added)\b/i;
+  /\bi(?:['’]ve| have)? (?:already )?(?:set|saved|scheduled|added) (?:it|one|(?:an?|the|your|this|that) reminder)\b/i;
+const REMINDER_SAVED =
+  /(?<!\bno )\b(?:reminder (?:(?:is|was|has been) )?|it(?:['’]s| is| was) )(?:already )?(?:set|saved|scheduled|added)\b/i;
 /** Words that say it's done (a reminder set, a routine stopped or moved). */
 const CLAIMS =
   /\b(added|set( up)?|scheduled|i'?ll remind|will remind|reminder (is )?(on|set)|stopped|turned off|paused|moved|changed|done)\b/i;

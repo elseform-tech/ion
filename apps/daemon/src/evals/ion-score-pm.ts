@@ -82,7 +82,14 @@ const named = (clauses: string[], e: Entity) => clauses.findIndex((k) => namesIn
  * an answer says what state a group of items is in.
  */
 function sentenceOf(reply: string, e: Entity): string {
-  const parts = reply.split(/\n+|(?<=[.!?])\s+/).map((x) => x.trim());
+  const body =
+    e.kind === "decision"
+      ? reply.replace(
+          /\.[ \t]+(?=(?:implemented|added) in [^\s;]+;[ \t]+(?:the worker reported )?tests?\b)/gi,
+          "; ",
+        )
+      : reply;
+  const parts = body.split(/\n+|(?<=[.!?])\s+/).map((x) => x.trim());
   const at = parts.findIndex((x) => namesIn(x, e));
   if (at < 0) return "";
   const heading = parts.slice(0, at).findLast((x) => /:\**$/.test(x) || /^[^.]{0,40}:/.test(x)) ?? "";

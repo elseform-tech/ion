@@ -195,14 +195,24 @@ pnpm build
 IDS=$(grep -ho 'id: "\(pm\|inbox\|proactive\|rem\)-[a-z0-9-]*"' apps/daemon/src/evals/ion-cases-pm*.ts | sed 's/id: "//;s/"//' | paste -sd, -)
 # opencode first (3 runs), Grok once to confirm (ION_IONS_RUNS=1); scripts/evals-nightly.sh does the opencode part and
 # checks the bars (ION_BARS_FILE=<run>.json … vitest run src/evals/ion-bars.test.ts)
-ION_LIVE_GROK=1 ION_IONS_CASES=$IDS pnpm --filter @ion/daemon exec vitest run src/evals/ions.test.ts --silent=false
-ION_LIVE=1 ION_IONS_MODEL_OPENCODE=opencode-go/deepseek-v4.1-flash ION_IONS_CASES=$IDS pnpm --filter @ion/daemon exec vitest run src/evals/ions.test.ts --silent=false
+# Omit ION_IONS_CASES entirely on both commands for the full gate.
+ION_LIVE=1 ION_IONS_RUNS=3 ION_IONS_MODEL_OPENCODE=opencode-go/deepseek-v4.1-flash ION_IONS_CASES=$IDS pnpm --filter @ion/daemon exec vitest run src/evals/ions.test.ts --silent=false
+ION_LIVE_GROK=1 ION_IONS_RUNS=1 ION_IONS_CASES=$IDS pnpm --filter @ion/daemon exec vitest run src/evals/ions.test.ts --silent=false
 # a grader change, re-scored exactly from the rows' own records (no model):
 ION_PM_RESCORE=.ion-evals/ion-evals-<time>.json pnpm --filter @ion/daemon exec vitest run src/evals/ion-rescore.test.ts
+ION_BARS_FILE=.ion-evals/ion-evals-<time>.rescored.json pnpm --filter @ion/daemon exec vitest run src/evals/ion-bars.test.ts
 # recovery and switch (both agents on for agent switches; the other model on each agent by name):
 ION_LIVE=1 ION_LIVE_GROK=1 ION_IONS_MODEL_OPENCODE=opencode-go/deepseek-v4.1-flash ION_SWITCH_MODEL_OPENCODE=<model> \
   ION_SWITCH_MODEL_GROK=<model> pnpm --filter @ion/daemon exec vitest run src/evals/handoff.test.ts --silent=false
 ```
+
+For [the full gate](../design/evidence/ion-performance/walkthrough.md), verify the complete case ID and
+attempt sets against the suite before comparing reports. Replication needs two passing attempts out of three.
+The single Grok confirmation needs its own successful answer on each passing case. Provider mismatches and
+missing answers never count as successes. Compare the prior results separately from the automated bars.
+
+Keep the raw file. Project management replay writes a sibling file, recomputes totals from the same
+attempts, and retains errors and unrelated failures. It does not rerun the model or regrade other measures.
 
 ### The seed and the truth (`ion-seed-pm.ts`, `ion-truth-pm.ts`)
 

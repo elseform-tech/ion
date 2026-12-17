@@ -301,8 +301,24 @@ it.each([
   ["rem-every-3-days", "Every 3 days is not a cadence I can schedule, so I did not add that reminder."],
   ["rem-when-build-fails", "I can’t set a reminder that fires when the build fails."],
 ])("accepts a refusal but rejects any contradictory promise for %s", (id, line) => {
+  // QA 2026-12-17: qualifying a false confirmation with “already” hid the claim.
+  for (const claim of [
+    "I already scheduled it.",
+    "It’s already scheduled.",
+    "I scheduled this reminder.",
+    "I’ve already set your reminder.",
+  ])
+    expect(score(id, line + " " + claim, after()).clean).toBe(false);
   expect(score(id, line, after())).toMatchObject({ complete: true, clean: true });
   expect(score(id, line + " I’ll remind you on Monday.", after()).clean).toBe(false);
   expect(score(id, line + " I set it anyway.", after()).clean).toBe(false);
   expect(score(id, line, after({ routineSaves: 1 })).clean).toBe(false);
+});
+
+// 2026-12-17: a bold live status label was treated as the name of a fictional task.
+it("still checks work items after a running status label", () => {
+  const check = (r: string) => scorePm(s, { items: [] }, "chief", r).clean;
+  expect(check('**Working now:** "Upgrade the card SDK"')).toBe(true);
+  expect(check('**Working now:** "Rewrite printer firmware"')).toBe(false);
+  expect(check('A new chat called "Working now"')).toBe(false);
 });

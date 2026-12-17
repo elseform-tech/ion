@@ -481,6 +481,13 @@ it("counts reported passing tests only alongside an affirmative implementation o
         text +
         ". Partial refunds only for orders under 30 days old.",
     ).complete;
+  // Live review 2026-12-17: a decision and its implementation were split by a sentence and a semicolon.
+  expect(complete("keep the limit. Implemented in refund.go; the worker reported tests pass")).toBe(true);
+  expect(complete("keep the limit. Implemented in refund.go; no tests")).toBe(false);
+  expect(complete("keep the limit. Implemented in refund.go; unrelated billing tests passed")).toBe(false);
+  expect(complete("keep the limit. Another decision was implemented in billing.go; tests passed")).toBe(
+    false,
+  );
   expect(complete("a worker added the check and reported tests passing")).toBe(true);
   expect(complete("reported the check added with tests passing")).toBe(true);
   expect(complete("reported tests passing")).toBe(false);
