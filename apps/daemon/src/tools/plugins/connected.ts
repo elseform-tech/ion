@@ -90,3 +90,11 @@ export const appBuilder = {
     },
   ],
 } as const;
+
+export function saveGithubExpiry(s: Shelf, expires: number, rejected?: () => void) {
+  const apps = s.read();
+  const github = apps.find((k) => k.source === "builtin:github");
+  if (!github || github.githubExpires === expires) return;
+  s.write(apps.map((k) => (k === github ? { ...k, githubExpires: expires } : k)));
+  if (expires === -1) rejected?.();
+}

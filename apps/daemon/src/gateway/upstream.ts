@@ -4,7 +4,9 @@ import type { McpSpec } from "@ion/adapter-kit";
 import { isLocal, type Net, pinnedLookup, secureUrl, systemNet, vet } from "../secrets/oauth-net.js";
 
 /** One of your remote servers as a run reaches it through ion: its URL and the headers ion adds to each request. */
+export type FreshToken = (() => Promise<string | null>) & { rejected?: () => Promise<void> };
 export type Upstream = {
+  rejected?: () => Promise<void>;
   url: string;
   /** Your key headers, or Authorization with a token fresh for this request; null: it needs a sign-in again. */
   headers(): Promise<Record<string, string> | null>;
@@ -14,12 +16,10 @@ export type Upstream = {
  * A remote server given to a run, filled in at its start. One you signed in to asks for a fresh token on every
  * request (refreshed when it's about to expire), so a run longer than a token's life goes on.
  */
-export function upstreamOf(
-  spec: McpSpec & { transport: "http" },
-  fresh?: () => Promise<string | null>,
-): Upstream {
+export function upstreamOf(spec: McpSpec & { transport: "http" }, fresh?: FreshToken): Upstream {
   return {
     url: spec.url,
+    ...(fresh?.rejected ? { rejected: fresh.rejected } : {}),
     async headers() {
       if (!fresh) return { ...spec.headers };
       const token = await fresh().catch(() => null);

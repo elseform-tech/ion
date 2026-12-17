@@ -1,4 +1,4 @@
-import { preset, stageApp, type Draft } from "./connected.js";
+import { saveGithubExpiry, preset, stageApp, type Draft } from "./connected.js";
 import { existsSync, rmSync, statSync } from "node:fs";
 import { copied } from "../../skills/run.js";
 import { join } from "node:path";
@@ -96,6 +96,7 @@ export type Plugins = {
 export type Place = () => { sandbox: SandboxKind; afterless: string[]; afterlessIds?: string[] };
 
 type Opts = {
+  rejected?: () => void;
   dir: string;
   sign: Sign;
   latest?: Latest;
@@ -427,9 +428,7 @@ export function createPlugins(o: Opts): Plugins {
       ),
     catalog: (source, commit, a = {}) => readOne(o, source, commit, a.local),
     setPart: (name, partId, on, a = {}) => setPart(s, { name, partId, on, ...a }),
-    githubExpiry(expires) {
-      s.write(s.read().map((k) => (k.source === "builtin:github" ? { ...k, githubExpires: expires } : k)));
-    },
+    githubExpiry: (expires) => saveGithubExpiry(s, expires, o.rejected),
     setEnabled: (name, enabled) => enableApp(s, name, enabled),
     async remove(name) {
       find(s, name);
@@ -461,9 +460,11 @@ export const ionPlugins = (o: {
   dataDir: string;
   sign: Sign;
   net: Net;
+  rejected?: () => void;
   lastUsed?: (name: string) => string | null;
 }): Plugins =>
   createPlugins({
+    ...(o.rejected ? { rejected: o.rejected } : {}),
     ...(o.lastUsed ? { lastUsed: o.lastUsed } : {}),
     dir: pluginsDirOf(o.configFile),
     sign: o.sign,

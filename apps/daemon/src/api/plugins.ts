@@ -128,7 +128,11 @@ async function packageActions(ctx: Ctx, name: string, part: string) {
   if (!target || !dataDir) throw new UserError("Server disabled");
   const serve = pluginServersFor({
     dataDir,
-    plugins: { servers: async () => [target] },
+    plugins: {
+      servers: async () => [target],
+      preview: ctx.plugins.preview,
+      githubExpiry: ctx.plugins.githubExpiry,
+    },
     secrets: ctx.tools.secrets,
     oauth: ctx.oauth,
   });

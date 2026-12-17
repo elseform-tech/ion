@@ -100,7 +100,7 @@ export const pluginRemote =
   };
 
 export type PluginServersDeps = {
-  plugins: Pick<Plugins, "servers">;
+  plugins: Pick<Plugins, "servers" | "githubExpiry" | "preview">;
   /** Your keychain: a plugin server's keys are read only from here, under its own id. */
   secrets: Pick<Secrets, "get">;
   oauth: Fill["oauth"];
@@ -127,9 +127,49 @@ export function missingCommand(s: McpServer): string | undefined {
   return undefined;
 }
 
+// A running chat may keep using its own grant, never a replacement belonging to a different account.
+function githubGrant(
+  d: { fill: Fill; plugins: PluginServersDeps["plugins"] },
+  server: string,
+  spec: McpSpec,
+) {
+  if (
+    server !== "plugin:github:github" ||
+    spec.transport !== "http" ||
+    spec.url !== GITHUB_MCP ||
+    !spec.headers.Authorization
+  )
+    return undefined;
+  const bearer = spec.headers.Authorization;
+  const active = () =>
+    d.plugins
+      .preview()
+      .some(
+        (p) =>
+          p.source === "builtin:github" &&
+          !p.disabled &&
+          !p.setup &&
+          p.parts?.some((x) => x.id === "mcp:github" && x.on),
+      );
+  if (!active()) return null;
+  const sameGrant = async () => {
+    const token = await d.fill.lookup("GITHUB_TOKEN", "plugin:github:github");
+    return token && "Bearer " + token === bearer ? token : null;
+  };
+  const read = async () => {
+    const token = await sameGrant();
+    return active() ? token : null;
+  };
+  return Object.assign(read, {
+    rejected: async () => {
+      if (await sameGrant()) d.plugins.githubExpiry(-1);
+    },
+  });
+}
+
 /** One server's place in the run: given (with its keys to redact and a fresh token), or a line why not. */
 async function addOne(
-  d: { fill: Fill; dataDir: string },
+  d: { fill: Fill; dataDir: string; plugins: PluginServersDeps["plugins"] },
   out: RunServers,
   p: McpPart,
   a: { agent: RunAgent; taken: Set<string> },
@@ -149,6 +189,9 @@ async function addOne(
     );
   a.taken.add(lower(name));
   const { oauth, ...spec } = r;
+  const grant = githubGrant(d, s.name, spec as McpSpec);
+  if (grant === null) return void out.skipped.push(without(name, "Sign in to GitHub in Connected Apps."));
+  if (grant) out.fresh[name] = grant;
   out.specs.push(placed(spec as McpSpec, name, p, d.dataDir));
   if (oauth) out.fresh[name] = () => d.fill.oauth.freshToken(s.name);
   out.secrets.push(...(await secretsOf(d.fill, s, spec as McpSpec)));

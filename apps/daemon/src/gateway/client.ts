@@ -44,6 +44,7 @@ async function post(up: Upstream, message: object, session?: string) {
     },
     body,
   });
+  if (res.statusCode === 401) await up.rejected?.().catch(() => {});
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const c of res as AsyncIterable<Buffer>) {

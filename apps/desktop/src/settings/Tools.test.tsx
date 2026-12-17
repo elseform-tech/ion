@@ -884,8 +884,7 @@ it("ends cancellation when GitHub is authorized and submits the reviewed hash on
   expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
 });
 
-// Dec 16, user: Installed showed only the server, hiding its available tools.
-it("lists MCP actions only on explicit expansion, separately from skills", async () => {
+async function openGithubTools(actions: () => Promise<string[]>, expired = () => false) {
   const c = toolsClient(
     () => ({
       ...info(),
@@ -894,17 +893,23 @@ it("lists MCP actions only on explicit expansion, separately from skills", async
         {
           name: "github",
           source: "builtin:github",
-          setup: false,
+          setup: expired(),
           parts: [{ kind: "mcp", id: "mcp:github", on: true }],
         },
       ],
     }),
-    (cmd) => (cmd === "plugins.actions" ? Promise.resolve(["get_file_contents"]) : undefined),
+    (cmd) => (cmd === "plugins.actions" ? actions() : undefined),
   );
   await open(c);
   fireEvent.click(await screen.findByText("Installed"));
   fireEvent.click(await screen.findByRole("button", { name: "GitHub components" }));
   expect(c.call).not.toHaveBeenCalledWith("plugins.actions", expect.anything());
+  return c;
+}
+
+// Dec 16, user: Installed showed only the server, hiding its available tools.
+it("lists MCP actions only on explicit expansion, separately from skills", async () => {
+  const c = await openGithubTools(() => Promise.resolve(["get_file_contents"]));
   const button = screen.getByRole("button", { name: "GitHub tools" });
   fireEvent.click(button);
   expect(await screen.findByText("Get file contents")).toBeTruthy();
@@ -956,4 +961,26 @@ it("can retry a failed hook inventory", async () => {
   list.mockResolvedValue([]);
   fireEvent.click(retry);
   expect(await screen.findByText("No installed hooks")).toBeTruthy();
+});
+
+// QA Dec 17: discovery kept retrying a grant the daemon had already marked expired.
+it.each([true, false])("refreshes GitHub setup on discovery failure, collapsed=%s", async (collapse) => {
+  let expired = false;
+  let reject!: () => void;
+  const pending = new Promise<string[]>((_, fail) => {
+    reject = () => fail(Error("Couldn’t load tools"));
+  });
+  const c = await openGithubTools(
+    () => pending,
+    () => expired,
+  );
+  expect(screen.queryByRole("button", { name: "Sign in with GitHub" })).toBeNull();
+  const button = screen.getByRole("button", { name: "GitHub tools" });
+  fireEvent.click(button);
+  if (collapse) fireEvent.click(button);
+  expired = true;
+  c.emit(EV.toolNeedsSignIn, { id: "plugin:github:github" });
+  reject();
+  expect(await screen.findByRole("button", { name: "Sign in with GitHub" })).toBeTruthy();
+  expect(screen.queryByText("Retry")).toBeNull();
 });
