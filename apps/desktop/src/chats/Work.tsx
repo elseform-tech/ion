@@ -103,8 +103,24 @@ export function stepName(raw: string): string {
   return name.replace(/^mcp__.+?__(?=[^_])/, "").trim() || "Tool";
 }
 
+/** A bare server name cannot distinguish an agent's own connection from Ion's. */
+function appProvider(s: ToolStep): string | undefined {
+  if (s.toolKind !== "mcp") return;
+  const app = /^mcp__codex_apps__([a-z0-9_-]+?)(?:__|\.).+/.exec(s.name)?.[1];
+  if (!app) return;
+  return app === "github" ? "GitHub via Codex" : "Via Codex";
+}
+
 /** A step's name and summary as shown. The name alone is mapped to words: the summary is free text. */
 function stepText(s: ToolStep): { name: string; summary: string } {
+  const github = /^(?:mcp__github__|github__?)(search_repositories|get_me)$/.exec(s.name);
+  if (github) {
+    const summary = stepSummary(s);
+    return {
+      name: github[1] === "get_me" ? "Read account" : "Search repositories",
+      summary: summary === `github: ${github[1]}` ? "GitHub" : summary,
+    };
+  }
   return { name: stepName(s.name), summary: stepSummary(s) };
 }
 
@@ -112,6 +128,7 @@ function stepText(s: ToolStep): { name: string; summary: string } {
 function stepSummary(s: ToolStep): string {
   const summary = stripControl(s.summary).trim();
   const bare = s.name.replace(/^(?:mcp__.+?__|ion__)(?=[^_])/, "");
+  if (summary === `codex_apps: ${bare}` && appProvider(s)) return "";
   const same = [s.name, bare, stepName(s.name)].some((n) => n.toLowerCase() === summary.toLowerCase());
   return same ? "" : summary;
 }
@@ -125,6 +142,18 @@ function useNow(live: boolean): number {
     return () => clearInterval(t);
   }, [live]);
   return now;
+}
+
+function ToolDetails({ s }: { s: ToolStep }) {
+  const provider = appProvider(s);
+  if (!provider && !s.input && !s.output) return null;
+  return (
+    <div className="wg">
+      {provider && <small>{provider}</small>}
+      {s.input && <pre>{stripControl(s.input)}</pre>}
+      {s.output && <pre>{stripControl(s.output)}</pre>}
+    </div>
+  );
 }
 
 /** A tool step: its icon (or a spinner while it runs), name and argument; opens to its input and output. */
@@ -150,12 +179,7 @@ const ToolRow = memo(function ToolRow({ s, live }: { s: ToolStep; live: boolean 
             <code>{summary}</code>
           </>
         )}
-        {open && (s.input || s.output) && (
-          <div className="wg">
-            {s.input && <pre>{stripControl(s.input)}</pre>}
-            {s.output && <pre>{stripControl(s.output)}</pre>}
-          </div>
-        )}
+        {open && <ToolDetails s={s} />}
       </div>
       <span />
     </div>

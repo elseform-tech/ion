@@ -89,7 +89,7 @@ export function settle(d: SessionDeps, ionId: string, kept: Omit<Kept, "nativeId
  * Closes a turn's session (waiting CLOSE_MS at most) and settles its folder: gone once the session is over, never
  * while its agent may still use it (Task 4 review, M2/M3). True: it didn't close (stuck).
  */
-export async function closeTurn(
+async function closeTurn(
   own: string,
   started: Promise<unknown>,
   current: () => Session | undefined,
@@ -113,4 +113,51 @@ export function triedTurn<T extends Said>(
   if (reply.ionLine !== "no-agent" || stopped) return reply;
   console.error(`ion's agent (${harness}): ${error ?? "it said nothing"}`);
   return { ...reply, failed: { why: error ?? null, did: did() } };
+}
+
+/**
+ * Runs a turn's work under its hard limit: past it the agent is told to stop (its signal, its session interrupted)
+ * and ion doesn't wait for it, even if it doesn't stop.
+ */
+export async function withinTurn(
+  abort: AbortController,
+  limit: { ms: number; onStart: (stop: (stopped?: true) => void) => void },
+  own: string,
+  work: (end: Ended, hold: (s: Session) => void) => Promise<void>,
+): Promise<Ended> {
+  const end: Ended = {
+    startedAt: new Date().toISOString(),
+    last: "",
+    nativeId: null,
+    late: false,
+    failed: false,
+  };
+  let session: Session | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((r) => {
+    const stop = (stopped?: true) => {
+      clearTimeout(timer);
+      end.late = true;
+      if (stopped) end.stopped = true;
+      abort.abort();
+      void session?.interrupt().catch(() => {});
+      r();
+    };
+    timer = setTimeout(() => stop(), limit.ms);
+    limit.onStart(stop);
+  });
+  // A session that starts after the limit is closed as soon as it does.
+  const hold = (s: Session) => {
+    session = s;
+    if (end.late) void s.close().catch(() => {});
+  };
+  const done = work(end, hold);
+  done.catch(() => {});
+  try {
+    await Promise.race([done, late]);
+    return end;
+  } finally {
+    clearTimeout(timer);
+    if (await closeTurn(own, done, () => session)) end.stuck = true;
+  }
 }

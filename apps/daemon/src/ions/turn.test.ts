@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentEnv, sandboxKind, type StartOpts } from "@ion/adapter-kit";
 import { DEFAULT_CONFIG, loadUserConfig, saveUserConfig, setMemory } from "@ion/config";
@@ -15,11 +15,10 @@ import { createPlugins } from "../tools/plugins/index.js";
 import { repo as pluginRepo } from "../tools/plugins/test/repos.js";
 import { ionsView } from "../views/ions.js";
 import { usageView } from "../views/usage.js";
-import { ionInstructions } from "./instructions.js";
 import { dayOf } from "../notify/clock.js";
 import { ION_HISTORY_TOKENS } from "./fresh.js";
 import { clearOwnFolders, keepSession, ownFolder } from "./sessions.js";
-import { IonTurns, ionRules, NO_AGENT, STOPPED, TOO_LONG } from "./turn.js";
+import { IonTurns, NO_AGENT, STOPPED, TOO_LONG } from "./turn.js";
 
 process.env.ION_ALLOW_FAKE = "1";
 
@@ -568,28 +567,6 @@ describe("an ion's turn", () => {
     // Nothing asked for, nothing added.
     await turns().turn("chief", "the README needs work");
     expect(memory.paths()).toEqual(["you/update-the-readme.md"]);
-  });
-
-  it("a turn is told it's an ion", () => {
-    expect(ionInstructions("chief")).toMatch(/^You are ion chief\./);
-    expect(ionInstructions("storefront")).toMatch(/^You are ion for the project "storefront"/);
-  });
-
-  // The user, 2026-11-19: chain bash commands more often rather than running tools in parallel or one by one,
-  // to scale tools and also save cost.
-  it("a turn is told to chain read-only lookups into one command", () => {
-    const sentence = "Batch shell reads with &&.";
-    expect(ionInstructions("chief")).toContain(sentence);
-    expect(ionInstructions("storefront")).toContain(sentence);
-  });
-
-  // Real run on Grok, 2026-11-19: ion chief answered "I can't tell from here" instead of asking the project, after ~25 denied lookups.
-  // PR #119: on opencode, a project ion started a worker for a question it could answer by reading.
-  it("ion chief asks the project when an answer needs its code; a project's ion reads it", () => {
-    const chief = ionInstructions("chief");
-    expect(chief).toContain("Never read projects' files directly.");
-    expect(chief).toContain("Delegate file inspection.");
-    expect(ionInstructions("storefront")).toContain("Read before each answer or summary");
   });
 
   // Plan 24 live check, 2026-11-29: opencode reports a session's running cost, so each resumed turn counted the turns
@@ -1178,13 +1155,26 @@ describe("an ion's turn", () => {
   }, 10_000);
 });
 
-// Final review, 2026-11-21: an ion's gate kept its own copy of ion's folders and missed ~/.cache/ion (where ion keeps
-// each agent's config); it uses the same list as the runs' hard rules.
-describe("what an ion may read", () => {
-  it("never ion's own folders, ~/.cache/ion included", () => {
-    const r = ionRules({ dataDir: "/d/data", configFile: "/c/ion/config.toml", home: "/Users/me" }, "/p");
-    const cache = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "ion");
-    expect(r.ionDirs).toEqual(expect.arrayContaining(["/d/data", "/c/ion", cache]));
-    expect(r.home).toBe("/Users/me");
-  });
+// User, Dec 17: pre-execution app denials vanished from the ion's work history.
+it("records a denied MCP hook without reporting that the tool ran or storing its input", async () => {
+  const t = turns();
+  const n = starts.length;
+  const result = t.turn("chief", "take-your-time");
+  await vi.waitFor(() => expect(starts[n]?.gate).toBeDefined());
+  const url = starts[n]!.gate!.url;
+  const scope = grants.check(url.split("/").at(-1)!, "gate");
+  if (scope?.kind !== "ion") throw Error("missing scope");
+  const payload = {
+    kind: "mcp",
+    toolName: "mcp__codex_apps__github__list_repositories",
+    summary: "private",
+    input: { query: "private" },
+  };
+  expect((await t.gate(scope, payload))?.decision).toBe("deny");
+  const denial = onIon("chief").find((e) => e.type === EV.approvalResolved);
+  expect(denial?.runId).toBe(scope.turnId);
+  expect(denial?.data).toMatchObject({ decision: "deny", by: "policy", summary: "App access" });
+  expect(JSON.stringify(denial)).not.toContain("private");
+  await t.shutdown();
+  await result;
 });

@@ -368,7 +368,11 @@ async function modelFor(rpc: Rpc, opts: StartOpts, config: CodexConfig | null): 
  */
 /** ion's instructions, then plugins' context after them (Plan 24). */
 function developer(opts: StartOpts): { developerInstructions?: string } {
-  const text = [opts.instructions, opts.context].filter(Boolean).join("\n\n");
+  // Codex wraps refusals in a PreToolUse diagnostic, including on resumed turns.
+  const gate =
+    opts.gate &&
+    "A denied call did not run. Explain the effect on the user's task and the reason in your own words. Never quote hook diagnostics, internal verdicts or tool identifiers. Do not retry a refusal or switch accounts. Distinguish a local restriction from a service error.";
+  const text = [opts.instructions, gate, opts.context].filter(Boolean).join("\n\n");
   return text ? { developerInstructions: text } : {};
 }
 

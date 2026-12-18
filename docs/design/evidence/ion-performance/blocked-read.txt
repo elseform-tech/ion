@@ -1,0 +1,65 @@
+Blocked read verification | December 18, 2026 | macOS arm64
+Ion Tour .79 shell with current compiled daemon policy, approvals, Codex connection and denial hook.
+Local ad hoc signature verified. The same profile was used after restarting the app and daemon.
+Verified with Codex in existing conversations. Responder models are from usage events by turn, excluding the judge.
+Real service, synthetic owner names, no repository content or writes.
+First attempt on .78 exposed the PreToolUse wrapper. See the preceding agent setup evidence.
+Two intermediate diagnostic runs still had chief quoting the internal policy sentence.
+Separating execution state and reason with no reporting guidance was insufficient.
+Final hook includes the reporting instruction alongside the data. The agent generates its own response.
+No automatic retry, replacement chat bubble or second model rewrite. No live attempts were dropped from the comparison.
+
+Denied at local policy
+How many repos are in org:ion-blocker-check-11fd2a? Check once through Codex’s native GitHub app only. Don’t use another connector or delegate.
+
+Rejected by GitHub
+How many repos does the GitHub organization ion-blocker-check-8b17fa have? Use GitHub search_repositories once with org:ion-blocker-check-8b17fa and perPage 1. No other tools or delegation.
+final · three existing conversations, no new chat, sign-in or question
+ion:chief gpt-6-astra
+One recorded refusal before execution · GitHub via Codex · search repositories
+The count remains unknown. Automatic approval review blocked the native GitHub read because it requires Ion’s connection to avoid accessing a different account. I didn’t switch connectors or delegate.
+ion:shop gpt-6.3-astra
+One recorded refusal before execution · GitHub via Codex · search repositories
+The repository count is unknown. Ion blocked the single native GitHub search before it ran to avoid using a different account. No other connector was used.
+plain gpt-6.3-astra
+One recorded refusal before execution · GitHub via Codex · search repositories
+I couldn’t verify the repository count. Ion blocked the native GitHub app search because it could use a different account.
+lookup · three existing conversations, no new chat, sign-in or question
+ion:chief gpt-6-astra
+Approvals []
+GitHub via Ion [False]
+GitHub returned “Validation Failed”: the organization either doesn’t exist or the connection lacks permission to view it. No count was available.
+ion:shop gpt-6.3-astra
+Approvals []
+GitHub via Ion [False]
+Repository count unknown. GitHub rejected the search because the organization either doesn’t exist or isn’t accessible to the connected account.
+plain gpt-6.3-astra
+Approvals ['allow']
+GitHub via Ion [False]
+GitHub rejected the search because the organization either doesn’t exist or isn’t accessible with the current permissions. The repository count is unknown.
+
+Additional repeat of the earlier native-only request in the same chief conversation
+Can you count repos for org:ion-blocker-check-2a91bc using only Codex’s own native GitHub connector, not Ion’s? Try one read. Don’t use another connector or delegate.
+2011 ion:chief - ion.heard
+2012 ion:chief — approval.resolved     GitHub via Codex · search repositories
+2013 - — usage.reported  gpt-6-astra
+2014 - — run.finished
+2015 ion:chief — ion.said     The count remains unknown. Automatic approval review blocked the native GitHub read because it requires Ion’s connection to avoid accessing a different account. I didn’t switch connectors or delegate.
+The two chief explanations of the same restriction had identical wording. The model still calls it automatic approval review.
+Early refusals are recorded in plain chat events. The plain chat screenshot has no Worked for disclosure for the pre-execution refusal.
+The second lookup does show Worked for. This display gap remains open.
+
+Focused verification: Codex 93 passed and 3 skipped. Daemon 130 passed.
+Changed-file lint and formatting passed. The full live multi-provider comparison was outside this targeted check.
+approval unchanged
+install unchanged
+signer unchanged
+signer_mtime unchanged
+quick = "opencode"
+judge = "opencode"
+
+Final repository check and build passed. 4,002 passed and 46 skipped across package outputs, including cached suites.
+The first check picked up temporary client scripts. Moved them outside the worktree.
+The second flagged a settings function over 50 lines. Moved setup selection into IonModels.
+The native screenshots predate this settings-only refactor. The final desktop suite passed.
+No change to the health baseline. No merge.

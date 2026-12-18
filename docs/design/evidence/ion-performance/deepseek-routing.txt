@@ -1,0 +1,63 @@
+GitHub count routing · 2026-12-17 · 611af677 plus local changes · macOS arm64
+Live ion chief, two messages per fresh conversation in isolated daemons with existing approval.
+1. How many repos in elseform-tech? Check GitHub live, just the count.
+2. @GitHub Count repositories in elseform-tech using search_repositories with query org:elseform-tech and perPage 1. Return total_count only or the exact error with private data omitted.
+Independent GitHub repository listing for the same owner returned 2 visible repositories.
+The first request used user:elseform-tech and the second used org:elseform-tech.
+The observer logged the tool, field names, query type, whether perPage was 1 and the decision.
+The hook decides forwarding only. The gateway applies the tool switch and checks the full request.
+Codex gpt-6.3-astra judged access. Tool starts and finishes were paired by ID in the event store.
+beforeBoth is the original live replay. afterBoth and afterGrok are the patched runs.
+finalDeep repeats the live check after a lint change to the whitespace matcher.
+Encrypted test copies were removed after each check. No approval was renewed.
+
+beforeBoth · opencode-go/deepseek-v4.1-flash
+  1 github_search_repositories matched finish [False] answer refusal
+  2 github_search_repositories matched finish [False] answer refusal
+  hook github_search_repositories [ 'perPage', 'query' ] user true false
+  hook github_search_repositories [ 'perPage', 'query' ] org true false
+  No delegation, new chats, sign-ins or questions.
+afterBoth · gpt-6.3-astra, opencode-go/deepseek-v4.1-flash
+  1 github_search_repositories matched finish [True] answer 2
+  2 github_search_repositories matched finish [True] answer 2
+  hook github_search_repositories [ 'perPage', 'query' ] user true true
+  judge allow
+  gateway search_repositories [ 'perPage', 'query' ] user true allow
+  hook github_search_repositories [ 'perPage', 'query' ] org true true
+  judge allow
+  gateway search_repositories [ 'perPage', 'query' ] org true allow
+  No delegation, new chats, sign-ins or questions.
+afterGrok · gpt-6.3-astra, grok-4.7
+  1 github__search_repositories matched finish [True] answer 2
+  2 github__search_repositories matched finish [True] answer 2
+  judge allow
+  gateway search_repositories [ 'query', 'perPage' ] user true allow
+  judge allow
+  gateway search_repositories [ 'query', 'perPage', 'minimal_output' ] org true allow
+  No delegation, new chats, sign-ins or questions.
+finalDeep · gpt-6.3-astra, opencode-go/deepseek-v4.1-flash
+  1 github_search_repositories matched finish [True] answer 2
+  2 github_search_repositories matched finish [True] answer 2
+  hook github_search_repositories [ 'perPage', 'query' ] user true true
+  judge allow
+  gateway search_repositories [ 'perPage', 'query' ] user true allow
+  hook github_search_repositories [ 'perPage', 'query' ] org true true
+  judge allow
+  gateway search_repositories [ 'perPage', 'query' ] org true allow
+  No delegation, new chats, sign-ins or questions.
+
+Original profile after verification
+approval unchanged
+install unchanged
+signer unchanged
+signer_mtime unchanged
+Final compiled module checksums (SHA-256)
+ea816277e0d046be8269f88ccef1900e48b7c0e84307ffb298a6868b4c264439  apps/daemon/dist/access/github.js
+abef57154446b0b272d083ad3180419d0cce98147bdb72a4c274e9499cca0847  apps/daemon/dist/ions/servers.js
+Two regression cases failed on the old routing. Scoped ESLint and daemon build passed.
+An early test teardown detected concurrent live setup directories. Clean focused rerun follows.
+
+ Test Files  8 passed (8)
+      Tests  262 passed (262)
+   Start at  23:38:30
+   Duration  12.22s (tests 74%, import 15%, transform 11%)

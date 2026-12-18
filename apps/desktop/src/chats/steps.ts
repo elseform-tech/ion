@@ -61,6 +61,13 @@ export function toolStarted(t0: Timeline, d: D, e: IonEvent): Timeline {
   return { ...next, tools: { ...t.tools, [toolId]: { at, step: work.steps.length } } };
 }
 
+/** A denied call never starts. Show the decision as one failed step, without exposing tool input. */
+export function blocked(t: Timeline, d: D, e: IonEvent): Timeline {
+  const toolId = `blocked:${e.id}`;
+  const row = { toolId, name: d.summary || "Blocked", summary: d.reason, kind: "mcp" };
+  return toolFinished(toolStarted(t, row, e), { toolId, ok: false });
+}
+
 /** Thinking streams in pieces; consecutive pieces are one step, timed from the first to the last. */
 export function thinking(t0: Timeline, d: D, e: IonEvent): Timeline {
   const { t, at, work } = workOf(t0, e);

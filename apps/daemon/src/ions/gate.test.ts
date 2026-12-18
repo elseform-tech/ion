@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ApprovalRequest } from "@ion/adapter-kit";
-import { decideForIon, ionVerdict } from "./gate.js";
+import { ionRules, decideForIon, ionVerdict } from "./gate.js";
 import { ionInstructions } from "./instructions.js";
 import { WebFound } from "./web.js";
 import { EV } from "@ion/schema";
@@ -473,5 +473,16 @@ describe("an ion's reads outside its project", () => {
         reason: "An ion only reads; a chat does the work.",
       });
     }
+  });
+});
+
+// Final review, 2026-11-21: an ion's gate kept its own copy of ion's folders and missed ~/.cache/ion (where ion keeps
+// each agent's config); it uses the same list as the runs' hard rules.
+describe("what an ion may read", () => {
+  it("never ion's own folders, ~/.cache/ion included", () => {
+    const r = ionRules({ dataDir: "/d/data", configFile: "/c/ion/config.toml", home: "/Users/me" }, "/p");
+    const cache = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "ion");
+    expect(r.ionDirs).toEqual(expect.arrayContaining(["/d/data", "/c/ion", cache]));
+    expect(r.home).toBe("/Users/me");
   });
 });

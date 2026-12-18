@@ -1,3 +1,4 @@
+import { type NativeBlock } from "../access/native-app.js";
 import type { Commands } from "@ion/schema";
 import type { HarnessEntry } from "../adapters/registry.js";
 import type { HistoryMessage } from "../views/messages.js";
@@ -41,6 +42,7 @@ export type RunCtx = {
   askBlocked?: AskBlocked;
   /** Your "Before a tool runs" hooks (Settings → Tools → Hooks). */
   beforeTool?: BeforeTool;
+  nativeBlock?: NativeBlock;
   /** Plugins' hooks on your message, a new agent session and a turn's end. */
   pluginEvents?: PluginEvents;
   /** A run's agent's own allow and deny rules, from your settings for it (they count as your decisions). */

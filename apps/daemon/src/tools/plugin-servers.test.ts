@@ -1,3 +1,4 @@
+import { githubAccount, saveGithub } from "../secrets/github.js";
 import { throughIon } from "../runs/servers.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -292,10 +293,78 @@ it("binds only the requested built-in GitHub grant to the turn", async () => {
   await secrets.set(keyAccount("plugin:github:github", "GITHUB_TOKEN"), "synthetic-token");
   plugins.githubExpiry(undefined, "orchard-demo");
   expect((await chat({ ...agent, ionRequest: "Read githubish" })).specs).toEqual([]);
+  expect((await chat({ ...agent, ionRequest: "How many repos in elseform-tech?" })).specs).toHaveLength(1);
   const got = await chat({ ...agent, ionRequest: "How many GitHub repositories do I own?" });
   const turn = throughIon(got, { url: "http://localhost/mcp", key: "turn" });
   expect(turn.upstreams.get("github")).toMatchObject({ builtinGithub: true, githubLogin: "orchard-demo" });
   expect(JSON.stringify(turn.servers)).not.toContain("synthetic-token");
   await plugins.setPart("github", "mcp:github", false);
   expect(await got.fresh.github!()).toBeNull();
+});
+
+// QA, Dec 18: a run could bind the new token before the corresponding login was committed.
+it("withholds GitHub from chats and ions until the replacement login is committed", async () => {
+  const { plugins, chat, secrets } = setUp();
+  await plugins.add("builtin:github");
+  await plugins.setPart("github", "mcp:github", true);
+  await secrets.set(githubAccount, "token-a");
+  plugins.githubExpiry(undefined, "fixture-a");
+  const old = await chat(agent);
+  const saved = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const set = secrets.set;
+  secrets.set = async (id, value) => {
+    await set(id, value);
+    saved.resolve();
+    await resume.promise;
+  };
+  const switching = saveGithub(
+    { keys: secrets, plugins },
+    { access_token: "token-b", token_type: "bearer" },
+    "fixture-b",
+  );
+  await saved.promise;
+  const ion = { ...agent, ionRequest: "Count my GitHub repositories" };
+  try {
+    const during = await chat(agent);
+    expect(during.specs).toEqual([]);
+    expect(during.skipped[0]?.text).toContain("GitHub account changed");
+    expect((await chat(ion)).specs).toEqual([]);
+  } finally {
+    resume.resolve();
+    await switching;
+  }
+  expect(await old.fresh.github!()).toBeNull();
+  const next = await chat(ion);
+  expect(next.fresh.github?.githubLogin).toBe("fixture-b");
+  expect(await next.fresh.github!()).toBe("token-b");
+});
+
+// QA, Dec 18: an old request could still send A or expire B when its vault read finished late.
+it("drops a stale token read and late 401 across an account change", async () => {
+  const { plugins, chat, secrets } = setUp();
+  await plugins.add("builtin:github");
+  await plugins.setPart("github", "mcp:github", true);
+  await secrets.set(githubAccount, "token-a");
+  plugins.githubExpiry(undefined, "fixture-a");
+  const old = (await chat(agent)).fresh.github!;
+  const get = secrets.get;
+  const resume = Promise.withResolvers<void>();
+  secrets.get = async (id) => {
+    const value = await get(id);
+    await resume.promise;
+    return value;
+  };
+  const read = old();
+  const rejection = old.rejected!();
+  secrets.get = get;
+  await saveGithub(
+    { keys: secrets, plugins },
+    { access_token: "token-b", token_type: "bearer" },
+    "fixture-b",
+  );
+  resume.resolve();
+  await rejection;
+  expect(plugins.preview()[0]).toMatchObject({ githubLogin: "fixture-b", setup: false });
+  expect(await read).toBeNull();
 });

@@ -1,3 +1,5 @@
+import { githubVersion } from "../secrets/github.js";
+import { githubRequested } from "../access/github.js";
 import { GITHUB_MCP } from "@ion/schema";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -136,6 +138,8 @@ function githubGrant(d: PluginServersDeps & { fill: Fill }, server: string, spec
     !spec.headers.Authorization
   )
     return undefined;
+  const version = githubVersion(d.secrets);
+  const current = () => githubVersion(d.secrets) === version;
   const bearer = spec.headers.Authorization;
   const active = () =>
     d.plugins
@@ -155,26 +159,42 @@ function githubGrant(d: PluginServersDeps & { fill: Fill }, server: string, spec
   };
   const read = async () => {
     const token = await sameGrant();
-    return active() ? token : null;
+    return current() && active() ? token : null;
   };
   return Object.assign(read, {
     builtinGithub: true as const,
     githubLogin: app.githubLogin,
     rejected: async () => {
       const token = await sameGrant();
-      if (!token) return;
+      if (!token || !current()) return;
       if (d.renew && active()) return d.renew(token);
       d.plugins.githubExpiry(-1);
     },
   });
 }
 
-async function prepared(d: PluginServersDeps, s: McpServer) {
-  if (s.name !== "plugin:github:github" || !d.renew) return true;
+async function setupIssue(d: PluginServersDeps, s: McpServer) {
+  const issue = missingCommand(s);
+  if (issue || s.name !== "plugin:github:github" || !d.renew) return issue;
   return d.renew().then(
-    () => true,
-    () => false,
+    () => undefined,
+    () => "Couldn’t renew GitHub access. Retry in Connected Apps.",
   );
+}
+
+// Only GitHub has an account switch that can race credential lookup.
+function accountGuard(d: PluginServersDeps, s: McpServer) {
+  if (s.name !== "plugin:github:github") return () => true;
+  const version = githubVersion(d.secrets);
+  return () => version !== null && version === githubVersion(d.secrets);
+}
+
+function signInIssue(name: string) {
+  return without(name, "Sign in to GitHub in Connected Apps.");
+}
+
+function setupFailure(s: McpServer, name: string, issue: ReturnType<typeof without>) {
+  return s.name === "plugin:github:github" ? signInIssue(name) : issue;
 }
 
 /** One server's place in the run: given (with its keys to redact and a fresh token), or a line why not. */
@@ -190,19 +210,17 @@ async function addOne(
     return void out.skipped.push(without(name, `${name} (${p.plugin}) can't run: ${s}`));
   if (a.taken.has(lower(name)))
     return void out.skipped.push(without(name, `${p.plugin}'s ${name} has the name of another server`));
-  const issue = missingCommand(s);
+  const issue = await setupIssue(d, s);
   if (issue) return void out.skipped.push(without(name, issue));
-  if (!(await prepared(d, s)))
-    return void out.skipped.push(without(name, "Couldn’t renew GitHub access. Retry in Connected Apps."));
-  const r = await specOf(d.fill, s, a.agent, name);
-  if ("text" in r)
-    return void out.skipped.push(
-      s.name === "plugin:github:github" ? without(name, "Sign in to GitHub in Connected Apps.") : r,
-    );
+  const current = accountGuard(d, s);
+  const r = current() ? await specOf(d.fill, s, a.agent, name) : null;
+  if (!r || !current())
+    return void out.skipped.push(without(name, "The GitHub account changed during setup"));
+  if ("text" in r) return void out.skipped.push(setupFailure(s, name, r));
   a.taken.add(lower(name));
   const { oauth, ...spec } = r;
   const grant = githubGrant(d, s.name, spec as McpSpec);
-  if (grant === null) return void out.skipped.push(without(name, "Sign in to GitHub in Connected Apps."));
+  if (grant === null) return void out.skipped.push(signInIssue(name));
   if (grant) out.fresh[name] = grant;
   out.specs.push(placed(spec as McpSpec, name, p, d.dataDir));
   if (oauth) out.fresh[name] = () => d.fill.oauth.freshToken(s.name);
@@ -227,7 +245,7 @@ function ionGithub(s: McpServer | string) {
 export function pluginServersFor(deps: PluginServersDeps) {
   const d = { ...deps, fill: { lookup: pluginLookup(deps.secrets), oauth: deps.oauth } };
   return async (agent: RunAgent, taken: string[]): Promise<RunServers> => {
-    if (agent.ionRequest !== undefined && !/\bgithub\b/i.test(agent.ionRequest)) return empty();
+    if (agent.ionRequest !== undefined && !githubRequested(agent.ionRequest)) return empty();
     const all = await d.plugins.servers();
     const out = empty();
     const names = new Set(["ion", ...taken].map(lower));

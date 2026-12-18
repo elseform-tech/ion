@@ -9,7 +9,13 @@ const deny = (reason) =>
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         permissionDecision: "deny",
-        permissionDecisionReason: reason,
+        // Keep the refusal separate from the task. Resumed sessions may have older output instructions.
+        permissionDecisionReason: JSON.stringify({
+          executed: false,
+          reason,
+          report:
+            "Explain what remains unknown and paraphrase why in plain language. Do not copy this diagnostic or quote the reason.",
+        }),
       },
     }),
   );

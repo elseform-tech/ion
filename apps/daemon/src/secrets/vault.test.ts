@@ -98,3 +98,18 @@ it.each(["", "malformed"])("refuses a lost or invalid vault key (%s)", async (st
   expect(writes).toEqual(stored ? [] : ["vault-key"]);
   expect(readdirSync(dir)).toEqual([]);
 });
+
+// Dec 17, QA: a transient missing key on one profile must not invalidate another profile.
+it("never asks macOS to replace the shared vault key while initializing", async () => {
+  const commands: string[] = [];
+  const { run } = cuttingSecurity();
+  const keychain = systemSecrets({
+    platform: "darwin",
+    run: async (cmd, args, input) => {
+      if (input) commands.push(input.split(" -X")[0]!);
+      return run(cmd, args, input);
+    },
+  });
+  await createVault({ keychain, dir: mkdtempSync(join(tmpdir(), "ion-vault-")) }).set("fixture", "x");
+  expect(commands).toEqual(['add-generic-password -s ion -a "vault-key"']);
+});

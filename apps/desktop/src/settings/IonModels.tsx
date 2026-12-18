@@ -1,6 +1,9 @@
+import type { IonClient } from "@ion/client/browser";
+import { AgentSteps } from "../start/AgentSteps.js";
+import { inOrder } from "./AgentOrder.js";
 import { Brain, Gauge, MessagesSquare, Sparkles, Zap } from "@ion/design-system";
 import type { EffortLevel, SettingsInfo, SettingsPatch } from "@ion/schema";
-import type { SettingsData } from "./data.js";
+import { ready, type SettingsData } from "./data.js";
 import { ModelRow } from "./ModelMenu.js";
 import { ErrorLine } from "./marks.js";
 
@@ -113,11 +116,21 @@ function ChatsRows(p: { data: SettingsData; set: (patch: SettingsPatch) => void 
  * (Automatic, or your pick). Your own chats are set in the composer.
  */
 export function IonModels(p: {
+  client: IonClient;
   data: SettingsData;
   set: (patch: SettingsPatch) => void;
   error: string | null;
   clear: () => void;
 }) {
+  const { harnesses, reload, settings } = p.data;
+  if (harnesses.length && !harnesses.some(ready)) {
+    const agents = inOrder(harnesses, settings?.agentOrder);
+    return (
+      <div className="fstep">
+        <AgentSteps client={p.client} harnesses={agents} onReload={reload} title="Set up an agent" />
+      </div>
+    );
+  }
   const s = p.data.settings;
   return (
     <div>

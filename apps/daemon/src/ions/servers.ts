@@ -1,8 +1,11 @@
+import { cleanWhy } from "./fallback.js";
+import type { Verdict } from "./web.js";
+import { hostedApp, type NativeBlock } from "../access/native-app.js";
 import { agentMcp } from "../runs/handoff.js";
 import { join } from "node:path";
 import type { EnvDrop, GateCall, HttpMcpSpec, McpTransports, RunSandbox } from "@ion/adapter-kit";
 import { loadUserConfig, saveUserConfig } from "@ion/config";
-import { githubAccountRead } from "../access/github.js";
+import { githubAccountRead, githubCountForReview } from "../access/github.js";
 import type { Judge } from "../access/index.js";
 import { askServer } from "../gateway/client.js";
 import type { LocalUpstream, Upstream } from "../gateway/index.js";
@@ -24,7 +27,7 @@ const BLOB = /[A-Za-z0-9+/=_-]{40,}/;
 const TOO_LONG = "That's too long for an ion's call";
 const ENCODED = "That looks like encoded data";
 const NOT_ON = "That tool isn't on for ions";
-const WRITES = "That changes something";
+
 const ONLY_TOOLS = "An ion only calls a server's tools";
 
 /** Every text in a call's input (keys too). */
@@ -84,6 +87,7 @@ export type IonServersDeps = {
   onUnsure?: (call: GateCall) => void;
   /** An agent's own servers' names (it loads them itself, e.g. Grok's config.toml): ions never reach these names. */
   ownNames?: (agent: string) => Promise<string[]>;
+  nativeBlock?: NativeBlock;
 };
 
 /**
@@ -184,7 +188,22 @@ export class IonServers {
   accountRead(turnId: string, req: GateCall, request: string | null): boolean {
     if (!request || req.kind !== "other" || req.mcpServer) return false;
     const call = agentMcp(req, [...this.names(turnId), ...this.own(turnId)]);
-    return !!call && githubAccountRead(this.upstream(turnId, "github") ?? undefined, call, request);
+    const up = this.upstream(turnId, "github") ?? undefined;
+    return !!call && (githubAccountRead(up, call, request) || githubCountForReview(up, call, request));
+  }
+
+  async native(turnId: string, call: GateCall, request: string | null): Promise<Verdict> {
+    const app = hostedApp(call);
+    if (!app || !request || !this.turns.has(turnId) || !this.d.nativeBlock)
+      return { decision: "deny", reason: "No active app request" };
+    const reason = this.d.nativeBlock(app.name) ?? refusalOf(call);
+    if (reason) return { decision: "deny", reason };
+    if (!/^(get|list|search|fetch|read|find|lookup|describe)_/.test(app.action))
+      return { decision: "deny", reason: "Only read operations are allowed" };
+    const result = await this.judged(call, request);
+    if (result.decision === "deny") return result;
+    const changed = this.turns.has(turnId) ? this.d.nativeBlock(app.name) : "That turn is over";
+    return changed ? { decision: "deny", reason: changed } : result;
   }
 
   /** ion's gate for an ion's call on one of your servers: `request`, your words in this turn. */
@@ -221,8 +240,8 @@ export class IonServers {
   }
 
   /** The judge's word on whether the call only reads: yes allows; no or unsure refuses the call. */
-  private async judged(call: GateCall, request: string): Promise<GateAnswer> {
-    if (!this.d.judge) return { decision: "deny", reason: WRITES };
+  private async judged(call: GateCall, request: string): Promise<Verdict> {
+    if (!this.d.judge) return { decision: "deny", reason: "Read-only review unavailable" };
     const v = await this.d.judge({
       projectId: "ion",
       text: request,
@@ -235,9 +254,9 @@ export class IonServers {
     if (v.verdict === "unsure")
       return {
         decision: "deny",
-        reason: `ion isn't sure it only reads (${v.reason})`,
+        reason: `ion isn't sure it only reads (${cleanWhy(v.reason)})`,
       };
-    return { decision: "deny", reason: WRITES };
+    return { decision: "deny", reason: cleanWhy(v.reason) || "Read-only check failed" };
   }
 
   /** A server's tools for Settings (only one that's on), or a plain line why they can't be listed. */

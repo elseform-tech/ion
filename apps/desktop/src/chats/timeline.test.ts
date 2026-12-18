@@ -337,6 +337,27 @@ describe("timeline", () => {
     ]);
   });
 
+  // Dec 18, native QA: plain chat lost Worked for when policy blocked an app before tool.started.
+  it("keeps a denied app read in the run's work without exposing arguments", () => {
+    const summary = "GitHub via Codex · search repositories";
+    const reason = "The account is restricted.";
+    const gate = { by: "policy", summary, reason, input: "private" };
+    const ended = "2026-11-18T10:00:04.000Z";
+    const t = play(
+      ev(EV.runStarted, {}),
+      ev(EV.approvalResolved, { ...gate, decision: "allow" }),
+      ev(EV.approvalResolved, { ...gate, decision: "deny" }),
+      ev(EV.messageCompleted, { text: "I couldn't check." }),
+      ev(EV.runFinished, { status: "done" }, ended),
+    );
+    expect(t.items).toMatchObject([
+      { kind: "work", runId: "r1", ended, steps: [{ name: summary, summary: reason, ok: false }] },
+      { kind: "agent", text: "I couldn't check." },
+      { kind: "end" },
+    ]);
+    expect(JSON.stringify(t.items)).not.toContain("private");
+  });
+
   it("says what ion decided in Auto, and stays quiet for policy, Full access and the gate", () => {
     const t = play(
       ev("approval.requested", { requestId: "q1", toolId: "t", kind: "command", summary: "pnpm test" }),

@@ -1,3 +1,8 @@
+import { Holding } from "./holding.js";
+import { homedir } from "node:os";
+import { ionDirsOf } from "../access/index.js";
+import type { RunCtx } from "./run-ctx.js";
+import { appSummary, hostedApp, type NativeBlock } from "../access/native-app.js";
 import type { ApprovalRequest, Decision, GateCall } from "@ion/adapter-kit";
 import { EV, type IonEvent } from "@ion/schema";
 import { githubAccountRead } from "../access/github.js";
@@ -75,37 +80,6 @@ export type BeforeTool = ((
  * Asks you about a tool call ion stopped, holding it until you answer or 4 minutes pass; `allowed` says whether
  * you said "Always allow" for exactly this action (tool and input) in the run's project.
  */
-/** Calls ion is holding, by run, and who to tell when a run starts or stops having any (re-review, 2026-11-21). */
-class Holding {
-  private readonly count = new Map<string, number>();
-  private readonly listeners = new Map<string, ((held: boolean) => void)[]>();
-
-  listen(runId: string, f: (held: boolean) => void): void {
-    this.listeners.set(runId, [...(this.listeners.get(runId) ?? []), f]);
-  }
-
-  async during<T>(runId: string, work: Promise<T>): Promise<T> {
-    this.move(runId, 1);
-    try {
-      return await work;
-    } finally {
-      this.move(runId, -1);
-    }
-  }
-
-  drop(runId: string): void {
-    this.count.delete(runId);
-    this.listeners.delete(runId);
-  }
-
-  private move(runId: string, by: number): void {
-    const was = this.count.get(runId) ?? 0;
-    const now = Math.max(0, was + by);
-    this.count.set(runId, now);
-    if ((was === 0) !== (now === 0)) for (const f of this.listeners.get(runId) ?? []) f(now > 0);
-  }
-}
-
 export type AskBlocked = {
   ask: (r: AskingRun, b: Blocked) => Promise<Held>;
   allowed: (r: AskingRun, key: string) => boolean;
@@ -176,6 +150,7 @@ export class Approvals {
       askBlocked?: AskBlocked;
       /** Your "Before a tool runs" hooks: after ion's own files, before everything else. */
       beforeTool?: BeforeTool;
+      nativeBlock?: NativeBlock;
       /** The run's agent's own allow and deny rules (your settings for it), as your decisions; deny wins. */
       theirs?: (r: AskingRun) => TheirRules | null;
     },
@@ -186,24 +161,26 @@ export class Approvals {
     await this.waitForRequest(req.requestId);
     if (!this.isOpen(r.runId)) return "deny";
     // ion's own files hold on a call the gate allowed too (security review, 2026-11-28).
-    const v: Verdict =
+    let v: Verdict =
       !this.ownFiles(r, req, roots) && this.allows.take(r.runId, callKey(r, req, "prompt"))
         ? { decision: "allow", by: "gate" }
         : await this.verdict(r, req, roots, "prompt");
-    if (!this.isOpen(r.runId)) return v.decision;
+    if (!this.isOpen(r.runId)) return "deny";
+    if (v.decision === "allow") v = this.nativeRefusal(r, req, "prompt") ?? v;
     this.record(r, { requestId: req.requestId, ...v });
     this.handOff(r, req, v);
     return v.decision;
   }
 
   /**
-   * A tool call reported by the harness's own hook, before it runs. Only Auto's decisions are stored (policy
-   * and Full access stay quiet); an allow is kept for the permission prompt that may follow.
+   * A tool call reported by the harness's own hook, before it runs. Native app refusals are recorded even
+   * when the adapter never starts a tool; an allow is kept for the permission prompt that may follow.
    */
   async gate(r: AskingRun, call: GateCall, roots: string[]): Promise<GateAnswer> {
     if (!this.isOpen(r.runId)) return { decision: "deny", reason: "This run has ended" };
     const req: ApprovalRequest = { requestId: `g${++this.gateCount}`, toolId: "", ...call };
-    const v = await this.holds.during(r.runId, this.verdict(r, req, roots, "gate"));
+    let v = await this.holds.during(r.runId, this.verdict(r, req, roots, "gate"));
+    if (v.decision === "allow") v = this.nativeRefusal(r, req, "gate") ?? v;
     if (!this.isOpen(r.runId)) return { decision: "deny", reason: "This run has ended" };
     this.handOff(r, req, v);
     if (v.decision === "allow") this.allows.add(r.runId, callKey(r, call, "gate"));
@@ -230,7 +207,9 @@ export class Approvals {
 
   /** Records ion's or your decision on a reported call, and answers it. */
   private answer(r: AskingRun, req: ApprovalRequest, v: Verdict): GateAnswer {
-    if (v.by === "ion" || v.by === "you" || v.by === "hook" || v.note)
+    if (v.by === "policy" && v.decision === "deny" && hostedApp(req))
+      this.record(r, { requestId: req.requestId, ...v, summary: appSummary(req) });
+    else if (v.by === "ion" || v.by === "you" || v.by === "hook" || v.note)
       this.record(r, { requestId: req.requestId, ...v, summary: req.summary });
     if (v.decision === "allow") return { decision: "allow" };
     // A hook's no is yours, said in its own words.
@@ -376,6 +355,13 @@ export class Approvals {
     return sameCallKey(req, at, r.viaIon);
   }
 
+  private nativeRefusal(r: AskingRun, req: ApprovalRequest, at: CheckPoint): Verdict | undefined {
+    if (at === "gateway" || r.harness !== "codex" || req.mcpServer !== "codex_apps") return;
+    const app = hostedApp(req);
+    const reason = app ? this.opts.nativeBlock?.(app.name) : "Unknown Codex app.";
+    if (reason) return { decision: "deny", by: "policy", reason, route: "Do not switch accounts" };
+  }
+
   private async verdict(
     r: AskingRun,
     req: ApprovalRequest,
@@ -384,7 +370,7 @@ export class Approvals {
   ): Promise<Verdict> {
     const own = this.ownFiles(r, req, roots);
     if (own && !own.wary) return own;
-    const yours = this.yours(r, req);
+    const yours = this.yours(r, req, at);
     if ("decision" in yours) return yours;
     const hooks = await this.hooksOn(r, req, at);
     if (hooks && "decision" in hooks) return hooks;
@@ -427,7 +413,9 @@ export class Approvals {
    * What you decided: your saved never, and your agent's own rules (the user, 2026-11-21), both holding in every mode,
    * Full too, as a no; else what Auto is told of the agent's rules (its allow, lines for the judge).
    */
-  private yours(r: AskingRun, req: ApprovalRequest): Verdict | Omit<AutoHow, "checksFailed"> {
+  private yours(r: AskingRun, req: ApprovalRequest, at: CheckPoint): Verdict | Omit<AutoHow, "checksFailed"> {
+    const blocked = this.nativeRefusal(r, req, at);
+    if (blocked) return blocked;
     const never = this.opts.askBlocked?.never?.(r, actionKey(req));
     if (never)
       return { decision: "deny", by: "you", reason: `You said never: ${never}`, route: "do something else" };
@@ -543,4 +531,15 @@ function isAccountRead(r: AskingRun, req: ApprovalRequest, at: CheckPoint, how: 
   if (req.mcpServer && req.mcpServer !== "github") return false;
   const call = at === "gateway" ? req : agentMcp(req, r.viaIon ?? []);
   return !!call && githubAccountRead(r.upstreams.get("github"), call, r.request);
+}
+
+export function approvalsFor(store: EventStore, ctx: RunCtx, open: (id: string) => boolean) {
+  const { nativeBlock, askBlocked, beforeTool, theirs } = ctx;
+  return new Approvals(store, ctx.access, open, {
+    own: { home: homedir(), ionDirs: ionDirsOf(ctx) },
+    nativeBlock,
+    askBlocked,
+    beforeTool,
+    theirs,
+  });
 }

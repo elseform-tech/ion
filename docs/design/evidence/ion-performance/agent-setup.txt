@@ -1,0 +1,63 @@
+Agent setup verification | macOS arm64 | December 18, 2026
+Real models on .78 using Ion client commands against the running packaged daemon.
+Synthetic owner, real GitHub. Asked for one read of org:ion-blocker-check-8b17fa with perPage 1.
+No title or count was inferred from the rejected search. The initial chief attempt failed before reaching GitHub.
+Plain chat used Codex. The judge hit opencode usage limits and fell back to Grok. Subsequent ion checks used Codex as judge.
+The second prompt to chief explicitly named Ion's connector. The last two turns requested the native Codex connector only.
+Chief recorded a policy denial and quoted the internal instruction. Plain chat paraphrased it, but no matching tool event or denial was recorded for that last plain chat attempt. The model's statement alone cannot establish execution.
+The original chief session had previously been asked for an exact error. Its influence is unproven.
+1831 ion:chief - ion.heard
+1833 - — usage.reported  gpt-6-astra
+1834 - — run.finished
+1835 ion:chief — ion.said     Tool call blocked by PreToolUse hook: Use Ion’s GitHub connection. If unavailable, check it in Connected Apps.
+1836 — - chat.created
+1844 — — message.completed     I’ll run the single GitHub search you specified.
+1845 - - error
+1846 - - usage.reported  grok-4.7-build-fast
+1847 - - run.finished
+1849 — — tool.started mcp__github__search_repositories    GitHub via Ion
+1850 — — tool.output
+1851 — — tool.finished   False  None
+1856 — — message.completed     GitHub rejected the search because the organization either doesn’t exist or isn’t accessible with the current permissions. I couldn’t verify the repository count.
+1857 — — usage.reported  gpt-6.3-astra
+1858 — — run.finished
+1860 ion:shop - ion.heard
+1861 ion:shop — tool.started mcp__github__search_repositories    GitHub via Ion
+1862 - - usage.reported  gpt-6.3-astra
+1863 - - run.finished
+1864 ion:shop — tool.finished   False  None
+1865 - — usage.reported  gpt-6.3-astra
+1866 - — run.finished
+1868 ion:shop — ion.said     GitHub rejected the search because the organization either doesn’t exist or isn’t accessible with the connected account. The repository count is unknown.
+1869 ion:chief - ion.heard
+1870 ion:chief — tool.started mcp__github__search_repositories    GitHub via Ion
+1871 - - usage.reported  gpt-6.3-astra
+1872 - - run.finished
+1873 ion:chief — tool.finished   False  None
+1874 - — usage.reported  gpt-6-astra
+1875 - — run.finished
+1876 ion:chief — ion.said     GitHub returned “Validation Failed”: the organization either doesn’t exist or Ion’s GitHub connection lacks permission to view it. I couldn’t get a count.
+1877 ion:chief - ion.heard
+1879 - — usage.reported  gpt-6-astra
+1880 - — run.finished
+1881 ion:chief — ion.said     I couldn’t get the count. Automatic approval review blocked the native GitHub read: “Use Ion’s GitHub connection. If unavailable, check it in Connected Apps.”
+
+I didn’t switch connectors or delegate.
+1887 — — message.completed     I’ll try one read using only Codex’s native GitHub connector.
+1892 — — message.completed     I attempted one native GitHub search, but Ion blocked it because it requires its own GitHub connection. No repository count was returned.
+1893 — — usage.reported  gpt-6.3-astra
+1894 — — run.finished
+ion:demo|ion.heard||Check the release notes.
+ion:chief|ion.heard||Check the release notes.
+ion:demo|ion.said|1|No providers available
+ion:chief|ion.said|1|No providers available
+
+Native no-provider check on .78, repeated with .79 setup link. Same bundled daemon code.
+An isolated home and restricted PATH hid all four agent executables. No logout or real install.
+Plain chat retained "Check the release notes." after Enter and navigating through Settings.
+Chief and project status events rendered as notices. Clicked all three setup links and confirmed
+Settings → Agents opened with installation commands, copy controls and Check again. Clicked Check again.
+The project sidebar preview still uses the stored status text. The conversation shows the setup action.
+Returned to the original profile with a single .79 window. Approval and encrypted signer unchanged.
+Three new regressions failed before the UI change. Typecheck and changed-file ESLint passed.
+      Tests  558 passed (558)

@@ -12,7 +12,7 @@ import { Confirms } from "./confirms.js";
 import { pickLines, picksOf } from "./turn-picks.js";
 import { handoffText, tracesTo, userSources, workerRequestIssue } from "./trace.js";
 import { refusedPick, type RouteWorker, signedInPick, workerAgent, workerChoice } from "./project.js";
-import { type IonTurns, NO_AGENT, PER_TURN } from "./turn.js";
+import { type IonTurns, NO_AGENT, PER_TURN, type TurnResult } from "./turn.js";
 
 type Ask = (
   args: {
@@ -178,22 +178,21 @@ export class Ions {
       // What you picked is said to the ion in ion's words; the judge reads only yours.
       const told = pickLines(picks);
       const message = told ? `${text}\n\n${told}` : text;
-      const { reply, threads, turnId, ionLine, fallbackNotice } =
+      const result =
         told || picks.routineProject
           ? await this.d.turns.turn(ionId, message, { request: text, routineProject: picks.routineProject })
           : await this.d.turns.turn(ionId, message);
       // It records the message it answers: ion's summary tells its replies from its other lines (Task 4 scan).
-      const opening =
-        ionId === "chief" && threads.length && !ionLine
-          ? delegationOpening(threads.length, text, reply)
-          : reply;
+      const { threads, turnId, ionLine, fallbackNotice } = result;
+      const opening = replyText(ionId, text, result);
       const answerId = this.say(ionId, opening, threadsCard(threads), {
         turnId,
         answers: heardId,
         notice: !!ionLine,
       });
       if (ionId === "chief" && answerId && threads.length) this.reports.wait(answerId, threads);
-      if (fallbackNotice) this.say(ionId, fallbackNotice, undefined, { turnId: undefined, notice: true });
+      if (fallbackNotice && !ionLine)
+        this.say(ionId, fallbackNotice, undefined, { turnId: undefined, notice: true });
     } catch (e) {
       this.say(ionId, e instanceof UserError ? e.message : NO_AGENT, undefined, {
         turnId: undefined,
@@ -456,11 +455,11 @@ export class Ions {
   }
 }
 
-function delegationOpening(count: number, request: string, reply: string) {
-  // A mixed request can have an immediate answer as well as a pending review.
-  if (request.includes("?") && reply.trim()) return reply;
-  const chats = count === 1 ? "one chat" : `${count} chats`;
-  return `I started ${chats}.`;
+// A pending handoff has a card. Keep an immediate answer to a mixed request, never invent a reply.
+function replyText(ionId: string, text: string, result: TurnResult) {
+  if (result.ionLine === "no-agent") return NO_AGENT;
+  if (ionId === "chief" && result.threads.length && !text.includes("?") && !result.ionLine) return "";
+  return result.reply;
 }
 
 /** What you asked an ion to run this chat on (only what was given). */

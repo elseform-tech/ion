@@ -1125,3 +1125,27 @@ describe("Full access", () => {
     expect(asked).toEqual([]);
   });
 });
+
+// Dec 17, user and QA: both modes respect provider changes between hook and prompt.
+it("rechecks native approvals even in Full", async () => {
+  const policy = { reason: undefined as string | undefined };
+  const events: unknown[] = [];
+  const log = { append: (e: unknown) => events.push(e) } as unknown as EventStore;
+  const a = new Approvals(log, access, () => true, { own, nativeBlock: () => policy.reason });
+  const toolName = "mcp__codex_apps__github__list_repositories";
+  const req = { ...cmd("private"), kind: "mcp" as const, mcpServer: "codex_apps", toolName };
+  const full = { ...run("full"), harness: "codex" };
+  expect((await a.gate(full, req, [wt])).decision).toBe("allow");
+  policy.reason = "Use Ion’s GitHub connection.";
+  a.noteStored({ type: "approval.requested", data: { requestId: "q" } } as never);
+  expect(await a.decide(full, req, [wt])).toBe("deny");
+  for (const r of [full, { ...run("auto"), harness: "codex" }])
+    expect((await a.gate(r, req, [wt])).decision).toBe("deny");
+  // Dec 18, native QA: pre-execution app denials left no audit event in plain chat.
+  expect(events).toHaveLength(3);
+  for (const e of events.slice(1)) {
+    const data = { decision: "deny", by: "policy", summary: "GitHub via Codex · list repositories" };
+    expect(e).toMatchObject({ runId: "r1", data });
+    expect(JSON.stringify(e)).not.toContain("private");
+  }
+});

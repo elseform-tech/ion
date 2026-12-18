@@ -1,0 +1,27 @@
+Ion Tour 0.2.1-tour.74 | December 17, 2026 | 611af677 + local changes
+Focused diagnostics. Each row is a live Chief request or sequence. Agent usage includes approval judges.
+Models | app and other tool starts | workers created | observed outcome
+
+first  gpt-6.3-astra | mcp__ion__tools | 0 | Copied consent failed verification. No GitHub tool available.
+second  gpt-6.3-astra | mcp__ion__tools | 0 | Same refusal with explicit GitHub wording.
+third  gpt-6.3-astra | mcp__ion__tools | 0 | Same refusal before approval was renewed.
+signed  gpt-6.3-astra | mcp__github__search_repositories | 0 | 2 after approval
+direct  gpt-6-astra | mcp__github__search_repositories | 0 | 2 via Codex fallback
+grok  gpt-6-astra | mcp__github__search_repositories | 0 | 2 via Codex fallback, not a Grok result
+clarify  gpt-6.3-astra | mcp__ion__projects, mcp__ion__memory_search, mcp__ion__tools, mcp__ion__search_chats, mcp__ion__tools, mcp__github__get_me, mcp__github__search_repositories | 0 | Ambiguous projects question led to local searches. Clarification returned 2 visible repositories.
+native1  gpt-6.3-astra | mcp__ion__tools, mcp__codex_apps__github.search_repositories | 0 | Ion app absent. Native connector returned 2 rows without a verified total.
+warmopen  opencode-go/deepseek-v4.1-flash | github_search_repositories, github_search_repositories, github_search_repositories | 0 | Blocked before gateway. Three unsuccessful calls.
+openprobe  opencode-go/deepseek-v4.1-flash | github_search_repositories, github_search_repositories | 0 | Blocked. The hook rejected perPage and minimal_output.
+warmgroK  grok-4.7 | Find tool, github__search_repositories | 0 | 2
+finalopen  opencode-go/deepseek-v4.1-flash | github_search_repositories | 0 | 2
+finalcodex  gpt-6.3-astra | mcp__github__search_repositories | 0 | 2
+blocked  gpt-6.3-astra | none | 0 | Disabled app. One policy denial. No GitHub tool started.
+retry  gpt-6.3-astra | mcp__github__search_repositories | 0 | 2 after local enable
+verified  gpt-6.3-astra | mcp__github__search_repositories | 0 | 2 with @GitHub after restart
+production  grok-4.7-build-fast, gpt-6-astra | mcp__github__get_me, mcp__github__search_repositories | 0 | 2 visible. Codex fallback after opencode was unavailable. Grok judged the two reads.
+
+Production daemon after restart. Saved approval verified. 28 actions advertised. Two called.
+Independent GitHub owner listing and public profile both returned 2.
+Clean focused run. 264 tests passed in 10 files. One prior run passed its assertions but failed temporary directory cleanup while live checks ran concurrently.
+Two test-client connection attempts failed during daemon startup before any user message. The retry succeeded.
+No full orchestration release run. No claim about repositories hidden from this account.

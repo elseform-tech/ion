@@ -255,7 +255,7 @@ export function Agents(p: { client: IonClient; data: SettingsData; more?: boolea
   const judge = useJudgeCheck(client, data, run, more);
   return (
     <>
-      <IonModels data={data} set={set} error={error} clear={clear} />
+      <IonModels client={client} data={data} set={set} error={error} clear={clear} />
       <div>
         <h4>Coding agents</h4>
         {data.settings && <More open={more} onOpen={setMore} />}

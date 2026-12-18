@@ -1,3 +1,10 @@
+import { nativePolicy } from "../access/native-app.js";
+import type { GateCall } from "@ion/adapter-kit";
+import type { UnsureLog } from "../access/unsure.js";
+import type { Judge } from "../access/index.js";
+import { IonServers } from "../ions/servers.js";
+import { ownServerNames } from "./tools-picks.js";
+import { githubRequested } from "../access/github.js";
 import { userInfo } from "node:os";
 import { ionPaths } from "@ion/config";
 import { randomUUID } from "node:crypto";
@@ -85,7 +92,7 @@ export function connectionsOf(
     refreshGithub({ keys: tools.secrets, plugins: cli.plugins, net: opts.net ?? systemNet }, rejected);
   const chatServers = chatServersOf(base, { ...plugins, secrets: tools.secrets, oauth, renew });
   const servers: typeof base = (agent) =>
-    /\bgithub\b/i.test(agent.ionRequest ?? "") && !ionToolsOff(opts.configFile).noIonTools
+    githubRequested(agent.ionRequest ?? "") && !ionToolsOff(opts.configFile).noIonTools
       ? chatServers(agent)
       : base(agent);
   return { tools, oauth, skills, forRuns, cli, ionBin, servers, chatServers };
@@ -125,3 +132,33 @@ const repoAsker =
     const h = await late.decisions?.askBlocked({ kind: "run", ...r }, b);
     return HELD_ANSWER[h ?? "timeout"];
   };
+
+/** A call Auto's judge wasn't sure of, kept for its log; said once in the daemon's log when it's new. */
+function noteUnsure(unsure: UnsureLog, c: GateCall): void {
+  const note = unsure.add({ ...c, input: c.input });
+  if (note) console.warn(note);
+}
+
+export function ionConnections(
+  opts: ConnOpts,
+  conn: ReturnType<typeof connectionsOf>,
+  judge: Judge,
+  unsure: UnsureLog,
+) {
+  const { tools, skills, servers, cli } = conn;
+  // Your servers for ions' turns: only what reads, as Auto's judge agrees (the user, 2026-11-21).
+  const ownNames = (agent: string) => ownServerNames({ tools, skills, configFile: opts.configFile }, agent);
+  const onUnsure = (c: GateCall) => noteUnsure(unsure, c);
+  const nativeBlock = nativePolicy(opts.configFile, cli.plugins, () =>
+    tools.read().servers.map((s) => s.name),
+  );
+  const ionServers = new IonServers({
+    ...opts,
+    nativeBlock,
+    servers,
+    judge,
+    ownNames,
+    onUnsure,
+  });
+  return { ionServers, nativeBlock };
+}

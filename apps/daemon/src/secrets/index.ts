@@ -13,6 +13,7 @@ export type Secrets = {
   remove(account: string): Promise<void>;
 };
 
+export const VAULT_KEY = "vault-key";
 export const NO_KEYCHAIN = "ion can't store keys on this computer";
 export const KEYCHAIN_LOCKED = "Your keychain is locked";
 /** What ion says when it can't check or keep what you turned on (its consent key is behind the keychain). */
@@ -117,7 +118,7 @@ const MAC: Cli = {
     if (r.code !== 0) throw new KeychainError(r.code === 36 ? KEYCHAIN_LOCKED : NOT_KEPT);
   },
   store: (a, v) => {
-    const input = `add-generic-password -U -s ${SERVICE} -a "${a}" -X ${Buffer.from(v, "utf8").toString("hex")}\n`;
+    const input = `add-generic-password${a === VAULT_KEY ? "" : " -U"} -s ${SERVICE} -a "${a}" -X ${Buffer.from(v, "utf8").toString("hex")}\n`;
     // `security -i` cuts a line at 4,095 characters: a longer one would be kept cut short (Task review, 2026-11-20).
     if (input.length > MAC_LINE) throw new KeychainError(TOO_LONG);
     return { args: ["-i"], input };

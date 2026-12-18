@@ -1,3 +1,5 @@
+import { githubStep } from "../access/github.js";
+import { appSummary } from "../access/native-app.js";
 import type { ThreadPicks } from "../mcp/ion-start-thread.js";
 import { isSignOff } from "./answer.js";
 import { randomUUID } from "node:crypto";
@@ -39,7 +41,7 @@ import { type IonGateCall as GateCall, IonServers } from "./servers.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { DREAM_SKIPPED, dreamVerdict } from "./dream.js";
 import type { DreamPass } from "../memory/dream-rules.js";
-import { CLOSE_MS, closeTurn, type Ended, NONE, note, type Said, settle, triedTurn } from "./turn-end.js";
+import { CLOSE_MS, withinTurn, type Ended, NONE, note, type Said, settle, triedTurn } from "./turn-end.js";
 import { ledgerEvent } from "../views/usage.js";
 import { agentGone } from "../runs/run-words.js";
 import { ledgerCostBefore, withSession } from "../runs/kept.js";
@@ -233,12 +235,31 @@ export class IonTurns {
     const t = this.live.get(scope.turnId);
     const call = t?.adapter.gateCall?.(payload);
     if (!t || !call) return null;
-    return this.verdict(t, { requestId: "gate", toolId: "gate", ...call }, scope.turnId);
+    const requestId = randomUUID();
+    const result = await this.verdict(t, { requestId, toolId: "gate", ...call }, scope.turnId);
+    if (
+      result.decision === "deny" &&
+      call.kind === "mcp" &&
+      t.ionId !== DREAM_ION &&
+      this.live.get(scope.turnId) === t
+    ) {
+      const reason = result.reason.split(" (")[0];
+      this.d.store.append({
+        chatId: `ion:${t.ionId}`,
+        runId: scope.turnId,
+        origin: "daemon",
+        type: EV.approvalResolved,
+        data: { requestId, decision: "deny", by: "policy", summary: appSummary(call), reason },
+      });
+    }
+    return result;
   }
 
   /** ion's gate for a live turn's call: an ion only reads; its dream only uses memory's tools. */
   private verdict(t: Live, req: ApprovalRequest, turnId: string): Promise<Verdict> {
     if (t.ionId === DREAM_ION) return Promise.resolve(dreamVerdict(req));
+    if (t.adapter.id === "codex" && req.mcpServer === "codex_apps")
+      return this.servers.native(turnId, req, t.request);
     if (t.adapter.id === "opencode" && this.servers.accountRead(turnId, req, t.request))
       return Promise.resolve({ decision: "allow" });
     return ionVerdict(req, t.rules, this.webOf(t), this.servers.of(turnId));
@@ -424,69 +445,28 @@ export class IonTurns {
     const canReplay = t.fallbackScope === undefined || t.fallbackScope === seen.join("\n");
     const resume = t.fallbackScope === undefined ? last : null;
     const go = canReplay ? goOn(context, scope, t.text, resume) : { text: t.text };
-    const end = await this.within(abort, t.turnId, own, (e, hold) =>
+    const limit = this.limitOf(t.turnId);
+    const end = await withinTurn(abort, limit, own, (e, hold) =>
       this.drive({ ...t, ...go, scope, adapter, opts }, e, hold),
     );
     return { end, projects: seen };
   }
 
-  /**
-   * Runs a turn's work under its hard limit: past it the agent is told to stop (its signal, its session interrupted)
-   * and ion doesn't wait for it, even if it doesn't stop.
-   */
-  private async within(
-    abort: AbortController,
-    turnId: string,
-    own: string,
-    work: (end: Ended, hold: (s: Session) => void) => Promise<void>,
-  ): Promise<Ended> {
-    const end: Ended = {
-      startedAt: new Date().toISOString(),
-      last: "",
-      nativeId: null,
-      late: false,
-      failed: false,
-    };
-    let session: Session | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<void>((r) => {
-      const stop = (stopped?: true) => {
-        clearTimeout(timer);
-        end.late = true;
-        if (stopped) end.stopped = true;
-        abort.abort();
-        void session?.interrupt().catch(() => {});
-        r();
-      };
-      timer = setTimeout(() => stop(), this.d.turnMs ?? this.limitOf(turnId));
-      // ion stopping ends the turn as its limit would.
-      const live = this.live.get(turnId);
-      if (live) {
-        live.halt = stop;
-        this.starting.delete(live.ionId);
-        if (this.stopAsked.delete(live.ionId)) stop(true);
-      }
-      if (this.stopping) stop();
-    });
-    // A session that starts after the limit is closed as soon as it does.
-    const hold = (s: Session) => {
-      session = s;
-      if (end.late) void s.close().catch(() => {});
-    };
-    const done = work(end, hold);
-    done.catch(() => {});
-    try {
-      await Promise.race([done, late]);
-      return end;
-    } finally {
-      clearTimeout(timer);
-      if (await closeTurn(own, done, () => session)) end.stuck = true;
-    }
-  }
-
   /** A turn's hard limit: a dream's pass has what's left of its 10 minutes. */
-  private limitOf(turnId: string): number {
-    return this.live.get(turnId)?.dream?.ms ?? ION_TURN_MS;
+  private limitOf(turnId: string) {
+    return {
+      ms: this.d.turnMs ?? this.live.get(turnId)?.dream?.ms ?? ION_TURN_MS,
+      onStart: (stop: (stopped?: true) => void) => {
+        // ion stopping ends the turn as its limit would.
+        const live = this.live.get(turnId);
+        if (live) {
+          live.halt = stop;
+          this.starting.delete(live.ionId);
+          if (this.stopAsked.delete(live.ionId)) stop(true);
+        }
+        if (this.stopping) stop();
+      },
+    };
   }
 
   /** Starts (or resumes) the session, sends your message, and reads the session to its end. */
@@ -517,7 +497,12 @@ export class IonTurns {
     for await (const e of session.events()) {
       if (end.late) return;
       if (KEPT.has(e.type) && t.ionId !== DREAM_ION)
-        this.d.store.append({ ...e, chatId: `ion:${t.ionId}`, runId: t.turnId, origin: "adapter" });
+        this.d.store.append({
+          ...githubStep(e, this.servers.upstream(t.turnId, "github")),
+          chatId: `ion:${t.ionId}`,
+          runId: t.turnId,
+          origin: "adapter",
+        });
       this.live.get(t.turnId)?.web.note(e);
       // What the turn spends, and a limit it hits, go in its agent's usage (never on the ion's chat): Dream's or ions'.
       const purpose = t.ionId === DREAM_ION ? "dream" : "ions";
