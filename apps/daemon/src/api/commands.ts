@@ -173,7 +173,7 @@ export type Ctx = {
 };
 
 export type Handlers = {
-  [C in Exclude<Command, "events.subscribe">]: (
+  [C in Exclude<Command, "events.subscribe" | "events.unsubscribe">]: (
     args: Commands[C]["args"],
     ctx: Ctx,
   ) => Commands[C]["result"] | Promise<Commands[C]["result"]>;

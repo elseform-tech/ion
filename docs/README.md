@@ -2,6 +2,7 @@
 
 | Doc | What it's for |
 |---|---|
+| [Runtime benchmarks](performance/README.md) | Reproduce the isolated daemon measurements and compare phases. |
 | [Cloud handoff](HANDOFF.md) | Workspace backlog and verification instructions. |
 | [Walkthrough index](design/walkthrough.md) | Checked-in screenshots, verification notes, and tour commands. |
 | [Design Lab index](design/README.md) | Runnable sketches and links by screen. |

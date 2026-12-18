@@ -142,7 +142,7 @@ export class TodoOffers {
     const todos = this.todosFor(projectId, chat.notRemembered === true);
     if (!todos.length) return;
     const reply = runId
-      ? (this.d.store.read({ runId, types: [EV.messageCompleted] }).at(-1)?.data as
+      ? (this.d.store.read({ runId, types: [EV.messageCompleted], newest: true, limit: 1 }).at(-1)?.data as
           | { text?: string }
           | undefined)
       : undefined;

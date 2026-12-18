@@ -221,6 +221,7 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   "chat.file": { args: { chatId: string; path: string }; result: FilePreview };
   "chat.create": { args: { title: string; projectId?: string | null }; result: IonEvent };
   /** fromNow: only events from now on, no backlog. */
+  "events.unsubscribe": { args: { sub: string }; result: null };
   "events.subscribe": {
     args: { chatId?: string; afterId?: string; fromNow?: boolean };
     result: { sub: string };
@@ -489,6 +490,7 @@ export const COMMANDS = [
   "judge.check",
   "chat.create",
   "events.subscribe",
+  "events.unsubscribe",
   "ask",
   "run.interrupt",
   "needs.list",

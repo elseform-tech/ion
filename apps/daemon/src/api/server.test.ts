@@ -43,6 +43,22 @@ describe("daemon api", () => {
     await srv.close();
   });
 
+  // Ion performance audit, Dec 2026: unmounted chats kept daemon subscriptions until socket close.
+  it("releases the daemon listener on unsubscribe exactly once", async () => {
+    const { EventStore } = await import("../store/index.js");
+    const off = vi.fn();
+    const spy = vi.spyOn(EventStore.prototype, "onAppend").mockReturnValueOnce(off);
+    try {
+      const stop = await client.subscribe({ fromNow: true }, () => {});
+      stop();
+      stop();
+      await client.call("chats.list", {});
+      expect(off).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   // December 5 restart evals: closing an embedded daemon left each macOS log reader registered.
   it.runIf(sandboxKind() === "seatbelt")("releases the sandbox reader when the daemon closes", async () => {
     const before = process.listenerCount("exit");
