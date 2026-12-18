@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { agentEnv, type EnvDrop, type McpSpec } from "@ion/adapter-kit";
+import { reservedServer, agentEnv, type EnvDrop, type McpSpec } from "@ion/adapter-kit";
 import { loadUserConfig, ownToolsOn, type UserConfig } from "@ion/config";
 import { bold } from "@ion/schema";
 import { harnessIds } from "../adapters/registry.js";
@@ -78,6 +78,7 @@ type RepoAnswers = ReturnType<typeof repoAnswers>;
  * own plugins come (the user, 2026-11-29: only what ion's Plugins page has on).
  */
 export function runOwnOf(o: {
+  reservedNames?: () => string[];
   home: string;
   dataDir: string;
   configFile: string;
@@ -97,16 +98,18 @@ export function runOwnOf(o: {
       const found = config.projects.find((p) => p.id === r.projectId)?.path;
       const project = found ?? r.cwd;
       const env = agentOnly(o.env ?? agentsHomeOf(o).env, await envDropOf(o.configFile));
+      const names = o.reservedNames?.() ?? [];
       const lasting = repoConsent(o.sign, project, config.tools.repoOn);
       // A project ion can't find: a repo's servers stay out (task review, 2026-11-21), never run from the worktree.
       const repoOn: RepoOn = async (name, v) => {
-        if (!found) return false;
+        if (!found || reservedServer(names, name, v)) return false;
         return runsRepoCode(v) ? askedFor(o.ask, allowed, { ...r, project, name, v }) : lasting(name, v);
       };
       const own = await claudeOwnForRun({ home: o.home, env, project, repoOn });
       // A server left out (its name is ion's): one plain line in the daemon's log.
       for (const line of own.lines) console.warn(`own tools: ${line}`);
-      return { ownTools, ownServers: own.servers, secrets: own.secrets };
+      const ownServers = own.servers.filter((s) => !reservedServer(names, s.name, s));
+      return { ownTools, ownServers, secrets: own.secrets };
     },
   };
 }
@@ -185,10 +188,11 @@ const ownFor = (own: RunOwn | undefined, l: Parameters<RunOwn["forRun"]>[0]): Pr
 export const ownOpts = (
   l: { own?: OwnForRun; runId: string; leaveOut?: { skills: string[] } },
   dataDir: string,
+  servers: string[] = [],
 ) => ({
   ...(l.own?.ownTools ? { ownTools: true } : {}),
   // Its own skills named like ion's are left out (the user, 2026-11-29: ion's wins).
-  ...(l.leaveOut ? { leaveOut: l.leaveOut } : {}),
+  leaveOut: { skills: l.leaveOut?.skills ?? [], servers },
   agentHome: agentHomeOf(dataDir, l.runId),
 });
 

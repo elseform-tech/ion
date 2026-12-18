@@ -255,7 +255,7 @@ function chatHome(h: AcpHarness, opts: StartOpts, gate: GateEnv | undefined) {
 
 /** ion's servers' names and the agent's own skills left out: ion's wins (the user, 2026-11-29). */
 const precedence = (opts: StartOpts) => ({
-  servers: (opts.mcpServers ?? []).map((s) => s.name),
+  servers: [...(opts.mcpServers ?? []).map((s) => s.name), ...(opts.leaveOut?.servers ?? [])],
   leaveOut: opts.leaveOut?.skills ?? [],
 });
 

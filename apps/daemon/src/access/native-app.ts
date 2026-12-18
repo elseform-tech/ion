@@ -1,4 +1,4 @@
-import type { GateCall } from "@ion/adapter-kit";
+import { reservedServer, type GateCall } from "@ion/adapter-kit";
 import { loadUserConfig, ownToolsOn } from "@ion/config";
 import type { Plugins } from "../tools/plugins/index.js";
 
@@ -39,4 +39,53 @@ export function appSummary(call: GateCall) {
   if (!native) return "App access";
   const label = native.name === "github" ? "GitHub" : native.name;
   return (label + " via Codex · " + native.action.replaceAll("_", " ")).slice(0, 120);
+}
+
+export type ServerAliases = { aliases?: Record<string, string> };
+
+export function sessionGate(url: string, session: ServerAliases) {
+  return {
+    url,
+    onRename: (names: Record<string, string>) => {
+      session.aliases = names;
+    },
+  };
+}
+
+export function mappedCall(call: GateCall | null | undefined, names?: Record<string, string>) {
+  const name = call?.mcpServer;
+  if (!call || !name || !names || !Object.hasOwn(names, name)) return call;
+  const server = names[name]!;
+  return {
+    ...call,
+    mcpServer: server,
+    toolName: call.toolName.replace(`mcp__${name}__`, `mcp__${server}__`),
+  };
+}
+
+// A call may arrive from a session opened before the install. Recheck at the gate and permission prompt.
+function reservedCall(call: GateCall, via: string[], names: string[]) {
+  if (!names.length) return false;
+  const server = call.mcpServer ?? /^(?:mcp__)?(.+?)__/.exec(call.toolName)?.[1];
+  if (server) return !via.includes(server) && reservedServer(names, server);
+  if (via.some((n) => call.toolName.startsWith(n + "_"))) return false;
+  return names.some((n) => call.toolName.toLowerCase().startsWith(n.toLowerCase() + "_"));
+}
+
+export function nativeRefusal(
+  policy: { nativeBlock?: NativeBlock; reservedNames?: () => string[] },
+  run: { harness?: string; viaIon?: string[] },
+  call: GateCall,
+  at: string,
+) {
+  if (at === "gateway" || (call.kind !== "mcp" && call.kind !== "other")) return;
+  const deny = (reason: string) =>
+    ({ decision: "deny", by: "policy", reason, app: true, route: "Do not switch accounts" }) as const;
+  if (run.harness === "codex" && call.mcpServer === "codex_apps") {
+    const app = hostedApp(call);
+    const reason = app ? policy.nativeBlock?.(app.name) : "Unknown Codex app.";
+    return reason ? deny(reason) : undefined;
+  }
+  if (reservedCall(call, run.viaIon ?? [], policy.reservedNames?.() ?? []))
+    return deny("Use the connection in Connected Apps to keep the same account.");
 }

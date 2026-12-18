@@ -8,6 +8,7 @@ import {
   createRpc,
   type EnvDrop,
   type HttpMcpSpec,
+  reservedServer,
   ResumeFailed,
   type Rpc,
   pathsLetThrough,
@@ -291,9 +292,11 @@ type ServersPlan = { config: Record<string, unknown>; renamed: Record<string, st
  * Codex's own servers and the ones turned off: all of them without its own tools; with them, only those named like
  * one of ion's (ion's wins, the user, 2026-11-29).
  */
-function serversPlan(opts: StartOpts, own: string[]): ServersPlan {
-  const ion = new Set((opts.mcpServers ?? []).map((s) => s.name));
-  return mcpConfig(opts.mcpServers, own, opts.ownTools ? own.filter((n) => ion.has(n)) : own);
+function serversPlan(opts: StartOpts, config: Record<string, unknown>): ServersPlan {
+  const own = Object.keys(config);
+  const ion = [...(opts.mcpServers ?? []).map((s) => s.name), ...(opts.leaveOut?.servers ?? [])];
+  const off = opts.ownTools ? own.filter((n) => reservedServer(ion, n, config[n])) : own;
+  return mcpConfig(opts.mcpServers, own, off);
 }
 
 type CodexConfig = { mcp_servers?: unknown; model?: unknown };
@@ -311,14 +314,14 @@ async function readConfig(rpc: Rpc, cwd: string | undefined): Promise<CodexConfi
  * them all off, so when it can't say (config/read fails), a chat doesn't start (task review, 2026-11-21: it quietly
  * ran with your own servers); ion's judge (bare, read-only) goes on with none named.
  */
-function ownServers(config: CodexConfig | null, opts: StartOpts): string[] {
+function ownServers(config: CodexConfig | null, opts: StartOpts): Record<string, unknown> {
   // Codex brings its own: only a same-name one is turned off, so it may start without knowing them when ion gives
   // none (commit security review, 2026-11-29: else one of its own could shadow ion's).
-  const gives = (opts.mcpServers ?? []).length > 0;
+  const gives = opts.mcpServers?.length || opts.leaveOut?.servers?.length;
   if (!config && !opts.bare && (!opts.ownTools || gives))
     throw new Error("ion couldn't turn off Codex's own servers");
   const servers = config?.mcp_servers;
-  return servers && typeof servers === "object" ? Object.keys(servers) : [];
+  return servers && typeof servers === "object" ? (servers as Record<string, unknown>) : {};
 }
 
 // ---- models: only those this sign-in can use ---------------------------------------------------------------
@@ -367,12 +370,16 @@ async function modelFor(rpc: Rpc, opts: StartOpts, config: CodexConfig | null): 
  * worktree. ion's judge (bare) gets a throwaway, read-only thread.
  */
 /** ion's instructions, then plugins' context after them (Plan 24). */
-function developer(opts: StartOpts): { developerInstructions?: string } {
+function developer(opts: StartOpts, renamed: ServersPlan["renamed"]): { developerInstructions?: string } {
   // Codex wraps refusals in a PreToolUse diagnostic, including on resumed turns.
   const gate =
     opts.gate &&
     "A denied call did not run. Explain the effect on the user's task and the reason in your own words. Never quote hook diagnostics, internal verdicts or tool identifiers. Do not retry a refusal or switch accounts. Distinguish a local restriction from a service error.";
-  const text = [opts.instructions, gate, opts.context].filter(Boolean).join("\n\n");
+  let instructions = opts.instructions;
+  for (const [alias, name] of Object.entries(renamed)) {
+    instructions = instructions?.replaceAll(`mcp__${name}__`, () => `mcp__${alias}__`);
+  }
+  const text = [instructions, gate, opts.context].filter(Boolean).join("\n\n");
   return text ? { developerInstructions: text } : {};
 }
 
@@ -394,7 +401,7 @@ function threadParams(opts: StartOpts, servers: ServersPlan): Record<string, unk
       // No web (ion's dream): its own web search off, by the newer key and the older one.
       ...(opts.noWeb ? { web_search: "disabled", tools: { web_search: false } } : {}),
     },
-    ...developer(opts),
+    ...developer(opts, servers.renamed),
     ...(opts.bare ? { ephemeral: true } : {}),
   };
 }
@@ -414,6 +421,7 @@ async function openThread(
   const config = await readConfig(rpc, opts.cwd);
   const model = await modelFor(rpc, opts, config);
   const servers = serversPlan(opts, ownServers(config, opts));
+  opts.gate?.onRename?.(servers.renamed);
   const params = threadParams({ ...opts, model: model ?? null }, servers);
   let r: { thread?: { id?: unknown }; model?: unknown };
   try {

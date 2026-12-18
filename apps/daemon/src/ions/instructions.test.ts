@@ -377,3 +377,14 @@ it("preserves an explicit GitHub organization query on a count follow-up", () =>
     expect(prompt).toContain("otherwise default to user:<owner>");
   }
 });
+
+// Dec 18, live fallback: a previous native denial became the answer to a new live lookup.
+it("uses this turn's connector state for live reads", () => {
+  const read = { projects: [], request: "How many repos in elseform-tech?" };
+  expect(ionInstructions("chief", { ...read, github: "available" })).toContain("this turn");
+  for (const github of ["blocked", "absent"] as const) {
+    const text = ionInstructions("shop", { ...read, github });
+    expect(text).not.toContain("mcp__github__search_repositories");
+    expect(text).toContain(github === "blocked" ? "Do not use a native" : "permitted native");
+  }
+});

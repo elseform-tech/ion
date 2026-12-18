@@ -56,3 +56,20 @@ it("labels an Ion GitHub search only with the built-in grant", async () => {
     githubStep({ ...event, data: { name: "mcp__codex_apps__github__search_repositories" } }, up).data,
   ).not.toHaveProperty("summary");
 });
+
+// Dec 18, adapter QA: a collision can rename the gateway. Never trust a prefix alone.
+it("maps only the aliases assigned for this session", async () => {
+  const { mappedCall } = await import("./native-app.js");
+  const call = {
+    kind: "mcp" as const,
+    mcpServer: "ion-github",
+    toolName: "mcp__ion-github__get_me",
+    input: {},
+    summary: "",
+  };
+  expect(mappedCall(call, {})).toBe(call);
+  expect(mappedCall(call, { "ion-github": "github" })).toMatchObject({
+    mcpServer: "github",
+    toolName: "mcp__github__get_me",
+  });
+});

@@ -27,7 +27,12 @@ const local = (): LocalUpstream & { calls: unknown[] } => {
   };
 };
 
-function setup(verdict: "allow" | "deny" | "unsure" = "allow", ionUse: string[] = [], own: string[] = []) {
+function setup(
+  verdict: "allow" | "deny" | "unsure" = "allow",
+  ionUse: string[] = [],
+  own: string[] = [],
+  reserved: string[] = [],
+) {
   const home = mkdtempSync(join(tmpdir(), "ion-ionsrv-"));
   const configFile = join(home, "config.toml");
   saveUserConfig(configFile, { ...DEFAULT_CONFIG, tools: { ...DEFAULT_CONFIG.tools, ionUse } });
@@ -54,6 +59,7 @@ function setup(verdict: "allow" | "deny" | "unsure" = "allow", ionUse: string[] 
     }),
     local: () => up,
     ownNames: async () => own,
+    reservedNames: () => reserved,
   });
   return { s, judge, up, configFile };
 }
@@ -330,4 +336,17 @@ it("checks a hosted app read only on a user turn and never substitutes another a
   expect(judge).toHaveBeenCalledWith(expect.objectContaining({ onlyReads: true }));
   await s.close("t");
   expect((await read()).decision).toBe("deny");
+});
+
+// Dec 18, QA: a same-name native server hid Ion's connection even when the adapter turns it off.
+it("keeps an installed server only with native isolation", async () => {
+  const { s } = setup("allow", [], ["notes"], ["notes"]);
+  const ion = { url: "https://ion.test/mcp", key: "k" };
+  const adapter = { id: "test", mcpTransports: { http: true }, ownTools: true as const };
+  expect(await s.forTurn("unsafe", ion, adapter, false)).toEqual([]);
+  const safe = { ...adapter, ownOff: { servers: true, skills: true, plugins: true } };
+  expect(await s.forTurn("safe", ion, safe, false)).toHaveLength(1);
+  expect(s.own("safe")).toEqual([]);
+  await s.close("safe");
+  await s.close("unsafe");
 });

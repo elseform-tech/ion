@@ -1,3 +1,4 @@
+export { reservedServer } from "./reserved-server.js";
 export { createEventQueue, type EventQueue } from "./queue.js";
 export { ION_SERVER, ResumeFailed } from "./types.js";
 export type {

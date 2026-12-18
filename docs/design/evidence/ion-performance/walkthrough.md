@@ -2,6 +2,18 @@
 
 ## Verification
 
+### GitHub account precedence and Playwright
+
+December 18, 2026 · macOS arm64 · Ion Tour .81 and .82 · 4a2b9f13 plus local changes. Ask chief, the shop ion and plain chat to count public repositories in elseform-tech, then repeat with @GitHub. DeepSeek, Grok and Codex each returned 2 in both cases on .81. All 18 answers used one GitHub search through Ion, without delegation. Expand Worked for to inspect the route.
+
+Two expired sessions renewed automatically on this Mac. After restart, the existing approval still worked and a separate metadata check matched the one selected private repository. In six live tests with an unfinished connection on .82, all three models directed users to Installed without calling tools. The report includes the earlier failures.
+
+Playwright ran in plain chat without a key or restart on .82. A local page generated a different title on every visit. DeepSeek, Grok and Codex each returned two matching titles, with and without @Playwright. Grok needed tool discovery. It failed twice when the prompt forbade other tools and succeeded with an ordinary question. Chief and shop require a worker for browser access.
+
+The .82 workers misread a request to start a chat. One delegated again and the other tried to launch another chat from the shell. Ion now tells the worker that routing is complete. Repeat both requests on .83. Codex and opencode each used one Playwright navigation, made no shell calls or further delegations and left the shop worktrees clean. Chief reported both matching titles. The local server verified the request path independently because the report omits the URL.
+
+
+
 ### GitHub reads after restart
 
 December 18, 2026 · macOS arm64 · Ion Tour .80 · 611af677 plus local changes. Chief and plain chat each answered 2 after one live search without a mention or delegation. When opencode hit its limit, Codex answered in chief. In the project ion, Grok initially stopped during discovery. After the fix it reached GitHub on both attempts and explained the rejected lookup.
@@ -345,6 +357,18 @@ Opened Home and Settings, then Connected Apps. The gear remains visible after re
 
 ## Evidence
 
+![Chief · Codex with and without @GitHub](unified81chiefdone.png)
+
+![Shop · Search repositories via Ion in Worked for](unified81shopaudit.png)
+
+![Plain chat · Grok with and without @GitHub](unified81plain.png)
+
+![Installed · manual GitHub server with its own switch](unified81alias.png)
+
+[Live results and test limits](connector-precedence.txt)
+
+
+
 [Native measurements and focused results](release-checks.txt)
 
 ![Live plain chat](direct80.png)
@@ -513,6 +537,8 @@ Opened Home and Settings, then Connected Apps. The gear remains visible after re
 [Home](home.png) · [Connected Apps](apps.png) · [Install review](review.png) · [Silent native recording](setup.webm)
 
 ## Design Lab
+
+The existing Design Lab controls apply. A manual server with the GitHub logo no longer inherits the built-in account controls. The layout is unchanged.
 
 The Connected Apps screen replaces the separate extension tabs with search, category, chat creation, two optional packages and installed rows. The design lab uses the same local official marks. Home keeps Settings without a profile button.
 

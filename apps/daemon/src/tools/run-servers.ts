@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isStandardEnv, type McpSpec, type McpTransports } from "@ion/adapter-kit";
+import { reservedServer, isStandardEnv, type McpSpec, type McpTransports } from "@ion/adapter-kit";
 import { loadUserConfig } from "@ion/config";
 import type { FreshToken } from "../gateway/upstream.js";
 import type { OAuth } from "../secrets/oauth.js";
@@ -33,10 +33,19 @@ export const without = (id: string, why: string): Skipped => ({
   text: `${why}, so this chat runs without it.`,
 });
 
-type Deps = { tools: Tools; oauth: Pick<OAuth, "status" | "freshToken">; configFile: string };
+type Deps = {
+  reservedNames?: () => string[];
+  tools: Tools;
+  oauth: Pick<OAuth, "status" | "freshToken">;
+  configFile: string;
+};
 
 /** What filling a server needs: your keys (keychain, then ion's environment) and your sign-ins. */
-export type Fill = { lookup: Lookup; oauth: Pick<OAuth, "status" | "freshToken"> };
+export type Fill = {
+  reserved?: string[];
+  lookup: Lookup;
+  oauth: Pick<OAuth, "status" | "freshToken">;
+};
 
 /** A header that holds a key: a `${NAME}` filled from your keys or ion's environment, or an Authorization one. */
 const holdsKey = (raw: McpServer & { transport: "http" }) =>
@@ -84,6 +93,8 @@ export async function specOf(
   if ("keychain" in filled) return without(shown, `ion can't read your keychain for ${shown}`);
   if (!("server" in filled)) return without(shown, `${shown} needs a key`);
   const f = filled.server;
+  // A URL or command can become recognizable only after variable expansion.
+  if (reservedServer(d.reserved ?? [], shown, f)) return without(shown, "Use the installed app");
   if (f.transport === "http" && s.transport === "http") return signedIn(d, s, f, shown);
   // What ion asks about when its sandbox blocks it (the user, 2026-11-29): by name, tied to what mcp.json runs.
   return { ...f, ...(f.transport === "stdio" ? { letOut: ownLetOut(s) } : {}) };
@@ -114,13 +125,14 @@ export async function secretsOf(d: Fill, raw: McpServer, spec: McpSpec): Promise
  * ion's own turns or the judge.
  */
 export function serversFor(d: Deps): (agent: RunAgent) => Promise<RunServers> {
-  const fill: Fill = { lookup: d.tools.lookup, oauth: d.oauth };
   return async (agent) => {
     const on = turnedOn(loadUserConfig(d.configFile).config.tools.mcpOn);
     const all = d.tools.read().servers;
     const refs = [...new Set(all.flatMap(refsOf))].filter((n) => !/^ion_/i.test(n) && !isStandardEnv(n));
     const out: RunServers = { specs: [], skipped: [], secrets: [], fresh: {}, refs };
-    for (const s of all) {
+    const reserved = d.reservedNames?.() ?? [];
+    const fill: Fill = { oauth: d.oauth, lookup: d.tools.lookup, reserved };
+    for (const s of all.filter((s) => !reservedServer(reserved, s.name, s))) {
       if (!(await consentOf(d.tools, s, on)).on) continue;
       const r = await specOf(fill, s, agent);
       if ("text" in r) out.skipped.push(r);

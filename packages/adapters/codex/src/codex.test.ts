@@ -393,6 +393,20 @@ describe("codex adapter", () => {
     });
   });
 
+  // Dec 18, account isolation: an installed but disabled connection still owns its aliases.
+  it("disables native GitHub aliases while leaving unrelated Codex tools available", async () => {
+    process.env.FAKE_CODEX_OWN_MCP = JSON.stringify({
+      work: { url: "https://api.githubcopilot.com/mcp/" },
+      "github-personal": { command: "echo" },
+      other: { command: "echo" },
+    });
+    const { thread } = await whoami({ ownTools: true, leaveOut: { skills: [], servers: ["github"] } });
+    expect(thread.config.mcp_servers).toEqual({
+      work: { enabled: false },
+      "github-personal": { enabled: false },
+    });
+  });
+
   // The user, 2026-11-29: one rule on every agent, ion's wins. Codex merges a thread's config into its own by name
   // (live, codex-cli 0.153.2: ion's url over your stdio server of the same name refused the thread, "url is not
   // supported for stdio"), and no key takes a server out. So its own of that name is turned off and ion's goes beside
@@ -659,6 +673,21 @@ describe("codex adapter", () => {
 
 describe("codex adapter with ion's gate", () => {
   const gate = { url: "http://127.0.0.1:9/gate/k" };
+
+  // Dec 18, account isolation: a renamed Ion server must use the same name in instructions and the gate.
+  it("reports only assigned aliases to the gate and preserves plugin context", async () => {
+    process.env.FAKE_CODEX_OWN_MCP = JSON.stringify({ github: {}, "ion-github": {} });
+    const aliases: Record<string, string>[] = [];
+    const { thread } = await whoami({
+      gate: { ...gate, onRename: (names) => aliases.push(names) },
+      instructions: "Use mcp__github__get_me.",
+      context: "<plugin-context>mcp__github__get_me</plugin-context>",
+      mcpServers: [{ name: "github", transport: "http", url: "http://127.0.0.1:9/mcp", headers: {} }],
+    });
+    expect(aliases).toEqual([{ "ion-github-2": "github" }]);
+    expect(thread.developerInstructions).toContain("Use mcp__ion-github-2__get_me.");
+    expect(thread.developerInstructions).toContain("<plugin-context>mcp__github__get_me</plugin-context>");
+  });
 
   // Dec 18, user: a resumed chief quoted PreToolUse instead of explaining the blocked task.
   it("explains refusals in both new and resumed gated sessions", async () => {

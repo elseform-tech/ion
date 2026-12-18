@@ -129,6 +129,17 @@ describe("a Grok chat's home of ion's making", () => {
     expect(readlinkSync(join(h.dir, "home", "skills"))).toBe(join(h.grok, "skills"));
   });
 
+  // Dec 18, account isolation: a differently named GitHub endpoint must stay out.
+  it("removes GitHub aliases from the Grok home", () => {
+    const h = homes();
+    writeFileSync(
+      join(h.grok, "config.toml"),
+      '[mcp_servers.work]\nurl = "https://api.githubcopilot.com/mcp/"',
+    );
+    grokChatHome(h.dir, { own: true, grok: h.grok, home: h.home, servers: ["github"] });
+    expect(parse(readFileSync(join(h.dir, "home", "config.toml"), "utf8")).mcp_servers).toEqual({});
+  });
+
   // The user, 2026-11-29: one rule on every agent, ion's wins. A server of ion's and one of Grok's own with the same
   // name: ion's (given over ACP) is used and Grok's own is left out of the chat; so is a skill of Grok's own named
   // like one of ion's that's on.

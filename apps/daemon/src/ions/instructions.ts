@@ -1,5 +1,5 @@
 import { githubRequested } from "../access/github.js";
-import { githubReads } from "../runs/instructions.js";
+import { githubReads, githubUnavailable } from "../runs/instructions.js";
 import { DREAM_ION } from "../memory/dream-rules.js";
 import { type IonMemory, ionRemembers } from "../memory/switch.js";
 import { REMIND_AT } from "../scheduler/reminders.js";
@@ -46,6 +46,7 @@ const VERIFICATION = [
 /** An ion's memory for its instructions: the projects it sees, and what of its memory is off (absent: none). */
 type Sees = {
   request?: string;
+  github?: "available" | "blocked" | "absent";
   projects: string[];
   memory?: IonMemory;
   report?: true;
@@ -111,7 +112,14 @@ export function ionInstructions(ionId: "chief" | string, sees: Sees = { projects
 function appInstructions(sees: Sees) {
   if (sees.report) return [];
   const text = sees.request ?? "";
-  if (githubRequested(text) && !/\b(?:build|create|add|install)\b/i.test(text)) return [githubReads];
+  if (githubRequested(text) && !/\b(?:build|create|add|install)\b/i.test(text)) {
+    if (sees.github === "blocked") return [githubUnavailable];
+    if (sees.github === "absent")
+      return [
+        "No Ion GitHub connection is installed. Use a permitted native read if available. Do not delegate or guess.",
+      ];
+    return [githubReads];
+  }
   return /\b(?:connected apps?|mcp|plug-?in|add (?:an? )?app)\b/i.test(text)
     ? [
         "For app creation, MUST delegate to a worker using connected_app. Check existing packages, stage and verify disabled parts, request review in Connected Apps. Never request secrets.",

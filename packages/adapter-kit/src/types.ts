@@ -117,7 +117,11 @@ export type StartOpts = {
   /** Starts an orchestrator turn, with native edit and shell tools off where the agent supports it. */
   ionTurn?: true;
   /** ion's gate for this run: the harness's pre-tool hook sends every tool call here before it runs. */
-  gate?: { url: string };
+  gate?: {
+    url: string;
+    /** Adapter-assigned server keys mapped back to Ion names, scoped to this run only. */
+    onRename?: (names: Record<string, string>) => void;
+  };
   /**
    * The run's MCP servers: ion's own first (named `ion`: history, needs and memory of its project), then the ones you
    * turned on (a chat's runs only), each at ion's URL for it. Passed per run; ion never writes an agent's own config.
@@ -141,9 +145,9 @@ export type StartOpts = {
   /**
    * The agent's own skill folders left out of this run (the user, 2026-11-29: one rule on every agent, ion's wins):
    * each one named like a skill of ion's that's on. Its own servers named like one in `mcpServers` are left out by the
-   * adapter, each its own way.
+   * adapter, as are names reserved in `servers` even while an app is off.
    */
-  leaveOut?: { skills: string[] };
+  leaveOut?: { skills: string[]; servers?: string[] };
   /**
    * A chat's run: a daemon-only folder (in ion's data folder, gone when the run ends) where an agent that can't
    * otherwise leave out what it loads by itself makes a home of its own for this run, so only what ion gives it loads

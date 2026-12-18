@@ -1,3 +1,4 @@
+import { mappedCall, sessionGate } from "../access/native-app.js";
 import { githubStep } from "../access/github.js";
 import { randomUUID } from "node:crypto";
 import {
@@ -419,6 +420,7 @@ export class RunManager {
 
   private async start(l: Launch): Promise<Session> {
     const roots = projectRoots(stillOurs(this.ctx.dataDir, l.chatId, l.cwd)); // checked again (re-review 2)
+    const servers = this.ctx.reservedNames?.() ?? [];
     return l.h.adapter.start({
       cwd: l.cwd,
       model: l.args.model ?? null,
@@ -426,12 +428,12 @@ export class RunManager {
       ...(l.resume ? resumeOpts(this.store, l.chatId, l.resume) : {}),
       env: runEnv(l, this.ctx.ionBin, this.ctx.port?.()),
       ...(l.sandbox ? { sandbox: l.sandbox } : {}),
-      ...(this.ctx.gate && l.gateKey ? { gate: { url: `${this.ctx.gate.url()}/${l.gateKey}` } } : {}),
-      ...runMcp(this.ionServer(l), l.servers, l.envDrop),
+      ...(this.ctx.gate && l.gateKey ? { gate: sessionGate(`${this.ctx.gate.url()}/${l.gateKey}`, l) } : {}),
+      ...runMcp(this.ionServer(l), l.servers, l.envDrop, servers),
       ...(l.pluginContext ? { context: l.pluginContext } : {}),
       ...(l.pluginDir ? { pluginDir: l.pluginDir } : {}),
       // With a home of ion's for an agent that loads what it finds by itself (Grok): only what ion gives it loads.
-      ...ownOpts(l, this.ctx.dataDir),
+      ...ownOpts(l, this.ctx.dataDir, servers),
       signal: new AbortController().signal,
       decide: (req: ApprovalRequest) => this.approvals.decide(l, req, roots),
       holding: this.approvals.holding(l.runId),
@@ -450,7 +452,7 @@ export class RunManager {
   /** A tool call a run's hook reported (its gate key's run); null when the harness's payload isn't one. */
   async gate(runId: string, payload: unknown): Promise<GateAnswer | null> {
     const l = this.launches.get(runId);
-    const call = l?.h.adapter.gateCall?.(payload);
+    const call = mappedCall(l?.h.adapter.gateCall?.(payload), l?.aliases);
     if (!l || !call) return null;
     return this.approvals.gate(l, call, projectRoots(l.cwd));
   }

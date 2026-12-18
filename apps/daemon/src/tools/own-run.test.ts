@@ -164,3 +164,54 @@ describe("a repo server when the project isn't found", () => {
     expect(r.ownServers?.map((s) => s.name) ?? []).not.toContain("local");
   });
 });
+
+// Dec 18, QA: Claude's own servers stayed available after pausing GitHub.
+it("reserves installed connectors in Claude Code even under a different name", async () => {
+  const { home, project } = agentHome();
+  const mcpServers = {
+    alias: { type: "http", url: "https://api.githubcopilot.com/mcp/" },
+    notes: { command: "notes" },
+  };
+  writeFileSync(join(home, ".claude.json"), JSON.stringify({ mcpServers }));
+  const names: string[] = [];
+  const own = runOwnOf({
+    home,
+    dataDir: join(home, "data"),
+    configFile: join(home, "config.toml"),
+    sign: async (s) => s,
+    reservedNames: () => names,
+  });
+  const list = async () => {
+    const run = await own.forRun({ runId: "r", harness: "claude-code", projectId: "shop", cwd: project });
+    return run.ownServers?.map((s) => s.name);
+  };
+  expect(await list()).toEqual(["alias", "notes"]);
+  names.push("github");
+  expect(await list()).toEqual(["notes"]);
+});
+
+// Dec 18, QA: an unavailable native alias must not ask for a second approval.
+it("skips a repo's conflicting server before asking to start it", async () => {
+  const { home, project } = agentHome();
+  const configFile = join(home, "config.toml");
+  saveUserConfig(configFile, {
+    ...DEFAULT_CONFIG,
+    projects: [{ id: "shop", path: project, starred: false }],
+  });
+  const mcpServers = { github_personal: { command: "./local" } };
+  writeFileSync(join(project, ".mcp.json"), JSON.stringify({ mcpServers }));
+  const asked: string[] = [];
+  const own = runOwnOf({
+    home,
+    configFile,
+    dataDir: join(home, "data"),
+    sign: async (s) => s,
+    reservedNames: () => ["github"],
+    ask: async (_, name) => {
+      asked.push(name);
+      return false;
+    },
+  });
+  await own.forRun({ runId: "r", chatId: "c", harness: "claude-code", projectId: "shop", cwd: project });
+  expect(asked).toEqual([]);
+});
