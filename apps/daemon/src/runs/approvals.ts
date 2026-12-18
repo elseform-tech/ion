@@ -2,7 +2,7 @@ import { Holding } from "./holding.js";
 import { homedir } from "node:os";
 import { ionDirsOf } from "../access/index.js";
 import type { RunCtx } from "./run-ctx.js";
-import { appSummary, hostedApp, type NativeBlock } from "../access/native-app.js";
+import { appSummary, nativeRefusal, type NativeBlock } from "../access/native-app.js";
 import type { ApprovalRequest, Decision, GateCall } from "@ion/adapter-kit";
 import { EV, type IonEvent } from "@ion/schema";
 import { githubAccountRead } from "../access/github.js";
@@ -54,6 +54,7 @@ type Verdict = {
   by: "policy" | "full" | "ion" | "gate" | "you" | "hook";
   reason?: string;
   route?: string;
+  app?: true;
   wary?: true;
   /** What the judge said before you were asked (the user, 2026-11-21): no, or that it wasn't sure. */
   judge?: "deny" | "unsure";
@@ -151,6 +152,7 @@ export class Approvals {
       /** Your "Before a tool runs" hooks: after ion's own files, before everything else. */
       beforeTool?: BeforeTool;
       nativeBlock?: NativeBlock;
+      reservedNames?: () => string[];
       /** The run's agent's own allow and deny rules (your settings for it), as your decisions; deny wins. */
       theirs?: (r: AskingRun) => TheirRules | null;
     },
@@ -166,7 +168,7 @@ export class Approvals {
         ? { decision: "allow", by: "gate" }
         : await this.verdict(r, req, roots, "prompt");
     if (!this.isOpen(r.runId)) return "deny";
-    if (v.decision === "allow") v = this.nativeRefusal(r, req, "prompt") ?? v;
+    if (v.decision === "allow") v = nativeRefusal(this.opts, r, req, "prompt") ?? v;
     this.record(r, { requestId: req.requestId, ...v });
     this.handOff(r, req, v);
     return v.decision;
@@ -180,7 +182,7 @@ export class Approvals {
     if (!this.isOpen(r.runId)) return { decision: "deny", reason: "This run has ended" };
     const req: ApprovalRequest = { requestId: `g${++this.gateCount}`, toolId: "", ...call };
     let v = await this.holds.during(r.runId, this.verdict(r, req, roots, "gate"));
-    if (v.decision === "allow") v = this.nativeRefusal(r, req, "gate") ?? v;
+    if (v.decision === "allow") v = nativeRefusal(this.opts, r, req, "gate") ?? v;
     if (!this.isOpen(r.runId)) return { decision: "deny", reason: "This run has ended" };
     this.handOff(r, req, v);
     if (v.decision === "allow") this.allows.add(r.runId, callKey(r, call, "gate"));
@@ -207,7 +209,7 @@ export class Approvals {
 
   /** Records ion's or your decision on a reported call, and answers it. */
   private answer(r: AskingRun, req: ApprovalRequest, v: Verdict): GateAnswer {
-    if (v.by === "policy" && v.decision === "deny" && hostedApp(req))
+    if (v.by === "policy" && v.decision === "deny" && v.app)
       this.record(r, { requestId: req.requestId, ...v, summary: appSummary(req) });
     else if (v.by === "ion" || v.by === "you" || v.by === "hook" || v.note)
       this.record(r, { requestId: req.requestId, ...v, summary: req.summary });
@@ -355,13 +357,6 @@ export class Approvals {
     return sameCallKey(req, at, r.viaIon);
   }
 
-  private nativeRefusal(r: AskingRun, req: ApprovalRequest, at: CheckPoint): Verdict | undefined {
-    if (at === "gateway" || r.harness !== "codex" || req.mcpServer !== "codex_apps") return;
-    const app = hostedApp(req);
-    const reason = app ? this.opts.nativeBlock?.(app.name) : "Unknown Codex app.";
-    if (reason) return { decision: "deny", by: "policy", reason, route: "Do not switch accounts" };
-  }
-
   private async verdict(
     r: AskingRun,
     req: ApprovalRequest,
@@ -414,7 +409,7 @@ export class Approvals {
    * Full too, as a no; else what Auto is told of the agent's rules (its allow, lines for the judge).
    */
   private yours(r: AskingRun, req: ApprovalRequest, at: CheckPoint): Verdict | Omit<AutoHow, "checksFailed"> {
-    const blocked = this.nativeRefusal(r, req, at);
+    const blocked = nativeRefusal(this.opts, r, req, at);
     if (blocked) return blocked;
     const never = this.opts.askBlocked?.never?.(r, actionKey(req));
     if (never)
@@ -534,10 +529,11 @@ function isAccountRead(r: AskingRun, req: ApprovalRequest, at: CheckPoint, how: 
 }
 
 export function approvalsFor(store: EventStore, ctx: RunCtx, open: (id: string) => boolean) {
-  const { nativeBlock, askBlocked, beforeTool, theirs } = ctx;
+  const { nativeBlock, reservedNames, askBlocked, beforeTool, theirs } = ctx;
   return new Approvals(store, ctx.access, open, {
     own: { home: homedir(), ionDirs: ionDirsOf(ctx) },
     nativeBlock,
+    reservedNames,
     askBlocked,
     beforeTool,
     theirs,

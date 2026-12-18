@@ -1,3 +1,4 @@
+import { reservedServer, type HarnessAdapter } from "@ion/adapter-kit";
 import { cleanWhy } from "./fallback.js";
 import type { Verdict } from "./web.js";
 import { hostedApp, type NativeBlock } from "../access/native-app.js";
@@ -88,6 +89,7 @@ export type IonServersDeps = {
   /** An agent's own servers' names (it loads them itself, e.g. Grok's config.toml): ions never reach these names. */
   ownNames?: (agent: string) => Promise<string[]>;
   nativeBlock?: NativeBlock;
+  reservedNames?: () => string[];
 };
 
 /**
@@ -102,6 +104,10 @@ export class IonServers {
   private readonly asks: ServerAsks;
   /** The OS sandbox ion's local servers run in, away from ion's folders. */
   private readonly sandbox: RunSandbox | undefined;
+
+  reservedNames() {
+    return this.d.reservedNames?.() ?? [];
+  }
 
   constructor(private readonly d: IonServersDeps) {
     this.asks = new ServerAsks(d);
@@ -151,11 +157,15 @@ export class IonServers {
   async forTurn(
     turnId: string,
     ion: { url: string; key: string; request?: string },
-    adapter: { id: string; mcpTransports: McpTransports },
+    adapter: Pick<HarnessAdapter, "id" | "mcpTransports" | "ownTools" | "ownOff">,
     report: boolean,
   ): Promise<HttpMcpSpec[]> {
     if (report) return [];
-    const own = (await this.d.ownNames?.(adapter.id).catch(() => [])) ?? [];
+    const names = (await this.d.ownNames?.(adapter.id).catch(() => [])) ?? [];
+    // Only ignore a collision when the adapter guarantees its own servers stay off.
+    const reserved = this.reservedNames();
+    const isolated = adapter.ownOff?.servers ?? !adapter.ownTools;
+    const own = isolated ? names.filter((n) => !reservedServer(reserved, n)) : names;
     return (await this.open(turnId, ion, adapter.mcpTransports, own).catch(() => null))?.servers ?? [];
   }
 

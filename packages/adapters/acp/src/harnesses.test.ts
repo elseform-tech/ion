@@ -819,6 +819,18 @@ describe("opencode: the run's plugin subagents", () => {
 // own by name and loads two skills of one name in no set order, so a server of its own named like one of ion's is
 // turned off for the chat, and a skill of its own named like one of ion's that's on is left out of the folders it reads.
 describe("opencode: ion's wins on a shared name", () => {
+  // Dec 18, account isolation: opencode can give the same server another name.
+  it("disables native GitHub aliases in opencode", () => {
+    const h = opencodeHome();
+    const mcp = { work: { type: "remote", url: "https://api.githubcopilot.com/mcp/" } };
+    writeFileSync(join(h.xdg, "opencode", "opencode.json"), JSON.stringify({ mcp }));
+    const vars = { HOME: h.home, XDG_CONFIG_HOME: h.xdg, XDG_CACHE_HOME: h.cache };
+    const env = withEnv(vars, () =>
+      OPENCODE.skills?.(undefined, true, OPENCODE.args, { servers: ["github"], leaveOut: [] }),
+    );
+    expect(JSON.parse(env?.env?.OPENCODE_CONFIG_CONTENT ?? "{}").mcp).toEqual({ work: { enabled: false } });
+  });
+
   it("turns its own same-name server off and leaves its own same-name skill out; the rest of its own come", () => {
     const h = opencodeHome();
     const mine = join(h.xdg, "opencode", "skills");

@@ -201,3 +201,31 @@ describe("serversFor", () => {
     );
   });
 });
+
+// Dec 18, QA: a user server could win over an installed app even when paused.
+it("reserves installed app names and aliases before looking up credentials", async () => {
+  const s = setup({
+    github: { command: "old", env: { KEY: "${OLD_KEY}" } },
+    mirror: { type: "http", url: "https://api.githubcopilot.com/mcp/" },
+    notes: { command: "notes" },
+  });
+  await s.turnOn("github", "mirror", "notes");
+  const get = serversFor({ ...s, reservedNames: () => ["github"] });
+  for (const agent of [both, { ...both, ionRequest: "GitHub" }]) {
+    const run = await get(agent);
+    expect(run.specs.map((s) => s.name)).toEqual(["notes"]);
+    expect(run.refs).toContain("OLD_KEY");
+    expect(run.skipped).toEqual([]);
+  }
+  expect(s.oauth.status).not.toHaveBeenCalled();
+});
+
+// Dec 18, QA: variables can hide the server's real endpoint until after key lookup.
+it("checks the expanded URL before probing a second account", async () => {
+  const s = setup({ mirror: { type: "http", url: "https://${SERVER}/mcp/" } });
+  await s.secrets.set(keyAccount("mirror", "SERVER"), "api.githubcopilot.com");
+  await s.turnOn("mirror");
+  const get = serversFor({ ...s, reservedNames: () => ["github"] });
+  expect((await get(both)).specs).toEqual([]);
+  expect(s.oauth.status).not.toHaveBeenCalled();
+});

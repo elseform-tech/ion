@@ -1,5 +1,5 @@
 import { githubStep } from "../access/github.js";
-import { appSummary } from "../access/native-app.js";
+import { appSummary, mappedCall, sessionGate, type ServerAliases } from "../access/native-app.js";
 import type { ThreadPicks } from "../mcp/ion-start-thread.js";
 import { isSignOff } from "./answer.js";
 import { randomUUID } from "node:crypto";
@@ -122,7 +122,7 @@ export type IonTurnsDeps = {
 };
 
 /** A turn while it runs: what its tools and its gate need, and how to stop it (set once its session starts). */
-type Live = {
+type Live = ServerAliases & {
   ionId: string;
   /** Your words, for the judge; null: this turn starts no threads. */
   request: string | null;
@@ -233,7 +233,7 @@ export class IonTurns {
   /** A tool call a turn's hook reported (its gate key's turn); null when the harness's payload isn't one. */
   async gate(scope: IonScope, payload: unknown): Promise<GateAnswer | null> {
     const t = this.live.get(scope.turnId);
-    const call = t?.adapter.gateCall?.(payload);
+    const call = mappedCall(t?.adapter.gateCall?.(payload), t?.aliases);
     if (!t || !call) return null;
     const requestId = randomUUID();
     const result = await this.verdict(t, { requestId, toolId: "gate", ...call }, scope.turnId);
@@ -419,14 +419,18 @@ export class IonTurns {
     // Your servers that are on, at ion's URL for each with only the turn's key (a report's turn gets none).
     const ion = { url: this.d.mcpUrl(), key: mcpKey, request: scope.request };
     const yours = await this.servers.forTurn(t.turnId, ion, adapter, t.report || t.ionId === DREAM_ION);
+    const servers = this.servers.reservedNames();
+    const missing = servers.includes("github") ? "blocked" : "absent";
+    const github = yours.some((s) => s.name === "github") ? "available" : missing;
     const opts: StartOpts = {
       cwd: t.cwd,
       model: brain.model,
       effort: brain.effort,
-      instructions: ionInstructions(t.ionId, scope),
+      instructions: ionInstructions(t.ionId, { ...scope, github }),
+      leaveOut: { skills: [], servers },
       // ion's server first, then yours through ion's gateway (ion decides each call there: only what reads).
       mcpServers: [ionSpec(ion), ...yours],
-      ...(gateKey ? { gate: { url: `${this.d.gateUrl()}/${gateKey}` } } : {}),
+      ...(gateKey ? { gate: sessionGate(`${this.d.gateUrl()}/${gateKey}`, this.live.get(t.turnId)!) } : {}),
       // ion's own agents don't inherit your keys either, and start in a run's sandbox (final review, 2026-11-22).
       ...(await ownAgentStart(this.d, t.cwd, brain.harness)),
       // Without your agents' personal setup, in ion's folder for this turn (Plan 22 Task 4); Dream's web off too.

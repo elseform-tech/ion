@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { readSmallFile, type SandboxPaths } from "@ion/adapter-kit";
+import { readSmallFile, reservedServer, type SandboxPaths } from "@ion/adapter-kit";
 import { parse, stringify } from "smol-toml";
 import { type GateEnv, grokGateEnv } from "./gate.js";
 import { GROK_DIRS, GROK_FILES, grokHome, writeFresh } from "./grok-bare.js";
@@ -98,7 +98,11 @@ const otherSkills = (home: string, own: boolean) => [
 function chatConfig(o: { grok: string; home: string; own: boolean; servers: string[] }): string {
   const c = yourConfig(join(o.grok, "config.toml"));
   for (const k of [...NEVER, ...(o.own ? [] : OWN)]) delete c[k];
-  if (isObj(c.mcp_servers)) for (const n of o.servers) delete c.mcp_servers[n];
+  if (isObj(c.mcp_servers)) {
+    for (const [name, spec] of Object.entries(c.mcp_servers)) {
+      if (reservedServer(o.servers, name, spec)) delete c.mcp_servers[name];
+    }
+  }
   const skills = isObj(c.skills) ? c.skills : {};
   const ignore = Array.isArray(skills.ignore) ? skills.ignore.filter((x) => typeof x === "string") : [];
   c.skills = { ...skills, ignore: [...new Set([...ignore, ...otherSkills(o.home, o.own)])] };

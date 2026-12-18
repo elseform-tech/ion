@@ -26,7 +26,7 @@ import type { Db, EventStore } from "../store/index.js";
 import { setDropLookup } from "../tools/env-drop.js";
 import { createTools, type Tools } from "../tools/index.js";
 import { ionToolsOff } from "../runs/config-reads.js";
-import { chatServersOf, pluginRemote } from "../tools/plugin-servers.js";
+import { chatServersOf, pluginRemote, reservedNames } from "../tools/plugin-servers.js";
 import { serversFor } from "../tools/run-servers.js";
 import { cliOf } from "./run-calls.js";
 
@@ -74,9 +74,12 @@ export function connectionsOf(
   const skills = skillsOf(opts, tools);
   const cli = cliOf({ ...opts, sign: tools.sign, db, store });
   // What a chat's run gets besides your servers: your skills and plugin skills, and its agent's own tools.
+  const reserved = () => reservedNames(cli.plugins);
   const forRuns = {
+    reservedNames: reserved,
     skills: runSkillsOf(skills, opts.configFile, cli.plugins),
     own: runOwnOf({
+      reservedNames: reserved,
       home: skills.home,
       dataDir: opts.dataDir,
       configFile: opts.configFile,
@@ -87,7 +90,7 @@ export function connectionsOf(
   const ionBin = ionLauncher(opts.dataDir);
   const plugins = { plugins: cli.plugins, dataDir: opts.dataDir };
   const oauth = oauthOf(tools, store, opts.net, pluginRemote({ ...plugins, secrets: tools.secrets }));
-  const base = serversFor({ tools, oauth, configFile: opts.configFile });
+  const base = serversFor({ tools, oauth, configFile: opts.configFile, reservedNames: reserved });
   const renew = (rejected?: string) =>
     refreshGithub({ keys: tools.secrets, plugins: cli.plugins, net: opts.net ?? systemNet }, rejected);
   const chatServers = chatServersOf(base, { ...plugins, secrets: tools.secrets, oauth, renew });
@@ -95,7 +98,7 @@ export function connectionsOf(
     githubRequested(agent.ionRequest ?? "") && !ionToolsOff(opts.configFile).noIonTools
       ? chatServers(agent)
       : base(agent);
-  return { tools, oauth, skills, forRuns, cli, ionBin, servers, chatServers };
+  return { tools, oauth, skills, forRuns, cli, reservedNames: reserved, ionBin, servers, chatServers };
 }
 
 /** Your agents' skills; plugins left by runs ion didn't see end are removed first. */
@@ -155,6 +158,7 @@ export function ionConnections(
   const ionServers = new IonServers({
     ...opts,
     nativeBlock,
+    reservedNames: conn.reservedNames,
     servers,
     judge,
     ownNames,

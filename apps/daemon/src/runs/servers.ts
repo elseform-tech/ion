@@ -255,6 +255,7 @@ export function runMcp(
   ion: { url: string; key: string; index?: boolean; memory?: boolean } | null,
   yours: HttpMcpSpec[] = [],
   envDrop?: EnvDrop,
+  reserved: string[] = [],
 ): { mcpServers?: HttpMcpSpec[]; instructions?: string; envDrop?: EnvDrop } {
   const own: HttpMcpSpec[] = ion
     ? [{ name: ION_SERVER, transport: "http", url: ion.url, headers: { Authorization: `Bearer ${ion.key}` } }]
@@ -265,6 +266,7 @@ export function runMcp(
     ...(ion
       ? {
           instructions: ionInstructions({
+            githubReserved: reserved.includes("github"),
             github: yours.some((s) => s.name === "github"),
             index: !!ion.index,
             memory: ion.memory !== false,

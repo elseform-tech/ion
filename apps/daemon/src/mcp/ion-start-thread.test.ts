@@ -149,6 +149,8 @@ it("copies a complete request even when the ion tries to supply a rewritten brie
       "t",
       {},
     );
+    // Dec 18 live Playwright: workers treated the user's routing request as another task.
+    expect(startThread.mock.calls[0]![1]).toContain("You are the requested worker");
     // 2026-12-17: a generic request to check gave workers no observable acceptance condition.
     expect(startThread.mock.calls[0]![1]).toContain("expected and observed");
   } finally {

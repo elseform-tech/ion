@@ -43,6 +43,7 @@ export type RunCtx = {
   /** Your "Before a tool runs" hooks (Settings → Tools → Hooks). */
   beforeTool?: BeforeTool;
   nativeBlock?: NativeBlock;
+  reservedNames?: () => string[];
   /** Plugins' hooks on your message, a new agent session and a turn's end. */
   pluginEvents?: PluginEvents;
   /** A run's agent's own allow and deny rules, from your settings for it (they count as your decisions). */
@@ -62,7 +63,7 @@ export type RunCtx = {
 } & SandboxCtx;
 
 /** A run and the options kept for all its attempts. */
-export type Launch = {
+export type Launch = import("../access/native-app.js").ServerAliases & {
   h: HarnessEntry;
   /** Its agent's id (its own allow and deny rules apply). */
   harness?: string;

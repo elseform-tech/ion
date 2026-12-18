@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { parseJsonc, readSmallFile } from "@ion/adapter-kit";
+import { parseJsonc, readSmallFile, reservedServer } from "@ion/adapter-kit";
 
 /**
  * opencode's own config, carried into a file of ion's. With "Use its own tools" on (the user, 2026-11-21: agents bring
@@ -169,8 +169,8 @@ export function precedenceInline(
   const skills = dir || changed ? { skills: { paths: [...ion, ...kept] } } : {};
   // Every server opencode loads of its own: the config ion builds from your config folder's and ~/.opencode's
   // (commit security review, 2026-11-29; #74 carries both into ion's file).
-  const theirs = isObject(base.mcp) ? Object.keys(base.mcp) : [];
-  const off = o.servers.filter((n) => theirs.includes(n));
+  const theirs = isObject(base.mcp) ? base.mcp : {};
+  const off = Object.keys(theirs).filter((n) => reservedServer(o.servers, n, theirs[n]));
   const mcp = off.length ? { mcp: Object.fromEntries(off.map((n) => [n, { enabled: false }])) } : {};
   return { ...skills, ...mcp, ...opencodeAgents(dir) };
 }

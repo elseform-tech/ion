@@ -3,7 +3,7 @@ import { githubRequested } from "../access/github.js";
 import { GITHUB_MCP } from "@ion/schema";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { isStandardEnv, whichOnPath, type McpSpec } from "@ion/adapter-kit";
+import { reservedServer, isStandardEnv, whichOnPath, type McpSpec } from "@ion/adapter-kit";
 import { keyAccount, oauthAccount, type Secrets } from "../secrets/index.js";
 import { type Lookup, refsOf } from "./fill.js";
 import { filledUrl } from "./index.js";
@@ -99,6 +99,17 @@ export const pluginRemote =
     const url = await filledUrl(s, pluginLookup(d.secrets));
     return { url, account: oauthAccount(s.name, url) };
   };
+
+// Even a paused app owns its names. Preview requires no credential lookup.
+export function reservedNames(plugins: Pick<Plugins, "preview">): string[] {
+  const names = plugins
+    .preview()
+    .flatMap((app) => [
+      app.name,
+      ...(app.parts ?? []).filter((p) => p.kind === "mcp").map((p) => p.id.slice(4)),
+    ]);
+  return [...new Set(names)];
+}
 
 export type PluginServersDeps = {
   renew?: (rejected?: string) => Promise<void>;
@@ -247,6 +258,10 @@ export function pluginServersFor(deps: PluginServersDeps) {
   return async (agent: RunAgent, taken: string[]): Promise<RunServers> => {
     if (agent.ionRequest !== undefined && !githubRequested(agent.ionRequest)) return empty();
     const all = await d.plugins.servers();
+    const builtins = d.plugins
+      .preview()
+      .filter((p) => p.source.startsWith("builtin:"))
+      .map((p) => p.name);
     const out = empty();
     const names = new Set(["ion", ...taken].map(lower));
     for (const p of all) {
@@ -254,7 +269,9 @@ export function pluginServersFor(deps: PluginServersDeps) {
       if (agent.ionRequest !== undefined && !ionGithub(s)) continue;
       if (typeof s !== "string")
         out.refs.push(...refsOf(s).filter((n) => !/^ion_/i.test(n) && !isStandardEnv(n)));
-      if (p.on) await addOne(d, out, p, { agent, taken: names });
+      const reserved = builtins.filter((name) => name !== p.plugin);
+      if (!p.on || reservedServer(reserved, shownName(p), s)) continue;
+      await addOne({ ...d, fill: { ...d.fill, reserved } }, out, p, { agent, taken: names });
     }
     return { ...out, refs: [...new Set(out.refs)], secrets: [...new Set(out.secrets)] };
   };

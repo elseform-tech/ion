@@ -58,3 +58,16 @@ it("requests concrete evidence up front", () => {
     "Verify changes. Cite changed paths, the exact check command and its result",
   );
 });
+
+// Dec 18, live Grok searched for a skill and reported a pending GitHub install as missing.
+it("states when an installed GitHub connection cannot serve this chat", () => {
+  const ion = { url: "https://ion.test/mcp", key: "k" };
+  const prompt = runMcp(ion, [], undefined, ["github"]).instructions;
+  expect(prompt).toContain("GitHub connection is unavailable");
+  expect(prompt).not.toContain("mcp__github__search_repositories");
+  const active = runMcp(ion, [{ name: "github", transport: "http", url: ion.url, headers: {} }], undefined, [
+    "github",
+  ]).instructions;
+  expect(active).toContain("mcp__github__search_repositories");
+  expect(active).not.toContain("GitHub connection is unavailable");
+});

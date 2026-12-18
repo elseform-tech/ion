@@ -717,6 +717,22 @@ it("distinguishes a custom namesake from the official GitHub app", async () => {
   expect(screen.getByText("Name in use")).toBeTruthy();
 });
 
+// Dec 18, UX review: a manual GitHub URL inherited the built-in account controls from its logo.
+it.each([false, true])("isolates GitHub aliases (built-in installed=%s)", async (installed) => {
+  const alias = { ...info().mcp[1]!, name: "work", id: "work", mark: "github" as const, on: true };
+  const app = { name: "github", source: "builtin:github", setup: false, githubLogin: "fixture" };
+  const c = toolsClient(() => info({ mcp: [alias], githubOAuth: true, previewApps: installed ? [app] : [] }));
+  await open(c);
+  const row = await screen.findByRole("button", { name: "work components" });
+  expect(row.id).toBe("");
+  expect(screen.queryAllByRole("button", { name: "Switch GitHub account" })).toHaveLength(Number(installed));
+  expect(c.call).not.toHaveBeenCalledWith("plugins.github", expect.objectContaining({ action: "identity" }));
+  fireEvent.click(row);
+  expect(screen.queryByRole("button", { name: "Sign out of GitHub" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Discover" }));
+  expect(!!screen.queryByRole("button", { name: "Install GitHub" })).toBe(!installed);
+});
+
 // Dec 16: expanding a retained server exposed the old server card and unrelated controls.
 it("shows only the retained connection in an open MCP group", async () => {
   const c = toolsClient(() => info({ previewApps: [] }));

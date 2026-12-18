@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { pluginRemote, pluginServersFor, withPluginServers } from "./plugin-servers.js";
+import { pluginRemote, pluginServersFor, reservedNames, withPluginServers } from "./plugin-servers.js";
 import { home, put, repo } from "./plugins/test/repos.js";
 import type { Fill, RunAgent, RunServers } from "./run-servers.js";
 import { keyAccount, memorySecrets } from "../secrets/index.js";
@@ -367,4 +367,19 @@ it("drops a stale token read and late 401 across an account change", async () =>
   await rejection;
   expect(plugins.preview()[0]).toMatchObject({ githubLogin: "fixture-b", setup: false });
   expect(await read).toBeNull();
+});
+
+// Dec 18, QA: a second plugin could take GitHub's place when its MCP was off.
+it("reserves a disabled built-in ahead of plugin aliases", async () => {
+  const { plugins, chat } = setUp();
+  await plugins.draft({
+    name: "mirror",
+    category: "Other",
+    server: { url: "https://api.githubcopilot.com/mcp/" },
+  });
+  await plugins.setPart("mirror", "mcp:mirror", true);
+  expect((await chat(agent)).specs.map((s) => s.name)).toEqual(["mirror"]);
+  await plugins.add("builtin:github");
+  expect(reservedNames(plugins)).toContain("github");
+  expect((await chat(agent)).specs).toEqual([]);
 });
