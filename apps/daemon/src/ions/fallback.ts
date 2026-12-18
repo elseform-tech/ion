@@ -3,7 +3,7 @@ import { clockOf } from "@ion/schema";
 import { looksLikeToken } from "../tools/shown.js";
 import type { IonBrain } from "./brain.js";
 
-export const NO_AGENT = "Agent unavailable. Try again.";
+export const NO_AGENT = "No providers available";
 /** NO_AGENT with the agent's own reason, when it gave one. */
 const NO_AGENT_WHY = "Agent unavailable: ";
 /** The turn found no agent, or its agents failed (with or without their reason). */

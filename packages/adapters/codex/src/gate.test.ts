@@ -173,7 +173,8 @@ describe("ion's hook script", () => {
     expect(seen.at(-1)).toEqual({ tool_name: "Bash", tool_input: { command: "ls" }, cwd: "/w" });
   });
 
-  it("denies with ion's reason", async () => {
+  // Dec 18, real chief: a bare reason was repeated as the answer. Preserve it as data.
+  it("denies with ion's reason and the execution state", async () => {
     const out = await run(
       { tool_name: "Bash", tool_input: { command: "cat secret" } },
       { ION_GATE_URL: url },
@@ -181,7 +182,12 @@ describe("ion's hook script", () => {
     expect(denied(out)).toEqual({
       hookEventName: "PreToolUse",
       permissionDecision: "deny",
-      permissionDecisionReason: "Not that file",
+      permissionDecisionReason: expect.any(String),
+    });
+    expect(JSON.parse(denied(out).permissionDecisionReason)).toMatchObject({
+      executed: false,
+      reason: "Not that file",
+      report: expect.stringContaining("paraphrase"),
     });
   });
 

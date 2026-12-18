@@ -122,3 +122,37 @@ describe("a work step's name", () => {
     expect(container.querySelector(".wh")?.textContent).toBe("Read a.ts");
   });
 });
+
+// Dec 17, 2026: Chief tried Codex's GitHub connector, but the activity hid which connection it used.
+it.each(["github__list_repositories", "github.search_repositories"])(
+  "identifies Codex only inside %s details and never guesses a generic server's owner",
+  (action) => {
+    const steps = [
+      tool(`mcp__codex_apps__${action}`, `codex_apps: ${action}`),
+      tool("mcp__github__get_me", "", { input: "{}" }),
+    ];
+    render(<WorkBlock w={work(steps)} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(screen.queryByText(/codex/i)).toBeNull();
+    const row = screen.getByText(action);
+    fireEvent.click(row);
+    expect(screen.getByText("GitHub via Codex")).toBeTruthy();
+    fireEvent.click(row);
+    fireEvent.click(screen.getByText("Read account"));
+    expect(screen.getByText("{}")).toBeTruthy();
+    expect(screen.queryByText(/via (Codex|Ion)/)).toBeNull();
+  },
+);
+
+// Native tour Dec 17: GitHub's summary repeated the same technical action.
+it("shows a GitHub search once and preserves its provider", () => {
+  const name = "mcp__github__search_repositories";
+  const { container } = render(
+    <WorkBlock w={work([tool(name, "github: search_repositories"), tool(name, "GitHub via Ion")])} />,
+  );
+  fireEvent.click(screen.getByRole("button"));
+  expect([...container.querySelectorAll(".ws .wl")].map((r) => r.textContent)).toEqual([
+    "Search repositories GitHub",
+    "Search repositories GitHub via Ion",
+  ]);
+});

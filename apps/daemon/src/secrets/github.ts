@@ -92,15 +92,21 @@ function credentials(t: Response) {
   return { value: JSON.stringify({ token, expires, ticket: t.ticket, until }), until };
 }
 
-const saving = new WeakSet<Secrets>();
-export const githubSaving = (keys: Secrets) => saving.has(keys);
+// A grant is unavailable during commit. A successful replacement also fences pending vault reads.
+const versions = new WeakMap<Pick<Secrets, "get">, number | null>();
+export const githubVersion = (keys: Pick<Secrets, "get">) => versions.get(keys);
+export const githubSaving = (keys: Secrets) => githubVersion(keys) === null;
 export async function saveGithub(d: Storage, t: Response, login?: string) {
-  if (githubSaving(d.keys)) throw new UserError("GitHub account is changing. Retry.");
-  saving.add(d.keys);
+  const before = githubVersion(d.keys);
+  if (before === null) throw new UserError("GitHub account is changing. Retry.");
+  versions.set(d.keys, null);
   try {
     await commitGithub(d, t, login);
-  } finally {
-    saving.delete(d.keys);
+    versions.set(d.keys, (before ?? 0) + 1);
+  } catch (error) {
+    if (before === undefined) versions.delete(d.keys);
+    else versions.set(d.keys, before);
+    throw error;
   }
 }
 async function commitGithub(d: Storage, t: Response, login?: string) {

@@ -204,7 +204,8 @@ describe("your agents on the first run", () => {
     await waitFor(() => expect(onReload).toHaveBeenCalled());
   });
 
-  it("no ready agent: the message box waits with what to do", async () => {
+  // Dec 17, user: no setup panel or synthetic reply when providers are unavailable.
+  it("shows a quiet provider status beside the draft", () => {
     const c = ion({
       firstRun: false,
       steps: [
@@ -223,9 +224,13 @@ describe("your agents on the first run", () => {
     );
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hello" } });
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("No agent is ready")).toBeTruthy();
-    expect(await screen.findByText("npm i -g opencode-ai")).toBeTruthy();
-    expect(screen.getByText("grok login")).toBeTruthy();
+    // User, Dec 18: a provider warning left the user stranded.
+    const open = vi.fn();
+    window.addEventListener("ion:open-settings", open, { once: true });
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Set up an agent" }));
+    expect(open.mock.calls[0]?.[0].detail).toEqual({ kind: "page", page: "agents" });
+    expect(screen.queryByText("Check again")).toBeNull();
+    expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("hello");
   });
 });
 

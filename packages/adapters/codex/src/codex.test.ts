@@ -660,6 +660,16 @@ describe("codex adapter", () => {
 describe("codex adapter with ion's gate", () => {
   const gate = { url: "http://127.0.0.1:9/gate/k" };
 
+  // Dec 18, user: a resumed chief quoted PreToolUse instead of explaining the blocked task.
+  it("explains refusals in both new and resumed gated sessions", async () => {
+    for (const resume of [undefined, "thread-7"]) {
+      const { thread } = await whoami({ gate, resume, instructions: "Keep scope." });
+      expect(thread.developerInstructions).toContain("Keep scope.");
+      expect(thread.developerInstructions).toContain("in your own words");
+      expect(thread.developerInstructions).toContain("Never quote hook");
+    }
+  });
+
   // The user, 2026-11-19: a chat's processes are found by the marker its agent's environment carries.
   it("passes ion's env to the agent process", async () => {
     expect((await whoami({ env: { ION_CHAT: "chat_1" } })).chat).toBe("chat_1");

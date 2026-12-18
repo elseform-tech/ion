@@ -1,8 +1,8 @@
+import { AgentSetup } from "../AgentSetup.js";
 import { ApiCallError, type IonClient } from "@ion/client/browser";
 import { ArrowUp, Folder, type LucideIcon, ShieldCheck, ShieldOff, Square } from "@ion/design-system";
 import type { HarnessInfo } from "@ion/schema";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { AgentSteps } from "../start/AgentSteps.js";
 import { type Brain, BrainPill, BrainPopover, useEffortKey } from "./BrainPopover.js";
 import { useDismiss } from "./dismiss.js";
 import { useEstimate } from "./estimate.js";
@@ -194,30 +194,12 @@ type Props = {
   why?: string | null;
   /** A new chat you said not to remember (review of #34, 2026-11-23): its first message goes with noMemory. */
   noMemory?: boolean;
-  /** Your agents are listed above the box (the first run): with none ready, one line says so instead. */
+  /** The first run already shows provider setup above the box. */
   agentsAbove?: boolean;
   /** Words put in the box (the first run's first messages; `n` counts picks, so the same one goes in again). */
   seed?: { text: string; n: number } | null;
   draft?: { initial: string; save: (text: string) => void };
 };
-
-/**
- * With no agent ready, why the box can't send and what to do (Plan 21 audit, 2026-11-23: Send stayed grey with no
- * reason): each agent's install or sign-in command and Check again; under the first run's agents, one line.
- */
-function NoAgent(p: Props) {
-  if (p.agentsAbove) return <div className="fwait">No agent is ready: install one or sign in above</div>;
-  return (
-    <div className="fstep">
-      <AgentSteps
-        client={p.client}
-        harnesses={p.harnesses}
-        onReload={p.onBrainOpen}
-        title="No agent is ready"
-      />
-    </div>
-  );
-}
 
 /**
  * Sends with `ask` once at a time. Your words leave the box at once (ion can take a moment to start the run) and
@@ -438,7 +420,6 @@ export function Composer(p: Props) {
   const shown = error ?? q.error;
   return (
     <>
-      {noAgent && !p.agentsAbove && <NoAgent {...p} />}
       <QueueLines q={q} onEdit={onEdit} />
       <div className={`cbox${project ? " big" : ""}${locked ? " locked" : ""}`}>
         <PickedBox
@@ -447,8 +428,7 @@ export function Composer(p: Props) {
           onEdit={edit}
           onKey={onEnterKey}
         />
-        {shown && <div className="quiet">{shown}</div>}
-        {noAgent && p.agentsAbove && <NoAgent {...p} />}
+        {shown ? <ComposerStatus text={shown} /> : noAgent && !p.agentsAbove && <AgentSetup />}
         <div className="bar">
           {project && <ProjectPill p={project} />}
           {/* A question waits (the user, 2026-11-30): the box and its pills are dimmed and out of reach; Stop isn't. */}
@@ -466,5 +446,13 @@ export function Composer(p: Props) {
         </div>
       </div>
     </>
+  );
+}
+
+function ComposerStatus({ text }: { text: string }) {
+  return (
+    <div className="quiet" role="status">
+      {text}
+    </div>
   );
 }

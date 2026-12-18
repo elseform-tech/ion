@@ -1,5 +1,5 @@
+import { githubStep } from "../access/github.js";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
 import {
   type ApprovalRequest,
   type GateCall,
@@ -12,7 +12,6 @@ import { getHarness, type HarnessEntry } from "../adapters/registry.js";
 import { agentAsks, byIon, chatCreated, chatFor, memoryOfRun, notRemembered, Readiness } from "./ready.js";
 import { runWords, startFailed } from "./run-words.js";
 import { UserError } from "../api/errors.js";
-import { ionDirsOf } from "../access/index.js";
 import type { NeedsService } from "../needs/index.js";
 import type { Db, EventStore } from "../store/index.js";
 import { createRunQueue, type Queued } from "../scheduler/index.js";
@@ -24,7 +23,7 @@ import { resumable, withMemory } from "./session-memory.js";
 import { createWorktree, removeWorktree, stillOurs } from "../workspace/index.js";
 import { summarize } from "./brief.js";
 import type { GateAnswer } from "../gate/index.js";
-import { Approvals } from "./approvals.js";
+import { type Approvals, approvalsFor } from "./approvals.js";
 import { afterOf, type FollowUp, FollowUps, followUpAsk, promptHooks, tryContext } from "./plugin-runs.js";
 import { ionToolsOff, limitIn } from "./config-reads.js";
 import type { Launch, RunCtx } from "./run-ctx.js";
@@ -70,10 +69,7 @@ export class RunManager {
   ) {
     // Read now and when Settings changes it (limitChanged), not at every start.
     this.queue = createRunQueue(limitIn(ctx.configFile));
-    this.approvals = new Approvals(store, ctx.access, (runId) => !this.stopping && this.active.has(runId), {
-      own: { home: homedir(), ionDirs: ionDirsOf(ctx) },
-      ...{ askBlocked: ctx.askBlocked, beforeTool: ctx.beforeTool, theirs: ctx.theirs },
-    });
+    this.approvals = approvalsFor(store, ctx, (id) => !this.stopping && this.active.has(id));
   }
 
   canRestart(): boolean {
@@ -485,7 +481,12 @@ export class RunManager {
         if (this.stopping) break;
         if (keep(e, end))
           this.approvals.noteStored(
-            this.store.append({ ...withMemory(e, l.memory), chatId, runId, origin: "adapter" }),
+            this.store.append({
+              ...githubStep(withMemory(e, l.memory), l.upstreams?.get("github")),
+              chatId,
+              runId,
+              origin: "adapter",
+            }),
           );
       }
     } catch (e) {

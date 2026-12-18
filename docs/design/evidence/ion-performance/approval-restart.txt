@@ -1,0 +1,61 @@
+Dec 17, 2026 UTC | macOS arm64 | Ion Tour .74 shell with rebuilt daemon modules on 611af677 + local changes
+Local ad hoc signature verified. Compared the four changed daemon modules with the build.
+Daemon build and scoped lint passed. Focused Vitest run follows.
+Test Files  55 passed (55)
+      Tests  566 passed (566)
+
+Before the fix, simulated missing and incorrect Keychain responses could replace keys.
+The previous signing file was created 2.323 ms before the GitHub credential. The original read failure was not logged.
+Regression tests cover missing, wrong and denied reads, damaged or absent files, malformed keys and competing writes.
+
+Stopped the desktop process and daemon. Launched the local release bundle and its daemon against the same profile.
+No reapproval, switch toggle or sign-in. Compared the GitHub mark, install hash, encrypted key bytes and modification time.
+Independent GitHub listing returned 2 visible repositories. No worker chat or user approval request appeared.
+First = original profile, without and then with @GitHub. Free opencode quota exhausted. Codex answered and Grok judged.
+Other checks used fresh daemons with copies of the encrypted vault and existing plugin record. Encrypted copies removed.
+deepseek2 = extra live-check instructions, lookup failed. grok = @GitHub lookup.
+retry = explicit org filter, read-only refusal. simple = plain owner count.
+No evidence of lost approval in either failed check. The first refusal's precise cause was not recorded.
+Other ion.said entries include quota notices and failed answers. Model usage includes access judges.
+
+Sanitized event extract and original profile comparison
+first
+tool.started mcp__github__search_repositories   GitHub via Ion
+usage.reported  grok-4.7-build-fast
+tool.finished   True
+usage.reported  gpt-6-astra
+ion.said     2
+ion.said     other
+tool.started mcp__github__search_repositories   GitHub via Ion
+usage.reported  grok-4.7-build-fast
+tool.finished   True
+usage.reported  gpt-6-astra
+ion.said     2
+ion.said     other
+deepseek2
+tool.started github_search_repositories   GitHub via Ion
+tool.finished   False
+usage.reported  opencode-go/deepseek-v4.1-flash
+ion.said     other
+grok
+tool.started Find tool   github search_repositories
+tool.finished   True
+tool.started github__search_repositories   GitHub via Ion
+usage.reported  gpt-6.3-astra
+tool.finished   True
+usage.reported  grok-4.7
+ion.said     2
+retry
+tool.started github_search_repositories   GitHub via Ion
+tool.finished   False
+usage.reported  opencode-go/deepseek-v4.1-flash
+ion.said     other
+simple
+tool.started github_search_repositories   GitHub via Ion
+tool.finished   True
+usage.reported  opencode-go/deepseek-v4.1-flash
+ion.said     2
+approval unchanged
+install unchanged
+signer unchanged
+signer_mtime unchanged

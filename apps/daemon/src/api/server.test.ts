@@ -560,7 +560,7 @@ describe("daemon api", () => {
     await client.call("ion.message", { ionId: "chief", text: "please check app" });
     const chief = ionSaid("chief").find((m) => m.card?.kind === "threads")!;
     expect(chief).toMatchObject({
-      text: "I started one chat.",
+      text: "",
       card: { kind: "threads" },
     });
     // Its turn used ion's tools: its work is on its chat.

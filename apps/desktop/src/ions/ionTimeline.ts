@@ -1,5 +1,5 @@
 import { EV, type IonCard, type IonEvent } from "@ion/schema";
-import { thinking, toolFinished, toolStarted, type Work, workEnded } from "../chats/steps.js";
+import { blocked, thinking, toolFinished, toolStarted, type Work, workEnded } from "../chats/steps.js";
 import type { Picked } from "../chats/Picks.js";
 import { empty, type Timeline } from "../chats/timeline.js";
 
@@ -172,6 +172,8 @@ export function ionTimeline(events: IonEvent[]): IonItem[] {
       };
       previousDay = day;
     } else if (reduce) acc = step(acc, e, reduce);
+    else if (e.runId && e.type === EV.approvalResolved && (e.data as D).decision === "deny")
+      acc = step(acc, e, blocked);
     else if (e.type === EV.ionSaid) acc = said(acc, e);
     else if (e.type === EV.ionTurnEnded) acc.t = workEnded(acc.t, e);
   }

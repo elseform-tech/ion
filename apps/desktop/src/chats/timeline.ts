@@ -1,5 +1,6 @@
 import { EV, type IonEvent, type SandboxWants, type SubagentUpdate, type ToolType } from "@ion/schema";
 import {
+  blocked,
   foldNativeTool,
   type Step,
   thinking,
@@ -181,7 +182,8 @@ function expire(t: Timeline, requestId: string): Timeline {
   return q?.kind === "question" ? replace(t, i!, { ...q, expired: true }) : t;
 }
 
-function approval(t: Timeline, d: D): Timeline {
+function approval(t: Timeline, d: D, e: IonEvent): Timeline {
+  if (d.by === "policy" && d.decision === "deny" && e.runId && d.summary) return blocked(t, d, e);
   if (d.by !== "ion" && d.by !== "hook") return t;
   const what = str(d.summary) || t.asks[str(d.requestId)] || "a tool";
   // Allows are recorded but not shown: ion lets most things through. A denial shows, with why; a hook's too.

@@ -87,7 +87,8 @@ function lastMessages(store: EventStore, scope: Scope, current: string): string[
   const yours = new Set(talk.filter((e) => e.type === EV.ionHeard).map((e) => e.id));
   const who = (e: IonEvent) => {
     if (e.type === EV.ionHeard) return "user";
-    const answers = (e.data as { answers?: unknown }).answers;
+    const { answers, notice } = e.data as { answers?: unknown; notice?: boolean };
+    if (notice || !textOf(e)) return "ion";
     return typeof answers === "string" && yours.has(answers) ? "you" : "ion";
   };
   // Bounded first: only the last few are labelled and quoted; the ion's last reply whole.

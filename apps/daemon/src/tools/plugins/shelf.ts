@@ -79,7 +79,7 @@ export type Shelf = {
   writes(): number;
   read(): KeptPlugin[];
   write(plugins: KeptPlugin[]): void;
-  markOf(name: string, p: Kept, tree: string, temporary?: boolean): Promise<string>;
+  markOf(name: string, p: Kept, tree: string, mode?: "temporary" | "verify"): Promise<string>;
   folderOf(name: string): string;
 };
 
@@ -138,9 +138,11 @@ export function shelfOf(dir: string, sign: Sign): Shelf {
       written++;
     },
     // All a run is given by: what it is, where it runs, what it uses, its files, what it runs (Task 1 review, Minor 1).
-    markOf: async (name, p, tree, temporary) => {
+    markOf: async (name, p, tree, mode) => {
       const payload = `plugin:${JSON.stringify([name, p.id, p.kind, p.runsIn, p.uses, p.hash, p.server ?? null, p.hook ?? null, p.moving ?? null, tree])}`;
-      return temporary ? createHmac("sha256", key).update(payload).digest("hex") : sign(payload);
+      return mode === "temporary"
+        ? createHmac("sha256", key).update(payload).digest("hex")
+        : sign(payload, mode);
     },
     folderOf: (name) => join(dir, name),
   };
@@ -171,7 +173,7 @@ function whyOf(p: Kept, seen: Seen): string | undefined {
 async function verifies(s: Shelf, k: KeptPlugin, p: Kept, tree: string): Promise<boolean> {
   const rec = k.on[p.id];
   if (!rec || typeof rec.mark !== "string" || rec.tree !== tree) return false;
-  const expected = await s.markOf(k.name, p, tree, rec.temporary).catch(() => null);
+  const expected = await s.markOf(k.name, p, tree, rec.temporary ? "temporary" : "verify").catch(() => null);
   return !!expected && sameMark(rec.mark, expected);
 }
 
@@ -233,6 +235,6 @@ export async function approval(s: Shelf, name: string, part: Kept, tree: string)
       !part.server.headers &&
       !part.server.env;
     if (!(e instanceof KeychainError) || (!local && !["skill", "agent", "hook"].includes(part.kind))) throw e;
-    return { mark: await s.markOf(name, part, tree, true), tree, temporary: true as const };
+    return { mark: await s.markOf(name, part, tree, "temporary"), tree, temporary: true as const };
   }
 }

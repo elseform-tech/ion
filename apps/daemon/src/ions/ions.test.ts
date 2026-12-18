@@ -73,7 +73,7 @@ describe("an ion thinks through a turn", () => {
     });
     expect(said("chief")).toEqual([
       {
-        text: "I started 2 chats.",
+        text: "",
         card: { kind: "threads", threads },
         answers: expect.any(String),
       },
@@ -896,4 +896,11 @@ describe("contextOf", () => {
     const line = contextOf(["docs"], chats as never, [], new Date(2026, 10, 28, 12, 0));
     expect(line).toContain('finished ["Fix links" at 2026-11-27 09:30 (yesterday)]');
   });
+});
+
+// Dec 18, user: no synthesized agent reply when the providers are unavailable.
+it.each(["chief", "storefront"])("marks provider exhaustion as a quiet notice for %s", async (id) => {
+  turn.mockResolvedValueOnce({ reply: "Agent unavailable: rate limit", ionLine: "no-agent", threads: [] });
+  await ions().message(id, "Check the release");
+  expect(said(id)).toEqual([expect.objectContaining({ notice: true, text: "No providers available" })]);
 });

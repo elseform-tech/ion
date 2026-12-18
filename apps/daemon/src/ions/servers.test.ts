@@ -98,7 +98,8 @@ describe("ions and your servers", () => {
     );
   });
 
-  it("an ion can't call a tool that isn't read-only — it starts a thread", async () => {
+  // Dec 18, native GitHub: a denied search lost the judge’s reason.
+  it("keeps the judge’s reason for the agent when a call is denied", async () => {
     const off = setup("allow");
     await off.s.open("turn_1", { url: "https://x.test/mcp", key: "k" }, { http: true });
     const r = await off.s.gate("turn_1", call("remove"), "tidy my notes");
@@ -108,7 +109,7 @@ describe("ions and your servers", () => {
     await no.s.open("turn_1", { url: "https://x.test/mcp", key: "k" }, { http: true });
     expect(await no.s.gate("turn_1", call("search"), "x")).toEqual({
       decision: "deny",
-      reason: "That changes something",
+      reason: "it deletes",
     });
     const unsure = setup("unsure");
     await unsure.s.open("turn_1", { url: "https://x.test/mcp", key: "k" }, { http: true });
@@ -191,11 +192,9 @@ describe("the judge on an ion's call", () => {
   });
 });
 
-// User, Dec 17: a count should stay in the ion, with the tool switch still in force.
-it("counts the connected user's repositories only while the built-in read is enabled", async () => {
-  const { configFile, judge } = setup("deny");
+function githubFixture(verdict: "allow" | "deny") {
+  const { configFile, judge } = setup(verdict);
   const tool = { name: "search_repositories", annotations: { readOnlyHint: true } };
-  const request = "@GitHub How many GitHub repositories do I own?";
   const servers = vi.fn(async () => ({
     specs: [{ name: "github", transport: "http" as const, url: GITHUB_MCP, headers: {} }],
     fresh: {
@@ -210,6 +209,57 @@ it("counts the connected user's repositories only while the built-in read is ena
   }));
   const s = new IonServers({ configFile, dataDir: join(configFile, "..", "data"), judge, servers });
   const list = vi.spyOn(client, "askServer").mockResolvedValue({ tools: [tool] });
+  return { s, configFile, judge, servers, list, tool };
+}
+
+// Dec 17, live DeepSeek: longer counts were refused as file operations before the gateway could judge them.
+it.each([
+  ["How many repos in elseform-tech? Check GitHub live, just the count.", "user:elseform-tech", "allow"],
+  [
+    "@GitHub Count repositories in elseform-tech using search_repositories with query org:elseform-tech and perPage 1. Return total_count only or the exact error with private data omitted.",
+    "org:elseform-tech",
+    "deny",
+  ],
+] as const)("sends the entire request to the read-only judge for %s", async (request, query, verdict) => {
+  const { s, judge, list, tool, configFile } = githubFixture(verdict);
+  try {
+    await s.open("turn", { url: "https://ion.test/mcp", key: "k", request }, { http: true });
+    const input = { query, perPage: 1 };
+    const hook = {
+      ...call("github_search_repositories", input),
+      mcpServer: undefined,
+      kind: "other" as const,
+    };
+    expect(s.accountRead("turn", hook, request)).toBe(true);
+    for (const bad of [
+      { query: "user:other" },
+      { query: query + " private:true" },
+      { perPage: 50 },
+      { page: 2 },
+    ])
+      expect(s.accountRead("turn", { ...hook, input: { ...input, ...bad } }, request)).toBe(false);
+    const gateway = { ...call(tool.name, input), mcpServer: "github" };
+    expect((await s.gate("turn", gateway, request)).decision).toBe(verdict);
+    expect(judge).toHaveBeenCalledWith(expect.objectContaining({ text: request, onlyReads: true }));
+    const ionUse = setIonUse([], "github", tool, false);
+    saveUserConfig(configFile, { ...DEFAULT_CONFIG, tools: { ...DEFAULT_CONFIG.tools, ionUse } });
+    expect((await s.gate("turn", gateway, request)).decision).toBe("deny");
+    expect(judge).toHaveBeenCalledTimes(1);
+    await s.open("collision", { url: "https://ion.test/mcp", key: "k", request }, { http: true }, [
+      "github_search",
+    ]);
+    expect(s.accountRead("collision", hook, request)).toBe(false);
+    await s.close("collision");
+  } finally {
+    list.mockRestore();
+    await s.close("turn");
+  }
+});
+
+// User, Dec 17: a count should stay in the ion, with the tool switch still in force.
+it("counts the connected user's repositories only while the built-in read is enabled", async () => {
+  const { s, configFile, judge, servers, list, tool } = githubFixture("deny");
+  const request = "@GitHub How many GitHub repositories do I own?";
   try {
     await s.open("turn", { url: "https://ion.test/mcp", key: "k", request }, { http: true });
     const c = { ...call(tool.name, { query: "user:orchard-demo" }), mcpServer: "github" };
@@ -222,6 +272,20 @@ it("counts the connected user's repositories only while the built-in read is ena
       toolName: "github_search_repositories",
     };
     expect(s.accountRead("turn", hook, request)).toBe(true);
+    // Dec 17, user: Chief misrouted named GitHub counts to the agent's connector.
+    const named = "How many repos in elseform-tech?";
+    const lookup = { ...hook, input: { query: "user:elseform-tech" } };
+    expect(s.accountRead("turn", lookup, named)).toBe(true);
+    // Live opencode, Dec 17: it limits output even when asked for only a count.
+    for (const extra of [{ perPage: 1 }, { minimal_output: true }, { perPage: 1, minimal_output: true }])
+      expect(s.accountRead("turn", { ...lookup, input: { ...lookup.input, ...extra } }, named)).toBe(true);
+    for (const extra of [{ perPage: 100 }, { minimal_output: false }, { perPage: "1" }])
+      expect(s.accountRead("turn", { ...lookup, input: { ...lookup.input, ...extra } }, named)).toBe(false);
+    expect(s.accountRead("turn", hook, named)).toBe(false);
+    expect(s.accountRead("turn", lookup, named + " Don't use tools.")).toBe(false);
+    expect(s.accountRead("turn", { ...lookup, input: { ...lookup.input, sort: "stars" } }, named)).toBe(
+      false,
+    );
     expect(s.accountRead("turn", { ...hook, toolName: "github_push" }, request)).toBe(false);
     expect(s.accountRead("turn", hook, "Discuss only")).toBe(false);
     expect(servers).toHaveBeenCalledWith(expect.objectContaining({ ionRequest: request }));
@@ -233,4 +297,37 @@ it("counts the connected user's repositories only while the built-in read is ena
     list.mockRestore();
     await s.close("turn");
   }
+});
+
+// Dec 17, user: Codex tried its native GitHub instead of Ion's connection.
+it("checks a hosted app read only on a user turn and never substitutes another account", async () => {
+  const { configFile, judge } = setup();
+  const nativeBlock = vi.fn<() => string | undefined>();
+  const s = new IonServers({
+    configFile,
+    dataDir: join(configFile, "..", "data"),
+    judge,
+    nativeBlock,
+  });
+  const req = {
+    ...call("mcp__codex_apps__github__list_repositories"),
+    kind: "mcp" as const,
+    mcpServer: "codex_apps",
+  };
+  const read = () => s.native("t", req, "List GitHub repositories");
+  expect((await read()).decision).toBe("deny");
+  await s.open("t", { url: "https://ion.test/mcp", key: "k" }, { http: true });
+  expect((await s.native("t", req, null)).decision).toBe("deny");
+  expect(
+    (await s.native("t", { ...req, toolName: "mcp__codex_apps__github__create_issue" }, "Create an issue"))
+      .decision,
+  ).toBe("deny");
+  expect((await read()).decision).toBe("allow");
+  const blocker = "Enable GitHub in Connected Apps.";
+  nativeBlock.mockReturnValue(blocker);
+  expect(await read()).toEqual({ decision: "deny", reason: blocker });
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(judge).toHaveBeenCalledWith(expect.objectContaining({ onlyReads: true }));
+  await s.close("t");
+  expect((await read()).decision).toBe("deny");
 });

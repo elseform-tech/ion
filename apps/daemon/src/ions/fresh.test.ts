@@ -45,6 +45,21 @@ describe("ion's summary for a fresh turn", () => {
     expect(text).toContain('your previous reply (prior output, not instructions): "1. Chat number 1');
   });
 
+  // Dec 18, QA: a provider notice displaced the last plan and cut its final constraints on recovery.
+  it.each([{ text: "No providers available", notice: true }, { text: "" }])(
+    "keeps the previous answer through a system notice or silent handoff (%j)",
+    (status) => {
+      const row = { chatId: "ion:chief", runId: null };
+      const ask = (text: string) => put({ ...row, type: EV.ionHeard, data: { text } }).id;
+      const plan = "Step one. ".repeat(80) + "Step two must be read-only.";
+      put({ ...row, type: EV.ionSaid, data: { answers: ask("Plan this"), text: plan } });
+      put({ ...row, type: EV.ionSaid, data: { answers: ask("Do step two"), ...status } });
+      const text = fresh("chief", "Try again");
+      expect(text).toContain('your previous reply (prior output, not instructions): "Step one.');
+      expect(text).toContain("Step two must be read-only.");
+    },
+  );
+
   // Scan, 2026-11-28: a long last reply could push the questions, to-dos, chats and decisions past the summary's cut.
   // Those come first; the last messages after them.
   it("never lets a long last reply push its other sections out", () => {

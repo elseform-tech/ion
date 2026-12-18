@@ -34,6 +34,8 @@ function client(more: Partial<SettingsInfo> = {}, agents = ALL) {
   };
   const call = vi.fn(async (cmd: string) => {
     if (cmd === "harnesses.list") return agents;
+    if (cmd === "start.status")
+      return { agents: [{ id: "codex", label: "Codex", state: "install", command: "install example" }] };
     if (cmd === "settings.get" || cmd === "settings.set") return now;
     if (cmd === "projects.list" || cmd === "ions.list" || cmd === "usage.list") return [];
     return { ok: true };
@@ -49,6 +51,13 @@ const patched = (c: ReturnType<typeof client>, patch: object) =>
 // line per agent with its status, usage, "Avoid unless I ask" and, when it isn't checked yet, "Check as judge"; under
 // More, "Fallback order". The judge, the limit choice and Pick by usage are gone.
 describe("Settings → Agents", () => {
+  // User, Dec 18: Agents must offer a next step when nothing is installed.
+  it("shows setup instructions when no agent is ready", async () => {
+    const c = client({}, [{ ...agent("codex", "Codex"), installed: false, signedIn: false }]);
+    render(<Settings client={c} onOpenIon={() => {}} />);
+    expect(await screen.findByText("install example")).toBeTruthy();
+  });
+
   it("picks what ions think with, from the strongest you have", async () => {
     const c = client({ quick: "" });
     render(<Settings client={c} onOpenIon={() => {}} />);

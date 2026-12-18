@@ -1,3 +1,4 @@
+import { AgentSetup } from "../AgentSetup.js";
 import { ClarificationAnswer } from "./ClarificationAnswer.js";
 import { Card, type CardProps } from "./IonCards.js";
 import type { IonClient } from "@ion/client/browser";
@@ -112,6 +113,12 @@ type LineProps = Omit<CardProps, "card"> & {
 function IonCopy({ m }: { m: Said }) {
   const style = presentation(m);
   if (!style) return null;
+  if (m.notice && m.text === "No providers available")
+    return (
+      <div className="note">
+        <AgentSetup />
+      </div>
+    );
   const paragraph = m.text.indexOf("\n\n");
   const fold = m.card?.kind === "chiefReview" && m.text.length > 1200 && paragraph > 0;
   return (

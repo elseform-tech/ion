@@ -1,5 +1,5 @@
 export const githubReads =
-  "Answer GitHub lookups directly. For owned repository counts use only get_me then search_repositories with query user:<login>. Give just the total_count if complete. If unavailable, state the blocker. Never delegate a lookup or search local records for it.";
+  "Answer GitHub lookups directly. Use Ion’s github server for connected reads. In Codex select mcp__github__search_repositories or mcp__github__get_me, never the codex_apps equivalent. Respect explicit connector restrictions. If search_tool is available, discover the GitHub tool first. If still connecting, retry discovery once before reporting a blocker. For a named owner, including a follow-up, call github search_repositories once with perPage 1. Keep an explicit org:<owner> or user:<owner> filter, otherwise default to user:<owner>. Use get_me first only for my own repositories. Never switch connectors on failure. Give just the total_count if complete. If blocked, explain what you tried and why it failed in your own words. Never paste an internal verdict as the answer. Never delegate a lookup or search local records for it.";
 
 /** Where to look in ion's memory: the index is named only when the session's first message holds it. */
 const memoryLine = (index: boolean) =>

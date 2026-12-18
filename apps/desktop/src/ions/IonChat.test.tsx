@@ -57,12 +57,12 @@ function daemon(events: IonEvent[], items: QueuedInfo[] = []) {
 }
 
 /** The ion's chat; `thinking`: what ion says of its turn (the daemon's word, not a guess from the chat). */
-const show = (d: ReturnType<typeof daemon>, thinking = true) =>
+const show = (d: ReturnType<typeof daemon>, thinking = true, target = ion) =>
   render(
     <IonChat
       client={d as unknown as IonClient}
-      ion={{ ...ion, thinking }}
-      ions={[ion]}
+      ion={{ ...target, thinking }}
+      ions={[target]}
       chats={[]}
       needs={[]}
       onOpenChat={() => {}}
@@ -95,6 +95,15 @@ it("marks an open verification card as sent when typed approval arrives", () => 
 });
 
 describe("an ion's message box", () => {
+  // User, Dec 18: the setup action belongs to a system notice only.
+  it("links a missing provider notice to Agents without changing matching model text", async () => {
+    const text = "No providers available";
+    show(daemon([ev(EV.ionSaid, { text, notice: true }), ev(EV.ionSaid, { text })]), false);
+    const setup = await screen.findByRole("button", { name: "Set up an agent" });
+    expect(setup.closest(".note")).toBeTruthy();
+    expect(screen.getByText(text).closest(".bi")).toBeTruthy();
+  });
+
   // Native walkthrough, 2026-12-06: app status must not read like an Ion reply.
   it("shows a system notice outside the conversational bubble", async () => {
     show(
@@ -682,4 +691,27 @@ it("keeps background reports in Worked even when a user speaks before completion
   fireEvent.click(screen.getAllByRole("button", { name: /^Worked/ }).at(-1)!);
   expect(screen.getByText("Done.")).toBeTruthy();
   expect(screen.getByText("Morning results.")).toBeTruthy();
+});
+
+// Dec 17, 2026: Chief's GitHub call was blocked before it ran, leaving no work to inspect.
+it.each(["live", "history"])("shows a denied call as Chief's only work (%s)", (mode) => {
+  const summary = "GitHub via Codex · list repositories";
+  const reason = "Use Ion’s GitHub connection.";
+  const decision = { requestId: "gate", by: "policy", summary, reason };
+  const heard = ev(EV.ionHeard, { text: "Count the repositories." });
+  const denied = ev(EV.approvalResolved, { ...decision, decision: "deny" }, "turn");
+  const end =
+    mode === "live" ? ev(EV.ionSaid, { text: "I couldn’t check." }, "turn") : ev(EV.ionTurnEnded, {}, "turn");
+  end.ts = "2026-11-19T10:00:03.000Z";
+  const d = daemon(mode === "live" ? [heard] : [heard, denied, end]);
+  show(d, false, { ...ion, ionId: "chief" });
+  if (mode === "live") {
+    d.emit(ev(EV.approvalResolved, { ...decision, decision: "allow" }, "turn"));
+    d.emit(denied);
+    d.emit(end);
+  }
+  expect(screen.queryByText(reason)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Worked for 3s" }));
+  expect(screen.getByText(summary).closest(".w-err")).toBeTruthy();
+  expect(screen.getByText(reason)).toBeTruthy();
 });

@@ -10,7 +10,7 @@ import { runsView } from "../views/runs.js";
 import { createAuth } from "./auth.js";
 import { updateRestart } from "./update-restart.js";
 import { wsAccess } from "./run-calls.js";
-import { connectionsOf } from "./connections.js";
+import { connectionsOf, ionConnections } from "./connections.js";
 import { bindConnections } from "./connection.js";
 import { yourToolsOf } from "./tools.js";
 import { NeedsService } from "../needs/index.js";
@@ -36,7 +36,7 @@ import type { Confirm } from "../ions/confirms.js";
 import { IonTurns } from "../ions/turn.js";
 import { Subagents } from "../subagents/index.js";
 import { IonServers } from "../ions/servers.js";
-import { ownServerNames, pickSource } from "./tools-picks.js";
+import { pickSource } from "./tools-picks.js";
 import { IonQuestions } from "../ions/questions.js";
 import { createSame } from "../ions/same.js";
 import { type Ctx, diffOfChat, handlers, harnessInfos, stopSignIns, useAgentsHome } from "./commands.js";
@@ -442,12 +442,6 @@ function sandboxWiring(
   };
 }
 
-/** A call Auto's judge wasn't sure of, kept for its log; said once in the daemon's log when it's new. */
-function noteUnsure(unsure: UnsureLog, c: GateCall): void {
-  const note = unsure.add({ ...c, input: c.input });
-  if (note) console.warn(note);
-}
-
 /** The data folder, the event store and the services every connection shares. */
 function openState(
   opts: { dataDir: string; configFile: string; secrets?: Secrets; net?: Net; home?: string },
@@ -457,7 +451,7 @@ function openState(
   // Made after the run manager it needs; the judge, the gate and runs' questions reach it through this holder.
   const late: { decisions?: Decisions } = {};
   const conn = connectionsOf(opts, { store, db }, late);
-  const { tools, oauth, skills, forRuns, cli, ionBin, servers, chatServers } = conn;
+  const { tools, oauth, skills, forRuns, cli, ionBin, chatServers } = conn;
   const needs = new NeedsService(store, db);
   const grants = createGrants();
   // The judge, ion's quick model (low-decision work), ion's brain at Medium, and ion's checks of judge models.
@@ -469,10 +463,7 @@ function openState(
   const unsure = new UnsureLog(join(opts.dataDir, "unsure.json"));
   const access = autoAccess(own, quick, late, unsure);
   const hooks = startHooks({ store, db, opts, tools, ...sb.forHooks }, { grants, base, bin: ionBin });
-  // Your servers for ions' turns: only what reads, as Auto's judge agrees (the user, 2026-11-21).
-  const ownNames = (agent: string) => ownServerNames({ tools, skills, configFile: opts.configFile }, agent);
-  const onUnsure = (c: GateCall) => noteUnsure(unsure, c);
-  const ionServers = new IonServers({ ...opts, servers, judge: judgeOn(own, quick), ownNames, onUnsure });
+  const { ionServers, nativeBlock } = ionConnections(opts, conn, judgeOn(own, quick), unsure);
   const picks = { tools, skills, ionServers };
   const runCtx = runCtxOf({ opts, base, late, grants, plugins: pluginHooks(hooks, cli), picks, memory });
   // Said once in the daemon's log when this computer can't sandbox chats' agents; ion's own git runs sandboxed too.
@@ -482,7 +473,7 @@ function openState(
   const sandbox = startOwnAgents(opts, kind);
   const runs = new RunManager(
     store,
-    { ...runCtx, access, ionBin, sandbox, servers: chatServers, ...sb.forRuns, ...forRuns },
+    { ...runCtx, nativeBlock, access, ionBin, sandbox, servers: chatServers, ...sb.forRuns, ...forRuns },
     needs,
     db,
   );

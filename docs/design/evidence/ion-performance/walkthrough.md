@@ -2,6 +2,104 @@
 
 ## Verification
 
+### GitHub reads after restart
+
+December 18, 2026 · macOS arm64 · Ion Tour .80 · 611af677 plus local changes. Chief and plain chat each answered 2 after one live search without a mention or delegation. When opencode hit its limit, Codex answered in chief. In the project ion, Grok initially stopped during discovery. After the fix it reached GitHub on both attempts and explained the rejected lookup.
+
+A separate profile on this Mac matched the single selected private repository before and after a daemon restart. This was a metadata check through Ion’s gateway. Models saw only public or synthetic test targets. Ten native chat switches took a median 84.5 ms to display the target conversation. The app bundle was 33.4% smaller than the original build.
+
+![Plain chat · live count](direct80.png)
+
+![Worked for · blocked call and reason](audit80.png)
+
+[Test results and measurement details](release-checks.txt)
+
+The Design Lab’s existing expandable work row now includes refusals that happen before a tool starts. The Agents setup changes are shown below.
+
+### Explaining a blocked read
+
+December 18, 2026 · Native macOS arm64 · 611af677 plus local changes. Ion Tour .79 with rebuilt daemon and Codex files, signed locally. Sent the same two prompts to chief, the shop project ion and plain chat via the Ion client. Read each answer in the running native app and matched it to recorded model usage and decisions.
+
+The first prompt restricted the search to Codex’s native app. Each conversation recorded one policy refusal before execution. All three replies explained the risk of using a different account. The second prompt reproduced the original GitHub search. Each reached GitHub through Ion, explained the rejected lookup and left the count unknown. No worker started. No hook diagnostics appeared in the six final replies.
+
+![Chief · blocked native search](blocked-denyChief.png)
+
+![Project ion · blocked native search](blocked-denyShop.png)
+
+![Plain chat · blocked native search](blocked-denyPlain.png)
+
+[Prompts, failures and live results](blocked-read.txt)
+
+The Design Lab still matches the conversation layout. The change concerns the model’s explanation and the recorded denial.
+
+### Blocked searches and agent setup
+
+December 18, 2026 · Native macOS arm64 · 611af677 plus local changes. On .78, plain chat and the project ion explained GitHub’s rejected search. Chief repeated a raw hook error on the first attempt. It explained the search failure on a follow-up that named Ion’s connector. The first attempt still fails the conversational quality check.
+
+On .79, choose Set up an agent in a chat or ion notice to open Settings → Agents. The isolated profile had no agent executables. The app offered installation steps and kept the unsent draft. No sign-in or installation was performed.
+
+![Chief · raw refusal and follow-up](setup-blchief.png)
+
+![Plain chat · live GitHub failure](setup-blplain2.png)
+
+![Project ion · live GitHub failure](setup-blshop.png)
+
+![Plain chat · draft after returning from Settings](setup-draft79.png)
+
+![Chief · setup link](setup-chief79.png)
+
+![Project ion · setup link](setup-shop79.png)
+
+![Settings · installation steps](setup-agents79.png)
+
+[Verification details](agent-setup.txt)
+
+The Design Lab adds the setup link to the quiet provider status and reuses the first-run installation rows.
+
+### GitHub counts after a native restart
+
+December 17–18, 2026 · Ion Tour .76, .77 and .78 · macOS arm64 · 611af677 with local changes. Restarted the desktop and bundled daemon on the same profile. Sent the two exact prompts through Ion’s client to ion chief and opened Worked for in the app. Codex and DeepSeek returned 2 on both prompts with one successful search and no worker. The original approval, signing key and plugin registry stayed unchanged.
+
+The older Codex session still used the account filter for an explicit organization query and was refused. Grok honored the organization filter. After switching back to Codex, a fresh session honored it too. Earlier builds replaced the reason with “That changes something”. The old events cannot establish why the judge refused. Build .78 passes the sanitized reason to the model. A handoff can appear without a scripted reply. When no provider can answer, a quiet status reads “No providers available”. Regression tests cover the denial and missing providers. Both live checks on .78 succeeded with Codex.
+
+![DeepSeek · .76 · Two live repository counts in ion chief](native-deepseek-counts.png)
+
+![Codex · .78 · Two live repository counts in ion chief](native-codex-counts.png)
+
+[Native results and failed attempts](native-github-counts.txt)
+
+The Design Lab shows the quiet composer status for unavailable providers. The work disclosure stays unchanged.
+
+### DeepSeek GitHub counts
+
+December 17, 2026 · Local daemon on 611af677 with changes. Ask ion chief for a live repository count, then specify the organization filter with @GitHub. Before the fix, opencode stopped both searches before review. After the fix, DeepSeek and Grok each returned 2 for both prompts. The gateway approved one GitHub read per answer. No worker chat opened. The original approval remained unchanged.
+
+Focused live verification only. The change is in daemon routing. The desktop interface and Design Lab are unchanged.
+
+[Prompts, decisions and results](deepseek-routing.txt)
+
+### GitHub approval after restart
+
+December 17, 2026 · Local macOS release build on 611af677 with daemon changes. Restart the desktop app and daemon with an approved GitHub connection. Ask ion chief for the repository count with and without @GitHub. Codex returned 2 both times. The approval and encrypted signing key stayed unchanged. Grok and DeepSeek also returned 2 in isolated checks using the existing approval. Two longer DeepSeek requests failed, including one read-only refusal. No delegation or new approval occurred.
+
+The change affects vault reads and approval verification only. The Design Lab still matches the interface.
+
+[Restart checks and tool results](approval-restart.txt)
+
+### GitHub counts and blocked calls
+
+December 17, 2026 · Ion Tour 0.2.1-tour.74 · macOS arm64 · 611af677 with local changes. In ion chief, ask “How many repos in elseform-tech?” and expand “Worked for…”. Live opencode, Grok and Codex each returned 2 via Ion with zero worker chats. The independent GitHub listing also showed 2. The count covers repositories visible to this connection.
+
+With GitHub disabled in an isolated profile, Codex tried its native connector. The hook denied it before any tool started. Ion now records that decision in the turn and shows the action and reason on expansion. After enabling GitHub, the direct lookup returned 2. The @GitHub follow-up still worked after restart. The capture shows real Codex turns from builds .73 and .74, replayed in .74.
+
+![Expanded GitHub activity](github-routing.png)
+
+The existing local profile needed renewed approval for the unchanged built-in connector. After restart, Codex used the existing sign-in and completed both account and repository reads when opencode was unavailable. The reason the old approval failed verification remains unknown. Native fallback was exercised with hosted Codex apps. Agent-local commands remain restricted. These focused checks leave the full release gate open.
+
+[Sanitized event results](github-routing.txt)
+
+The Design Lab’s existing expandable work row and failed-step icon still apply. The change supplies a missing decision and identifies the provider within that row.
+
 ### Phase 2 · Quieter ion conversations
 
 December 17 · macOS arm64 · Local release build on codex/ion-simple-conversations based on 9d5485fd. No merge.
@@ -246,6 +344,12 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+[Native measurements and focused results](release-checks.txt)
+
+![Live plain chat](direct80.png)
+
+![Blocked call](audit80.png)
 
 ![Chief conversation with two time markers](phase2-chief-turns.png)
 

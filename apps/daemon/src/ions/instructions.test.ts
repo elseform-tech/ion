@@ -312,6 +312,11 @@ it("answers app reads directly in both ions", () => {
   for (const id of ["chief", "shop"]) {
     const prompt = ionInstructions(id, { projects: [], request: "Count my GitHub repos with the plugin" });
     expect(prompt).toContain("get_me");
+    // Dec 18, live Grok reported "connecting" twice without reaching GitHub.
+    expect(prompt).toContain("search_tool");
+    expect(prompt).toContain("retry discovery once");
+    // Dec 18, Codex fallback chose the hosted app despite the server preference.
+    expect(prompt).toContain("mcp__github__search_repositories");
     expect(prompt).not.toContain("connected_app");
   }
 });
@@ -338,5 +343,37 @@ it("stops at the first unanswered choice or the completed request", () => {
     expect(told).toContain("Opinion only: answer and stop.");
     expect(told).toContain("Wait before asking more");
     expect(told).toContain("Never duplicate a reminder as a to-do.");
+  }
+});
+
+it("a turn is told it's an ion", () => {
+  expect(ionInstructions("chief")).toMatch(/^You are ion chief\./);
+  expect(ionInstructions("storefront")).toMatch(/^You are ion for the project "storefront"/);
+});
+
+// The user, 2026-11-19: chain bash commands more often rather than running tools in parallel or one by one,
+// to scale tools and also save cost.
+it("a turn is told to chain read-only lookups into one command", () => {
+  const sentence = "Batch shell reads with &&.";
+  expect(ionInstructions("chief")).toContain(sentence);
+  expect(ionInstructions("storefront")).toContain(sentence);
+});
+
+// Real run on Grok, 2026-11-19: ion chief answered "I can't tell from here" instead of asking the project, after ~25 denied lookups.
+// PR #119: on opencode, a project ion started a worker for a question it could answer by reading.
+it("ion chief asks the project when an answer needs its code; a project's ion reads it", () => {
+  const chief = ionInstructions("chief");
+  expect(chief).toContain("Never read projects' files directly.");
+  expect(chief).toContain("Delegate file inspection.");
+  expect(ionInstructions("storefront")).toContain("Read before each answer or summary");
+});
+
+// Dec 17, native Codex: the named-owner default overrode the user's explicit organization filter.
+it("preserves an explicit GitHub organization query on a count follow-up", () => {
+  const request = "@GitHub Count repositories in elseform-tech using query org:elseform-tech and perPage 1.";
+  for (const id of ["chief", "shop"]) {
+    const prompt = ionInstructions(id, { projects: [], request });
+    expect(prompt).toContain("Keep an explicit org:<owner> or user:<owner> filter");
+    expect(prompt).toContain("otherwise default to user:<owner>");
   }
 });

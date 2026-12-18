@@ -114,7 +114,7 @@ describe("a thread's end", () => {
         return combined.promise;
       });
     await i.message("chief", "Check the launch fixture.");
-    expect(said("chief").at(-1)?.text).toBe("I started 2 chats.");
+    expect(said("chief").at(-1)).toMatchObject({ text: "", card: { kind: "threads" } });
     const answerId = store.read({ chatId: "ion:chief", types: [EV.ionSaid] }).at(-1)?.id;
     const progress = (phase: string) => [{ answerId, phase }];
     expect(i.chiefReviewProgress()).toEqual(progress("waiting"));
@@ -280,7 +280,7 @@ describe("a thread's end", () => {
   // PR #136 review: a follow-up that produces no reply must still close its work block.
   it.each([
     { reply: "I’ll use 24 hours in this review.", outcome: "I’ll use 24 hours in this review." },
-    { reply: "", outcome: "I couldn’t review your answer." },
+    { reply: "", outcome: "No providers available" },
   ])("relays the user’s answer and closes the follow-up with $outcome", async ({ reply, outcome }) => {
     const i = ions();
     turn.mockResolvedValueOnce({ reply: "ASK_USER\nWhich retry window should the team use?", threads: [] });
@@ -484,6 +484,7 @@ describe("a thread's end", () => {
       end("done", "Fixed the cart total.");
       await vi.waitFor(() =>
         expect(last()).toEqual({
+          notice: true,
           text: "Project review unavailable. Unverified worker result: Fixed the cart total.",
           card: sourceCard,
         }),
@@ -500,6 +501,7 @@ describe("a thread's end", () => {
     end("done", "Fixed the cart total.");
     await vi.waitFor(() =>
       expect(last()).toEqual({
+        notice: true,
         text: "Project review unavailable. Unverified worker result: Fixed the cart total.",
         card: sourceCard,
       }),
@@ -580,6 +582,7 @@ describe("a thread's end", () => {
     i.reportEnd("t1", "failed");
     await vi.waitFor(() =>
       expect(last()).toEqual({
+        notice: true,
         text: "Project review unavailable. Unverified worker result: “Fix the cart” didn't finish.",
         card: sourceCard,
       }),

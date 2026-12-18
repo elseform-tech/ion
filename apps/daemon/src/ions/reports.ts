@@ -1,3 +1,4 @@
+import { NO_AGENT } from "./fallback.js";
 import { createHash } from "node:crypto";
 
 import type { VerifyRequest } from "../mcp/ion-verification.js";
@@ -190,9 +191,9 @@ export class IonReports {
     const workerReply = plainReport(reportTitle(chat.title), status, evidence.reply);
     const result = text || `Project review unavailable. Unverified worker result: ${workerReply}`;
     const card = { kind: "projectReport", projectId, chatId: chat.chatId } as const;
-    this.io.say(projectId, result, card, { turnId });
+    this.io.say(projectId, result, card, { turnId, notice: !text });
     this.io.ended(projectId);
-    await this.reportToChief(card, result, chief);
+    await this.reportToChief(card, result, chief, !text);
   }
 
   /** Send a check to its owning project through chief and return the evidence to the caller. */
@@ -282,7 +283,7 @@ export class IonReports {
       clarification: "answer",
       requestId: id,
     } as const;
-    this.io.say("chief", "I sent your answer to the project ion.", answered, {
+    this.io.say("chief", "", answered, {
       turnId: undefined,
       answers: heard,
     });
@@ -298,7 +299,7 @@ export class IonReports {
       },
     });
     const reply = this.projectsStillShared([project]) ? text : "";
-    this.io.say(id, reply || "I couldn’t review your answer.", undefined, { turnId, notice: !reply });
+    this.io.say(id, reply || NO_AGENT, undefined, { turnId, notice: !reply });
     this.io.ended(id);
   }
 
@@ -312,12 +313,13 @@ export class IonReports {
       },
     });
     const shared = canShare();
-    const reply = shared ? text || "Verification was unavailable. The answer remains unverified." : stopped;
-    this.io.say(upstreamId, reply, undefined, { turnId, answers: ids.upstream });
+    const reply = shared ? text || NO_AGENT : stopped;
+    const notice = !shared || !text;
+    this.io.say(upstreamId, reply, undefined, { turnId, answers: ids.upstream, notice });
     this.io.ended(upstreamId);
     const card = { kind: "verification", projectId, upstreamId } as const;
-    this.io.say("chief", reply, card, { turnId: undefined, answers: ids.chief });
-    if (shared) this.io.say(projectId, reply, card, { turnId: undefined, answers: ids.source });
+    this.io.say("chief", reply, card, { turnId: undefined, answers: ids.chief, notice });
+    if (shared) this.io.say(projectId, reply, card, { turnId: undefined, answers: ids.source, notice });
     return reply;
   }
 
@@ -360,13 +362,14 @@ export class IonReports {
     card: Extract<IonCard, { kind: "projectReport" }>,
     text: string,
     chief: ReturnType<typeof delegationFor>,
+    notice: boolean,
   ) {
     const answerId = chief?.id;
     if (!answerId && !this.fromChief.has(card.chatId)) return;
     if (this.io.stopped() || !this.sharedProjects().has(card.projectId)) return;
     if (chatsView.list(this.d.db).some((chat) => chat.chatId === card.chatId && chat.notRemembered)) return;
     if (chief?.single) this.waitingForReports.delete(chief.id);
-    this.io.say("chief", text, answerId ? { ...card, answerId } : card);
+    this.io.say("chief", text, answerId ? { ...card, answerId } : card, { turnId: undefined, notice });
     if (chief && !chief.single) await this.reviewForChief(chief.id);
   }
 
@@ -391,10 +394,11 @@ export class IonReports {
       if (!chiefReviewEvidence(this.d.store, answerId, this.sharedProjects())) return;
       this.io.say(
         "chief",
-        text || "I couldn't review these project reports together.",
+        text || NO_AGENT,
         { kind: "chiefReview", answerId },
         {
           turnId,
+          notice: !text,
         },
       );
     } finally {
