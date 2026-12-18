@@ -26,3 +26,20 @@ test("Design Lab keeps the sample skill accessible when filtering installed apps
     window.close();
   }
 });
+
+// Phase 2, Dec 17. An undefined project label helper stopped the lab before the Ions tour.
+test("Design Lab populates the sidebar with the project behind each question", () => {
+  const html = readFileSync(new URL("../docs/design/ion-design-lab.html", import.meta.url), "utf8");
+  const { window } = new JSDOM('<div id="needsGrp"></div>', { runScripts: "outside-only" });
+  try {
+    const source = html.slice(html.indexOf("const needsGrp="), html.indexOf("function refreshAttention("));
+    window.eval(
+      'const hydrate=()=>{},icons=()=>{},esc=String,NEEDS=[{id:"cart",p:"storefront",t:"Approve?"}];' +
+        source +
+        ";renderSidebarNeeds()",
+    );
+    assert.equal(window.document.querySelector("#needsGrp .sub").textContent, "storefront");
+  } finally {
+    window.close();
+  }
+});

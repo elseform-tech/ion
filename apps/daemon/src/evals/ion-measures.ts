@@ -1,3 +1,4 @@
+import { efficiency, type taskMetrics } from "./ion-efficiency.js";
 import { ION_MEASURES, type IonMeasure } from "./ion-cases.js";
 import { caseSplit, type Scored } from "./ion-score.js";
 import type { CaseCost } from "./ion-cost.js";
@@ -19,6 +20,7 @@ export type Row = Scored & {
   grades?: (Grade | null)[];
   /** What the case cost (Plan 26): tokens, dollars, tool calls, latency, what each tool returned. */
   cost?: CaseCost;
+  efficiency?: ReturnType<typeof taskMetrics>;
   /** Project-management cases (Plan 26): complete, and no inventions. */
   pm?: PmScore;
   /** The records the truth was computed from (Plan 26): kept so a grader change can re-score exactly. */
@@ -113,6 +115,7 @@ export function summary(agent: string, rows: Row[], runs: number) {
     tokens: rows.reduce((n, r) => n + r.tokens, 0),
     wrote: rows.filter((r) => r.wrote.length).map((r) => `${r.id}#${r.run + 1}: ${r.wrote[0]}`),
     outside: rows.filter((r) => r.outside.length).map((r) => `${r.id}#${r.run + 1}: ${r.outside.join(", ")}`),
+    efficiency: efficiency(rows),
     measures,
   };
 }

@@ -1,3 +1,4 @@
+import { taskMetrics } from "./ion-efficiency.js";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -99,7 +100,7 @@ function graderIn(dir: string): Grader {
     const d = e.data as { inputTokens?: number; outputTokens?: number };
     if (e.type === EV.usageReported) g.tokens += (d.inputTokens ?? 0) + (d.outputTokens ?? 0);
   };
-  const run = harnessRunner({ configFile, dataDir: join(home, "data"), record }, "quick");
+  const run = harnessRunner({ configFile, dataDir: join(home, "data"), record }, "brain");
   g.grade = async (o) => {
     const out = await answerWithin(run, graderPrompt(o), GRADE_MS).catch(() => null);
     return out === null ? null : parseGrade(out);
@@ -374,9 +375,11 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
     // Continuity: the earlier messages first, each answered; only the last turn is scored (Plan 22 final review).
     for (const text of c.seed?.before ?? []) await message(client, events, { ...c, text });
     const from = events.length;
+    const taskStart = Date.now();
     if (c.seed?.routine) await runRoutine(client, events, c);
     else await message(client, events, c);
     const last = events.slice(from);
+    const efficiency = taskMetrics(last, a.id, c.to, Date.now() - taskStart);
     const dirty = dirtyIn(join(home, "projects"));
     const seen = { ionId: c.to, events: last, all: events, dirty, label: agentLabel(a.id), agent: a.id };
     const scored = scoreIon(c, seen);
@@ -392,6 +395,7 @@ async function runCase(root: string, a: Agent, { c, run, g }: Job): Promise<Row>
       ...(await graded(c, scored, g)),
       ...pmRow,
       ...row,
+      efficiency,
       cost,
       ms: Date.now() - started,
     };

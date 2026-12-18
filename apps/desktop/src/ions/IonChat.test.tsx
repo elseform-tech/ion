@@ -176,6 +176,7 @@ describe("an ion's message box", () => {
     )!;
     Object.defineProperties(scroll, { clientHeight: { value: 320 }, scrollHeight: { value: 960 } });
     expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Worked" }));
     const delegation = within(screen.getByRole("group", { name: "Delegated projects" }));
     expect(delegation.getAllByText("Verifying")).toHaveLength(2);
     d.emit(report("first"));
@@ -200,6 +201,12 @@ describe("an ion's message box", () => {
       }),
     );
     expect(screen.getByText("Hold the launch.")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "ion chief to first" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "first to ion chief" })).toBeTruthy();
+    for (const text of screen.getAllByText("Verified.")) {
+      expect(text.closest(".wb")?.querySelector(".tl")).toBeTruthy();
+      expect(text.closest(".bi")).toBeNull();
+    }
     const evidence = screen.getByText("Review evidence").closest("details");
     expect(evidence?.open).toBe(false);
     expect(evidence?.textContent).toContain(detail.trim());
@@ -235,9 +242,14 @@ describe("an ion's message box", () => {
         card: { kind: "verification", projectId: "storefront", upstreamId: "payments-api" },
       }),
     );
+    expect(screen.queryByText("Storefront asked Payments · via ion chief")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Worked" }));
     expect(screen.getByText("Storefront asked Payments · via ion chief")).toBeTruthy();
     expect(screen.getByText("Payments · via ion chief")).toBeTruthy();
-    expect(screen.getByText("The fixture does not establish a stable ID.")).toBeTruthy();
+    const reply = screen.getByText("The fixture does not establish a stable ID.");
+    expect(reply.closest(".bi")).toBeNull();
+    expect(reply.closest(".wb")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Payments to Storefront" })).toBeTruthy();
   });
 
   // Dec 13: human input appears only when chief explicitly needs a decision.
@@ -540,4 +552,134 @@ describe("a question's card in an ion's chat", () => {
     expect(screen.getByLabelText("Message storefront")).toBeTruthy();
     expect(open).not.toHaveBeenCalled();
   });
+});
+
+// Dec 17, Phase 2: the avatar followed the last line of work and every handoff looked like another speaker.
+it("anchors the target avatar to the first reply and keeps handoffs out of conversation bubbles", () => {
+  const thread = { projectId: "storefront", chatId: "job" };
+  const delegation = { kind: "threads", threads: [thread] };
+  const d = daemon([
+    ev(EV.ionHeard, { text: "Check the cart." }),
+    ev(EV.ionSaid, { text: "I started one chat.", card: delegation }),
+    ev(EV.ionSaid, { text: "The cart passed.", card: { kind: "projectReport", ...thread } }),
+    ev(EV.ionSaid, { text: "First reply." }),
+    ev(EV.ionSaid, { text: "Second line." }),
+    ev(EV.ionHeard, { text: "And the docs?" }),
+    ev(EV.ionSaid, { text: "The guide covers cart setup.", card: delegation }),
+  ]);
+  const { container } = show(d, false);
+  expect([...container.querySelectorAll(".bi")].map((b) => b.textContent)).toEqual([
+    "The cart passed.",
+    "First reply.",
+    "Second line.",
+    "The guide covers cart setup.",
+  ]);
+  expect(screen.getByText("The cart passed.").closest("details")).toBeNull();
+  expect(screen.getByText("The cart passed.").closest(".bm")?.querySelector(":scope > canvas")).toBeTruthy();
+  expect(screen.getByText("Second line.").closest(".bm")?.querySelector(":scope > canvas")).toBeNull();
+  expect(
+    screen.getByText("The guide covers cart setup.").closest(".bm")?.querySelector(":scope > canvas"),
+  ).toBeTruthy();
+  for (const button of screen.getAllByRole("button", { name: "Worked" })) fireEvent.click(button);
+  expect(screen.getAllByRole("img", { name: "storefront to worker" })).toHaveLength(2);
+  expect(screen.getByRole("img", { name: "worker to storefront" })).toBeTruthy();
+});
+
+it("keeps historical worker briefs accessible without impersonating the target ion", () => {
+  const d = daemon([
+    ev(EV.ionSaid, {
+      text: "From ion: Verify checkout.",
+      card: { kind: "threads", threads: [{ chatId: "job", projectId: "storefront" }] },
+    }),
+  ]);
+  const { container } = show(d, false);
+  expect(container.querySelector(".bi")).toBeNull();
+  expect(screen.queryByText(/Verify checkout/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Worked" }));
+  expect(screen.getByText(/Verify checkout/).closest(".wb")).toBeTruthy();
+});
+
+// Dec 17, Phase 2. One local timestamp per user turn, even across a reply and a handoff.
+it("labels the day once and keeps the response and tools under the same time", () => {
+  const turn = (day: number, minute: number) => ({
+    ...ev(EV.ionHeard, { text: "Check it." }),
+    ts: new Date(2026, 10, day, 0, minute).toISOString(),
+  });
+  const first = turn(19, 2);
+  const d = daemon([
+    first,
+    ev(EV.thinkingDelta, { text: "Looking" }, "turn1"),
+    ev(EV.ionSaid, { text: "Done." }, "turn1"),
+    turn(19, 8),
+    ev(EV.ionSaid, { text: "From ion: Verify checkout.", card: { kind: "threads", threads: [] } }),
+    turn(20, 3),
+  ]);
+  const { container } = show(d, false);
+  const times = [...container.querySelectorAll<HTMLTimeElement>(".bcol > time")];
+  expect(times.map((el) => el.textContent)).toEqual(["Nov 19 · 00:02", "00:08", "Nov 20 · 00:03"]);
+  expect(times[0]?.dateTime).toBe(first.ts);
+  for (const time of times) expect(time.nextElementSibling?.className).toBe("bu");
+});
+
+// Phase 2 audit mode, Dec 17. Route details belong under one work disclosure per handoff.
+it("shows the single returned answer immediately without mounting routes until requested", () => {
+  const thread = { projectId: "storefront", chatId: "job" };
+  const d = daemon([
+    ev(EV.ionHeard, { text: "Check the cart." }),
+    ev(EV.toolStarted, { toolId: "a", name: "ion_start_thread", kind: "mcp" }, "turn"),
+    ev(EV.ionSaid, { text: "I started one chat.", card: { kind: "threads", threads: [thread] } }, "turn"),
+    ev(EV.ionSaid, { text: "The cart passed.", card: { kind: "projectReport", ...thread } }),
+  ]);
+  const { container } = show(d, false);
+  expect(screen.getByText("The cart passed.").closest(".bi")).toBeTruthy();
+  expect(container.querySelector(".ion-route")).toBeNull();
+  const work = screen.getByRole("button", { name: /^Worked/ });
+  fireEvent.click(work);
+  expect(container.querySelectorAll(".ion-route")).toHaveLength(2);
+  expect(container.querySelectorAll(".work")).toHaveLength(1);
+  expect(container.querySelector(".work .ws")).toBeTruthy();
+  fireEvent.click(work);
+  expect(container.querySelector(".ion-route")).toBeNull();
+});
+
+// Tour, Dec 17. Independent workers can return the same one-line acknowledgement.
+it("keeps distinct jobs visible and hides a replay of the same request and source", () => {
+  const d = daemon(
+    ["cart", "cart", "docs"].map((chatId) =>
+      ev(EV.ionSaid, {
+        text: "Tests passed.",
+        card: { kind: "projectReport", chatId, projectId: "storefront", answerId: chatId + "-request" },
+      }),
+    ),
+  );
+  const { container } = show(d, false);
+  expect([...container.querySelectorAll(".bi")].map((b) => b.textContent)).toEqual([
+    "Tests passed.",
+    "Tests passed.",
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Worked" }));
+  expect(screen.getAllByRole("group", { name: "Project report source" })).toHaveLength(3);
+});
+
+// Native tour, Dec 17. Background jobs were answering a different user turn.
+it("keeps background reports in Worked even when a user speaks before completion", () => {
+  const thread = { projectId: "storefront", chatId: "worker" };
+  const routine = { ...thread, chatId: "morning" };
+  const d = daemon([
+    ev(EV.ionSaid, { text: "From ion: Verify checkout.", card: { kind: "threads", threads: [thread] } }),
+    ev(EV.ionSaid, {
+      text: "Morning check started.",
+      notice: true,
+      card: { kind: "threads", threads: [routine] },
+    }),
+    ev(EV.ionHeard, { text: "Which project?" }),
+    ev(EV.ionSaid, { text: "Storefront." }),
+    ev(EV.ionSaid, { text: "Done.", card: { kind: "projectReport", ...thread } }),
+    ev(EV.ionSaid, { text: "Morning results.", card: { kind: "projectReport", ...routine } }),
+  ]);
+  const { container } = show(d, false);
+  expect([...container.querySelectorAll(".bi")].map((b) => b.textContent)).toEqual(["Storefront."]);
+  fireEvent.click(screen.getAllByRole("button", { name: /^Worked/ }).at(-1)!);
+  expect(screen.getByText("Done.")).toBeTruthy();
+  expect(screen.getByText("Morning results.")).toBeTruthy();
 });

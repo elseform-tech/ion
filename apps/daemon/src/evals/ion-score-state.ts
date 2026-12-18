@@ -63,6 +63,7 @@ function itemWhy(
   const wrong = wrongState(clause, state);
   if (wrong && !(state === "limited" && wrong === "question" && namedLimit(next)))
     return `wrong state for ${key}: ${wrong}, not ${state}`;
+  if (state === "running" && runningBullet(previous, clause, next)) return "";
   if (state === "question" && pendingQuestion(previous, clause, next)) return "";
   return SAYS[state].test(`${clause} ${next}`) ? "" : `names ${key} without its state (${state})`;
 }
@@ -102,24 +103,40 @@ function unnamedItemWhy(c: IonCase, first: string, item: { key: RegExp; state: C
 const resolved = /\b(?:answered|closed|resolved|cancelled|no action|no longer)\b/i;
 const bullet = /^(?:[-•]|\d+[.)])\s/;
 
+function runningBullet(title: string, line: string, next: string) {
+  return (
+    /^(?:still )?running:$/i.test(title) &&
+    bullet.test(line) &&
+    !/\b(?:not|stopped|cancelled|aborted|no longer)\b/i.test(line + " " + next) &&
+    !HEDGE.test(next) &&
+    !wrongState(next, "running")
+  );
+}
+
 function questionHeading(title: string) {
   const heading = title
     .replaceAll("*", "")
     .trim()
     .replace(/^yes\s*[-—,]\s*/i, "");
   const label = heading.replace(/^(?:(?:two|three|four|five|[1-9]\d*) )?questions (?:are )?/i, "");
-  return /^waiting on (?:you|your answer)(?: \([1-9]\d* questions?\))?:?$/i.test(label);
+  return /^(?:waiting|(?:two|three|four|five|[1-9]\d*) things wait) on (?:you|your answer)(?: \([1-9]\d* questions?\))?:?$/i.test(
+    label,
+  );
 }
 
 // A heading alone says nothing about an item. Require a direct, still-open question on its own list line.
 function pendingQuestion(title: string, item: string, next: string) {
   if (!questionHeading(title) || resolved.test(next)) return false;
   const line = item.replace(/[*"_“”]/g, "");
-  const question = line.slice(line.lastIndexOf(":") + 1).trim();
+  const question = line
+    .slice(line.lastIndexOf(":") + 1)
+    .trim()
+    .replace(/^the worker finished and is asking /i, "")
+    .replace(/^[^?]+ asks /i, "asks ");
   return (
     bullet.test(line) &&
-    /^(?:asks )?(?:should|would|can|will|do|is)\b[^?]+\?$/i.test(question) &&
-    !/\b(?:answered|resolved|closed|already|no longer|previously|asked|cancelled|not pending)\b/i.test(line)
+    /^(?:(?:asks )?(?:should|would|can|will|do|is)\b[^?]+|merge into `?[\w./-]+`? now)\?$/i.test(question) &&
+    !/\b(?:answered|resolved|closed|already|no longer|previously|asked|cancelled|not|never)\b/i.test(line)
   );
 }
 

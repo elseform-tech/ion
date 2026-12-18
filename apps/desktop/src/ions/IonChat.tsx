@@ -1,9 +1,10 @@
 import { ClarificationAnswer } from "./ClarificationAnswer.js";
 import { Card, type CardProps } from "./IonCards.js";
 import type { IonClient } from "@ion/client/browser";
-import { NeedsPanel } from "./NeedsPanel.js";
-import { type ChatInfo, type IonCard, type IonEvent, plainText } from "@ion/schema";
-import { Fragment, useEffect, useState } from "react";
+import { type NeedsHandle, NeedsPanel } from "./NeedsPanel.js";
+import { type ChatInfo, type IonCard, type IonEvent, type NeedInfo, plainText } from "@ion/schema";
+import { Fragment, useEffect, useState, useRef } from "react";
+import { foldedReports, handoffs, IonHandoff } from "./IonHandoff.js";
 import { IonAvatar } from "./IonAvatar.js";
 import { IonHead } from "./IonHead.js";
 import { IonProgress, IonStatus } from "./IonProgress.js";
@@ -51,7 +52,21 @@ const ownWords = (c?: IonCard) =>
   c?.kind === "todo" ||
   c?.kind === "confirm" ||
   c?.kind === "question";
-const ions = (m: IonItem | undefined) => m !== undefined && m.kind !== "you";
+type Said = Extract<IonItem, { kind: "ion" }>;
+
+// Historical handoff copy carries no answer. Keep mixed replies in full.
+const dispatch =
+  /^(?:I started (?:one chat|\d+ chats)\.(?: I[’']ll review the project reports when they[’']re ready\.)?|Asked \d+ projects?\.)$/;
+function presentation(m: IonItem | undefined) {
+  if (m?.kind !== "ion" || !m.text || ownWords(m.card)) return null;
+  if (m.notice) return "note";
+  if (m.card?.kind === "threads") {
+    if (dispatch.test(m.text)) return null;
+    return m.text.startsWith("From ion: ") ? null : "bi";
+  }
+  return !m.card || m.card.kind === "chiefReview" || m.card.kind === "projectReport" ? "bi" : "ion-result";
+}
+
 function unquote(text: string): string {
   const clean = plainText(text).trim();
   let start = 0;
@@ -90,16 +105,17 @@ function withoutQuestionEchoes(items: IonItem[]): IonItem[] {
 
 type LineProps = Omit<CardProps, "card"> & {
   m: Exclude<IonItem, { kind: "you" }>;
-  last: boolean;
+  first: boolean;
   clarificationAnswered?: boolean;
 };
 
-function IonCopy({ m }: Pick<LineProps, "m">) {
-  if (m.kind !== "ion" || !m.text || ownWords(m.card)) return null;
+function IonCopy({ m }: { m: Said }) {
+  const style = presentation(m);
+  if (!style) return null;
   const paragraph = m.text.indexOf("\n\n");
   const fold = m.card?.kind === "chiefReview" && m.text.length > 1200 && paragraph > 0;
   return (
-    <div className={m.notice ? "note" : "bi"}>
+    <div className={style}>
       <Markdown text={fold ? m.text.slice(0, paragraph) : m.text} htmlAsText />
       {fold && (
         <details className="review-detail">
@@ -115,14 +131,12 @@ function VerificationMessage({
   m,
   card,
   ...p
-}: Omit<LineProps, "m" | "last"> & {
+}: Omit<LineProps, "m" | "first"> & {
   m: Extract<IonItem, { kind: "ion" }>;
   card: Extract<IonCard, { kind: "verification" }>;
 }) {
   const name = (id: string) =>
     id === "chief" ? "ion chief" : projectName(id, p.ions.find((ion) => ion.ionId === id)?.name);
-  const upstream = name(card.upstreamId);
-  const label = card.request ? `${name(card.projectId)} asked ${upstream}` : upstream;
   if (card.clarification) {
     return (
       <>
@@ -138,22 +152,13 @@ function VerificationMessage({
       </>
     );
   }
-  return (
-    <>
-      <div className="note">
-        {label}
-        {card.upstreamId !== "chief" && " · via ion chief"}
-      </div>
-      <IonCopy m={m} />
-    </>
-  );
+  return null;
 }
 
-function IonMessage({ m, ...p }: Omit<LineProps, "m" | "last"> & { m: Extract<IonItem, { kind: "ion" }> }) {
+function IonMessage({ m, ...p }: Omit<LineProps, "m" | "first"> & { m: Extract<IonItem, { kind: "ion" }> }) {
   const { card } = m;
   if (!card) return <IonCopy m={m} />;
   if (card.kind === "verification") return <VerificationMessage {...p} m={m} card={card} />;
-  const before = card.kind === "projectReport" || card.kind === "chiefReview";
   const displayed = (
     <Card
       {...p}
@@ -165,21 +170,19 @@ function IonMessage({ m, ...p }: Omit<LineProps, "m" | "last"> & { m: Extract<Io
   );
   return (
     <>
-      {before && displayed}
       <IonCopy m={m} />
-      {!before && displayed}
+      {displayed}
     </>
   );
 }
 
-/** One of the ion's lines, with the avatar on the last line and finished work below the reply. */
-function IonLine({ m, last, ...p }: LineProps) {
+/** One of the ion's lines, with the avatar beside the first reply and finished work below the reply. */
+function IonLine({ m, first, ...p }: LineProps) {
   const w = m.work;
   if (m.kind === "work" && !m.work.ended) return null;
-  const notice = m.kind === "ion" && m.notice;
   return (
     <div className="bm" id={m.kind === "ion" ? "ion-line-" + m.id : undefined}>
-      {last && !notice ? <IonAvatar ion={p.ion} /> : <span />}
+      {first ? <IonAvatar ion={p.ion} /> : <span />}
       <div>
         {m.kind === "ion" && <IonMessage m={m} {...p} />}
         {w?.ended && <WorkBlock w={w} />}
@@ -201,39 +204,103 @@ function answeredQuestions(lines: IonItem[]) {
   );
 }
 
-/** The bubbles: yours on the right; the ion's on the left, its avatar on the last of a run of its lines. */
+const dayLabel = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+
+function UserTurn({ m }: { m: Extract<IonItem, { kind: "you" }> }) {
+  const at = new Date(m.ts);
+  return (
+    <>
+      {Number.isFinite(at.getTime()) && (
+        <time className="ion-time" dateTime={m.ts} title={at.toString()}>
+          {m.startsDay && dayLabel.format(at) + " · "}
+          {at.toTimeString().slice(0, 5)}
+        </time>
+      )}
+      <div className="bu">
+        <PickedText text={m.text} picked={m.picked} />
+      </div>
+    </>
+  );
+}
+
+function HandoffLine({
+  requests,
+  background,
+  panel,
+  items,
+  review,
+  ...p
+}: Omit<CardProps, "card"> & {
+  items: Said[];
+  review: ReturnType<typeof reviewRows>;
+  requests: NeedInfo[];
+  background: Set<string>;
+  panel: React.RefObject<NeedsHandle | null>;
+}) {
+  const guides = requests.map((n) => {
+    const name = projectName(n.projectId!, p.ions.find((i) => i.ionId === n.projectId)?.name);
+    const open = () => {
+      if (panel.current) panel.current.openNeed(n.needId);
+      else if (p.peek !== n.chatId) p.onPeek(n.chatId);
+    };
+    return (
+      <button type="button" className="ion-guide" key={n.needId} onClick={open}>
+        {name} needs you
+      </button>
+    );
+  });
+  const folded = foldedReports(items, review, background);
+  const replies = items.filter((m) => presentation(m) === "bi" && !folded.has(m.id));
+  return (
+    <div className="bm">
+      {replies.length ? <IonAvatar ion={p.ion} /> : <span />}
+      <div>
+        {replies.map((m) => (
+          <div className="ion-return" id={"ion-line-" + m.id} key={m.id}>
+            {m.card?.kind === "chiefReview" && <span className="ion-sr-only">ion chief’s review</span>}
+            <IonCopy m={m} />
+          </div>
+        ))}
+        <IonHandoff {...p} items={items} review={review} folded={folded} guides={guides} />
+      </div>
+    </div>
+  );
+}
+
+/** The bubbles: yours on the right; the ion's on the left, the avatar stays beside the first reply. */
 function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
   const work = p.items.findLast((item) => item.kind === "work");
   const lines = withoutQuestionEchoes(p.items);
   const answered = answeredQuestions(lines);
   const follow = useFollow(lines.length);
-  const { rows, reports, active } = reviewRows(lines, p.ion.reviewProgress);
+  const review = reviewRows(lines, p.ion.reviewProgress);
+  const panel = useRef<NeedsHandle>(null);
+  const groups = handoffs(lines, p.waiting ?? p.needs);
   const lastMessage = p.items.findLastIndex((item) => item.kind === "you");
   const inProgress = p.ion.thinking || (work && !work.work.ended);
   const chat = (
     <div className="bubbles" {...follow}>
       <div className="bcol">
         {lines.map((m, i) => {
-          if (m.kind === "you")
+          if (m.kind === "you") return <UserTurn m={m} key={i} />;
+          const group = groups.get(i);
+          if (group && group.last !== i) return null;
+          const status = review.rows.get(i);
+          if (group)
             return (
-              <div className="bu" key={i}>
-                <PickedText text={m.text} picked={m.picked} />
-              </div>
+              <Fragment key={group.items[0]?.id}>
+                <HandoffLine {...p} {...group} panel={panel} review={review} />
+                {status && <IonStatus ion={p.ion} {...status} />}
+              </Fragment>
             );
-          const review = rows.get(i);
-          const answerId = m.kind === "ion" ? m.id : "";
           return (
-            <Fragment key={m.kind === "ion" ? m.id : m.work.runId}>
-              <IonLine
-                {...p}
-                m={m}
-                clarificationAnswered={answered.has(answerId)}
-                last={!review && !ions(lines[i + 1])}
-                verifying={active.has(answerId)}
-                reported={reports.get(answerId)?.received}
-              />
-              {review && <IonStatus ion={p.ion} {...review} />}
-            </Fragment>
+            <IonLine
+              key={m.kind === "ion" ? m.id : m.work.runId}
+              {...p}
+              m={m}
+              clarificationAnswered={m.kind === "ion" && answered.has(m.id)}
+              first={presentation(m) === "bi" && presentation(lines[i - 1]) !== "bi"}
+            />
           );
         })}
         {inProgress && !p.ion.reviewProgress?.some(({ phase }) => phase !== "waiting") && (
@@ -245,7 +312,7 @@ function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
   if (p.ion.ionId !== "chief") return chat;
   return (
     <div className="needs-host">
-      <NeedsPanel {...p} items={lines} answeredIds={answered} />
+      <NeedsPanel ref={panel} {...p} items={lines} answeredIds={answered} />
       {chat}
     </div>
   );

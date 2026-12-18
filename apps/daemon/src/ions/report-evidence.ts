@@ -45,14 +45,36 @@ function recordedCheck(start: ToolStart | undefined, finish: ToolEnd, result?: s
   return [`${summary} (${toolOutcome(finish)})`, result].filter(Boolean).join("\n");
 }
 
-function recordedChecks(events: IonEvent[]): string {
-  const starts = new Map<string, ToolStart>();
+const testCommand = /^(?:(?:npm|pnpm|yarn|bun|cargo|go) (?:run )?test|pytest|vitest|jest)(?:\s|$)/;
+const doubt = /[?]|\b(?:failed|unverified|blocked|incomplete|skipped|untested|without|didn't|did not)\b/i;
+
+// A successful call alone proves no acceptance check. Require the worker to cite the recorded check.
+function citedCheck(tool: RecordedTool, reply: string, changed: string[]) {
+  const command = (tool.finish.summary || tool.start?.summary || "").trim();
+  if (!command || /[|;&`>\n]/.test(command) || !reply.includes(command)) return false;
+  if (testCommand.test(command))
+    return tool.finish.exitCode === 0 || /\b(?:passed|success)\b/i.test(tool.result);
+  if (!/^(?:grep|rg)\s/.test(command) || /\btests?\b/i.test(reply)) return false;
+  const output = tool.result.trim();
+  return !!output && reply.includes(output) && changed.every((path) => command.split(/\s+/).includes(path));
+}
+
+function failedCheck(finish: ToolEnd, output: string) {
+  return (
+    !finish.ok || !!finish.background || !!finish.exitCode || /\b(?:failed|failure|error)\b/i.test(output)
+  );
+}
+
+type RecordedTool = { start?: ToolStart & { id: string }; finish: ToolEnd; result: string; id: string };
+
+function recordedChecks(events: IonEvent[]) {
+  const starts = new Map<string, ToolStart & { id: string }>();
   const output = new Map<string, string>();
-  const checks: string[] = [];
+  const tools: RecordedTool[] = [];
   for (const event of events) {
     if (event.type === EV.toolStarted) {
       const start = event.data as ToolStart;
-      starts.set(start.toolId, start);
+      starts.set(start.toolId, { ...start, id: event.id });
     }
     if (event.type === EV.toolOutput) {
       const part = event.data as ToolOutput;
@@ -61,10 +83,33 @@ function recordedChecks(events: IonEvent[]): string {
     if (event.type !== EV.toolFinished) continue;
     const finish = event.data as ToolEnd;
     const start = starts.get(finish.toolId);
-    const check = recordedCheck(start, finish, output.get(finish.toolId));
-    if (check) checks.push(check);
+    starts.delete(finish.toolId);
+    tools.push({ start, finish, result: output.get(finish.toolId) ?? "", id: event.id });
   }
-  return checks.slice(-6).join("\n\n");
+  const lines = tools
+    .map(({ start, finish, result }) => recordedCheck(start, finish, result))
+    .filter(Boolean);
+  return { checks: lines.slice(-6).join("\n\n"), tools: starts.size ? [] : tools };
+}
+
+function verified(
+  tools: RecordedTool[],
+  reply: string,
+  changed: string[],
+  ids: { edit: string; final: string },
+) {
+  if (tools.some((t) => !t.start || t.id > ids.final || failedCheck(t.finish, t.result))) return false;
+  return tools.some(
+    (tool) => tool.start?.kind === "command" && tool.start.id > ids.edit && citedCheck(tool, reply, changed),
+  );
+}
+
+function supportedChange(reply: string, changed: string[]) {
+  return (
+    !doubt.test(reply) &&
+    !/\b(?:build|lint)\s+(?:passed|succeeded)\b/i.test(reply) &&
+    changed.every((path) => reply.includes(path))
+  );
 }
 
 /** Worker claims and independent records from the specific run under review. */
@@ -94,18 +139,25 @@ export function workerReportEvidence(store: EventStore, chatId: string, runId: s
     const data = event.data as { handoff?: boolean; plugin?: unknown; answers?: string };
     return !data.handoff && !data.plugin && !data.answers;
   });
+  const reply = (completed?.data as { text: string } | undefined)?.text ?? "";
   return {
-    reply: (completed?.data as { text: string } | undefined)?.text ?? "",
+    reply,
     brief: (brief?.data as { text: string } | undefined)?.text ?? "",
-    changed: [
-      ...new Set(
-        run
-          .filter((event) => event.type === EV.fileChanged)
-          .map((event) => (event.data as { path: string }).path),
-      ),
-    ],
-    checks: recordedChecks(run),
+    ...workerChecks(run, reply, messages.length === 1 && brief?.runId === runId ? completed : undefined),
   };
+}
+
+function workerChecks(run: IonEvent[], reply: string, final?: IonEvent) {
+  const edits = run.filter((event) => event.type === EV.fileChanged);
+  const changed = [...new Set(edits.map((e) => (e.data as { path: string }).path))];
+  const { checks, tools } = recordedChecks(run);
+  const edit = edits.at(-1);
+  const checked =
+    !!final &&
+    !!edit &&
+    supportedChange(reply, changed) &&
+    verified(tools, reply, changed, { edit: edit.id, final: final.id });
+  return { changed, checks, checked };
 }
 
 /** Verify reported file changes against the worker's own Git worktree. Only paths and counts are sent to the model. */
@@ -113,27 +165,47 @@ export async function workerDiffEvidence(
   d: { db: Db; configFile: string },
   projectId: string,
   chatId: string,
+  changed: string[],
 ) {
   const worktree = chatsView.worktree(d.db, chatId);
   const project = loadUserConfig(d.configFile).config.projects.find(({ id }) => id === projectId);
-  if (!project || !worktree || !existsSync(worktree)) return "No Git worktree is available.";
+  if (!project || !worktree || !existsSync(worktree))
+    return { text: "No Git worktree is available.", agrees: false };
   const diff = await chatDiff(project.path, worktree).catch(() => null);
-  if (!diff || !existsSync(worktree)) return "The worker worktree diff could not be read.";
+  if (!diff || !existsSync(worktree))
+    return { text: "The worker worktree diff could not be read.", agrees: false };
   const files = diff.files.slice(0, 20).map(({ path, added, removed }) => `${path}: +${added}/-${removed}`);
   const omitted = (diff.omitted ?? 0) + diff.files.length - files.length;
-  return (
-    [...files, ...(omitted ? [`${omitted} more files`] : [])].join("\n") || "No changes in the worktree diff."
-  );
+  const text =
+    [...files, ...(omitted ? [`${omitted} more files`] : [])].join("\n") ||
+    "No changes in the worktree diff.";
+  const agrees =
+    !omitted &&
+    changed.length === diff.files.length &&
+    diff.files.every((f) => !f.truncated && !!f.patch && changed.includes(f.path));
+  return { text, agrees };
 }
 
 type ChiefLine = { text: string; card?: IonCard; answers?: string };
 type Report = Extract<IonCard, { kind: "projectReport" }>;
 
-export function chiefDelegation(store: EventStore, chatId: string) {
-  return store.read({ chatId: "ion:chief", types: [EV.ionSaid], limit: -1 }).findLast((event) => {
-    const { card } = event.data as ChiefLine;
-    return card?.kind === "threads" && card.threads.some((thread) => thread.chatId === chatId);
-  });
+export function delegationFor(store: EventStore, chatId: string, ionId: string) {
+  const lines = store.read({ chatId: "ion:" + ionId, types: [EV.ionSaid], limit: -1 });
+  for (const { id, data } of lines.reverse()) {
+    const { card, answers } = data as ChiefLine;
+    if (card?.kind === "threads" && card.threads.some((thread) => thread.chatId === chatId))
+      return { id, answers, ionId, single: card.threads.length === 1 };
+  }
+}
+
+export function singleRequest(store: EventStore, delegation: ReturnType<typeof delegationFor>) {
+  if (!delegation?.single || !delegation.answers) return false;
+  const source = store.get(delegation.answers);
+  if (source?.type !== EV.ionHeard || source.chatId !== "ion:" + delegation.ionId) return false;
+  const request = (source.data as { text: string }).text;
+  return (
+    !!request && !/\b(?:review|audit|independent(?:ly)?|double[- ]check|second opinion)\b/i.test(request)
+  );
 }
 
 /** Read the persisted reports for one chief delegation, even if they arrived in different sessions. */

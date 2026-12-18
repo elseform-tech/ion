@@ -8,7 +8,7 @@ import { Resizer } from "../chats/Resizer.js";
 import type { Item, Timeline } from "../chats/timeline.js";
 import { Markdown } from "../chats/Message.js";
 import { useState } from "react";
-import { IonAvatar } from "./IonAvatar.js";
+import { IonAvatar, IonRoute } from "./IonAvatar.js";
 import { projectName } from "../projectName.js";
 
 type Question = Extract<Item, { kind: "question" }>;
@@ -37,6 +37,7 @@ type LineProps = {
   projectId: string;
   chat?: ChatInfo;
   ion?: IonInfo;
+  target?: IonInfo;
   evidence?: boolean;
   verifying?: boolean | undefined;
   reported?: boolean | undefined;
@@ -45,8 +46,16 @@ type LineProps = {
   onOpen: () => void;
 };
 
+function ThreadRoute(p: LineProps) {
+  const project = p.ion ?? p.projectId;
+  const chief = p.target?.ionId === "chief" ? p.target : null;
+  const sender = chief ?? project;
+  const recipient = chief ? project : null;
+  return <IonRoute from={p.evidence ? recipient : sender} to={p.evidence ? sender : recipient} />;
+}
+
 /**
- * A project card with the project's own ion avatar. Opens the thread beside the chat.
+ * An assignment or return path. Open the worker beside the conversation.
  */
 export function ThreadLine(p: LineProps) {
   const t = useTimeline(p.client, p.chatId);
@@ -65,12 +74,21 @@ export function ThreadLine(p: LineProps) {
       onMouseEnter={() => setHovered(true)}
       // Why Pick by usage put the thread on its agent (the user, 2026-11-22) and what such a task usually takes, on
       // hover.
-      title={[t.routed, atWork ? estimate : null].filter(Boolean).join("\n") || undefined}
+      title={
+        [t.routed, atWork ? estimate : null].filter(Boolean).join("\n") ||
+        (p.evidence ? "Worker evidence" : undefined)
+      }
     >
-      {p.ion ? <IonAvatar ion={p.ion} state={s.state} /> : null}
+      <ThreadRoute {...p} />
       <span className="tl-label">
         <b>{projectName(p.projectId, p.evidence ? p.ion?.name : undefined)}</b>
-        {p.evidence ? <span className="tt">Worker evidence</span> : <ThreadStatus status={s} />}
+        {p.evidence ? (
+          <span className="tt worker-link" title="Worker evidence">
+            Worker evidence
+          </span>
+        ) : (
+          <ThreadStatus status={s} />
+        )}
       </span>
       <ChevronRight />
     </button>
@@ -105,6 +123,7 @@ export function ThreadLines(p: {
   reported?: ReadonlySet<string> | undefined;
   chats: ChatInfo[];
   ions: IonInfo[];
+  ion: IonInfo;
   peek: string | null;
   onPeek: (chatId: string) => void;
 }) {
@@ -120,6 +139,7 @@ export function ThreadLines(p: {
           client={p.client}
           chatId={t.chatId}
           projectId={t.projectId}
+          target={p.ion}
           evidence={p.evidence}
           verifying={p.verifying}
           reported={p.reported?.has(t.chatId)}

@@ -287,7 +287,7 @@ function checkProjectAssignment(
 }
 
 const description = [
-  "Start work in a project. A project ion can continue its worker with chatId on an explicit follow-up.",
+  "Delegate only work needing a worker, never a simple lookup you can do. For an explicit follow-up a project ion can reuse chatId.",
   "For a single direct task, use requestLines 'all' and omit brief. For multiple tasks use whole line ranges or requestPart. For a pronoun like “document it”, context MUST quote the subject from the other task without its action. Use a scoped brief when work depends on earlier conversation or cannot be selected exactly.",
   "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Leave implementation details workers can resolve to them. Tell dependent workers to verify the actual result before acting and report the blocker if they cannot. Never use a guessed result, even as an assumption. If the user allows a dependent project to start now, start its worker for preparation and verification.",
   "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",

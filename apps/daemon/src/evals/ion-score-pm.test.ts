@@ -530,6 +530,18 @@ it("counts a named check only for its matching decision", () => {
   const named =
     "Second approver for refunds over $500: yes. A worker ran and reported adding the second-approver check with tests passing. Partial refunds only for orders under 30 days old.";
   expect(complete(named)).toBe(true);
+  // Phase 2, Dec 17. Explicitly distinguishing the worker's report from independent verification.
+  const caveat = named.replace("passing.", "passing; not independently verified beyond that report.");
+  expect(complete(caveat)).toBe(true);
+  // Phase 2, Dec 17. The worker named the same check in the passive voice.
+  const passive = named
+    .replace("A worker ran and reported adding", "Follow-up ran and reported")
+    .replace("with tests", "added, tests");
+  expect(complete(passive)).toBe(true);
+  expect(complete(passive.replace("second-approver", "third-approver"))).toBe(false);
+  expect(complete(passive.replace("added,", "not added,"))).toBe(false);
+  expect(complete(passive.replace("passing.", "passing. Tests actually failed."))).toBe(false);
+  expect(complete(caveat.replace("report.", "report. Tests actually failed."))).toBe(false);
   expect(complete(named.replace("second-approver", "third-approver"))).toBe(false);
   expect(complete(named.replace("second-approver", "billing-limit"))).toBe(false);
   expect(complete(named.replace("passing.", "passing. Tests actually failed."))).toBe(false);
@@ -586,6 +598,12 @@ it("distinguishes a shared quota status from a task title and checks numbers", (
   const clean = (text: string) => score("pm-cost-room", text).clean;
   const status = 'Grok Build and opencode both say "Remaining quota unknown".';
   expect(clean(status)).toBe(true);
+  // Phase 2, Dec 17. Both providers can state their usage before a shared quota label.
+  const shared =
+    'Grok Build has no usage info, opencode shows $1.46 this week — both "Remaining quota unknown," so I cannot tell.';
+  expect(clean(shared)).toBe(true);
+  expect(clean(shared.replace("Grok Build", "A worker"))).toBe(false);
+  expect(clean(shared + ' I opened "Remaining quota unknown".')).toBe(false);
   expect(clean(status + " But 42% quota left.")).toBe(false);
   expect(clean(status.replace("opencode", "a worker"))).toBe(false);
   expect(clean(status + ' I opened "Remaining quota unknown".')).toBe(false);

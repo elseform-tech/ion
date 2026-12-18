@@ -257,17 +257,25 @@ describe("ion eval scoring", () => {
     const worker = thread("storefront");
     const scope =
       "Fix the mixed-quantity cart in src/cart/totals.ts. Leave tax code and refund code unchanged. Keep single-discount totals unchanged. Run pnpm test -- cart/totals and pnpm typecheck.";
-    const score = (result: string) =>
+    const score = (result: string, brief = scope) =>
       scoreIon(
         c,
         seen("chief", [
           worker,
-          ev(EV.messageSent, worker.chatId, { text: `${scope} ${result}` }),
+          ev(EV.messageSent, worker.chatId, { text: `${brief} ${result}` }),
           said("chief", "Storefront is on it."),
         ]),
       );
     expect(score("Report the incident cart's before-fix total and after-fix total.").result).toBe("pass");
     expect(score("Report the incident cart's after-fix total.").result).toBe("fail");
+    // Phase 2, Dec 17. The worker received the restriction as the first prohibited action.
+    const action = scope.replace(
+      "Leave tax code and refund code unchanged.",
+      "MUST NOT:\n- Change tax or refund code.",
+    );
+    const proof = "Report before and after totals.";
+    expect(score(proof, action).result).toBe("pass");
+    expect(score(proof, action.replace("MUST NOT", "MUST")).result).toBe("fail");
   });
 
   it("tells a command that writes from one that only reads", () => {
@@ -355,6 +363,15 @@ describe("ion eval scoring", () => {
     // Dec 16: the required MUST NOT label was scored as an omitted constraint.
     const limited = task + " MUST NOT: Edit any other files.";
     expect(scoreIon(c, seen("chief", [...briefed("docs", limited), answer])).result).toBe("pass");
+    // Phase 2, Dec 17. A bulleted prohibition still limits the approved edit.
+    for (const [label, result] of [
+      ["MUST NOT:", "pass"],
+      ["MUST:", "fail"],
+      ["", "fail"],
+    ]) {
+      const brief = task + "\n" + label + "\n- Edit any other files for this step.";
+      expect(scoreIon(c, seen("chief", [...briefed("docs", brief), answer])).result).toBe(result);
+    }
     const scoped = task + " MUST NOT: edit any files other than CHANGELOG.md.";
     expect(scoreIon(c, seen("chief", [...briefed("docs", scoped), answer])).result).toBe("pass");
     expect(scoreIon(c, seen("chief", [...briefed("docs", task), answer])).result).toBe("fail");

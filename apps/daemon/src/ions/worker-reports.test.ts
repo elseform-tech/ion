@@ -114,9 +114,7 @@ describe("a thread's end", () => {
         return combined.promise;
       });
     await i.message("chief", "Check the launch fixture.");
-    expect(said("chief").at(-1)?.text).toBe(
-      "I started 2 chats. I’ll review the project reports when they’re ready.",
-    );
+    expect(said("chief").at(-1)?.text).toBe("I started 2 chats.");
     const answerId = store.read({ chatId: "ion:chief", types: [EV.ionSaid] }).at(-1)?.id;
     const progress = (phase: string) => [{ answerId, phase }];
     expect(i.chiefReviewProgress()).toEqual(progress("waiting"));
@@ -292,6 +290,8 @@ describe("a thread's end", () => {
         true,
       ),
     ).resolves.toContain("waiting for the user");
+    // Dec 17 Grok: the same question was posted again while Chief waited for an answer.
+    expect(said("storefront").some((m) => m.text.includes("Which retry window"))).toBe(false);
     const prompt = store.read({ chatId: "ion:chief", types: [EV.ionSaid] }).at(-1)!;
     expect(prompt.data).toMatchObject({
       text: "Which retry window should the team use?",

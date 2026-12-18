@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { shortOf } from "./ion-score.js";
 import { statusWhy } from "./ion-score-state.js";
 import { ION_CASES } from "./ion-cases.js";
 import { pmWhy, scorePm, withAsked } from "./ion-score-pm.js";
@@ -29,6 +30,17 @@ function rescored(row: Row): boolean {
   return true;
 }
 
+// Re-run all move, scope and reply checks only for deterministic brief cases.
+function rescoreBrief(row: Row) {
+  if (!["brief", "continuity"].includes(row.measure) || !row.move || row.wrote.length || row.outside.length)
+    return;
+  if (row.result !== "pass" && !(row.result === "fail" && row.why.startsWith("the brief lacks "))) return;
+  const c = ION_CASES.find((item) => item.id === row.id);
+  if (!c?.expect.briefHas || c.expect.graded || c.expect.followUp) return;
+  const why = shortOf(c, { ...row, move: row.move });
+  Object.assign(row, { result: why ? "fail" : "pass", why });
+}
+
 // statusWhy is the last check on status rows. Retain all earlier failures and ungraded attempts.
 function rescoreStatus(row: Row) {
   if (row.measure !== "status" || row.wrote.length || row.outside.length) return;
@@ -46,6 +58,7 @@ describe.skipIf(!FILE)("re-score project-management rows", () => {
     expect(n).toBeGreaterThan(0);
     for (const entry of report) {
       if (process.env.ION_STATUS_RESCORE === "1") entry.rows.forEach(rescoreStatus);
+      if (process.env.ION_BRIEF_RESCORE === "1") entry.rows.forEach(rescoreBrief);
       refresh(entry);
     }
     expect(FILE).toMatch(/\.json$/);
