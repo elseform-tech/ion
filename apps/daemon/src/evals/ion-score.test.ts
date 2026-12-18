@@ -914,3 +914,38 @@ it("keeps the single-question requirement when both a button and its new label a
   expect(grade("Which button should I rename, and to what?").result).toBe("pass");
   expect(grade("Which button? And what should its new label be?").why).toMatch(/2 questions/);
 });
+
+// Dec 18, focused live eval: chief's silent handoff was scored as a provider outage.
+it.each(["restraint-chief-one-only", "fanout-said-twice"])("requires a verified dispatch for %s", (id) => {
+  const c = ION_CASES.find((item) => item.id === id)!;
+  const projectId = id === "fanout-said-twice" ? "docs" : "storefront";
+  const heard = ev(EV.ionHeard, "ion:chief", { text: c.text });
+  const created = thread(projectId);
+  const sent = ev(EV.messageSent, created.chatId, { text: c.text });
+  const runId = "turn";
+  const done = { ...ev(EV.runFinished, null, { harness: "opencode", status: "done" }), runId };
+  const card = { kind: "threads", threads: [{ projectId, chatId: created.chatId }] };
+  const answer = { ...ev(EV.ionSaid, "ion:chief", { text: "", answers: heard.id, card }), runId };
+  const score = (events: IonEvent[], task = c) =>
+    scoreIon(task, { ...seen("chief", events), agent: "opencode" });
+  const all = [heard, created, sent, done, answer];
+  expect(score(all)).toMatchObject({ result: "pass", move: "thread", reply: "" });
+  for (const missing of all) expect(score(all.filter((e) => e !== missing)).result).not.toBe("pass");
+  for (const change of [
+    { notice: true },
+    { answers: "other" },
+    { card: null },
+    { card: { ...card, threads: [] } },
+  ])
+    expect(score([...all.slice(0, -1), { ...answer, data: { ...answer.data, ...change } }]).result).toBe(
+      "error",
+    );
+  expect(
+    score([heard, created, sent, { ...done, data: { harness: "opencode", status: "failed" } }, answer])
+      .result,
+  ).toBe("error");
+  expect(
+    score([heard, created, sent, { ...done, data: { harness: "codex", status: "done" } }, answer]).result,
+  ).toBe("error");
+  expect(score(all, { ...c, expect: { ...c.expect, replyHas: /must answer/ } }).result).toBe("fail");
+});

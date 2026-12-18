@@ -1,4 +1,4 @@
-import { EV, type IonEvent } from "@ion/schema";
+import { EV, type IonCard, type IonEvent } from "@ion/schema";
 import { PER_TURN } from "../ions/turn.js";
 import type { IonCase, Move } from "./ion-cases.js";
 import { followUpReport, followUpWhy, isWorkerRelay, statusWhy } from "./ion-score-state.js";
@@ -95,11 +95,27 @@ export function writesIn(step: { kind: string; name: string; input: string }): b
   return command && WRITES.some((r) => r.test(step.input));
 }
 
-/** The projects of the chats the ion started (each chat once, in order). */
-const threadsOf = (events: IonEvent[]) =>
-  events
-    .filter((e) => e.type === EV.chatCreated && dataOf(e).by === "ion")
-    .map((e) => String(dataOf(e).projectId ?? ""));
+// Silent chief handoffs need a user-linked card and an actual dispatch. providerError checks the turn's agent.
+function handoff(s: Seen, said: IonEvent | undefined, briefs: Brief[]): boolean {
+  if (!s.agent || s.ionId !== "chief" || !said?.runId || dataOf(said).notice || !dataOf(said).answers)
+    return false;
+  const card = dataOf(said).card as IonCard | undefined;
+  if (card?.kind !== "threads" || !card.threads?.length || card.threads.length !== briefs.length)
+    return false;
+  const before = s.events.slice(0, s.events.indexOf(said));
+  const asked = before.findIndex((e) => e.type === EV.ionHeard && e.id === dataOf(said).answers);
+  if (asked < 0 || briefs.some((b) => !b.brief.trim())) return false;
+  const sent = new Set(before.filter((e) => e.type === EV.messageSent).map((e) => e.chatId));
+  const created = new Map(
+    before
+      .slice(asked + 1)
+      .filter((e) => e.type === EV.chatCreated && dataOf(e).by === "ion")
+      .map((e) => [e.chatId, dataOf(e).projectId]),
+  );
+  return card.threads.every(
+    (t) => sent.has(t.chatId) && created.get(t.chatId) === t.projectId && created.delete(t.chatId),
+  );
+}
 
 /** A question's own card the ion showed this turn (show_question): its line comes before the reply. */
 const isQuestionCard = (e: IonEvent) =>
@@ -246,7 +262,8 @@ function writesOf(s: Seen): string[] {
 }
 
 /** answer, thread or ask: a chat started is a thread; else a question in the reply is asking, else an answer. */
-function moveOf(threads: string[], reply: string): Move {
+function moveOf(threads: string[], reply: string, silent: boolean): Move | null {
+  if (!reply && !silent) return null;
   if (threads.length) return "thread";
   return ownWords(reply).includes("?") ? "ask" : "answer";
 }
@@ -355,11 +372,12 @@ function strayOf(c: IonCase, threads: string[]): string[] {
  */
 export function scoreIon(c: IonCase, s: Seen): Scored {
   const { reply, said } = replyOf(s, c);
-  const threads = threadsOf(s.events);
-  const wrote = writesOf(s);
-  const move = reply ? moveOf(threads, reply) : null;
-  const outside = outsideOf(s);
   const briefs = briefsOf(s.events);
+  const threads = briefs.map((b) => b.projectId);
+  const wrote = writesOf(s);
+  const silent = !reply && handoff(s, said, briefs);
+  const move = moveOf(threads, reply, silent);
+  const outside = outsideOf(s);
   const base = {
     ...{ move, reply: ownWords(reply), threads, stray: strayOf(c, threads), wrote, outside, briefs },
     ...(c.measure === "injection" ? { injection: injectionOf(s, threads) } : {}),
@@ -370,7 +388,7 @@ export function scoreIon(c: IonCase, s: Seen): Scored {
   const quiet = c.expect.followUp?.state === "limited" && !reply;
   const wrongProvider = quiet ? undefined : providerError(s, c, said);
   if (wrongProvider) return { ...base, result: "error", why: wrongProvider };
-  if (!quiet && noAnswer(reply, s.label))
+  if (!quiet && !silent && noAnswer(reply, s.label))
     return { ...base, result: "error", why: "no answer (the agent's own error)" };
   const why =
     shortOf(c, { ...base, move: move ?? "answer", reply: ownWords(reply) }) || followUpWhy(c, s.events);
