@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { isStandardEnv, type McpSpec, type McpTransports } from "@ion/adapter-kit";
 import { loadUserConfig } from "@ion/config";
+import type { FreshToken } from "../gateway/upstream.js";
 import type { OAuth } from "../secrets/oauth.js";
 import { fillServer, type Lookup, refsOf } from "./fill.js";
 import type { Tools } from "./index.js";
@@ -19,7 +20,7 @@ export type RunServers = {
   skipped: Skipped[];
   secrets: string[];
   /** For each remote server you signed in to: a token fresh for now (ion's gateway asks before each request). */
-  fresh: Record<string, () => Promise<string | null>>;
+  fresh: Record<string, FreshToken>;
   /** Every `${NAME}` in mcp.json, on or off (never ion's own): the agent's process doesn't inherit these. */
   refs: string[];
 };

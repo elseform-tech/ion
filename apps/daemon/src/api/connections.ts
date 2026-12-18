@@ -1,3 +1,5 @@
+import { userInfo } from "node:os";
+import { ionPaths } from "@ion/config";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { skillReaders } from "../adapters/registry.js";
@@ -8,7 +10,8 @@ import { runOwnOf, type AskInChat } from "../tools/own-run.js";
 import { ionLauncher } from "../runs/ion-bin.js";
 import { type Secrets, systemSecrets } from "../secrets/index.js";
 import { createOAuth, type OAuth, type OAuthDeps } from "../secrets/oauth.js";
-import type { Net } from "../secrets/oauth-net.js";
+import { systemNet, type Net } from "../secrets/oauth-net.js";
+import { githubStorage, refreshGithub } from "../secrets/github.js";
 import { createVault } from "../secrets/vault.js";
 import { createSkills, ionSkillsDir, type Skills } from "../skills/index.js";
 import { runSkillsOf } from "../skills/run.js";
@@ -24,11 +27,14 @@ type ConnOpts = { configFile: string; dataDir: string; secrets?: Secrets; net?: 
 /** Your connections (mcp.json beside the config file) and the keychain. */
 const toolsOf = (o: Pick<ConnOpts, "configFile" | "secrets" | "dataDir">) => {
   const secrets = o.secrets ?? systemSecrets();
+  const defaults = ionPaths({ HOME: userInfo().homedir });
+  const legacy = o.dataDir === defaults.dataDir && o.configFile === defaults.configFile;
   // Tokens are too big for the keychain: they're in the vault, whose key is in the keychain.
+  const tokens = createVault({ dir: join(o.dataDir, "vault"), keychain: secrets });
   return createTools({
     configFile: o.configFile,
-    secrets,
-    tokens: createVault({ dir: join(o.dataDir, "vault"), keychain: secrets }),
+    secrets: githubStorage(secrets, tokens, legacy),
+    tokens,
   });
 };
 
@@ -75,7 +81,9 @@ export function connectionsOf(
   const oauth = oauthOf(tools, store, opts.net, pluginRemote({ ...plugins, secrets: tools.secrets }));
   const servers = serversFor({ tools, oauth, configFile: opts.configFile });
   // A chat's servers: yours and the plugin servers you turned on; ions' turns get yours alone.
-  const chatServers = chatServersOf(servers, { ...plugins, secrets: tools.secrets, oauth });
+  const renew = (rejected?: string) =>
+    refreshGithub({ keys: tools.secrets, plugins: cli.plugins, net: opts.net ?? systemNet }, rejected);
+  const chatServers = chatServersOf(servers, { ...plugins, secrets: tools.secrets, oauth, renew });
   return { tools, oauth, skills, forRuns, cli, ionBin, servers, chatServers };
 }
 

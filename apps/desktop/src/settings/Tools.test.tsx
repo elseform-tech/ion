@@ -835,7 +835,7 @@ it("resumes a staged GitHub installation from Discover without adding it twice",
   expect(screen.queryByRole("button", { name: "GitHub components" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Discover" }));
   fireEvent.click(await screen.findByRole("button", { name: "Install GitHub" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Retry sign-in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await waitFor(() => expect(ready).toBe(true));
   expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.add")).toHaveLength(0);
   expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.setPart")).toHaveLength(1);
@@ -884,8 +884,7 @@ it("ends cancellation when GitHub is authorized and submits the reviewed hash on
   expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
 });
 
-// Dec 16, user: Installed showed only the server, hiding its available tools.
-it("lists MCP actions only on explicit expansion, separately from skills", async () => {
+async function openGithubTools(actions: () => Promise<string[]>, expired = () => false) {
   const c = toolsClient(
     () => ({
       ...info(),
@@ -894,17 +893,23 @@ it("lists MCP actions only on explicit expansion, separately from skills", async
         {
           name: "github",
           source: "builtin:github",
-          setup: false,
+          setup: expired(),
           parts: [{ kind: "mcp", id: "mcp:github", on: true }],
         },
       ],
     }),
-    (cmd) => (cmd === "plugins.actions" ? Promise.resolve(["get_file_contents"]) : undefined),
+    (cmd) => (cmd === "plugins.actions" ? actions() : undefined),
   );
   await open(c);
   fireEvent.click(await screen.findByText("Installed"));
   fireEvent.click(await screen.findByRole("button", { name: "GitHub components" }));
   expect(c.call).not.toHaveBeenCalledWith("plugins.actions", expect.anything());
+  return c;
+}
+
+// Dec 16, user: Installed showed only the server, hiding its available tools.
+it("lists MCP actions only on explicit expansion, separately from skills", async () => {
+  const c = await openGithubTools(() => Promise.resolve(["get_file_contents"]));
   const button = screen.getByRole("button", { name: "GitHub tools" });
   fireEvent.click(button);
   expect(await screen.findByText("Get file contents")).toBeTruthy();
@@ -956,4 +961,120 @@ it("can retry a failed hook inventory", async () => {
   list.mockResolvedValue([]);
   fireEvent.click(retry);
   expect(await screen.findByText("No installed hooks")).toBeTruthy();
+});
+
+// QA Dec 17: discovery kept retrying a grant the daemon had already marked expired.
+it.each([true, false])("refreshes GitHub setup on discovery failure, collapsed=%s", async (collapse) => {
+  let expired = false;
+  let reject!: () => void;
+  const pending = new Promise<string[]>((_, fail) => {
+    reject = () => fail(Error("Couldn’t load tools"));
+  });
+  const c = await openGithubTools(
+    () => pending,
+    () => expired,
+  );
+  expect(screen.queryByRole("button", { name: "Sign in with GitHub" })).toBeNull();
+  const button = screen.getByRole("button", { name: "GitHub tools" });
+  fireEvent.click(button);
+  if (collapse) fireEvent.click(button);
+  expired = true;
+  c.emit(EV.toolNeedsSignIn, { id: "plugin:github:github" });
+  reject();
+  expect(await screen.findByRole("button", { name: "Sign in with GitHub" })).toBeTruthy();
+  expect(screen.queryByText("Retry")).toBeNull();
+});
+
+// Dec 17: the active GitHub account and an explicit switch belong only in Installed.
+it("switches GitHub accounts without approving the plugin again", async () => {
+  let githubLogin = "fixture-a";
+  const c = toolsClient(
+    () =>
+      info({
+        mcp: [],
+        githubOAuth: true,
+        previewApps: [
+          {
+            name: "github",
+            source: "builtin:github",
+            setup: false,
+            githubLogin,
+            parts: [{ kind: "mcp", id: "mcp:github", on: true }],
+          },
+        ],
+      }),
+    (cmd) => {
+      if (cmd === "plugins.github") {
+        githubLogin = "fixture-b";
+        return Promise.resolve({ state: "connected" });
+      }
+    },
+  );
+  await open(c);
+  fireEvent.click(await screen.findByText("Discover"));
+  expect(screen.queryByText("@fixture-a")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Installed" }));
+  expect(await screen.findByText("@fixture-a")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Switch GitHub account" }));
+  expect(await screen.findByText("@fixture-b")).toBeTruthy();
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Switch GitHub account");
+  expect(document.activeElement?.getAttribute("aria-describedby")).toBe("github-login");
+  fireEvent.click(screen.getByRole("button", { name: "GitHub components" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign out of GitHub" }));
+  expect(c.call).toHaveBeenCalledWith("tools.signOut", { id: "plugin:github:github" });
+  expect(c.call).toHaveBeenCalledWith("plugins.github", expect.objectContaining({ action: "switch" }));
+  expect(c.call).not.toHaveBeenCalledWith("plugins.setPart", expect.anything());
+});
+
+// Dec 17: a missing GitHub name should arrive while the user is already browsing tools.
+it("fills a missing GitHub name without reopening sign-in or resetting tools", async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let found = false;
+  let login = "fixture-existing";
+  let attempts = 0;
+  const c = toolsClient(
+    () =>
+      info({
+        mcp: [],
+        githubOAuth: true,
+        previewApps: [
+          {
+            name: "github",
+            source: "builtin:github",
+            setup: false,
+            parts: [{ kind: "mcp", id: "mcp:github", on: true }],
+            ...(found ? { githubLogin: login } : {}),
+          },
+        ],
+      }),
+    (cmd) => {
+      if (cmd === "plugins.actions") return Promise.resolve(["get_file_contents"]);
+      if (cmd === "plugins.github")
+        return pending.then(() => {
+          if (++attempts === 1) return { state: "unavailable" };
+          found = true;
+          return { state: "connected" };
+        });
+    },
+  );
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "GitHub components" }));
+  const button = screen.getByRole("button", { name: "GitHub tools" });
+  fireEvent.click(button);
+  button.focus();
+  expect(await screen.findByText("Get file contents")).toBeTruthy();
+  expect(c.call).toHaveBeenCalledWith("plugins.github", { action: "identity" });
+  await act(async () => finish());
+  fireEvent.focus(window);
+  expect(await screen.findByText("@fixture-existing")).toBeTruthy();
+  expect(document.activeElement).toBe(button);
+  expect(screen.getByText("Get file contents")).toBeTruthy();
+  expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.github")).toHaveLength(2);
+  login = "fixture-other";
+  c.emit(EV.toolSignedIn, { id: "plugin:github:github" });
+  expect(await screen.findByText("@fixture-other")).toBeTruthy();
+  expect(screen.queryByText("Get file contents")).toBeNull();
 });

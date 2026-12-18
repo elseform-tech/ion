@@ -197,7 +197,7 @@ export type PluginCommands = {
     result: { id: string; name: string; description: string; body: string }[];
   };
   "plugins.github": {
-    args: { action: "begin" | "poll" | "cancel"; id?: string };
+    args: { action: "begin" | "poll" | "cancel" | "switch" | "identity"; id?: string };
     result: {
       state: "unavailable" | "pending" | "cancelled" | "connected";
       url?: string;

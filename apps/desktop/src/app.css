@@ -867,6 +867,7 @@ body.resizing {
 }
 .app-scope {
   display: block;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 12px;
 }
@@ -1035,4 +1036,29 @@ body.resizing {
 }
 .app-line:has(.app-actions) > .sp {
   flex: 0;
+}
+
+.unlock-login {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.unlock-login > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--ink);
+  user-select: text;
+}
+.unlock-login code {
+  white-space: pre-wrap;
+  min-width: 0;
+}
+.unlock-login button {
+  flex: none;
+}
+
+.perr:has(.unlock-login) .ib {
+  color: var(--ink);
 }

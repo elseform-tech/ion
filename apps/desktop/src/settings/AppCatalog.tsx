@@ -1,11 +1,21 @@
+import { useGithubIdentity } from "./plugins-install.js";
 import { AppActions } from "./AppActions.js";
 import { groupedParts, partName } from "./plugins-data.js";
 import { Switch } from "./Switch.js";
 import type { IonClient } from "@ion/client/browser";
-import { Blocks, ChevronDown, ChevronRight, CircleAlert, Spinner, Trash2 } from "@ion/design-system";
+import {
+  ArrowLeftRight,
+  LogOut,
+  Blocks,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Spinner,
+  Trash2,
+} from "@ion/design-system";
 import { type ToolsInfo } from "@ion/schema";
 import { Instructions } from "./Instructions.js";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AppMark } from "./tools-parts.js";
 import { why } from "../callError.js";
 import { ErrorLine } from "./marks.js";
@@ -38,7 +48,7 @@ type CatalogProps = {
   matches: (name: string, group: string) => boolean;
   busy: string | null;
   add: (id: string) => Promise<void>;
-  setup: (id: string) => void;
+  setup: (id: string, switching?: boolean) => void;
   refresh: () => void;
   manage: (app: App) => React.ReactNode;
   initial?: string | undefined;
@@ -159,10 +169,11 @@ function useChange({ a, p, back }: ControlProps) {
   const [error, fail] = useState<string | null>(null);
   const name = a.name;
   const enabled = requested(a);
-  const change = async (remove: boolean) => {
+  const change = async (remove: boolean | "signOut") => {
     wait(true);
     try {
-      if (!remove) {
+      if (remove === "signOut") await p.client.call("tools.signOut", { id: "plugin:github:github" });
+      else if (!remove) {
         if ((await toggleApp({ a, p, back })) === "signing-in") return;
       } else if (a.connection) await p.client.call("tools.remove", { kind: "mcp", name });
       else await p.client.call("plugins.remove", { name });
@@ -184,6 +195,18 @@ function Uninstall(props: ControlProps) {
   return (
     <div className="app-line">
       <span className="sp" />
+      {!confirm && a.mark === "github" && !a.pkg?.setup && (
+        <button
+          type="button"
+          className="ib"
+          title="Sign out of GitHub"
+          aria-label="Sign out of GitHub"
+          disabled={busy}
+          onClick={() => void change("signOut")}
+        >
+          <LogOut />
+        </button>
+      )}
       {confirm && (
         <>
           <span>Uninstall {a.label}?</span>
@@ -230,17 +253,43 @@ function AppToggle(props: ControlProps) {
   );
 }
 type RowProps = { a: App; p: CatalogProps; open: boolean; toggle: () => void };
+function githubLogin(a: App) {
+  return a.mark === "github" && !a.pkg?.setup ? a.pkg?.githubLogin : undefined;
+}
 function Identity({ a, p }: Pick<RowProps, "a" | "p">) {
   return (
     <>
       {logo(a)}
       <span>
         {a.label}
+        {!p.discover && githubLogin(a) && (
+          <small id="github-login" className="app-scope">
+            @{githubLogin(a)}
+          </small>
+        )}
         {!p.discover && a.mark === "playwright" && !requested(a) && (
           <small className="app-scope">Runs locally and opens an isolated browser.</small>
         )}
       </span>
     </>
+  );
+}
+function SwitchAccount({ a, p }: Pick<RowProps, "a" | "p">) {
+  const active = a.mark === "github" && !!p.info.githubOAuth && requested(a) && !a.pkg?.setup;
+  useGithubIdentity(p.client, active && !githubLogin(a), p.refresh);
+  if (!active) return null;
+  return (
+    <button
+      type="button"
+      className="ib"
+      title="Switch GitHub account"
+      id="switch-github"
+      aria-label="Switch GitHub account"
+      aria-describedby={githubLogin(a) ? "github-login" : undefined}
+      onClick={() => p.setup(a.name, true)}
+    >
+      <ArrowLeftRight />
+    </button>
   );
 }
 function AppRow(props: RowProps) {
@@ -254,6 +303,7 @@ function AppRow(props: RowProps) {
       </div>
     );
   const controls = { a, p, back: toggle };
+  const account = githubLogin(a) ? "github-login" : undefined;
   const Arrow = open ? ChevronDown : ChevronRight;
   return (
     <>
@@ -261,15 +311,18 @@ function AppRow(props: RowProps) {
         <button
           type="button"
           className="app-open"
+          id={a.mark === "github" ? "github-components" : undefined}
           title={open ? "Collapse" : "Show components"}
           aria-expanded={open}
           aria-label={a.label + " components"}
+          aria-describedby={account}
           onClick={toggle}
         >
           {identity}
           <Arrow className="app-chevron" />
         </button>
         <Blocker {...props} />
+        <SwitchAccount a={a} p={p} />
         {onlyPart(a)?.kind !== "hook" || a.pkg?.disabled ? <AppToggle {...controls} /> : null}
       </div>
       {open && (
@@ -283,8 +336,7 @@ function AppRow(props: RowProps) {
 }
 export function AppCatalog(p: CatalogProps) {
   const [selected, select] = useState(p.initial ? "app:" + p.initial : "");
-  const all = catalog(p.info, p.discover);
-  const visible = all.filter((a) => p.matches(a.label, a.group));
+  const visible = catalog(p.info, p.discover).filter((a) => p.matches(a.label, a.group));
   if (!visible.length) return <p>{p.discover ? "No matching apps" : "No installed apps found"}</p>;
   return [...new Set(visible.map((a) => a.group))].sort().map((group) => (
     <section className="app-category" key={group}>
@@ -312,6 +364,7 @@ function Bundle({ a, p }: { a: App; p: CatalogProps }) {
         <h5>MCP</h5>
         {requested(a) ? (
           <AppActions
+            login={githubLogin(a)}
             client={p.client}
             label={a.label}
             name={a.name}
@@ -341,4 +394,13 @@ function Bundle({ a, p }: { a: App; p: CatalogProps }) {
       </div>
     );
   });
+}
+
+export function useSwitchFocus(setup: { switching?: boolean } | null) {
+  const switching = useRef(false);
+  useEffect(() => {
+    if (!setup && switching.current)
+      (document.getElementById("switch-github") ?? document.getElementById("github-components"))?.focus();
+    switching.current = !!setup?.switching;
+  }, [setup]);
 }

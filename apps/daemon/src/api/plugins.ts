@@ -1,3 +1,4 @@
+import { refreshGithub } from "../secrets/github.js";
 import { pluginServersFor, shownName } from "../tools/plugin-servers.js";
 import { ServerAsks } from "../tools/server-asks.js";
 import { githubReady, githubSignIn, cancelGithub } from "./github.js";
@@ -52,6 +53,7 @@ export const pluginHandlers: Pick<Handlers, `plugins.${string}` & keyof Handlers
   },
   "plugins.setPart": async (a, ctx) => {
     if (typeof a.on !== "boolean") throw new UserError("Pick on or off");
+    if (a.name === "github" && a.part === "mcp:github" && !a.on) cancelGithub(ctx.tools.secrets);
     const hash = text(a.hash);
     const k = await ctx.plugins.setPart(named(a.name, "plugin"), named(a.part, "part"), a.on, {
       confirm: a.confirm === true,
@@ -127,8 +129,14 @@ async function packageActions(ctx: Ctx, name: string, part: string) {
   const target = await find();
   if (!target || !dataDir) throw new UserError("Server disabled");
   const serve = pluginServersFor({
+    renew: (rejected) =>
+      refreshGithub({ keys: ctx.tools.secrets, plugins: ctx.plugins, net: ctx.net }, rejected),
     dataDir,
-    plugins: { servers: async () => [target] },
+    plugins: {
+      servers: async () => [target],
+      preview: ctx.plugins.preview,
+      githubExpiry: ctx.plugins.githubExpiry,
+    },
     secrets: ctx.tools.secrets,
     oauth: ctx.oauth,
   });

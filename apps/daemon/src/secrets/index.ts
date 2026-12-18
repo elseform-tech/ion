@@ -27,9 +27,7 @@ export class KeychainError extends Error {}
 // security returns the low byte of errSecAuthFailed (-25293). It need not be locked.
 export class KeychainDenied extends KeychainError {
   constructor() {
-    super(
-      "macOS denied Keychain access. Check the login keychain in Keychain Access. If it’s unlocked and retry fails, contact Apple Support.",
-    );
+    super("macOS denied Keychain access. Unlock the login keychain in Keychain Access and retry.");
   }
 }
 const SERVICE = "ion";

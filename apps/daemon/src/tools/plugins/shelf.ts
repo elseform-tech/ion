@@ -35,6 +35,7 @@ export type KeptPlugin = {
   /** Each part turned on, by id. */
   disabled?: boolean;
   githubExpires?: number;
+  githubLogin?: string;
   paused?: string[];
   on: Record<string, OnRecord>;
   /**

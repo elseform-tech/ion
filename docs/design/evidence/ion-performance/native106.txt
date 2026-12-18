@@ -1,0 +1,60 @@
+17 Dec 2026 · arm64 macOS · local production build .68 · native measurements stopped on request
+Original 3ad9305b vs 59b1e3ae plus initial gateway changes, before late rejection/event fixes.
+Both builds used a release Tauri app, bundled Node 24.23.0, local ad hoc identity, isolated identifiers,
+no dev server. Original frozen desktop build paired with the original r0 runtime. Current pnpm build
+plus scripts/stage-desktop-runtime.sh. Built with pnpm --filter @ion/desktop tauri build --bundles app
+using the corresponding runtime as ion-runtime. Both passed codesign --verify --deep --strict.
+App size: files via find -type f + stat -f%z, allocated via du -sk, transfer proxy via
+COPYFILE_DISABLE=1 tar -cf - 'Ion Tour.app' | gzip -6 | wc -c. No release DMG generated.
+                       files (bytes)   allocated (KiB)   tar.gz bytes
+3ad9305b               276145004        307296           83116664
+.68                    183755518        194324           56226924
+
+Python monotonic from before Popen of the canonical ion-desktop path, fresh synthetic HOME,
+ION_HOME and ION_AGENTS_HOME set to the same temporary directory per build and pair. PATH=/usr/bin:/bin
+including in login shell, ION_TOUR=ION_DEBUG=ION_ALLOW_FAKE=1. Warm used the same profile after
+terminating the isolated daemon and shell. OS caches retained. No agent chats. Shared interactive Mac.
+Swift systemUptime and ScreenCaptureKit SCScreenshotManager, one app PID, dark 1280x787 pt,
+640x410 frames at median 58–61 ms intervals. First observed nonblank splash and Start here pixels
+are capture-return upper bounds. One missed frame on 2-current-fresh. Dark detection used grayscale at
+(500,60), count >45 from background in x24:610 y25:392. First >100 counted as paint, >1450 at
+background 20 as settled Home (excludes earlier provisional heading). Click in composer after Home,
+wait 90 ms, type iontest without sending. Echo = first later frame with >=55 high-contrast (>75)
+pixels in x238:410 y169:211, an input proxy including the deliberate delay. Key = after last key
+to that frame. No chat switching or network timing inferred. One short capture cannot prove all actions ready.
+Early RSS MiB and CPU % are averages of five one-second ps samples starting about 7 s after launch,
+shell, daemon, sh, log, sleep and inferred WebKit Content, GPU and Networking (new during launch, gone
+after exit). Shared memory can count twice. CPU includes startup history. No steady-state claim.
+Round 1 included an invalid menu-bar capture. Rounds 2 and 3 required window height >400 in addition
+to width >700. Round 2 ran current first. Stopped during 4-current-fresh and no further windows launched.
+Timing columns in ms. Daemon = metadata file appeared. None = invalid capture.
+
+round-build-profile  window paint home echo key RSS CPU daemon
+1-base-fresh 213 646 1855 2114 122 375.82 18.88 1238
+1-base-warm 279 534 1517 1789 122 367.71 25.9 937
+1-current-fresh None None None None None 351.95 20.98 1039
+1-current-warm 271 527 1140 1412 123 371.7 18.02 957
+2-base-fresh 325 501 1576 1847 122 378.24 11.4 1169
+2-base-warm 306 481 1532 1805 126 377.88 15.1 779
+2-current-fresh 462 593 1324 1604 122 372.09 18.22 1218
+2-current-warm 406 585 1155 1373 68 373.53 20.28 990
+3-base-fresh 323 495 1560 1772 63 371.07 17.66 926
+3-base-warm 226 629 2626 2888 124 376.15 21.12 1150
+3-current-fresh 298 464 1209 1485 122 371.84 17.16 1044
+3-current-warm 350 518 956 1225 119 373.23 19.12 845
+base-fresh 324.0 498.0 1568.0 1809.5 92.5 374.65 14.53 1047.5
+base-warm 266.0 555.0 2079.0 2346.5 125.0 377.01 18.11 964.5
+current-fresh 380.0 528.5 1266.5 1544.5 122.0 371.96 17.69 1131.0
+current-warm 378.0 551.5 1055.5 1299.0 93.5 373.38 19.7 917.5
+
+Last four rows are medians of the two complete matched rounds (2 and 3). Timing outlier retained.
+Fresh settled Home 1568 to 1267 ms. Warm 2079 to 1056 ms with high baseline variability.
+First pixels were slightly later fresh and similar warm. Early CPU did not improve. Two pairs cannot
+establish a population speedup. Archived ScreenCaptureKit frames show actual pixels from pair 2.
+
+Final .69 rebuilt from 15a75d5a on the same host, with identical desktop runtime UI and
+new daemon event delivery. Verified codesign --verify --deep --strict and byte comparison of staged
+plugin-servers.js. Headless verification only on .69, no new screen samples or launch after stop.
+                       files (bytes)   allocated (KiB)   tar.gz bytes
+.69                    183756263        194324           56227145
+Regular files fell 33.5%, gzip archive proxy 32.4%. No claim of a tenfold overall reduction.

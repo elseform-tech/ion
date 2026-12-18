@@ -4179,6 +4179,7 @@ function renderTools(){
   el.innerHTML=`<div class="${ionTools?'':'ionoff'}"><div class="tabs2"><div class="app-tabs"><button class="on">Discover</button><button>Installed</button><button>Hooks</button></div><span class="sp"></span><button class="ib" title="Open config file"><i data-lucide="file-cog"></i></button><button type="button" class="sw${ionTools?' on':''}" data-iontools aria-label="Use connected apps" aria-pressed="${ionTools}"></button></div><div class="tabs2"><input class="fin" style="flex:1;min-width:0" type="search" aria-label="Search apps" placeholder="Search apps"><select aria-label="Category"><option>All</option><option>Development</option><option>Browser</option><option>Productivity</option><option>Other</option></select><button class="ib" type="button" title="Add app" aria-label="Add app"><i data-lucide="plus"></i></button></div><div data-list></div></div>`;
   const tabs=el.querySelectorAll('.app-tabs button'), list=el.querySelector('[data-list]');
   const installed=new Set(), disabled=new Set();
+  let githubLogin="fixture-a";
   const logo=(id)=>`<img width="23" height="23" style="${id==='github'?'border-radius:50%;background:white;padding:2px':''}" alt="" src="../../apps/desktop/public/marks/${id}.svg">`;
   let current=0;
   function show(index){
@@ -4199,20 +4200,23 @@ function renderTools(){
       const section=document.createElement('section');
       section.className='app-category';
       const sign=id==='github';
-      const action='';
-      const identity=logo(id)+'<span>'+label+(index&&!sign&&disabled.has(id)?'<small class="app-scope">Runs locally and opens an isolated browser.</small>':'')+'</span>';
+      const action=sign&&!disabled.has(id)?button("Switch GitHub account","arrow-left-right"):"";
+      const identity=logo(id)+'<span>'+label+(index&&sign?'<small class="app-scope">@'+githubLogin+'</small>':'')+(index&&!sign&&disabled.has(id)?'<small class="app-scope">Runs locally and opens an isolated browser.</small>':'')+'</span>';
       const controls=`<button class="app-open" aria-label="${label} components">${identity}<i class="app-chevron" data-lucide="chevron-right"></i></button>${action}<button class="sw${disabled.has(id)?'':' on'}" role="switch" aria-label="Enable ${label}" aria-checked="${!disabled.has(id)}"></button>`;
       section.innerHTML=`<h4>${group}</h4><div class="app-line ${index?'app-installed':''}">${index?controls:'<span class="app-open">'+identity+'</span>'+(has?'Installed':'<button class="btn sm">Install</button>')}</div>`;
       if(index){
-        const [expand,power]=section.querySelectorAll('button');
+        const expand=section.querySelector('.app-open'), power=section.querySelector('.sw');
+        const change=section.querySelector('[aria-label="Switch GitHub account"]');
+        if(change)change.onclick=()=>{githubLogin=githubLogin==='fixture-a'?'fixture-b':'fixture-a';show(index)};
         const parts=document.createElement('div');
         parts.className='app-parts';
         parts.hidden=true;
-        parts.innerHTML=`<h5>MCP</h5><button type="button" class="app-read" aria-expanded="false">${label} <i data-lucide="chevron-down"></i></button><div hidden><h5>Available tools · 1</h5><dl><dt>${id==='github'?'Get file contents':'Browser snapshot'}</dt>${sign?'<dd>Read a file or browse a folder at a branch, tag or commit.</dd>':''}</dl></div><div class="app-line"><span class="sp"></span>${button('Uninstall '+label,'trash-2')}</div>`;
+        parts.innerHTML=`<h5>MCP</h5><button type="button" class="app-read" aria-expanded="false">${label} <i data-lucide="chevron-down"></i></button><div hidden><h5>Available tools · 1</h5><dl><dt>${id==='github'?'Get file contents':'Browser snapshot'}</dt>${sign?'<dd>Read a file or browse a folder at a branch, tag or commit.</dd>':''}</dl></div><div class="app-line"><span class="sp"></span>${sign?button('Sign out of GitHub','log-out'):''}${button('Uninstall '+label,'trash-2')}</div>`;
         section.append(parts);
         expand.setAttribute('aria-expanded','false');
         expand.onclick=()=>{parts.hidden=!parts.hidden;expand.setAttribute('aria-expanded',String(!parts.hidden));expand.innerHTML=identity+'<i class="app-chevron" data-lucide="'+(parts.hidden?'chevron-right':'chevron-down')+'"></i>';icons(expand)};
-        const [actions,remove]=parts.querySelectorAll('button');
+        const actions=parts.querySelector('button'),remove=parts.querySelector('button:last-child[aria-label^=Uninstall]');
+        if(sign)parts.querySelector('[aria-label="Sign out of GitHub"]').onclick=()=>{installed.delete(id);disabled.delete(id);show(0)};
         actions.onclick=()=>{const tools=actions.nextElementSibling;tools.hidden=!tools.hidden;actions.setAttribute('aria-expanded',String(!tools.hidden))};
         power.onclick=()=>{const on=power.classList.toggle('on');power.setAttribute('aria-checked',String(on));if(on)disabled.delete(id);else disabled.add(id);show(current)};
         remove.onclick=()=>{if(remove.textContent==='Confirm'){installed.delete(id);disabled.delete(id);show(current)}else remove.textContent='Confirm'};

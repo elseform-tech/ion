@@ -1,3 +1,4 @@
+import { IonTools } from "./tools-own.js";
 import type { IonClient } from "@ion/client/browser";
 import type { InstalledPlugin, PluginPart } from "@ion/schema";
 import { type Run } from "../callError.js";
@@ -36,13 +37,14 @@ export function partActs(
   };
 }
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useContext } from "react";
 import { openLink } from "../opener.js";
 import { Spinner } from "@ion/design-system";
 import { why } from "../callError.js";
 import { AppMark } from "./tools-parts.js";
 import { ErrorLine } from "./marks.js";
 type SetupProps = {
+  switching?: boolean;
   registered: boolean;
   hash?: string | undefined;
   client: IonClient;
@@ -92,12 +94,12 @@ function useActivation(
   latest.current = props;
   useEffect(() => {
     if (!busy) return;
-    const session = browserSession(client);
+    const session = browserSession(client, !!initial.current.switching);
     const run = async () => {
       if (name === "github" && !(await session.authorize(step))) return;
       if (!session.active()) return;
       display(true);
-      const message = await activate(initial.current);
+      const message = initial.current.switching ? null : await activate(initial.current);
       if (!session.active()) return;
       if (message) {
         fail(message);
@@ -115,15 +117,19 @@ function useActivation(
     return session.close;
   }, [busy, client, name, wait, fail, display]);
 }
-function browserSession(client: IonClient) {
+function browserSession(client: IonClient, switching: boolean) {
   let live = true;
   let id = "";
   let timer: ReturnType<typeof setTimeout>;
   const cancel = () => {
     if (id) void client.call("plugins.github", { action: "cancel", id }).catch(() => {});
   };
+  const first = switching ? "switch" : "begin";
   const authorize = async (step: () => void) => {
-    const flow = await client.call("plugins.github", { action: id ? "poll" : "begin", id });
+    const flow = await client.call("plugins.github", {
+      action: id ? "poll" : first,
+      id,
+    });
     if (flow.id) id = flow.id;
     if (!live) {
       cancel();
@@ -152,7 +158,8 @@ export function Setup(props: SetupProps) {
   const { busy, canLeave, error, fail, start } = useSetup(props);
   const github = name === "github";
   const available = !github || props.registered;
-  const title = github ? "GitHub sign-in" : "Playwright permission";
+  const installTitle = github ? "GitHub sign-in" : "Playwright permission";
+  const title = props.switching ? "Switch GitHub account" : installTitle;
   return (
     <section aria-label={title}>
       <div className="app-line">
@@ -165,7 +172,7 @@ export function Setup(props: SetupProps) {
         {available && (!github || !busy) && (
           <button type="button" className="btn sm" disabled={busy} aria-busy={busy} onClick={start}>
             {busy && <Spinner />}
-            {github ? "Retry sign-in" : "Allow"}
+            {github ? "Retry" : "Allow"}
           </button>
         )}
         {canLeave && (
@@ -177,4 +184,28 @@ export function Setup(props: SetupProps) {
       <ErrorLine error={error} onClear={() => fail(null)} />
     </section>
   );
+}
+
+export function useGithubIdentity(client: IonClient, missing: boolean, refresh: () => void) {
+  const enabled = useContext(IonTools);
+  const latest = useRef(refresh);
+  latest.current = refresh;
+  useEffect(() => {
+    if (!enabled || !missing) return;
+    let active = true;
+    const read = () => {
+      void client
+        .call("plugins.github", { action: "identity" })
+        .then((result) => {
+          if (active && result.state === "connected") latest.current();
+        })
+        .catch(() => {});
+    };
+    read();
+    window.addEventListener("focus", read);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", read);
+    };
+  }, [client, missing, enabled]);
 }

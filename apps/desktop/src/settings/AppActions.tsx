@@ -33,7 +33,14 @@ const github: Record<string, string> = {
   search_users: "Find GitHub accounts.",
   ui_get: "Look up labels, assignees and other choices for GitHub forms.",
 };
-type Props = { client: IonClient; label: string; name: string; part?: string; builtin?: boolean };
+type Props = {
+  login?: string | undefined;
+  client: IonClient;
+  label: string;
+  name: string;
+  part?: string;
+  builtin?: boolean;
+};
 const readable = (s: string) =>
   s
     .replace(/[_.-]+/g, " ")
@@ -41,6 +48,11 @@ const readable = (s: string) =>
     .replace(/^Ui /, "UI ");
 export function AppActions(p: Props) {
   const [open, set] = useState(false);
+  const [account, remember] = useState(p.login);
+  if (p.login && p.login !== account) {
+    if (account) set(false);
+    remember(p.login);
+  }
   return (
     <div className="app-actions">
       <button type="button" aria-expanded={open} aria-label={p.label + " tools"} onClick={() => set(!open)}>

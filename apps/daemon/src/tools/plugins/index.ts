@@ -1,4 +1,4 @@
-import { preset, stageApp, type Draft } from "./connected.js";
+import { saveGithubExpiry, preset, stageApp, type Draft } from "./connected.js";
 import { existsSync, rmSync, statSync } from "node:fs";
 import { copied } from "../../skills/run.js";
 import { join } from "node:path";
@@ -47,7 +47,7 @@ import type { McpPart, RunPlugins } from "./shelf.js";
 export type Plugins = {
   dir: string;
   setEnabled(name: string, enabled: boolean): void;
-  githubExpiry(expires: number): void;
+  githubExpiry(expires: number | undefined, login?: string): void;
   guide(name: string): Promise<{ id: string; name: string; description: string; body: string }[]>;
   preview(): NonNullable<import("@ion/schema").ToolsInfo["previewApps"]>;
   list(): Promise<InstalledPlugin[]>;
@@ -96,6 +96,7 @@ export type Plugins = {
 export type Place = () => { sandbox: SandboxKind; afterless: string[]; afterlessIds?: string[] };
 
 type Opts = {
+  rejected?: () => void;
   dir: string;
   sign: Sign;
   latest?: Latest;
@@ -371,7 +372,8 @@ function browsing(s: Here, o: Opts): Pick<Plugins, "guide" | "preview"> {
       });
     },
     preview: () =>
-      s.read().map(({ name, source, parts, on, disabled, githubExpires, paused }) => ({
+      s.read().map(({ name, source, parts, on, disabled, githubExpires, githubLogin, paused }) => ({
+        ...(source === "builtin:github" && githubLogin ? { githubLogin } : {}),
         disabled: !!disabled,
         ...(Object.values(on).some((r) => r.temporary) ? { temporary: true } : {}),
         parts: parts.map((p) => ({
@@ -427,9 +429,7 @@ export function createPlugins(o: Opts): Plugins {
       ),
     catalog: (source, commit, a = {}) => readOne(o, source, commit, a.local),
     setPart: (name, partId, on, a = {}) => setPart(s, { name, partId, on, ...a }),
-    githubExpiry(expires) {
-      s.write(s.read().map((k) => (k.source === "builtin:github" ? { ...k, githubExpires: expires } : k)));
-    },
+    githubExpiry: (expires, login) => saveGithubExpiry(s, expires, o.rejected, login),
     setEnabled: (name, enabled) => enableApp(s, name, enabled),
     async remove(name) {
       find(s, name);
@@ -461,9 +461,11 @@ export const ionPlugins = (o: {
   dataDir: string;
   sign: Sign;
   net: Net;
+  rejected?: () => void;
   lastUsed?: (name: string) => string | null;
 }): Plugins =>
   createPlugins({
+    ...(o.rejected ? { rejected: o.rejected } : {}),
     ...(o.lastUsed ? { lastUsed: o.lastUsed } : {}),
     dir: pluginsDirOf(o.configFile),
     sign: o.sign,

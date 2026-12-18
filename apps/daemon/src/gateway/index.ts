@@ -196,7 +196,12 @@ async function forward(
     const status = up.res.statusCode ?? 502;
     if (status === 401 || status === 403) {
       up.req.destroy();
-      return failed(o.res, method, o.id, `${o.name} refused ion's sign-in`);
+      if (status === 401) await o.up.rejected?.().catch(() => {});
+      const reason =
+        status === 401
+          ? "refused access. Retry in a new message or check Connected Apps."
+          : "denied access. Check permissions.";
+      return failed(o.res, method, o.id, `${o.name} ${reason}`);
     }
     if (status >= 500) {
       up.req.destroy();

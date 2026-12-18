@@ -2,6 +2,38 @@
 
 ## Verification
 
+### Existing GitHub accounts · December 17
+
+23f26eb3 · Ion Tour 0.2.1-tour.71. Installed displays the app immediately and requests a missing login with the current grant. A failed lookup can retry on a subsequent window focus or reopen after 30 seconds. Discover and list browsing do not request credentials. No browser authorization, account switch or sign-out.
+
+The active profile already contained a username by the time verification began. To avoid changing it, a test view omitted just that field in memory. Two concurrent requests and a later cache hit made one real GitHub GET /user. Its result matched the cached login. The local release restarted once, preserving the credential and name. On-device text recognition verified an exact match on the actual native Installed screen. Real account pixels and identifiers were not saved.
+
+The screenshots below use a synthetic desktop component at two viewport sizes. They show the existing Design Lab account label and open tools after a delayed response. No new layout. QA and UI/UX reviewed the permission checks, retry and focus behavior.
+
+### GitHub renewal, accounts and Keychain recovery · December 17
+
+3c041942 · codex/ion-performance. The deployed Ion OAuth service exchanged a new isolated browser grant and rotated both its access token and sealed renewal ticket. The previous grant was genuinely expired and had no renewal ticket. It was left untouched. Existing grants without renewal data need one new sign-in.
+
+Live opencode/big-pickle read public GitHub MCP server files through the installed read-only app five times. A test clock advanced only the local expiry decision for the second read. The exchange, provider and later daemon restarts were real. This did not wait for a fresh eight-hour provider expiry or reopen the desktop shell.
+
+In Installed, use the arrows by GitHub to choose another account. Expand GitHub to sign out locally. The browser and Ion must run on the same computer. A local port conflict needs a retry after the other listener closes. Account selection and cancellation used synthetic identities. No second physical PC or second real GitHub account was used.
+
+The login keychain reported unlocked but denied even standalone writes. A private Terminal unlock restored independent reads and writes without logging out. Ion now offers the command only for the specific failure. This does not prevent an operating system recurrence.
+
+Design Lab updated for GitHub identity and actions. Reviewed headless component captures show the installed row and an injected recovery message together at two viewport sizes. Native windows stayed closed at the user’s request. QA and UI/UX reviewed the changes. No merge or desktop release.
+
+### Startup measurements and GitHub recovery · December 17
+
+Local macOS production builds on codex/ion-performance at 15a75d5a. Native .68 captures show a synthetic first run, composer and unsent input. The .69 package includes the final daemon changes. It was built and checked headlessly after the user stopped repeated launches. No new layout or Design Lab change. The existing sign-in control now follows the daemon’s rejection event.
+
+Two complete matched rounds at 1280 × 787. Median fresh Home fell from 1.57 s to 1.27 s. First visible pixels took 0.50 s and 0.53 s respectively. Warm Home varied considerably, including a 2.63 s baseline. Early CPU did not improve. The final bundle contained 183.8 MB of regular files compared with 276.1 MB. See the traces for the interrupted run, capture cadence, process sampling and limits. No repeat at the other window sizes.
+
+Eight alternating subscriptions to two 30,001-event chats took a median 143 ms before and 24 ms after. The initial transfer dropped from 8.75 MB to 136 kB, with older history available separately. This measures client and daemon processing in memory. It excludes screen rendering and network time.
+
+Open Installed, expand GitHub tools and collapse while discovery is pending. With a simulated rejected grant the catalog offers sign-in even after collapse. A permission denial keeps the grant. Tests verified the event publisher and subscriber separately. The staged gateway also rejected stale credentials against a loopback provider.
+
+The real stored deadline passed. A fresh macOS process could not write to the login Keychain. No live reconnect, private metadata, outstanding six GitHub tools or new model runs are claimed. Earlier public reads are documented separately. Claude was excluded by request.
+
 ### Priorities, delegation and evaluation integrity · December 17
 
 Local codex/ion-performance. Compare gates85 with the three full cycles linked below. No release or merge. This work changes daemon instructions, worker routing and evaluation code. There is no new desktop surface or Design Lab component. The evidence is sanitized command output. No extra app windows were opened.
@@ -165,6 +197,32 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+[Live identity, native verification and test results](name108.txt)
+
+![Synthetic delayed username with tools still open · 900 × 700](name108-900.png)
+
+![Synthetic delayed username with tools still open · 1440 × 900](name108-1440.png)
+
+[Real tool events, expiry controls and limits](renew107.txt)
+
+[Keychain, account isolation and checks](accounts107.txt)
+
+![Synthetic components at 900 × 700](github107-900.png)
+
+![Synthetic components at 1440 × 900](github107-1440.png)
+
+![Native .68 · startup screen, synthetic profile](native106-1.png)
+
+![Native .68 · settled Home](native106-3.png)
+
+![Native .68 · typed input, unsent](native106-5.png)
+
+[Native first paint, input, process tree and package sizes](native106.txt)
+
+[Headless daemon trials and alternating chat subscriptions](switch106.txt)
+
+[GitHub expiry, Keychain diagnosis, regressions and verification scope](recovery106.txt)
 
 [Final live results, replay audit and local checks](quality98.txt)
 

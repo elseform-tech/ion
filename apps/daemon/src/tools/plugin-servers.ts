@@ -80,9 +80,9 @@ export function githubCredential(value: string | null) {
   if (!value) return null;
   if (!value.startsWith("{")) return { token: value, expires: 0 };
   try {
-    const { token, expires } = JSON.parse(value);
+    const { token, expires, until } = JSON.parse(value);
     return typeof token === "string" && typeof expires === "number" && Date.now() < expires
-      ? { token, expires }
+      ? { token, expires: typeof until === "number" ? until : expires }
       : null;
   } catch {
     return null;
@@ -100,7 +100,8 @@ export const pluginRemote =
   };
 
 export type PluginServersDeps = {
-  plugins: Pick<Plugins, "servers">;
+  renew?: (rejected?: string) => Promise<void>;
+  plugins: Pick<Plugins, "servers" | "githubExpiry" | "preview">;
   /** Your keychain: a plugin server's keys are read only from here, under its own id. */
   secrets: Pick<Secrets, "get">;
   oauth: Fill["oauth"];
@@ -127,9 +128,56 @@ export function missingCommand(s: McpServer): string | undefined {
   return undefined;
 }
 
+// A running chat may keep using its own grant, never a replacement belonging to a different account.
+function githubGrant(d: PluginServersDeps & { fill: Fill }, server: string, spec: McpSpec) {
+  if (
+    server !== "plugin:github:github" ||
+    spec.transport !== "http" ||
+    spec.url !== GITHUB_MCP ||
+    !spec.headers.Authorization
+  )
+    return undefined;
+  const bearer = spec.headers.Authorization;
+  const active = () =>
+    d.plugins
+      .preview()
+      .some(
+        (p) =>
+          p.source === "builtin:github" &&
+          !p.disabled &&
+          !p.setup &&
+          p.parts?.some((x) => x.id === "mcp:github" && x.on),
+      );
+  if (!active()) return null;
+  const sameGrant = async () => {
+    const token = await d.fill.lookup("GITHUB_TOKEN", "plugin:github:github");
+    return token && "Bearer " + token === bearer ? token : null;
+  };
+  const read = async () => {
+    const token = await sameGrant();
+    return active() ? token : null;
+  };
+  return Object.assign(read, {
+    rejected: async () => {
+      const token = await sameGrant();
+      if (!token) return;
+      if (d.renew && active()) return d.renew(token);
+      d.plugins.githubExpiry(-1);
+    },
+  });
+}
+
+async function prepared(d: PluginServersDeps, s: McpServer) {
+  if (s.name !== "plugin:github:github" || !d.renew) return true;
+  return d.renew().then(
+    () => true,
+    () => false,
+  );
+}
+
 /** One server's place in the run: given (with its keys to redact and a fresh token), or a line why not. */
 async function addOne(
-  d: { fill: Fill; dataDir: string },
+  d: PluginServersDeps & { fill: Fill },
   out: RunServers,
   p: McpPart,
   a: { agent: RunAgent; taken: Set<string> },
@@ -142,6 +190,8 @@ async function addOne(
     return void out.skipped.push(without(name, `${p.plugin}'s ${name} has the name of another server`));
   const issue = missingCommand(s);
   if (issue) return void out.skipped.push(without(name, issue));
+  if (!(await prepared(d, s)))
+    return void out.skipped.push(without(name, "Couldn’t renew GitHub access. Retry in Connected Apps."));
   const r = await specOf(d.fill, s, a.agent, name);
   if ("text" in r)
     return void out.skipped.push(
@@ -149,6 +199,9 @@ async function addOne(
     );
   a.taken.add(lower(name));
   const { oauth, ...spec } = r;
+  const grant = githubGrant(d, s.name, spec as McpSpec);
+  if (grant === null) return void out.skipped.push(without(name, "Sign in to GitHub in Connected Apps."));
+  if (grant) out.fresh[name] = grant;
   out.specs.push(placed(spec as McpSpec, name, p, d.dataDir));
   if (oauth) out.fresh[name] = () => d.fill.oauth.freshToken(s.name);
   out.secrets.push(...(await secretsOf(d.fill, s, spec as McpSpec)));

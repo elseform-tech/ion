@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
-import type { Command } from "@ion/schema";
+import { type Command, EV } from "@ion/schema";
 import type { Grants, RunScope } from "../mcp/index.js";
 import { type Net, systemNet } from "../secrets/oauth-net.js";
 import { createAdded, createSeen } from "../tools/added.js";
@@ -89,6 +89,14 @@ export const cliOf = (o: {
     seen: createSeen(join(o.dataDir, "seen.json")),
     plugins: ionPlugins({
       ...{ configFile: o.configFile, dataDir: o.dataDir, sign: o.sign, net },
+      rejected: () =>
+        o.store?.append({
+          chatId: null,
+          runId: null,
+          origin: "daemon",
+          type: EV.toolNeedsSignIn,
+          data: { id: "plugin:github:github" },
+        }),
       ...(o.db ? { lastUsed: (n: string) => toolUseView.lastUsed(o.db!, n) } : {}),
     }),
     // Your own hooks on a chat's events (Plan 24 Task 6); an empty folder is their CLAUDE_PLUGIN_ROOT.

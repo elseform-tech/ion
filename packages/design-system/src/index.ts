@@ -114,6 +114,7 @@ export {
   KeyRound,
   Library,
   PackageCheck,
+  ArrowLeftRight,
   RefreshCw,
   // Settings' state marks (quiet settings, 2026-11-29)
   Ban,

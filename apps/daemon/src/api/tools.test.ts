@@ -1,3 +1,4 @@
+import { createVault } from "../secrets/vault.js";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -394,6 +395,12 @@ it("browses apps without touching credentials or waiting for consent checks", as
   expect((await client.call("tools.list", {})).keychainProblem).toBeTruthy();
 });
 
+const savedGithub = (keychain: Secrets) => createVault({ dir: join(home, "data", "vault"), keychain });
+const answer = (status: number, data: unknown) => ({
+  status,
+  text: JSON.stringify(data),
+  header: () => null,
+});
 const initialized = {
   jsonrpc: "2.0",
   id: 1,
@@ -439,7 +446,8 @@ it("checks GitHub bearer tokens and permits a retry", async () => {
   body = "data: " + JSON.stringify(initialized) + "\n\n";
   await client.call("tools.setKey", { ...a, key: "synthetic" });
   expect(header).toBe("Bearer synthetic");
-  expect(await secrets.get(account)).toBe("synthetic");
+  expect(await savedGithub(secrets).get(account)).toBe("synthetic");
+  expect(await secrets.get(account)).toBeNull();
   // Dec 16: a verified, still valid credential should skip the sign-in wizard.
   await client.call("plugins.remove", { name: "github" });
   const reused = await client.call("plugins.add", { source: "builtin:github" });
@@ -449,11 +457,12 @@ it("checks GitHub bearer tokens and permits a retry", async () => {
   await expect(client.call("plugins.github", { action: "begin" })).rejects.toThrow(/read access/);
   status = 503;
   await expect(client.call("plugins.github", { action: "begin" })).rejects.toThrow(/verify GitHub/);
-  expect(await secrets.get(account)).toBe("synthetic");
+  expect(await savedGithub(secrets).get(account)).toBe("synthetic");
+  expect(await secrets.get(account)).toBeNull();
   status = 200;
   // QA: expiry must be visible after install even when a consent record remains.
   const expiry = Date.now() + 10000;
-  await secrets.set(account, JSON.stringify({ token: "synthetic", expires: expiry }));
+  await savedGithub(secrets).set(account, JSON.stringify({ token: "synthetic", expires: expiry }));
   expect(await client.call("plugins.github", { action: "begin" })).toEqual({ state: "connected" });
   const clock = vi.spyOn(Date, "now").mockReturnValue(expiry + 1);
   try {
@@ -502,6 +511,12 @@ it("binds browser sign-in to one state and PKCE verifier", async () => {
     {
       dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
       send: async (url, init) => {
+        if (url.href === "https://api.github.com/user")
+          return {
+            status: 200,
+            header: () => null,
+            text: JSON.stringify({ login: "fixture-first", id: 201 }),
+          };
         if (url.hostname === "ion-github-auth.vercel.app") {
           exchanges++;
           const body = JSON.parse(String(init.body));
@@ -528,7 +543,7 @@ it("binds browser sign-in to one state and PKCE verifier", async () => {
   try {
     const store = vi.spyOn(keys, "set").mockRejectedValueOnce(new KeychainError("denied"));
     await expect(request("begin")).rejects.toThrow(
-      process.platform === "darwin" ? /quit Ion.*same profile/i : /keychain/i,
+      process.platform === "darwin" ? /login keychain.*retry/i : /keychain/i,
     );
     store.mockRejectedValueOnce(new KeychainDenied());
     await expect(request("begin")).rejects.toThrow(/macOS denied Keychain access/);
@@ -565,7 +580,9 @@ it("binds browser sign-in to one state and PKCE verifier", async () => {
     expect(exchanges).toBe(2);
     expect(await request("poll", flow.id)).toEqual({ state: "connected" });
     await expect(request("poll", flow.id)).rejects.toThrow(/expired/i);
-    expect(await keys.get(keyAccount("plugin:github:github", "GITHUB_TOKEN"))).toBe("private-access");
+    expect(await savedGithub(keys).get(keyAccount("plugin:github:github", "GITHUB_TOKEN"))).toBe(
+      "private-access",
+    );
     expect(allText(home)).not.toContain("private-access");
   } finally {
     clock.mockRestore();
@@ -614,4 +631,219 @@ it("stops before browser authorization when reading saved access fails", async (
   await expect(client.call("plugins.github", { action: "begin" })).rejects.toThrow(
     /macOS denied Keychain access/,
   );
+});
+
+// Dec 17: GitHub may invalidate an otherwise live access token before the advertised deadline.
+it("renews a saved login after a 401 without opening another browser sign-in", async () => {
+  const keys = memorySecrets();
+  const id = keyAccount("plugin:github:github", "GITHUB_TOKEN");
+  const ticket = "a".repeat(80);
+  let exchanges = 0;
+  await start(
+    keys,
+    {},
+    {
+      dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
+      send: async (url, init) => {
+        if (url.hostname === "ion-github-auth.vercel.app") {
+          expect(JSON.parse(String(init.body))).toEqual({ ticket });
+          exchanges++;
+          return answer(200, {
+            access_token: "renewed",
+            token_type: "bearer",
+            expires_in: 28800,
+            ticket: "b".repeat(80),
+            refresh_token_expires_in: 15897600,
+          });
+        }
+        expect(url.href).toBe("https://api.githubcopilot.com/mcp/");
+        expect(init.headers["X-MCP-Readonly"]).toBe("true");
+        return answer(init.headers.Authorization === "Bearer renewed" ? 200 : 401, initialized);
+      },
+    },
+  );
+  await savedGithub(keys).set(
+    id,
+    JSON.stringify({ token: "rejected", expires: Date.now() + 60000, ticket, until: Date.now() + 120000 }),
+  );
+  const app = await client.call("plugins.add", { source: "builtin:github" });
+  expect(app.parts[0]?.on).toBe(true);
+  expect(await client.call("plugins.github", { action: "begin" })).toEqual({ state: "connected" });
+  expect(exchanges).toBe(1);
+  expect(allText(home)).not.toContain("renewed");
+});
+
+// Dec 17: the callback address is local to each machine. A busy port must not strand the next attempt.
+it("recovers after the GitHub callback port becomes available", async () => {
+  const { createServer } = await import("node:http");
+  const other = createServer();
+  await start(memorySecrets());
+  await client.call("plugins.add", { source: "builtin:github" });
+  const begin = () => client.call("plugins.github", { action: "begin" });
+  await new Promise<void>((ok, fail) => other.once("error", fail).listen(49173, "127.0.0.1", ok));
+  try {
+    await expect(begin()).rejects.toThrow(/port is busy/);
+  } finally {
+    await new Promise<void>((ok) => other.close(() => ok()));
+  }
+  const flow = await begin();
+  expect(new URL(flow.url!).searchParams.get("redirect_uri")).toBe("http://127.0.0.1:49173/oauth/callback");
+  await client.call("plugins.github", { action: "cancel", id: flow.id });
+});
+
+// Dec 17: switching must show GitHub's account picker without losing the current grant on failure.
+it("switches only after identity and access are verified, preserving A on cancellation or denial", async () => {
+  const keys = memorySecrets();
+  const id = keyAccount("plugin:github:github", "GITHUB_TOKEN");
+  let allow = false;
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  await start(
+    keys,
+    {},
+    {
+      dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
+      send: async (url, init) => {
+        if (url.hostname === "ion-github-auth.vercel.app")
+          return answer(200, {
+            access_token: "account-b",
+            token_type: "bearer",
+            expires_in: 28800,
+            ticket: "b".repeat(80),
+            refresh_token_expires_in: 15897600,
+          });
+        if (url.href === "https://api.github.com/user") {
+          expect(init.method).toBe("GET");
+          return answer(allow ? 200 : 403, { login: "fixture-b", id: 202 });
+        }
+        expect(url.href).toBe("https://api.githubcopilot.com/mcp/");
+        if (init.headers.Authorization === "Bearer stale") {
+          started.resolve();
+          await resume.promise;
+        }
+        return answer(200, initialized);
+      },
+    },
+  );
+  await savedGithub(keys).set(id, "account-a");
+  await client.call("plugins.add", { source: "builtin:github" });
+  const begin = () => client.call("plugins.github", { action: "switch" });
+  const cancelled = await begin();
+  expect(new URL(cancelled.url!).searchParams.get("prompt")).toBe("select_account");
+  await client.call("plugins.github", { action: "cancel", id: cancelled.id });
+  expect(await savedGithub(keys).get(id)).toBe("account-a");
+  const switchToB = async () => {
+    const f = await begin();
+    const q = new URL(f.url!).searchParams;
+    await fetch(q.get("redirect_uri") + "?code=aa11bb22cc33dd44ee55&state=" + q.get("state"));
+    return client.call("plugins.github", { action: "poll", id: f.id });
+  };
+  await expect(switchToB()).rejects.toThrow(/identity/i);
+  expect(await savedGithub(keys).get(id)).toBe("account-a");
+  // QA Dec 17: a late validation must never replace a newer login.
+  const stale = client.call("tools.setKey", {
+    id: "plugin:github:github",
+    name: "GITHUB_TOKEN",
+    key: "stale",
+  });
+  await started.promise;
+  allow = true;
+  expect(await switchToB()).toEqual({ state: "connected" });
+  const preview = (await client.call("tools.list", { browse: true })).previewApps;
+  expect(preview?.find((p) => p.name === "github")?.githubLogin).toBe("fixture-b");
+  resume.resolve();
+  await expect(stale).rejects.toThrow(/account/i);
+  await client.call("plugins.remove", { name: "github" });
+  await client.call("plugins.add", { source: "builtin:github" });
+  expect((await client.call("tools.list", { browse: true })).previewApps?.[0]?.githubLogin).toBe("fixture-b");
+  expect(allText(home)).not.toContain("account-b");
+  // Dec 17: GitHub uses its own grant, outside generic remote OAuth.
+  await client.call("tools.signOut", { id: "plugin:github:github" });
+  expect(await savedGithub(keys).get(id)).toBeNull();
+  const app = (await client.call("tools.list", { browse: true })).previewApps?.[0];
+  expect(app?.githubLogin).toBeUndefined();
+  expect(app?.setup).toBe(true);
+});
+
+// Dec 17, user: a profile connected before usernames were shown remained blank forever.
+it.each(["cached", "changed", "signed out", "retry", "off"])(
+  "fills missing GitHub names safely: %s",
+  async (mode) => {
+    const keys = memorySecrets(),
+      id = keyAccount("plugin:github:github", "GITHUB_TOKEN");
+    const gate = Promise.withResolvers<void>(),
+      seen = Promise.withResolvers<void>();
+    let calls = 0;
+    await start(
+      keys,
+      {},
+      {
+        dns: async () => [{ address: [1, 1, 1, 1].join("."), family: 4 }],
+        send: async (url, init) => {
+          if (url.hostname === "api.githubcopilot.com") return answer(200, initialized);
+          expect(url.href).toBe("https://api.github.com/user");
+          expect(init.method).toBe("GET");
+          calls++;
+          seen.resolve();
+          await gate.promise;
+          return answer(mode === "retry" && calls === 1 ? 503 : 200, { login: "fixture-existing", id: 12 });
+        },
+      },
+    );
+    const vault = savedGithub(keys);
+    await vault.set(id, "old");
+    await client.call("plugins.add", { source: "builtin:github" });
+    const list = async () => (await client.call("tools.list", { browse: true })).previewApps?.[0];
+    const lookup = () => client.call("plugins.github", { action: "identity" });
+    expect((await list())?.githubLogin).toBeUndefined();
+    expect(calls).toBe(0);
+    const first = lookup();
+    await Promise.race([seen.promise, first]);
+    const second = lookup();
+    expect((await list())?.githubLogin).toBeUndefined();
+    if (mode === "off") await client.call("settings.set", { patch: { ionTools: false } });
+    if (mode === "changed") await vault.set(id, "new");
+    if (mode === "signed out") await client.call("tools.signOut", { id: "plugin:github:github" });
+    gate.resolve();
+    await Promise.all([first, second]);
+    expect(calls).toBe(1);
+    if (mode === "retry") {
+      expect((await lookup()).state).toBe("unavailable");
+      expect(calls).toBe(1);
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61000);
+      try {
+        await lookup();
+      } finally {
+        clock.mockRestore();
+      }
+    }
+    await lookup();
+    expect((await list())?.githubLogin).toBe(
+      ["cached", "retry"].includes(mode) ? "fixture-existing" : undefined,
+    );
+    const retained = mode === "changed" ? "new" : "old";
+    expect(await vault.get(id)).toBe(mode === "signed out" ? null : retained);
+    expect(calls).toBe(mode === "retry" ? 2 : 1);
+  },
+);
+
+// QA Dec 17: turning apps off during a slow Keychain read must prevent even the identity request.
+it("rechecks permission before a missing GitHub identity leaves the device", async () => {
+  await start(memorySecrets());
+  const { githubSignIn } = await import("./github.js");
+  const dns = vi.fn(async () => []);
+  const get = async () => {
+    await client.call("settings.set", { patch: { ionTools: false } });
+    return "fixture";
+  };
+  const ctx = {
+    configFile: join(home, "config.toml"),
+    tools: { secrets: { get } },
+    plugins: { preview: () => [{ source: "builtin:github", parts: [{ id: "mcp:github", on: true }] }] },
+    net: { dns },
+  };
+  expect(
+    (await githubSignIn(ctx as unknown as Parameters<typeof githubSignIn>[0], { action: "identity" })).state,
+  ).toBe("unavailable");
+  expect(dns).not.toHaveBeenCalled();
 });

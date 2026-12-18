@@ -47,6 +47,8 @@ function answer(req: IncomingMessage, res: ServerResponse, body: Record<string, 
   if (req.method === "DELETE") return void res.writeHead(200).end();
   if (!body?.id) return void res.writeHead(202).end();
   const params = (body.params ?? {}) as { name?: string; arguments?: Record<string, unknown> };
+  if (params.name === "expired") return void res.writeHead(401).end();
+  if (params.name === "forbidden") return void res.writeHead(403).end();
   if (body.method === "tools/call" && params.name === "boom") return void res.writeHead(500).end("oops");
   const result =
     body.method === "tools/call"
@@ -402,7 +404,7 @@ describe("an ion's turn through the gateway", () => {
 });
 
 // Dec 16 tour: a staged GitHub package had no usable authorization path.
-it("forwards the installed GitHub token through the gated gateway", async () => {
+async function githubFixture() {
   const { plugins } = home();
   const secrets = memorySecrets();
   await plugins.add("builtin:github");
@@ -414,10 +416,14 @@ it("forwards the installed GitHub token through the gated gateway", async () => 
     oauth: { status: async () => null, freshToken: async () => null },
     dataDir: mkdtempSync(join(tmpdir(), "ion-data-")),
   });
-  const { specs } = await fill({ label: "opencode", takes: { http: true } }, []);
+  const { specs, fresh } = await fill({ label: "opencode", takes: { http: true } }, []);
   const spec = specs[0];
   if (spec?.transport !== "http") throw Error("Expected GitHub");
-  upstreams.docs = upstreamOf({ ...spec, name: "docs", url: up.url() });
+  upstreams.docs = upstreamOf({ ...spec, name: "docs", url: up.url() }, fresh.github);
+  return { plugins, secrets, fill };
+}
+it("forwards the installed GitHub token through the gated gateway", async () => {
+  await githubFixture();
   expect(
     (
       await post(
@@ -430,4 +436,40 @@ it("forwards the installed GitHub token through the gated gateway", async () => 
   expect(up.seen.at(-1)?.headers.authorization).toBe("Bearer synthetic-token");
   expect(up.seen.at(-1)?.headers["x-mcp-readonly"]).toBe("true");
   expect(gated).toHaveLength(1);
+});
+
+// QA 2026-12-17: a rejected GitHub grant stayed ready, and active runs kept a stale bearer.
+it("invalidates only a rejected grant, never switches accounts mid-run", async () => {
+  const { plugins, secrets, fill } = await githubFixture();
+  const ready = () => plugins.preview().find((p) => p.source === "builtin:github")?.setup === false;
+  expect(ready()).toBe(true);
+  for (const name of ["forbidden", "boom"]) {
+    await post("docs", callTool(name, {}));
+    expect(ready()).toBe(true);
+  }
+  await post("docs", callTool("expired", {}));
+  expect(ready()).toBe(false);
+  expect((await fill({ label: "opencode", takes: { http: true } }, [])).specs).toEqual([]);
+  await secrets.set(keyAccount("plugin:github:github", "GITHUB_TOKEN"), "new-account");
+  plugins.githubExpiry(Date.now() + 60000);
+  await post("docs", callTool("echo", {}));
+  expect(up.seen).toHaveLength(3);
+  expect(ready()).toBe(true);
+  const current = await fill({ label: "opencode", takes: { http: true } }, []);
+  expect(await current.fresh.github?.()).toBe("new-account");
+});
+
+// QA Dec 17: disabling GitHub while a call was in flight hid its rejection.
+it("records a late rejection while paused, without expiring a replacement grant", async () => {
+  const { plugins, secrets, fill } = await githubFixture();
+  const { fresh } = await fill({ label: "opencode", takes: { http: true } }, []);
+  plugins.setEnabled("github", false);
+  expect(await fresh.github?.()).toBeNull();
+  await fresh.github?.rejected?.();
+  plugins.setEnabled("github", true);
+  expect(plugins.preview()[0]?.setup).toBe(true);
+  await secrets.set(keyAccount("plugin:github:github", "GITHUB_TOKEN"), "replacement");
+  plugins.githubExpiry(Date.now() + 60000);
+  await fresh.github?.rejected?.();
+  expect(plugins.preview()[0]?.setup).toBe(false);
 });
