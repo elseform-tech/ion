@@ -198,6 +198,7 @@ type Props = {
   agentsAbove?: boolean;
   /** Words put in the box (the first run's first messages; `n` counts picks, so the same one goes in again). */
   seed?: { text: string; n: number } | null;
+  draft?: { initial: string; save: (text: string) => void };
 };
 
 /**
@@ -315,8 +316,9 @@ const withAgent = (brain: Brain, own: string | undefined, first: string): Brain 
  * The box's text: `edit` when you change it (the queue's last refusal goes); `put` when a send takes it or gives it
  * back (`onSending` hears your words on their way, or null when they came back).
  */
-function useBoxText(q: Queue, onSending: Props["onSending"]) {
-  const [text, setText] = useState("");
+function useBoxText(q: Queue, { onSending, draft }: Props) {
+  const [text, setText] = useState(draft?.initial ?? "");
+  useEffect(() => draft?.save(text), [draft, text]);
   const edit = (t: string) => {
     setText(t);
     q.clearError();
@@ -421,8 +423,7 @@ export function Composer(p: Props) {
   useDoubleEsc(running, (runId) => void client.call("run.interrupt", { runId }).catch(() => {}));
   const q = useQueue(client, "chatId" in to ? to : null);
   const { brain, setBrain, access, setAccess, b, sent, queued, byUsage, agentReady } = useSendBrain(p);
-  const { text, setText, edit, put } = useBoxText(q, p.onSending);
-
+  const { text, setText, edit, put } = useBoxText(q, p);
   const { error, pending, send } = useSend(client, onSent);
   const estimate = useEstimate(client, estimateAsk(p, b.harness, byUsage, text));
   const pk = usePicker({ client, args: { harness: b.harness, ...where(to) }, text, setText: edit });

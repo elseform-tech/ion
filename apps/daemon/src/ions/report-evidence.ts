@@ -69,24 +69,28 @@ function recordedChecks(events: IonEvent[]): string {
 
 /** Worker claims and independent records from the specific run under review. */
 export function workerReportEvidence(store: EventStore, chatId: string, runId: string | null) {
-  const events = store.read({
-    chatId,
-    limit: -1,
-    types: [
-      EV.messageSent,
-      EV.messageCompleted,
-      EV.runFinished,
-      EV.fileChanged,
-      EV.toolStarted,
-      EV.toolOutput,
-      EV.toolFinished,
-    ],
-  });
-  const run = runId === null ? [] : events.filter((event) => event.runId === runId);
+  const run =
+    runId === null
+      ? []
+      : store.read({
+          chatId,
+          runId,
+          limit: -1,
+          types: [
+            EV.messageCompleted,
+            EV.runFinished,
+            EV.fileChanged,
+            EV.toolStarted,
+            EV.toolOutput,
+            EV.toolFinished,
+          ],
+        });
   const completed = run.findLast((event) => event.type === EV.messageCompleted && event.origin === "adapter");
   const boundary = run.findLast((event) => event.type === EV.runFinished) ?? completed;
-  const brief = (boundary ? events.filter((event) => event.id < boundary.id) : []).findLast((event) => {
-    if (event.type !== EV.messageSent) return false;
+  // The brief may predate the run or have no run ID. Read only chat messages across runs.
+  const messages = boundary ? store.read({ chatId, limit: -1, types: [EV.messageSent] }) : [];
+  const brief = messages.findLast((event) => {
+    if (!boundary || event.id >= boundary.id) return false;
     const data = event.data as { handoff?: boolean; plugin?: unknown; answers?: string };
     return !data.handoff && !data.plugin && !data.answers;
   });

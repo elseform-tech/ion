@@ -24,43 +24,111 @@ const step = (t: Timeline, a: IonEvent | IonEvent[] | "reset"): Timeline => {
   return Array.isArray(a) ? a.reduce(reduce, empty()) : reduce(t, a);
 };
 
-/** A chat's timeline, live: its backlog first, then each new event, from the daemon. */
-export function useTimeline(client: IonClient, chatId: string): Timeline & { loadOlder?: () => void } {
-  const [full, setFull] = useState<string>();
-  const [older, setOlder] = useState(false);
+type History = { loadOlder?: () => void; olderStatus?: "loading" | "failed" };
+
+// Full history is streamed after the subscribe reply. Stop this temporary reader at the
+// last event already in view. The original subscription owns every newer event.
+function readThrough(client: IonClient, chatId: string, last: string, finish: (rows?: IonEvent[]) => void) {
+  const rows: IonEvent[] = [];
+  let closed = false;
+  let stop: (() => void) | undefined;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    stop?.();
+  };
+  const failed = () => {
+    if (closed) return;
+    close();
+    finish();
+  };
+  const timer = setTimeout(failed, 30_000);
+  const push = (event: IonEvent) => {
+    if (closed || event.chatId !== chatId) return;
+    rows.push(event);
+    if (event.id === last) {
+      close();
+      finish(rows);
+    }
+  };
+  void client
+    .subscribe({ chatId }, push, (events) => events.forEach(push))
+    .then((end) => {
+      if (closed) end();
+      else stop = end;
+    }, failed);
+  return close;
+}
+
+// A second reader only exists until its stream catches the snapshot at click time.
+function historyReader(
+  client: IonClient,
+  chatId: string,
+  dispatch: (rows: IonEvent[] | IonEvent) => void,
+  setHistory: (h: History) => void,
+) {
+  let cancel: (() => void) | undefined;
+  let latest: string | undefined;
+  let closed = false;
+  let tail: IonEvent[] | undefined;
+  const loadOlder = () => {
+    if (closed || tail || !latest) return;
+    tail = [];
+    setHistory({ loadOlder, olderStatus: "loading" });
+    cancel = readThrough(client, chatId, latest, (rows) => {
+      if (!tail) return;
+      cancel = undefined;
+      if (rows) dispatch(rows.concat(tail));
+      tail = undefined;
+      setHistory(rows ? {} : { loadOlder, olderStatus: "failed" });
+    });
+  };
+  return {
+    live(e: IonEvent) {
+      if (closed || e.chatId !== chatId) return;
+      latest = e.id;
+      tail?.push(e);
+      dispatch(e);
+    },
+    start(events: IonEvent[], more: boolean) {
+      if (closed) return;
+      const rows = events.filter((e) => e.chatId === chatId);
+      latest = rows.at(-1)?.id;
+      dispatch(rows);
+      if (more && latest) setHistory({ loadOlder });
+    },
+    close() {
+      closed = true;
+      cancel?.();
+    },
+  };
+}
+
+/** Keep the recent timeline live until its older history is complete, including during retries. */
+export function useTimeline(client: IonClient, chatId: string): Timeline & History {
+  const [history, setHistory] = useState<History>({});
   const [t, dispatch] = useReducer(step, undefined, empty);
   useEffect(() => {
     dispatch("reset");
-    setOlder(false);
+    setHistory({});
     let stop: (() => void) | undefined;
     let gone = false;
-    // Only this chat's events, and none once it's closed (a late backlog from the old chat is dropped).
-    void client
-      .subscribe(
-        full === chatId ? { chatId } : { chatId, recent: 500 },
-        (e) => {
-          if (!gone && e.chatId === chatId) dispatch(e);
-        },
-        (events, more) => {
-          if (!gone) {
-            dispatch(events.filter((e) => e.chatId === chatId));
-            setOlder(more);
-          }
-        },
-      )
-      .then(
-        (s) => {
-          if (gone) s();
-          else stop = s;
-        },
-        () => {},
-      );
+    const reader = historyReader(client, chatId, dispatch, setHistory);
+    void client.subscribe({ chatId, recent: 500 }, reader.live, reader.start).then(
+      (s) => {
+        if (gone) s();
+        else stop = s;
+      },
+      () => {},
+    );
     return () => {
       gone = true;
+      reader.close();
       stop?.();
     };
-  }, [client, chatId, full]);
-  return older ? { ...t, loadOlder: () => setFull(chatId) } : t;
+  }, [client, chatId]);
+  return history.loadOlder ? { ...t, ...history } : t;
 }
 
 /** "Retrying in 3s", counting down; nothing once the retry has started. */
@@ -239,7 +307,10 @@ function subagentGroup(timeline: Timeline, start: number): SubagentRun[] {
 }
 
 /** Keeps the newest at the bottom in view, unless you've scrolled up to read. */
-export function useFollow(count: number | null) {
+export function useFollow(count: number | null, history?: History) {
+  const reading = useRef<number | null>(null);
+  const loading = history?.olderStatus === "loading";
+  const older = Boolean(history?.loadOlder);
   const ref = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   useLayoutEffect(() => {
@@ -248,19 +319,44 @@ export function useFollow(count: number | null) {
     const followLatest = () => {
       if (atBottom.current) el.scrollTop = el.scrollHeight;
     };
-    followLatest();
+    // Older rows are prepended. Keep the latest reading position relative to the bottom.
+    if (!older && reading.current !== null) el.scrollTop = el.scrollHeight - reading.current;
+    else followLatest();
+    reading.current = loading ? el.scrollHeight - el.scrollTop : null;
     // The preview also changes height as its brief opens or a work block grows.
     if (count !== null || typeof ResizeObserver === "undefined" || !el.firstElementChild) return;
     const observer = new ResizeObserver(followLatest);
     observer.observe(el);
     observer.observe(el.firstElementChild);
     return () => observer.disconnect();
-  }, [count]);
+  }, [count, loading, older]);
   const onScroll = () => {
     const el = ref.current;
-    if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (!el) return;
+    if (loading) reading.current = el.scrollHeight - el.scrollTop;
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   };
   return { ref, onScroll };
+}
+
+function OlderMessages({ loadOlder, olderStatus }: History) {
+  const busy = olderStatus === "loading";
+  return (
+    <div>
+      <button
+        type="button"
+        className="ib"
+        title="Load older messages"
+        aria-label="Load older messages"
+        disabled={busy}
+        aria-busy={busy}
+        onClick={loadOlder}
+      >
+        {busy ? <i className="spin" /> : <RotateCw />}
+      </button>
+      {olderStatus === "failed" && <span role="alert">Couldn’t load older messages. Try again.</span>}
+    </div>
+  );
 }
 
 /** The conversation, as the lab's `.msgs > .col`: your messages, the agent's work and replies, quiet notes. */
@@ -270,25 +366,15 @@ export function ChatView({
   onFile,
   onSubagent,
   followLayout = false,
-}: { timeline: Timeline & { loadOlder?: () => void }; followLayout?: boolean } & OpenLinks) {
+}: { timeline: Timeline & History; followLayout?: boolean } & OpenLinks) {
   const last = timeline.items.at(-1);
   // Follow new items, and a streaming message as it grows.
   const count = timeline.items.length * 1e6 + (last?.kind === "agent" ? last.text.length : 0);
-  const follow = useFollow(followLayout ? null : count);
+  const follow = useFollow(followLayout ? null : count, timeline);
   return (
     <div className="msgs" role="log" aria-live="polite" ref={follow.ref} onScroll={follow.onScroll}>
       <div className="col">
-        {timeline.loadOlder && (
-          <button
-            type="button"
-            className="ib"
-            title="Load older messages"
-            aria-label="Load older messages"
-            onClick={timeline.loadOlder}
-          >
-            <RotateCw />
-          </button>
-        )}
+        {timeline.loadOlder && <OlderMessages {...timeline} />}
         {timeline.items.map((item, i) => {
           if (item.kind !== "subagent")
             return <Row key={i} item={item} onFile={onFile} onSubagent={onSubagent} />;

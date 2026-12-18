@@ -250,11 +250,9 @@ function PickMenu({ menu }: { menu: Menu }) {
             role="option"
             aria-selected={i === menu.active}
             className={i === menu.active ? "act" : undefined}
-            // Picked on mouse down, so the box keeps its focus.
-            onMouseDown={(e) => {
-              e.preventDefault();
-              menu.pick(item);
-            }}
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => menu.pick(item)}
           >
             <span title={KIND[item.kind]} style={{ display: "flex" }}>
               {item.kind === "app" ? <AppIcon name={item.name} /> : <Icon />}

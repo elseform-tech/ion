@@ -1,3 +1,5 @@
+import type { ConfirmationInfo, NeedInfo } from "./needs-api.js";
+export type { ConfirmationInfo, NeedInfo } from "./needs-api.js";
 import type { EffortLevel } from "./capabilities.js";
 import type { ActivityInfo, IonRoutineInfo, RoutineInfo } from "./activity.js";
 import type { IonEvent } from "./events.js";
@@ -249,6 +251,8 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
     result: { chatId: string; runId: string };
   };
   "run.interrupt": { args: { runId: string }; result: { ok: true } };
+  "needs.question": { args: { needId: string }; result: IonEvent };
+  "confirmations.list": { args: Record<string, never>; result: ConfirmationInfo[] };
   "needs.list": { args: { chatId?: string }; result: NeedInfo[] };
   /**
    * Answers an agent's question: choice number `choice` (1-based), or `text` in your own words. Scope defaults to
@@ -366,28 +370,6 @@ export interface Commands extends ToolsCommands, AgentCommands, PluginCommands {
   };
 }
 
-export type NeedInfo = {
-  needId: string;
-  chatId: string;
-  runId: string;
-  projectId: string | null;
-  kind: string;
-  summary: string;
-  /** The exact input the agent sent (command, path, URL…), or why it asks, not its own description. */
-  detail: string | null;
-  /** An agent's question: the choices you pick from. */
-  choices?: { label: string; consequence: string; recommended?: boolean }[];
-  /** ion's own question about a tool call it stopped. */
-  blocked?: boolean;
-  /** Its answer can't be remembered (the action's input was cut): no Remember. */
-  noRemember?: true;
-  /** ion's own question about its sandbox (a hook's write, a server's start): nothing follows its answer in the chat. */
-  sandbox?: true;
-  /** In an ion thread: the project's ion's one line of context. */
-  via?: { note: string };
-  raisedAt: string;
-};
-
 export type FileDiff = { path: string; added: number; removed: number; patch: string; truncated?: true };
 
 export type DecisionScope = "chat" | "project" | "everywhere";
@@ -493,6 +475,8 @@ export const COMMANDS = [
   "events.unsubscribe",
   "ask",
   "run.interrupt",
+  "needs.question",
+  "confirmations.list",
   "needs.list",
   "need.answer",
   "decisions.list",

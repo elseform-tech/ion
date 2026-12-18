@@ -7,6 +7,8 @@ type D = Record<string, unknown>;
 export const needsView: View & {
   /** Open needs; a question held behind the same one waiting elsewhere (an ion thread's) only with `held`. */
   open(db: Db, chatId?: string, held?: boolean): NeedInfo[];
+  /** Exact original event of an open question visible in an active chat. */
+  questionId(db: Db, needId: string): string | undefined;
   /** Questions held behind this one: open, waiting on its answer. */
   heldFor(db: Db, needId: string): NeedInfo[];
   /** Questions held behind one that has closed (ion stopped before settling them): to raise. */
@@ -77,6 +79,17 @@ export const needsView: View & {
       ...(held ? [] : ["held_for IS NULL"]),
     ].join(" AND ");
     return rows(db, where, chatId ? [chatId] : []);
+  },
+  questionId(db, needId) {
+    return db
+      .prepare(`SELECT e.id FROM view_needs n
+      JOIN view_chats c ON c.chat_id = n.chat_id AND c.archived = 0
+      JOIN events e ON e.chat_id = n.chat_id AND e.run_id = n.run_id AND e.ts = n.raised_at
+      WHERE n.need_id = ? AND n.open = 1 AND n.held_for IS NULL AND n.kind = 'ask'
+      AND e.type = ? AND json_extract(e.data, '$.needId') = n.need_id
+      ORDER BY e.rowid LIMIT 1`)
+      .pluck()
+      .get(needId, EV.needRaised) as string | undefined;
   },
   heldFor(db, needId) {
     return rows(db, "open = 1 AND held_for = ?", [needId]);

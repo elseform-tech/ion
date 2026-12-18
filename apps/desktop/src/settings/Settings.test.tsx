@@ -623,6 +623,21 @@ describe("advanced things appear when they matter", () => {
     expect(screen.getByRole("group", { name: "Dream" })).toBeTruthy();
   });
 
+  // Navigation with installed apps.
+  // UI review Dec 16: an installed package was invisible behind More.
+  it("keeps installed Connected Apps visible and marks the active page", async () => {
+    render(
+      <Settings
+        client={newcomer({
+          tools: { previewApps: [{ name: "github", source: "builtin:github", setup: false }] },
+        })}
+        onOpenIon={() => {}}
+      />,
+    );
+    const page = await screen.findByRole("button", { name: "Connected Apps" });
+    fireEvent.click(page);
+    expect(page.getAttribute("aria-current")).toBe("page");
+  });
   it("a used section stays shown", async () => {
     const used = newcomer({
       projects: [{ ...fresh[0]!, routines: projects[0]!.routines }],

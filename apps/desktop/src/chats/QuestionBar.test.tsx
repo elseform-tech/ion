@@ -312,3 +312,17 @@ describe("ion's own questions", () => {
     expect(screen.queryByRole("button", { name: "Always for this project" })).toBeNull();
   });
 });
+
+// QA 2026-12-16: Enter on another control must not confirm an earlier armed answer.
+it("leaves Enter on details and other options to the focused control", () => {
+  const { container, call } = bar({ ...question, blocked: true, why: "What would run" });
+  key("1");
+  const detail = container.querySelector<HTMLElement>(".qdetail")!;
+  detail.focus();
+  key("Enter", detail);
+  expect(detail.getAttribute("aria-expanded")).toBe("true");
+  const second = rows(container)[1]!;
+  second.focus();
+  key("Enter", second);
+  expect(call).not.toHaveBeenCalled();
+});

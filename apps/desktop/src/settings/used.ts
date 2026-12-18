@@ -15,7 +15,10 @@ const ionUsed = (p: ProjectInfo) =>
 
 /** ion's own tools you added: a connection, a hook or a skill in ion's folder. */
 const toolsUsed = (t: Partial<ToolsInfo> | null) =>
-  !!t?.mcp?.length || !!t?.hooks?.some((g) => g.hooks?.length) || !!t?.skills?.some((s) => s.whose === "ion");
+  !!t?.previewApps?.length ||
+  !!t?.mcp?.length ||
+  !!t?.hooks?.some((g) => g.hooks?.length) ||
+  !!t?.skills?.some((s) => s.whose === "ion");
 
 /** Notifications not as they start: the briefing or quiet hours changed, or a project not at "Needs me". */
 function notificationsUsed(n: SettingsInfo["notifications"] | undefined): boolean {

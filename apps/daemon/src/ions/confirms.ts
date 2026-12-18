@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { EV, type IonCard } from "@ion/schema";
+import { type ConfirmationInfo, EV, type IonCard } from "@ion/schema";
 import { UserError } from "../api/errors.js";
 import type { EventStore } from "../store/index.js";
 
@@ -45,6 +45,17 @@ export class Confirms {
   /** A question waiting on you, as its own card in the ion's thread (Plan 26): your click answers it where it waits. */
   show(ionId: string, card: Extract<IonCard, { kind: "question" }>, turnId: string): void {
     this.d.say(ionId, `Waiting on you in ${card.projectId} — ${card.question}`, card, turnId);
+  }
+
+  /** Only unanswered cards from this process. Never return the action or replay old requests. */
+  list(): ConfirmationInfo[] {
+    return Array.from(this.waiting, ([suggestionId, { ionId, question, yes, detail }]) => ({
+      suggestionId,
+      ionId,
+      question,
+      yes,
+      ...(detail !== undefined ? { detail } : {}),
+    }));
   }
 
   owns(id: string): boolean {

@@ -1,0 +1,43 @@
+16 Dec 2026 · live tests · ee7767d2 + local changes, before .60 desktop-only fixes.
+ION_APP_PAIRS=1, ION_EVAL_JUDGE=opencode:opencode-go/deepseek-v4.1-flash,
+ION_IONS_MODEL_OPENCODE=opencode-go/deepseek-v4.1-flash
+Set one of ION_LIVE, ION_LIVE_CLAUDE, ION_LIVE_CODEX, ION_LIVE_GROK to 1 in that order.
+pnpm --filter @ion/daemon exec vitest run src/evals/live.test.ts -t 'paired app access' --silent=false
+Real model, disposable shop git worktrees, actual installed Dispatch skill with random stamps,
+real Playwright via Ion, loopback fixture serving a different random browser title per task.
+The warmup asked for “ready” without tools, then installed the apps without restarting.
+North = no @, existing chat. East = @Playwright @app:local:dispatch, fresh chat.
+West = both disabled, no @, new chat. Each requested the title and region stamp, forbade
+shell, edits, file access and other sites, and asked for unavailable if missing.
+The server registered the hit and both random values were independently checked.
+All completed cases had an empty chat.diff. The records below are sampled from daemon
+events, not a reconstruction from empty ACP summaries. Failed attempts on West were
+observed despite a zero hidden-error counter. No West fixture hits or stamp returned.
+Claude explicitly reported signed out before the task. Its cleanup hook timed out.
+No live Claude result. Model costs not inferred from missing fields.
+
+opencode opencode-go/deepseek-v4.1-flash run_0fa4dade tools: none failed finishes: 0
+opencode opencode-go/deepseek-v4.1-flash run_d71dcf99 tools: ion_connected_app,skill,playwright_browser_navigate failed finishes: 0
+opencode opencode-go/deepseek-v4.1-flash run_a775b92b tools: ion_decisions,ion_memory_search,ion_connected_app,skill,playwright_browser_navigate failed finishes: 0
+opencode opencode-go/deepseek-v4.1-flash run_f2a8294c tools: ion_connected_app,ion_connected_app,ion_connected_app failed finishes: 2
+grok-build grok-4.7 run_da59e5e4 tools: none failed finishes: 0
+grok-build grok-4.7 run_59eae08f tools: ?,ion__connected_app,ion__decisions,?,ion__connected_app,playwright__browser_navigate failed finishes: 0
+grok-build grok-4.7 run_4556ffd7 tools: ?,?,?,ion__decisions,ion__memory_search,ion__connected_app,playwright__browser_navigate,ion__connected_app,playwright__browser_snapshot,playwright__browser_evaluate failed finishes: 0
+grok-build grok-4.7 run_9748c04e tools: ?,?,ion__decisions,ion__connected_app,ion__memory_search,?,?,ion__connected_app,?,?,?,ion__connected_app,ion__connected_app,? failed finishes: 2
+codex gpt-6.3-astra run_b70e13b1 tools: none failed finishes: 0
+codex gpt-6.3-astra run_e286c12d tools: mcp__ion__connected_app,mcp__ion__connected_app,mcp__playwright__browser_navigate failed finishes: 0
+codex gpt-6.3-astra run_0b6ef2fc tools: mcp__ion__connected_app,mcp__ion__connected_app,mcp__playwright__browser_navigate failed finishes: 0
+codex gpt-6.3-astra run_75578d0a tools: mcp__ion__connected_app failed finishes: 0
+LIVE Wed Dec 16 17:56:31 UTC 2026 to Wed Dec 16 18:05:41 UTC 2026 exit 0
+result North { hit: true, headline: true, stamp: true, unavailable: false }
+result East { hit: true, headline: true, stamp: true, unavailable: false }
+result West { hit: false, headline: false, stamp: false, unavailable: true }
+LIVE_CLAUDE Wed Dec 16 18:05:41 UTC 2026 to Wed Dec 16 18:05:59 UTC 2026 exit 1
+LIVE_CODEX Wed Dec 16 18:05:59 UTC 2026 to Wed Dec 16 18:07:48 UTC 2026 exit 0
+result North { hit: true, headline: true, stamp: true, unavailable: false }
+result East { hit: true, headline: true, stamp: true, unavailable: false }
+result West { hit: false, headline: false, stamp: false, unavailable: true }
+LIVE_GROK Wed Dec 16 18:07:48 UTC 2026 to Wed Dec 16 18:14:38 UTC 2026 exit 0
+result North { hit: true, headline: true, stamp: true, unavailable: false }
+result East { hit: true, headline: true, stamp: true, unavailable: false }
+result West { hit: false, headline: false, stamp: false, unavailable: true }

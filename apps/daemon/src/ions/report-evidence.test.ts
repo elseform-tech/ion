@@ -1,5 +1,5 @@
 import { EV } from "@ion/schema";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { EventStore, openDb } from "../store/index.js";
 import { workerReportEvidence } from "./report-evidence.js";
 
@@ -39,6 +39,51 @@ it("reports bounded app observations without copying skill instructions or credi
     expect(checks).toContain("East");
     expect(checks).toContain("tool failed");
     expect(checks).not.toMatch(/private|wrong|ion_connected_app/i);
+  } finally {
+    db.close();
+  }
+});
+
+// QA, Dec 16: reviewing a short follow-up decoded every earlier run's tool output.
+it("reads only the reviewed run's evidence and preserves the chat brief before its boundary", () => {
+  const db = openDb(":memory:");
+  try {
+    const store = new EventStore(db);
+    const base = { chatId: "c", runId: "new", origin: "adapter" as const };
+    const send = (data: object) =>
+      store.append({ ...base, runId: null, origin: "daemon", type: EV.messageSent, data });
+    const output = (runId: string, text: string) =>
+      store.append({ ...base, runId, type: EV.toolOutput, data: { toolId: "check", text } });
+    output("past", "unrelated");
+    send({ text: "Check the change" });
+    send({ text: "handoff", handoff: true });
+    store.append({
+      ...base,
+      type: EV.toolStarted,
+      data: { toolId: "check", name: "test", kind: "command", summary: "test" },
+    });
+    output("new", "passed");
+    store.append({
+      ...base,
+      type: EV.toolFinished,
+      data: { toolId: "check", ok: true, exitCode: 0, summary: null },
+    });
+    store.append({
+      ...base,
+      type: EV.fileChanged,
+      data: { path: "one.txt", change: "add", added: 1, removed: 0 },
+    });
+    store.append({ ...base, type: EV.messageCompleted, data: { text: "Done" } });
+    send({ text: "Next task" });
+    const read = vi.spyOn(store, "read");
+    expect(workerReportEvidence(store, "c", "new")).toEqual({
+      reply: "Done",
+      brief: "Check the change",
+      changed: ["one.txt"],
+      checks: "test (exit 0)\npassed",
+    });
+    const rows = read.mock.results.flatMap((result) => result.value as { runId: string | null }[]);
+    expect(rows.some((row) => row.runId === "past")).toBe(false);
   } finally {
     db.close();
   }

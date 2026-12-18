@@ -24,6 +24,7 @@ import { Switch } from "./Switch.js";
 function useIonTools(client: IonClient, data: SettingsData) {
   const [error, run, clear] = useCallError();
   const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
   const shown = on ?? data.settings?.ionTools ?? true;
   const toggle = (
     <span className="swl" title="Use connected apps">
@@ -31,9 +32,16 @@ function useIonTools(client: IonClient, data: SettingsData) {
       <Switch
         label="Use connected apps"
         on={shown}
+        disabled={busy}
         onPick={(v) => {
-          setOn(v);
-          run(client.call("settings.set", { patch: { ionTools: v } }), () => data.reload());
+          setBusy(true);
+          run(
+            client.call("settings.set", { patch: { ionTools: v } }).finally(() => setBusy(false)),
+            () => {
+              setOn(v);
+              data.reload();
+            },
+          );
         }}
       />
     </span>
@@ -142,7 +150,7 @@ function ManagePlugin({ client, name, data, refresh }: ManageProps) {
   const [reviewing, setReviewing] = useState<PluginPart | null>(null);
   const [problem, run, clear] = useCallError();
   const plugin = plugins.list?.find((k) => k.name === name);
-  if (!plugin && plugins.list)
+  if (plugins.failed || (!plugin && plugins.list))
     return (
       <button type="button" className="btn sm" onClick={plugins.reload}>
         Retry access

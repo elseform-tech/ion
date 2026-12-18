@@ -104,7 +104,7 @@ function Scopes(p: { scope: string; data: SettingsData; onPick: (s: string) => v
 function StillOn({ data }: { data: SettingsData }) {
   const m = data.settings?.memory;
   if (!m || m.on) return null;
-  const on = data.projects.filter((x) => m.projects[x.id]).map((x) => x.name ?? x.id);
+  const on = data.projects.filter((x) => m.projects[x.id]).map((x) => projectName(x.id, x.name));
   return on.length ? <span className="when">{`On in ${on.join(", ")}`}</span> : null;
 }
 
@@ -123,6 +123,7 @@ function RememberRow(p: {
 }) {
   const m = p.data.settings?.memory;
   if (!m) return null;
+  const label = p.name ? `Remember ${p.name}` : "Remember";
   const on = p.projectId === undefined ? m.on : (m.projects[p.projectId] ?? m.on);
   const set = (to: boolean) => {
     const memory = p.projectId === undefined ? { on: to } : { projects: { [p.projectId]: to } };
@@ -134,11 +135,11 @@ function RememberRow(p: {
         <div className="g">
           <span className="slot">
             <NotebookText />
-            Remember
+            {label}
           </span>
         </div>
         {p.projectId === undefined && <StillOn data={p.data} />}
-        <Switch label={p.name ? `Remember ${p.name}` : "Remember"} on={on} onPick={set} />
+        <Switch label={label} on={on} onPick={set} />
       </div>
       {p.children}
     </div>
@@ -195,7 +196,7 @@ function MemoryList(p: ListProps) {
           client={p.client}
           run={p.run}
           projectId={project.id}
-          name={project.name ?? project.id}
+          name={projectName(project.id, project.name)}
         />
       )}
       <input

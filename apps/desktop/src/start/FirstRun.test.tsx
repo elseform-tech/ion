@@ -353,3 +353,39 @@ describe("after the first answer", () => {
     expect(screen.queryByText("ion keeps notes as you work")).toBeNull();
   });
 });
+
+// Dec 16 UX review: a late onboarding response or sign-in replaced the whole composer and its draft.
+it("keeps the active draft, project and access while agents become ready", async () => {
+  const projects = [{ id: "shop", path: "/test/shop", starred: false }];
+  const props = {
+    projects,
+    client: ion({ firstRun: true, projects }),
+    here: null,
+    onReload: vi.fn(),
+    onSent: vi.fn(),
+  };
+  const page = render(<FirstRun {...props} harnesses={[grok]} />);
+  const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "Review shipping" } });
+  fireEvent.change(screen.getByLabelText("Project"), { target: { value: "shop" } });
+  fireEvent.change(screen.getByLabelText("Access"), { target: { value: "full" } });
+  page.rerender(<FirstRun {...props} harnesses={[ready]} />);
+  expect(screen.getByLabelText("Message")).toBe(box);
+  expect(box.value).toBe("Review shipping");
+  expect((screen.getByLabelText("Project") as HTMLSelectElement).value).toBe("shop");
+  expect((screen.getByLabelText("Access") as HTMLSelectElement).value).toBe("full");
+});
+
+// Dec 16 UX review: failed checks spun forever, with identical Copy controls.
+it("reports an agent check failure and recovers when checked again", async () => {
+  const client = ion({
+    firstRun: true,
+    steps: [{ id: "opencode", label: "opencode", state: "install", command: "install" }],
+  });
+  client.call.mockRejectedValueOnce(new Error("offline"));
+  render(<AgentSteps client={client} harnesses={[opencode]} />);
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  expect(await screen.findByRole("button", { name: "Copy opencode install command" })).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});

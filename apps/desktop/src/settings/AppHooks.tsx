@@ -100,7 +100,16 @@ function HookRow({ client, pkg, part, disabled, put }: Row) {
   );
 }
 export function AppHooks({ client, apps }: Props) {
-  const { list, put } = usePlugins(client, true);
+  const { list, put, failed, reload } = usePlugins(client, true);
+  if (failed)
+    return (
+      <div role="alert">
+        Couldn’t load hooks{" "}
+        <button type="button" className="btn sm" onClick={reload}>
+          Retry
+        </button>
+      </div>
+    );
   if (!list) return <Spinner label="Checking hooks" />;
   const rows = list.flatMap((pkg) =>
     pkg.parts

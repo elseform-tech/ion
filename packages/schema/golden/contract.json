@@ -93,6 +93,8 @@
     "events.unsubscribe",
     "ask",
     "run.interrupt",
+    "needs.question",
+    "confirmations.list",
     "needs.list",
     "need.answer",
     "decisions.list",

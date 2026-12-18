@@ -4,6 +4,7 @@ import { EV, type HarnessInfo, HOOK_EVENTS, type ImportInfo, type ToolsInfo } fr
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openFile, openLink } from "../opener.js";
+import { Uses } from "./plugins-part.js";
 import { Settings } from "./Settings.js";
 import { openPage, settings } from "./testing.js";
 
@@ -12,6 +13,12 @@ vi.mock("../opener.js", () => ({
   openFile: vi.fn(async () => "opened"),
   openLink: vi.fn(async () => {}),
 }));
+
+// Native UX review, Dec 16: the globe touched the network label in expanded apps.
+it("separates permission icons from their labels", () => {
+  const { container } = render(<Uses uses={["network"]} />);
+  expect(container.querySelector("svg")?.style.marginInlineEnd).toBe("4px");
+});
 
 afterEach(() => {
   cleanup();
@@ -685,6 +692,12 @@ it("keeps component identities when paused and exposes access when blocked", asy
   }));
   await open(c);
   fireEvent.click(await screen.findByRole("button", { name: "Installed" }));
+  // Native UX review, Dec 16: a second click on the warning merely closed the access controls.
+  fireEvent.click(screen.getByRole("button", { name: "Review shop access" }));
+  expect(screen.queryByRole("button", { name: "Review shop access" })).toBeNull();
+  const shop = screen.getByRole("button", { name: "shop components" });
+  expect(shop.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(shop);
   expect(screen.getByRole("button", { name: "Review shop access" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "parked components" }));
   expect(screen.getByRole("switch", { name: "Skill · shop" }).hasAttribute("disabled")).toBe(true);
@@ -843,6 +856,7 @@ it("keeps uninstall reachable for previously approved GitHub when authorization 
   await open(c);
   expect(await screen.findByRole("button", { name: "Sign in with GitHub" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "GitHub components" }));
+  expect(screen.getByRole("button", { name: "Sign in with GitHub" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Uninstall GitHub" })).toBeTruthy();
   expect(c.call).not.toHaveBeenCalledWith("plugins.github", expect.anything());
 });
@@ -897,4 +911,49 @@ it("lists MCP actions only on explicit expansion, separately from skills", async
   expect(c.call).toHaveBeenCalledWith("plugins.actions", { name: "github", part: "mcp:github" });
   fireEvent.click(button);
   expect(screen.queryByText("Get file contents")).toBeNull();
+});
+
+// QA Dec 16: the master switch claimed access was off after a rejected write.
+it("holds the last saved access until the daemon confirms", async () => {
+  let reject!: (e: Error) => void;
+  const pending = new Promise<never>((_, r) => {
+    reject = r;
+  });
+  const c = toolsClient(info, (cmd) => (cmd === "settings.set" ? pending : undefined));
+  await open(c);
+  const sw = tabsBar().getByRole("switch", { name: "Use connected apps" });
+  fireEvent.click(sw);
+  const busy = sw.hasAttribute("disabled");
+  await act(async () => reject(new Error("not saved")));
+  expect(sw.getAttribute("aria-checked")).toBe("true");
+  expect(busy).toBe(true);
+  expect(sw.hasAttribute("disabled")).toBe(false);
+});
+// QA Dec 16: resuming a disabled app approved a hook outside the Hooks tab.
+it.each(["hook", "mcp"])("resumes without approving an unreviewed %s", async (kind) => {
+  const pkg = {
+    name: "guard",
+    source: "chat:Other",
+    parts: [{ kind, id: kind + ":guard", on: false }],
+    setup: false,
+    disabled: true,
+  };
+  const c = toolsClient(() => info({ mcp: [], previewApps: [pkg] }));
+  await open(c);
+  fireEvent.click(await screen.findByRole("switch", { name: "Enable guard" }));
+  await waitFor(() =>
+    expect(c.call).toHaveBeenCalledWith("plugins.setEnabled", { name: "guard", enabled: true }),
+  );
+  expect(c.call).not.toHaveBeenCalledWith("plugins.setPart", expect.anything());
+});
+// Dec 16 UI review: a failed read displayed "No installed hooks".
+it("can retry a failed hook inventory", async () => {
+  const list = vi.fn().mockRejectedValue(new Error("offline"));
+  const c = toolsClient(info, (cmd) => (cmd === "plugins.list" ? list() : undefined));
+  await open(c);
+  fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  list.mockResolvedValue([]);
+  fireEvent.click(retry);
+  expect(await screen.findByText("No installed hooks")).toBeTruthy();
 });

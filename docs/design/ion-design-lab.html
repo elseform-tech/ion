@@ -359,10 +359,10 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:1p
 .pal{position:absolute;inset:0;z-index:5;background:rgba(12,14,18,.16);display:grid;justify-items:center;align-items:start;padding-top:92px}
 .pal[hidden]{display:none}
 .pbox{width:600px;max-width:calc(100% - 32px);background:var(--win);border-radius:16px;box-shadow:0 0 0 1px var(--line),0 28px 70px -16px rgba(0,0,0,.35);overflow:hidden;display:grid}
-.pin{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
-.pin .lucide{color:var(--faint);width:18px;height:18px}
-.pin input{flex:1;border:0;background:transparent;font:inherit;font-size:15px;color:var(--ink);outline:none;min-width:0}
-.pin input::placeholder{color:var(--faint)}
+.pbox > .pin{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.pbox > .pin .lucide{color:var(--faint);width:18px;height:18px}
+.pbox > .pin input{flex:1;border:0;background:transparent;font:inherit;font-size:15px;color:var(--ink);outline:none;min-width:0}
+.pbox > .pin input::placeholder{color:var(--faint)}
 .settings kbd{color:var(--muted)}
 kbd{font-family:var(--body);font-size:11px;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:0 5px;min-width:18px;text-align:center;display:inline-block;line-height:17px}
 .pres{max-height:400px;overflow:auto;padding:6px}
@@ -604,7 +604,8 @@ button.arow:hover{background:var(--hover)}
 .ir .wd{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--wait);vertical-align:1px;margin-left:4px}
 .chief .nb{margin-right:2px}
 /* pins */
-.pins{position:sticky;top:-28px;z-index:2;max-width:640px;margin:-14px auto 18px;padding:10px;border-radius:16px;background:var(--side);box-shadow:0 0 0 1px var(--line),0 10px 30px -14px rgba(0,0,0,.7);display:grid;gap:4px}
+.pins{box-sizing:border-box;width:100%;grid-template-columns:minmax(0,1fr);position:sticky;top:-28px;z-index:2;max-width:640px;margin:-14px auto 18px;padding:10px;border-radius:16px;background:var(--side);box-shadow:0 0 0 1px var(--line),0 10px 30px -14px rgba(0,0,0,.7);display:grid;gap:4px}
+.pins:not(.mini):not(.calm){max-height:60%;overflow:auto;overscroll-behavior:contain;grid-auto-rows:max-content}
 .pins.calm{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;padding:10px 14px}
 .pinh{display:flex;align-items:center;gap:6px;padding:2px 6px 4px;font-size:12.5px;color:var(--muted)}
 .pinh b{font-weight:600;color:var(--ink)}
@@ -612,13 +613,15 @@ button.arow:hover{background:var(--hover)}
 .pinh .ct{color:var(--faint)}
 .pinh .sp{flex:1}
 .link.sm{font-size:12.5px;padding:0}
-.pin{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto auto;gap:10px;align-items:center;padding:8px;border-radius:12px;background:var(--win)}
-.pin canvas{width:24px;height:24px}
-.pin>.lucide{color:var(--muted);justify-self:center}
-.pin b{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pin small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pin .btn{padding:4px 10px;font-size:12.5px}
-.pin:not(.urg) .utag{display:none}
+.pins > .pin{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px;border-radius:12px;background:var(--win)}
+.pins > .pin canvas{width:24px;height:24px}
+.pins > .pin>.lucide{color:var(--muted);justify-self:center}
+.pins > .pin b{font-weight:500;display:block;overflow-wrap:anywhere}
+.pins > .pin small{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.pins > .pin .btn{padding:4px 10px;font-size:12.5px}
+.pins > .pin:not(.urg) .utag{display:none}
+.pins > .pin > .g{min-width:0}
+.pin-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .utag{font-size:11px;font-weight:500;color:var(--bad);display:inline-flex;align-items:center;gap:4px}
 .utag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--bad)}
 .pinl{display:inline-flex;align-items:center;gap:5px}
@@ -812,11 +815,38 @@ button.arow:hover{background:var(--hover)}
 .pins.mini{display:flex;align-items:center;gap:8px;width:100%;border:0;cursor:pointer;padding:9px 14px;font-size:13px;color:var(--muted);text-align:left;margin:-14px auto 14px}
 .pins.mini:hover{box-shadow:0 0 0 1px var(--faint),0 10px 30px -14px rgba(0,0,0,.7)}
 .pins.mini .lucide{width:14px;height:14px}
-.pins.mini b{color:var(--ink);font-weight:600}
+.pins.mini b{white-space:nowrap;color:var(--ink);font-weight:600}
 .pins.mini .ct{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--wait);color:#1a1205;font-size:11px;font-weight:600;display:inline-grid;place-items:center}
 .pins.mini .sep{width:1px;height:14px;background:var(--line)}
 .pins.mini .ud{width:7px;height:7px;border-radius:50%;background:var(--bad);flex-shrink:0}
 .pins.mini .peek{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+/* The floating panel shares the middle grid track, never the chat's scroll area. */
+.needs-host{position:relative;min-width:0;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.needs-host>.bubbles{min-width:0;min-height:0}
+.needs-host:has(.floating-needs)>.bubbles{padding-top:72px}
+.floating-needs{position:absolute;z-index:2;container-type:inline-size;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.floating-needs:not(.mini){box-sizing:border-box;padding-bottom:22px;border-radius:16px;background:var(--side);box-shadow:0 0 0 1px var(--line),0 10px 30px -14px rgba(0,0,0,.7)}
+.floating-needs>.pins{position:static;z-index:auto;max-width:none;min-height:0;margin:0;align-content:start}
+.floating-needs>.pins.mini{padding-inline:32px;min-height:40px}
+.floating-needs>.pins:not(.mini):not(.calm){max-height:none;padding:0 10px 2px;box-shadow:none;border-radius:16px 16px 0 0;scroll-padding-block:44px 4px}
+.floating-needs .pinh{position:sticky;top:0;background:var(--side);z-index:1;padding:6px 0 6px 22px}
+.pin-review{display:grid;min-width:0;gap:6px;overflow-wrap:anywhere}
+.pin-review>small{color:var(--muted);padding:0 6px}
+.floating-needs .ncard,.floating-needs .qbox{min-width:0;overflow-wrap:anywhere}
+.needs-move,.needs-resize{position:absolute;z-index:2;display:grid;place-items:center;touch-action:none;width:28px;height:28px;padding:0;border:none;border-radius:10px;color:var(--muted);background:var(--side)}
+.needs-move{left:3px;top:6px;cursor:grab}
+.needs-move:active{cursor:grabbing}
+.needs-resize{right:3px;bottom:0;height:22px;cursor:nwse-resize}
+.mini>.needs-resize{height:28px;bottom:6px;cursor:ew-resize}
+.needs-resize svg{transform:rotate(90deg)}
+.needs-move:hover,.needs-resize:hover{color:var(--ink)}
+.needs-move:focus-visible,.needs-resize:focus-visible{outline:2px solid currentColor}
+@container(max-width:360px){
+ .floating-needs .pin{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ .floating-needs .pin>svg,.floating-needs .pinh>svg,.floating-needs .mini>.sep,.floating-needs .mini>.peek,.floating-needs .mini>svg:first-child{display:none}
+ .floating-needs .ncard .acts{grid-column:1/-1;flex-wrap:wrap}
+}
+
 .pins.mini .sp{flex:1}
 .pins.mini .open{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;white-space:nowrap}
 .pinh .ib{width:26px;height:26px}
@@ -2324,11 +2354,11 @@ storefront % ▋</pre></div></div>
           <!-- Plan 21 Task 4 (the user, 2026-11-24): General, Agents and Memory first; the rest under one More until used
                (an ion with a routine, a tool you added, notifications you changed show above More). -->
           <button type="button" data-snav="general"><i data-lucide="sliders-horizontal"></i>General</button>
-          <button type="button" data-snav="harness" class="on"><i data-lucide="plug"></i>Agents</button>
+          <button type="button" data-snav="harness" aria-current="page" class="on"><i data-lucide="plug"></i>Agents</button>
           <button type="button" data-snav="memory"><i data-lucide="notebook-text"></i>Memory</button>
+          <button type="button" data-snav="ions"><i data-lucide="orbit"></i>Ions</button>
+          <button type="button" data-snav="tools"><i data-lucide="blocks"></i>Connected Apps</button>
           <button type="button" class="smore" aria-label="More settings" aria-expanded="false" data-smore><i data-lucide="chevron-down"></i>More</button>
-          <button type="button" data-snav="ions" data-tucked hidden><i data-lucide="orbit"></i>Ions</button>
-          <button type="button" data-snav="tools" data-tucked hidden><i data-lucide="blocks"></i>Connected Apps</button>
           <button type="button" data-snav="notif" data-tucked hidden><i data-lucide="bell"></i>Notifications</button>
           <button type="button" data-snav="keys" data-tucked hidden><i data-lucide="keyboard"></i>Shortcuts</button>
         </nav>
@@ -3908,8 +3938,6 @@ let NEEDS=[
   {id:'tw4',k:null,chat:'ask',t:'Keep the old breakpoints?',p:'storefront',sub:'Tailwind 4 migration',acts:[['Open chat','open'],['Keep them','done']]},
   /* ion's own, when its sandbox blocked a server (the user, 2026-11-29) */
   {id:'pw',k:null,chat:'sandbox',t:'opencode wants to write ~/.cache/opencode/node_modules/x/index.js',p:'storefront',sub:'Release notes',acts:[['Open chat','open'],['Allow once','done']]}];
-/* evidence that travels with a pin, so you can decide from the pin */
-const EVID={mig:{code:'ALTER TABLE payments\n  ADD COLUMN idempotency_key text UNIQUE;\nCREATE INDEX CONCURRENTLY payments_idem_idx …',note:'Dry run on staging: 0.4 s · no table locks · 0 rows changed',files:[['0042_idempotency.sql','sql'],['dry-run.log',null]]}};
 const needsOf=k=>NEEDS.filter(n=>n.k===k), needsIn=p=>NEEDS.filter(n=>n.p===p);
 let STARRED=new Set(['storefront','payments-api','mobile-app']);
 const hName=k=>k?LIB[k].name:'Picks per task';
@@ -4157,22 +4185,22 @@ function renderTools(){
     current=index;
     el.querySelector('input').parentElement.style.display=index===2?'none':'';
     tabs.forEach(b=>b.disabled=false);
-    tabs.forEach((b,i)=>b.classList.toggle('on',i===index));
+    tabs.forEach((b,i)=>{b.classList.toggle('on',i===index);b.setAttribute('aria-pressed',String(i===index))});
     list.replaceChildren();
     if(index===2){
       list.innerHTML='<div class="app-line hook-entry"><div><strong>shipping · Command hook</strong><div>Before a tool runs</div><div>Returns success without changing anything.</div></div><button role="switch" class="sw" aria-label="shipping · Before a tool runs" aria-checked="false"></button></div>';
       const sw=list.querySelector('.sw');sw.onclick=()=>sw.setAttribute('aria-checked',String(sw.classList.toggle('on')));
       return;
     }
+    const button=(what,icon)=>`<button class="ib" aria-label="${what}" title="${what}"><i data-lucide="${icon}"></i></button>`;
     for(const [label,id,group] of [...presets].reverse()){
       const has=installed.has(id), category=el.querySelector('select').value;
       if(index&&!has||!label.toLowerCase().includes(el.querySelector('input').value.toLowerCase())||category!=='All'&&category!==group)continue;
       const section=document.createElement('section');
       section.className='app-category';
-      const button=(what,icon)=>`<button class="ib" aria-label="${what}" title="${what}"><i data-lucide="${icon}"></i></button>`;
       const sign=id==='github';
       const action='';
-      const identity=logo(id)+'<span>'+label+(index&&!sign?'<small class="app-scope">Runs locally and opens an isolated browser.</small>':'')+'</span>';
+      const identity=logo(id)+'<span>'+label+(index&&!sign&&disabled.has(id)?'<small class="app-scope">Runs locally and opens an isolated browser.</small>':'')+'</span>';
       const controls=`<button class="app-open" aria-label="${label} components">${identity}<i class="app-chevron" data-lucide="chevron-right"></i></button>${action}<button class="sw${disabled.has(id)?'':' on'}" role="switch" aria-label="Enable ${label}" aria-checked="${!disabled.has(id)}"></button>`;
       section.innerHTML=`<h4>${group}</h4><div class="app-line ${index?'app-installed':''}">${index?controls:'<span class="app-open">'+identity+'</span>'+(has?'Installed':'<button class="btn sm">Install</button>')}</div>`;
       if(index){
@@ -4180,12 +4208,13 @@ function renderTools(){
         const parts=document.createElement('div');
         parts.className='app-parts';
         parts.hidden=true;
-        parts.innerHTML=`<h5>MCP</h5><details><summary>${label}</summary><h5>Available tools · 1</h5><dl><dt>${id==='github'?'Get file contents':'Browser snapshot'}</dt><dd>${id==='github'?'Read a file or browse a folder at a branch, tag or commit.':'Read the current page.'}</dd></dl></details><div class="app-line"><span class="sp"></span>${button('Uninstall '+label,'trash-2')}</div>`;
+        parts.innerHTML=`<h5>MCP</h5><button type="button" class="app-read" aria-expanded="false">${label} <i data-lucide="chevron-down"></i></button><div hidden><h5>Available tools · 1</h5><dl><dt>${id==='github'?'Get file contents':'Browser snapshot'}</dt>${sign?'<dd>Read a file or browse a folder at a branch, tag or commit.</dd>':''}</dl></div><div class="app-line"><span class="sp"></span>${button('Uninstall '+label,'trash-2')}</div>`;
         section.append(parts);
         expand.setAttribute('aria-expanded','false');
         expand.onclick=()=>{parts.hidden=!parts.hidden;expand.setAttribute('aria-expanded',String(!parts.hidden));expand.innerHTML=identity+'<i class="app-chevron" data-lucide="'+(parts.hidden?'chevron-right':'chevron-down')+'"></i>';icons(expand)};
-        const remove=parts.querySelector('button');
-        power.onclick=()=>{const on=power.classList.toggle('on');power.setAttribute('aria-checked',String(on));if(on)disabled.delete(id);else disabled.add(id)};
+        const [actions,remove]=parts.querySelectorAll('button');
+        actions.onclick=()=>{const tools=actions.nextElementSibling;tools.hidden=!tools.hidden;actions.setAttribute('aria-expanded',String(!tools.hidden))};
+        power.onclick=()=>{const on=power.classList.toggle('on');power.setAttribute('aria-checked',String(on));if(on)disabled.delete(id);else disabled.add(id);show(current)};
         remove.onclick=()=>{if(remove.textContent==='Confirm'){installed.delete(id);disabled.delete(id);show(current)}else remove.textContent='Confirm'};
       }else if(!has)section.querySelector('.btn').onclick=()=>{
         tabs.forEach(b=>b.disabled=true);
@@ -4198,7 +4227,7 @@ function renderTools(){
       icons(section);
       list.append(section);
     }
-    if(index===1&&!el.querySelector('input').value&&el.querySelector('select').value==='All'){
+    if(index===1&&'fieldnotes'.includes(el.querySelector('input').value.toLowerCase())&&['All','Productivity'].includes(el.querySelector('select').value)){
       const sample=document.createElement('section');
       sample.className='app-category';
       sample.innerHTML=`<h4>Productivity</h4><div class="app-line app-installed"><button class="app-open" aria-expanded="false">${button('','blocks').replace(/<\/?button[^>]*>/g,'')}fieldnotes<i class="app-chevron" data-lucide="chevron-right"></i></button><button class="sw" role="switch" aria-label="Enable fieldnotes" aria-checked="false"></button></div><div hidden class="app-parts"><h5>Skills</h5><button class="app-read">fieldnotes</button><dialog class="skill-guide" aria-label="fieldnotes"><header><h3>fieldnotes</h3>${button('Close skill','x')}</header><article tabindex="0"><p>Check the release notes against the shipping checklist before sharing.</p><div class="md"><h2>Release checklist</h2>${'<p>Review dates and owners, then record missing evidence.</p>'.repeat(30)}</div></article></dialog></div>`;
@@ -4263,7 +4292,7 @@ let memTab='all', memScope='you', memOpen=null, memHist=false, memAsk=null, memD
    as everywhere). Off: agents and ions get none and nothing new is written; the files stay here. */
 let memOn=true; const MEMPROJ={};
 const stillOn=()=>{ const on=Object.keys(MEMPROJ).filter(p=>MEMPROJ[p]); return !memOn&&on.length?`<span class="when">On in ${on.map(esc).join(', ')}</span>`:''; };
-const remRow=(p)=>{ const on=p?(MEMPROJ[p]??memOn):memOn; return `<div class="group"><div class="srow"><div class="g"><span class="slot"><i data-lucide="notebook-text"></i>Remember</span></div>${p?'':stillOn()}<button type="button" class="sw${on?' on':''}" role="switch" aria-checked="${on}" aria-label="Remember${p?' '+esc(p):''}" data-mrem="${p?esc(p):''}"></button></div></div>`; };
+const remRow=(p)=>{ const on=p?(MEMPROJ[p]??memOn):memOn; return `<div class="group"><div class="srow"><div class="g"><span class="slot"><i data-lucide="notebook-text"></i>Remember${p?' '+esc(p==='default'?'No project':p):''}</span></div>${p?'':stillOn()}<button type="button" class="sw${on?' on':''}" role="switch" aria-checked="${on}" aria-label="Remember${p?' '+esc(p):''}" data-mrem="${p?esc(p):''}"></button></div></div>`; };
 const openTodos=()=>MEMF.filter(f=>f.t==='todo'&&f.st==='open');
 const mib=(ic,l,a)=>`<button class="ib" type="button" title="${l}" aria-label="${l}" ${a}><i data-lucide="${ic}"></i></button>`;
 function memRow(f){
@@ -4376,21 +4405,86 @@ function buildIonNav(){
   document.querySelectorAll('[data-ionsel]').forEach(b=>b.classList.toggle('on',b.dataset.ionsel===curIon));
 }
 /* the one "needs you" list, in two skins */
-let pinsAll=false;
-const needIcon=n=>n.k?`<canvas class="av" data-ion="${n.k}" aria-hidden="true"></canvas>`:'<i data-lucide="code-xml"></i>';
-const needWho=n=>n.k?who(n.k):n.p;
-/* collapsed by default: one quiet line that never covers the chat; open it to act */
-let pinsOpen=false; const evOpen=new Set();
-function pinStrip(){
-  if(!NEEDS.length) return `<div class="pins calm"><i data-lucide="circle-check" class="ok"></i>Nothing needs you right now.</div>`;
-  const top=NEEDS[0];
-  if(!pinsOpen) return `<button class="pins mini" type="button" data-pinstoggle aria-expanded="false"><i data-lucide="pin"></i><b>Needs you</b><span class="ct">${NEEDS.length}</span><span class="sep"></span>${top.urgent?'<i class="ud" title="Urgent"></i>':''}<span class="peek">${esc(top.t)}</span><span class="sp"></span><span class="open">Show<i data-lucide="chevron-down"></i></span></button>`;
-  const list=pinsAll?NEEDS:NEEDS.slice(0,3);
-  return `<div class="pins"><div class="pinh"><i data-lucide="pin"></i><b>Needs you</b><span class="ct">${NEEDS.length}</span><span class="sp"></span>${NEEDS.length>3?`<button class="link sm" type="button" data-pinsall>${pinsAll?'Show less':'Show all'}</button>`:''}<button class="ib" type="button" title="Collapse" data-pinstoggle aria-expanded="true"><i data-lucide="chevron-up"></i></button></div>
-    ${list.map(n=>`<div class="pin${n.urgent?' urg':''}">${needIcon(n)}<span class="g"><b>${esc(n.t)}</b><small>${esc(needWho(n))} · ${esc(n.sub)}${EVID[n.id]?` · <button class="evt" type="button" data-evtoggle="${n.id}">${evOpen.has(n.id)?'Hide evidence':'Evidence'}</button>`:''}</small></span>${n.urgent?'<span class="utag">Urgent</span>':''}
-      ${n.acts.map(([l,a],i)=>`<button class="btn${i===n.acts.length-1?' pri':''}" type="button" data-need="${n.id}" data-a="${a}">${esc(l)}</button>`).join('')}${EVID[n.id]&&evOpen.has(n.id)?evHTML(EVID[n.id]):''}</div>`).join('')}</div>`;
+let pinsOpen=false, pinObserver, pinFrame={}, pinSelected='';
+function pinQuestion(n){
+  const options=n.id==='tw4'?document.querySelector('#askBox .qopts').innerHTML:
+    n.acts.map(([label,action],i)=>`<li><button class="qopt" type="button" data-need="${n.id}" data-a="${action}"><span class="n">${i+1}</span><span class="lab">${esc(label)}</span></button></li>`).join('');
+  return `<div class="qbox" role="group" aria-label="Question"><div class="qhead"><i data-lucide="circle-help"></i><p class="qtext">${esc(n.t)}</p></div><div class="qnote">${esc(n.p)} · ${esc(n.sub)}</div><ul class="qopts">${options}</ul></div>`;
 }
-const evHTML=ev=>`<div class="pev"><pre>${esc(ev.code)}</pre><div class="pevn"><i data-lucide="shield-check" class="ok"></i>${esc(ev.note)}</div><div class="pevf">${ev.files.map(([f,v])=>`<span class="chip file"${v?` data-view="${v}" role="button" tabindex="0"`:''}><i data-lucide="file-text"></i>${esc(f)}</span>`).join('')}</div></div>`;
+function pinStrip(){
+  const title='<i data-lucide="pin"></i><b>Needs you</b><span class="ct">'+NEEDS.length+'</span>';
+  const review=NEEDS.find(n=>n.id===pinSelected);
+  if(!pinsOpen) return `<button class="pins mini" type="button" data-pinstoggle aria-expanded="false">${title}<span class="sep"></span><span class="peek">${esc(review?review.t+" · "+review.p:NEEDS[0].t)}</span><span class="sp"></span><i data-lucide="chevron-down"></i></button>`;
+  const rows=review?pinQuestion(review):NEEDS.map(n=>`<div class="pin"><i data-lucide="message-square"></i><span class="g" id="pin-${n.id}"><b>${esc(n.t)}</b><small>${esc(n.p)} · ${esc(n.sub)}</small></span><button class="btn pri" type="button" data-pinreview="${n.id}" aria-describedby="pin-${n.id}">${n.chat==='sandbox'?'Review':'Open'}</button></div>`).join('');
+  return `<div class="pins"><div class="pinh">${title}<span class="sp"></span>${review?'<button type="button" class="btn" data-pinback>Back</button>':''}<button class="ib" type="button" aria-label="Collapse" title="Collapse" data-pinstoggle aria-expanded="true"><i data-lucide="chevron-up"></i></button></div>${rows}</div>`;
+}
+function floatingNeeds(){
+  const grip=(action,label,icon)=>`<button type="button" class="needs-${action}" aria-label="${label} Needs you" title="${label} Needs you. Drag or use arrow keys. Double-click or press Home to reset."><i data-lucide="${icon}"></i></button>`;
+  return `<div class="floating-needs${pinsOpen?'':' mini'}">${grip('move','Move','grip-vertical')}${pinStrip()}${grip('resize','Resize','maximize-2')}</div>`;
+}
+function fitNeeds(){
+  pinObserver?.disconnect();
+  const panel=chatEl.querySelector('.floating-needs');
+  if(!panel) return;
+  const host=panel.parentElement, style=panel.style;
+  const clamp=(n,min,max)=>Math.max(0,Math.min(max,Math.max(min,n)));
+  const layout=()=>{
+    const w=host.clientWidth,h=host.clientHeight;
+    const width=clamp(pinFrame.width??640,240,w-24);
+    const left=clamp(pinFrame.left??(w-width)/2,12,w-width-12);
+    const fixed=pinsOpen&&pinFrame.height!=null;
+    style.width=width+'px'; style.left=left+'px';
+    style.maxHeight=Math.max(0,Math.min(h-24,pinsOpen&&!fixed?h*.6:h))+'px';
+    style.height=fixed?clamp(pinFrame.height,148,h-24)+'px':'';
+    const height=panel.offsetHeight,top=clamp(pinFrame.top??12,12,h-height-12);
+    style.top=top+'px';
+    return {width,height,left,top};
+  };
+  panel.onclick=e=>{
+    const action=e.target.closest('[data-pinstoggle],[data-pinreview],[data-pinback]');
+    if(!action) return;
+    if('pinstoggle' in action.dataset) pinsOpen=!pinsOpen;
+    else pinSelected=action.dataset.pinreview||'';
+    panel.classList.toggle('mini',!pinsOpen);
+    panel.querySelector('.pins').outerHTML=pinStrip();
+    icons(panel); layout();
+    panel.querySelector('[data-pinstoggle]').focus({preventScroll:true});
+  };
+  const reset=()=>{pinFrame={}; layout();};
+  function handle(el,resize){
+    const shift=({left,top,width,height},dx,dy)=>{
+      const w=host.clientWidth,h=host.clientHeight;
+      if(resize){
+        pinFrame.left=left; pinFrame.top=top;
+        if(dx) pinFrame.width=clamp(width+dx,240,w-left-12);
+        if(dy&&pinsOpen) pinFrame.height=clamp(height+dy,148,h-top-12);
+      }else{
+        pinFrame.left=clamp(left+dx,12,w-width-12);
+        pinFrame.top=clamp(top+dy,12,h-height-12);
+      }
+      layout();
+    };
+    el.ondblclick=reset;
+    el.onkeydown=e=>{
+      const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];
+      if(!delta&&e.key!=='Home') return;
+      e.preventDefault(); e.stopPropagation();
+      if(delta) shift(layout(),...delta); else reset();
+    };
+    el.onpointerdown=e=>{
+      if(e.button!==0||el.onpointermove) return;
+      el.setPointerCapture(e.pointerId);
+      const start=layout();
+      el.onpointermove=m=>{if(m.pointerId===e.pointerId) shift(start,m.clientX-e.clientX,m.clientY-e.clientY);};
+      el.onpointerup=el.onpointercancel=el.onlostpointercapture=m=>{if(m.pointerId===e.pointerId) el.onpointermove=null;};
+    };
+  }
+  handle(panel.querySelector('.needs-move'),false);
+  handle(panel.querySelector('.needs-resize'),true);
+  layout();
+  pinObserver=new ResizeObserver(layout);
+  pinObserver.observe(host); pinObserver.observe(panel);
+}
 const needsGrp=document.getElementById('needsGrp');
 function renderSidebarNeeds(){
   needsGrp.innerHTML=`<div class="gl"><span class="pinl"><i data-lucide="pin"></i>Needs you</span><span>${NEEDS.length}</span></div>`+NEEDS.map(n=>
@@ -4512,7 +4606,7 @@ function renderIon(k,ph){
   document.querySelectorAll('[data-ionsel]').forEach(b=>b.classList.toggle('on',b.dataset.ionsel===k));
   let h=`<div class="head"><canvas class="av" data-ion="${esc(k)}" aria-hidden="true"></canvas>${k==='lead'?'<span class="title brand hname" aria-label="ion">i<i>o</i>n</span>':`<span class="title">${esc(v.name)}</span>`}<span class="sp"></span>
     ${k==='lead'&&openTodos().length?`<button class="ib todos" type="button" title="${openTodos().length} open to-dos" aria-label="${openTodos().length} open to-dos" data-gotodos><i data-lucide="list-todo"></i><span class="ct">${openTodos().length}</span></button>`:''}<button class="ib" type="button" title="Chats started by ${esc(v.name)}"><i data-lucide="list"></i></button><button class="ib routines-toggle" type="button" title="Routines" aria-label="Routines" aria-pressed="false" data-lab-routines><i data-lucide="calendar-clock"></i><span>Routines</span>${v.routines.length?`<span class="routine-count" aria-hidden="true">${v.routines.length}</span>`:''}</button><button class="ib" type="button" title="Ion settings" data-ionedit="${esc(k)}"><i data-lucide="sliders-horizontal"></i></button></div>
-    <div class="bubbles">${k==='lead'?pinStrip():''}<div class="bcol">`;
+    ${k==='lead'?'<div class="needs-host">'+(NEEDS.length?floatingNeeds():''):''}<div class="bubbles"><div class="bcol">`;
   v.msgs.forEach((m,i)=>{
     const isI=x=>x&&(x.f==='i'||x.newIon||x.route||x.fanout||x.routineAdded||x.sugg||x.confirm);
     const next=v.msgs[i+1], showAv=isI(m)&&!isI(next);
@@ -4540,8 +4634,8 @@ function renderIon(k,ph){
   // While the ion thinks (something waits in its queue, or it's typing), its box has Stop, as a chat's does.
   const thinking=Boolean(v.queue||v.msgs.at(-1)?.typing);
   const qHTML=v.queue?`<div class="queue" role="list" aria-label="Queued">${v.queue.map(([t,why])=>`<div class="qline" role="listitem"><span class="t" title="${esc(t)}">${esc(t)}</span>${why?`<span class="why">${esc(why)}</span>`:''}<button class="ib" type="button" title="Send now"><i data-lucide="arrow-up"></i></button><button class="ib" type="button" title="Edit"><i data-lucide="pencil"></i></button><button class="ib" type="button" title="Remove"><i data-lucide="x"></i></button></div>`).join('')}</div>`:'';
-  h+=`</div></div><div class="foot"><div class="fcol">${qHTML}<div class="cbox"><span class="ph">${esc(ph||'Message '+v.name)}</span><div class="bar"><button class="ib" type="button" title="Attach"><i data-lucide="plus"></i></button><span class="sp"></span><button class="ib" type="button" title="Voice"><i data-lucide="mic"></i></button>${thinking?'<button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>':'<button class="send" type="button" title="Send"><i data-lucide="arrow-up"></i></button>'}</div></div></div></div>`;
-  chatEl.innerHTML=h; hydrate(chatEl); icons(chatEl);
+  h+=`</div></div>${k==='lead'?'</div>':''}<div class="foot"><div class="fcol">${qHTML}<div class="cbox"><span class="ph">${esc(ph||'Message '+v.name)}</span><div class="bar"><button class="ib" type="button" title="Attach"><i data-lucide="plus"></i></button><span class="sp"></span><button class="ib" type="button" title="Voice"><i data-lucide="mic"></i></button>${thinking?'<button class="send" type="button" aria-label="Stop" title="Stop"><i data-lucide="square"></i></button>':'<button class="send" type="button" title="Send"><i data-lucide="arrow-up"></i></button>'}</div></div></div></div>`;
+  chatEl.innerHTML=h; hydrate(chatEl); icons(chatEl); fitNeeds();
 }
 paintWork(); buildIonNav(); renderIon(curIon); hydrate(document.getElementById("ions-conversation-concept"));
 document.addEventListener('click',e=>{
@@ -4564,7 +4658,7 @@ document.addEventListener('click',e=>{ const m=e.target.closest('[data-smore]');
 const sIons=document.getElementById('sIons'), sIon=document.getElementById('sIon');
 function showS(page){
   document.querySelectorAll('.spage').forEach(p=>p.hidden=p.dataset.spage!==page);
-  document.querySelectorAll('.snav [data-snav]').forEach(b=>b.classList.toggle('on',b.dataset.snav===(page==='ion'?'ions':page)));
+  document.querySelectorAll('.snav [data-snav]').forEach(b=>{const current=b.dataset.snav===(page==='ion'?'ions':page);b.classList.toggle('on',current);if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   if(page==='projects') renderProjects();
   if(page==='notif') renderNotif();
   if(page==='keys') renderKeys();
@@ -4767,7 +4861,7 @@ function renderActivity(){
       <span class="out">${OUT[x.out][0]}${esc(x.label||OUT[x.out][1])}</span><span class="cost">${esc(x.cost)}</span><span class="when">${esc(x.tm)}</span></button>`).join('')+`</div>`;
   });
   h+=`</div></div>`;
-  chatEl.innerHTML=h; hydrate(chatEl); icons(chatEl); actSub.textContent=nextLine();
+  chatEl.innerHTML=h; hydrate(chatEl); icons(chatEl); fitNeeds(); actSub.textContent=nextLine();
 }
 const rerenderRight=()=>{ if(!curIon) renderActivity(); else if(IONS[curIon]&&IONS[curIon].status!=='gone') renderIon(curIon); else renderIon('lead'); };
 actBtn.addEventListener('click',renderActivity);
@@ -4852,16 +4946,22 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!sheet.hidden) clo
 
 /* ===== handlers: teams, routines, pause ===== */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-waitgo],[data-disk],[data-need],[data-pinsall],[data-pinstoggle],[data-evtoggle],[data-star],[data-nlevel],[data-addproject],[data-rtadd],[data-psugg],[data-pmerge],[data-rtoggle],[data-skip],[data-run],[data-pauseall],[data-setproj]'); if(!t) return;
+  const t=e.target.closest('[data-waitgo],[data-disk],[data-need],[data-star],[data-nlevel],[data-addproject],[data-rtadd],[data-psugg],[data-pmerge],[data-rtoggle],[data-skip],[data-run],[data-pauseall],[data-setproj]'); if(!t) return;
   const d=t.dataset, k=d.k||d.rtoggle||d.skip||d.run, v=k&&IONS[k];
   if(d.setproj){ closeMenus(); setProj(d.setproj); return; }
   if(d.need){ const n=NEEDS.find(x=>x.id===d.need); if(!n) return;
-    if(d.a==='done'){ NEEDS=NEEDS.filter(x=>x!==n); refreshAttention(); }
+    if(d.a==='done'){
+      NEEDS=NEEDS.filter(x=>x!==n); refreshAttention();
+      const panel=chatEl.querySelector('.floating-needs');
+      if(pinSelected===n.id) pinSelected='';
+      if(panel&&NEEDS.length){
+        const inside=panel.contains(t);
+        panel.querySelector('.pins').outerHTML=pinStrip(); icons(panel);
+        if(inside) panel.querySelector('[data-pinstoggle]').focus({preventScroll:true});
+      }else if(panel){ panel.remove(); pinObserver?.disconnect(); }
+    }
     else if(n.k){ go('ions'); renderIon(n.k); } else go(n.chat);
     return; }
-  if('pinsall' in d){ pinsAll=!pinsAll; renderIon('lead'); return; }
-  if('pinstoggle' in d){ pinsOpen=!pinsOpen; renderIon('lead'); return; }
-  if(d.evtoggle){ evOpen.has(d.evtoggle)?evOpen.delete(d.evtoggle):evOpen.add(d.evtoggle); renderIon('lead'); return; }
   if(d.star){ STARRED.has(d.star)?STARRED.delete(d.star):STARRED.add(d.star); buildIonNav(); renderChatRows(); return; }
   if(d.nlevel){ PINFO[d.p].notif=d.nlevel; renderNotif(); return; }
   if('addproject' in d){ openSheet(); return; }

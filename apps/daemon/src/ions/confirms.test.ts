@@ -8,6 +8,30 @@ import { Confirms } from "./confirms.js";
 // Security scan of PR #36, 2026-11-24: a confirm is yours only. Its id can't be guessed (16 random bytes), and a chat's
 // agent (a run's key) is refused by suggestion.answer itself, whatever the id.
 describe("a one-click confirm", () => {
+  // User report, 2026-12-16: Needs you missed live confirmations; replayed cards can be stale.
+  it("lists only actionable confirmations without executing or replaying them", async () => {
+    const store = new EventStore(openDb(":memory:"), allViews);
+    const confirms = new Confirms({ store, say: vi.fn() });
+    const ctx = { ions: { confirms } } as unknown as Ctx;
+    const list = () => handlers["confirmations.list"]({}, ctx);
+    const act = vi.fn(async () => "Saved.");
+    const chief = confirms.ask("chief", { question: "Save?", detail: "Default folder", yes: "Save", act });
+    const shop = confirms.ask("shop", { question: "Run?", yes: "Run", act });
+    expect(await list()).toStrictEqual([
+      { suggestionId: chief, ionId: "chief", question: "Save?", detail: "Default folder", yes: "Save" },
+      { suggestionId: shop, ionId: "shop", question: "Run?", yes: "Run" },
+    ]);
+    const restarted = new Confirms({ store, say: vi.fn() });
+    expect(restarted.list()).toEqual([]);
+    await confirms.answer(shop, false);
+    expect(await list()).toHaveLength(1);
+    expect(act).not.toHaveBeenCalled();
+    const saving = confirms.answer(chief, true);
+    expect(confirms.list()).toEqual([]);
+    await saving;
+    expect(act).toHaveBeenCalledOnce();
+  });
+
   it("has an id that can't be guessed", () => {
     const store = new EventStore(openDb(":memory:"), allViews);
     const c = new Confirms({ store, say: () => {} });
@@ -50,6 +74,7 @@ describe("a one-click confirm", () => {
       },
     });
     await expect(c.answer(suggestionId, true)).rejects.toThrow("That project already exists");
+    expect(c.list()).toEqual([]);
     expect(store.read({ chatId: "ion:chief" }).at(-1)?.data).toEqual({
       suggestionId,
       keep: false,
@@ -66,6 +91,9 @@ describe("a one-click confirm", () => {
     await expect(
       Promise.resolve().then(() => handlers["suggestion.answer"]({ suggestionId: "k1", keep: true }, run)),
     ).rejects.toThrow("A chat's agent can't do that");
+    await expect(Promise.resolve().then(() => handlers["confirmations.list"]({}, run))).rejects.toThrow(
+      "A chat's agent can't do that",
+    );
     expect(answer).not.toHaveBeenCalled();
   });
 });

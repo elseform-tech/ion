@@ -32,7 +32,7 @@ import type { NeedsService } from "../needs/index.js";
 import type { RunManager } from "../runs/manager.js";
 import type { Db, EventStore } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
-import { needsView } from "../views/needs.js";
+import { questionHandlers } from "./needs-question.js";
 import { UserError } from "./errors.js";
 import { HarnessInfos } from "./harness-infos.js";
 import { AgentSignIns } from "./harness-auth.js";
@@ -192,7 +192,7 @@ export const handlers: Handlers = {
   ...toolsImportHandlers,
   ...pluginHandlers,
   ...agentCheckHandlers,
-  "needs.list": (a, ctx) => needsView.open(ctx.db, a.chatId),
+  ...questionHandlers,
   "chats.list": (_a, ctx) => chatsView.list(ctx.db),
   "harnesses.list": (a, ctx) => listedAgents(ctx.configFile, { fresh: a.fresh === true }),
   ...startHandlers({ agents: listedAgents, ids: listedIds }),

@@ -1,6 +1,13 @@
 import type { IonClient } from "@ion/client/browser";
 import { Check, CircleAlert } from "@ion/design-system";
-import { type ChatInfo, type IonCard, type IonInfo, type NeedInfo, plainText } from "@ion/schema";
+import {
+  type ChatInfo,
+  type ConfirmationInfo,
+  type IonCard,
+  type IonInfo,
+  type NeedInfo,
+  plainText,
+} from "@ion/schema";
 import { useState } from "react";
 import { IonAvatar } from "./IonAvatar.js";
 import type { UndoOutcome } from "./ionTimeline.js";
@@ -20,6 +27,8 @@ export type CardProps = {
    * a chat you started read "Answered" while it still waited, since `needs` holds only chats ions started).
    */
   waiting?: NeedInfo[];
+  confirmations?: ConfirmationInfo[];
+  onClarifications?: (ids: string[]) => void;
   ion: IonInfo;
   /** Every ion, for the avatars on a fan-out card. */
   ions: IonInfo[];

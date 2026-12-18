@@ -1,16 +1,16 @@
 import type { IonClient } from "@ion/client/browser";
 import { Copy, RotateCw } from "@ion/design-system";
 import type { AgentStep, HarnessInfo } from "@ion/schema";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAgentSignIn, useSignInsWaiting } from "../settings/AgentSignIn.js";
 import { copy } from "../toast.js";
 
 /** A command to type, and its Copy. */
-function Command({ text }: { text: string }) {
+function Command({ text, label }: { text: string; label: string }) {
   return (
     <>
       <code>{text}</code>
-      <button className="ib" type="button" title="Copy" aria-label="Copy" onClick={() => copy(text)}>
+      <button className="ib" type="button" title={label} aria-label={label} onClick={() => copy(text)}>
         <Copy />
       </button>
     </>
@@ -44,7 +44,12 @@ function AgentRow(p: { client: IonClient; step: AgentStep; h: HarnessInfo | unde
     <div className="farow">
       <span className="nm">{step.label}</span>
       <span className="g">{SAYS[step.state]}</span>
-      {step.command && <Command text={step.command} />}
+      {step.command && (
+        <Command
+          text={step.command}
+          label={`Copy ${step.label} ${step.state === "install" ? "install" : "sign-in"} command`}
+        />
+      )}
       {step.inApp && h && <SignIn client={p.client} h={h} reload={p.reload} />}
     </div>
   );
@@ -56,20 +61,29 @@ function AgentRow(p: { client: IonClient; step: AgentStep; h: HarnessInfo | unde
  */
 function useSteps(client: IonClient, harnesses: HarnessInfo[]) {
   const [steps, setSteps] = useState<AgentStep[]>([]);
+  const [failed, fail] = useState(false);
+  const sequence = useRef(0);
   const read = useCallback(
-    (fresh: boolean) =>
-      client.call("start.status", fresh ? { fresh } : {}).then(
-        (s) => setSteps(s?.agents ?? []),
-        () => {},
-      ),
+    async (fresh: boolean) => {
+      const current = ++sequence.current;
+      fail(false);
+      try {
+        const status = await client.call("start.status", fresh ? { fresh } : {});
+        if (sequence.current !== current) return;
+        if (status?.agents?.length) setSteps(status.agents);
+        else fail(true);
+      } catch {
+        if (sequence.current === current) fail(true);
+      }
+    },
     [client],
   );
   // The agents changing (one installed or signed in) is what asks again.
   const known = harnesses.map((h) => `${h.id}:${h.installed}:${h.signedIn}`).join();
   useEffect(() => {
-    if (known !== undefined) void read(false);
+    void read(false);
   }, [read, known]);
-  return { steps, read };
+  return { steps, read, failed };
 }
 
 /** The agents that aren't ready, one row each. */
@@ -113,7 +127,7 @@ export function AgentSteps(p: {
 }) {
   const [checking, setChecking] = useState(false);
   const reload = p.onReload ?? (() => {});
-  const { steps, read } = useSteps(p.client, p.harnesses);
+  const { steps, read, failed } = useSteps(p.client, p.harnesses);
   useSignInsWaiting(p.harnesses, reload);
   const check = () => {
     setChecking(true);
@@ -128,20 +142,29 @@ export function AgentSteps(p: {
         {p.n !== undefined && <span className="n">{p.n}</span>}
         {p.title ?? "Your agents"}
         <span className="sp" />
-        <button className="ib" type="button" title="Check again" aria-label="Check again" onClick={check}>
+        <button
+          className="ib"
+          type="button"
+          title="Check again"
+          aria-label="Check again"
+          disabled={checking}
+          aria-busy={checking}
+          onClick={check}
+        >
           {checking ? <i className="spin" /> : <RotateCw />}
         </button>
       </div>
-      {settled(steps) ? (
-        <AgentRows client={p.client} steps={steps} harnesses={p.harnesses} reload={reload} />
-      ) : (
-        // The tour, 2026-11-23: a fresh ion reads opencode for 30 s, and the box stood empty meanwhile. #65's
-        // screenshots (2026-11-29): rows said "Checking" and then went: only this until every check settles.
-        <div className="fwait">
-          <i className="spin" />
-          Checking your agents
-        </div>
-      )}
+      {failed && <div role="alert">Couldn’t check your agents. Try again.</div>}
+      {!failed &&
+        (settled(steps) ? (
+          <AgentRows client={p.client} steps={steps} harnesses={p.harnesses} reload={reload} />
+        ) : (
+          // Keep the spinner until every agent check settles (#65).
+          <div className="fwait" role="status">
+            <i className="spin" />
+            Checking your agents
+          </div>
+        ))}
     </>
   );
 }

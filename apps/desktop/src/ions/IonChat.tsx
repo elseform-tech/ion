@@ -1,8 +1,8 @@
 import { ClarificationAnswer } from "./ClarificationAnswer.js";
 import { Card, type CardProps } from "./IonCards.js";
 import type { IonClient } from "@ion/client/browser";
-import { ChevronDown, ChevronUp, MessageSquare, Pin } from "@ion/design-system";
-import { type ChatInfo, type IonCard, type IonEvent, type NeedInfo, plainText } from "@ion/schema";
+import { NeedsPanel } from "./NeedsPanel.js";
+import { type ChatInfo, type IonCard, type IonEvent, plainText } from "@ion/schema";
 import { Fragment, useEffect, useState } from "react";
 import { IonAvatar } from "./IonAvatar.js";
 import { IonHead } from "./IonHead.js";
@@ -42,52 +42,6 @@ function useIonChat(client: IonClient, ionId: string): IonItem[] {
     };
   }, [client, ionId]);
   return ionTimeline(events);
-}
-
-/** What needs you, pinned atop ion chief's chat (the lab's): one quiet line until you open it. */
-function Pins({ needs, onOpenChat }: { needs: NeedInfo[]; onOpenChat: (chatId: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const first = needs[0];
-  if (!first) return null;
-  if (!open)
-    return (
-      <button className="pins mini" type="button" aria-expanded={false} onClick={() => setOpen(true)}>
-        <Pin />
-        <b>Needs you</b>
-        <span className="ct">{needs.length}</span>
-        <span className="sep" />
-        <span className="peek">{plainText(first.summary)}</span>
-        <span className="sp" />
-        <ChevronDown />
-      </button>
-    );
-  return (
-    <div className="pins">
-      <div className="pinh">
-        <Pin />
-        <b>Needs you</b>
-        <span className="ct">{needs.length}</span>
-        <span className="sp" />
-        <button className="ib" type="button" aria-label="Collapse" onClick={() => setOpen(false)}>
-          <ChevronUp />
-        </button>
-      </div>
-      {needs.map((n) => (
-        <div className="pin" key={n.needId}>
-          <MessageSquare />
-          <span className="g">
-            <b>{plainText(n.summary)}</b>
-            <small>{n.projectId && projectName(n.projectId)}</small>
-          </span>
-          <span />
-          <span />
-          <button className="btn pri" type="button" onClick={() => onOpenChat(n.chatId)}>
-            Open
-          </button>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 const ownWords = (c?: IonCard) =>
@@ -224,7 +178,7 @@ function IonLine({ m, last, ...p }: LineProps) {
   if (m.kind === "work" && !m.work.ended) return null;
   const notice = m.kind === "ion" && m.notice;
   return (
-    <div className="bm">
+    <div className="bm" id={m.kind === "ion" ? "ion-line-" + m.id : undefined}>
       {last && !notice ? <IonAvatar ion={p.ion} /> : <span />}
       <div>
         {m.kind === "ion" && <IonMessage m={m} {...p} />}
@@ -234,24 +188,30 @@ function IonLine({ m, last, ...p }: LineProps) {
   );
 }
 
-/** The bubbles: yours on the right; the ion's on the left, its avatar on the last of a run of its lines. */
-function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
-  const work = p.items.findLast((item) => item.kind === "work");
-  const lines = withoutQuestionEchoes(p.items);
-  const answered = new Set(
+function answeredQuestions(lines: IonItem[]) {
+  return new Set(
     lines.flatMap((m) =>
-      m.kind === "ion" && m.card?.kind === "verification" && m.card.clarification === "answer"
+      m.kind === "ion" &&
+      m.card?.kind === "verification" &&
+      m.card.clarification === "answer" &&
+      m.card.requestId
         ? [m.card.requestId]
         : [],
     ),
   );
+}
+
+/** The bubbles: yours on the right; the ion's on the left, its avatar on the last of a run of its lines. */
+function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
+  const work = p.items.findLast((item) => item.kind === "work");
+  const lines = withoutQuestionEchoes(p.items);
+  const answered = answeredQuestions(lines);
   const follow = useFollow(lines.length);
   const { rows, reports, active } = reviewRows(lines, p.ion.reviewProgress);
   const lastMessage = p.items.findLastIndex((item) => item.kind === "you");
   const inProgress = p.ion.thinking || (work && !work.work.ended);
-  return (
+  const chat = (
     <div className="bubbles" {...follow}>
-      {p.ion.ionId === "chief" && <Pins needs={p.needs} onOpenChat={p.onOpenChat} />}
       <div className="bcol">
         {lines.map((m, i) => {
           if (m.kind === "you")
@@ -280,6 +240,13 @@ function Bubbles(p: { items: IonItem[] } & Omit<CardProps, "card">) {
           <IonProgress key={lastMessage} ion={p.ion} work={work?.work} />
         )}
       </div>
+    </div>
+  );
+  if (p.ion.ionId !== "chief") return chat;
+  return (
+    <div className="needs-host">
+      <NeedsPanel {...p} items={lines} answeredIds={answered} />
+      {chat}
     </div>
   );
 }

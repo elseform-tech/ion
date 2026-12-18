@@ -1,0 +1,48 @@
+16 Dec 2026 · codex/ion-performance · local only
+Real GitHub plugin · signed Ion Tour .58 (ee7767d2) · shop · existing isolated browser-redirect session.
+Public github/github-mcp-server only. Each of seven opencode/big-pickle chats requested named
+reads, excluded changes and local files. The profile did not require a sign-in. These runs
+preceded .60. They verify the existing gateway and credential, not .60 UI behavior.
+The 28 advertised tools all reported readOnlyHint, zero destructiveHint. X-MCP-Readonly: true.
+Each row below is a tool.started event joined to its tool.output (character count, allowlisted
+public markers) and tool.finished.ok by toolId. Counts of approval.resolved allow are per run.
+GitHub public reference checks: releases/latest v2.3.0 ID 456948961, git/ref/tags/v2.3.0
+f0f676878c5f…, labels/bug d73a4a. Not every returned field has an independent reference.
+The first commit search used only a repository qualifier and failed. Adding “fix” worked.
+Code search returned no matches on the first attempt and go.mod on retry. Issue fields
+returned an empty collection. No claims of private access or of expired-token recovery.
+Excluded get_me, get_team_members, get_teams, list_repository_collaborators, search_users
+and run_secret_scanning to avoid account and member data or scanning. No writes or installs.
+
+ghrun77commits chat_78f8f03c run_ad6be0e0 opencode/big-pickle done 3 allow
+  list_commits True 822
+  get_commit True 820
+  search_commits False 244 Validation Failed
+ghrun77issue chat_bf9e202a run_52029759 opencode/big-pickle done 3 allow
+  list_issues True 3195
+  search_issues True 5369 open
+  issue_read True 3460 open
+ghrun77metadata chat_62cef335 run_f22a07bd opencode/big-pickle done 4 allow
+  list_issue_fields True 2
+  list_issue_types True 1615
+  ui_get True 4196 d73a4a
+  get_file_contents True 1796 github.com/github/github-mcp-server/v2
+ghrun77pull chat_5cdfe9dd run_e3eb4d9f opencode/big-pickle done 5 allow
+  list_pull_requests True 5802 main open
+  search_pull_requests True 7362 main open
+  pull_request_read True 5890 main open
+  search_code True 55
+  search_code True 1119 go.mod
+ghrun77repo chat_f6fcfa84 run_fe42e39b opencode/big-pickle done 4 allow
+  search_repositories True 504 main open
+  list_branches True 133
+  list_releases True 4993 v2.3.0 456948961 go.mod
+  get_label True 104 d73a4a
+ghrun77search chat_86f67f90 run_1799824f opencode/big-pickle done 1 allow
+  search_commits True 1021
+ghrun77tags chat_49eab98a run_292a5626 opencode/big-pickle done 4 allow
+  get_latest_release True 20488 v2.3.0 456948961 main go.mod
+  list_tags True 68 v2.3.0
+  get_release_by_tag True 20488 v2.3.0 456948961 main go.mod
+  get_tag True 625 v2.3.0 f0f676878c5f
+22 distinct successful gated tools

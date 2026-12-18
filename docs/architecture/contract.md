@@ -121,10 +121,10 @@ below its opening paragraph, and the worker panel opens with the delivered brief
 
 `verify_project` lets a project ion ask another shared project for read-only evidence it cannot verify
 locally. The daemon sends a single explicit user directive addressed to a named project using the
-question from that directive. Other project checks require a confirmation card that shows the destination
-and the exact question. A click approves that card. A short “Yes, ask Payments” also works when only one
-pending question matches that destination in the current ion’s chat. Approval sends that saved question once and rechecks the projects' sharing
-settings. Chief records each sent request and attributed answer as `verification` cards. A direct check
+question from that directive. The current prompt must name one available peer and supply one direct question,
+for example “Ask payments to check what staging window is documented in checkout.md?” Ambiguous,
+conditional and compound requests fail closed. An agent's text, prior permission or a bare “yes”
+cannot authorize contact. The project can ask chief for shared evidence. Chief records each sent request and attributed answer as `verification` cards. A direct check
 also returns the answer as data to the requesting turn. The recipient answers in its own
 scope with no verification tool. A turn gets one request, and the daemon rejects requests that would make
 project ions wait on each other. A project may also ask chief for clarification. If chief cannot answer
@@ -134,6 +134,13 @@ The legacy `ion.verify` API still accepts user-authored requests.
 
 A `need.raised` with `kind: "ask"` is an agent's question with `choices`; its `need.resolved` has
 `decision: "answered"`, the `choice` and its `scope`. Old allow/deny needs still read.
+
+The chief desktop panel shows pending input across the user's chats, live confirmations and unresolved
+chief clarifications. It stays outside the scrolling conversation. The desktop reads the exact open
+event through `needs.question` when a user opens a question and reads active confirmation cards through
+`confirmations.list`. Both commands reject agent callers. A preview grants no access. Answers follow the
+existing need, confirmation or clarification route with its original scope. The panel retains its
+position and size for this window's lifetime, subject to the available space above the composer.
 
 A subagent launched through ion reports `subagent.updated` on its parent chat run. Updates share an invocation ID.
 The start records its name, task, and agent. A model update comes from the child agent's start report. The finish

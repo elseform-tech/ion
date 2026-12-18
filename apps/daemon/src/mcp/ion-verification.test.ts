@@ -42,6 +42,16 @@ describe("project verification tool", () => {
 
   // Dec 14: authorization comes from the user's own directive, not the agent's question or a project mention.
   it.each([
+    // QA Dec 16: conditions and local-only instructions must not grant peer contact.
+    ["Ask Docs about the release only after I approve", "docs", "", false],
+    ["Ask Docs about the release only if tests fail", "docs", "", false],
+    ["Check Docs for the release locally without contacting the Docs ion", "docs", "", false],
+    ["Ask Docs about the release but never send this request", "docs", "", false],
+    ["Check Docs for the release using local files only", "docs", "", false],
+    ["Check Docs for the release, no contact with the team", "docs", "", false],
+    ["Ask Docs about the release tomorrow", "docs", "", false],
+    ["Ask Docs about the release only on my instruction", "docs", "", false],
+    ["Ask Docs about the release", "docs", "the release", true],
     ["Can you check Mobile App for the actual checkout count?", "app", "the actual checkout count?", true],
     [
       "Yes. Can you check project Mobile App for this information Shop needs: does replay preserve event_id?",

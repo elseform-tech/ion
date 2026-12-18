@@ -1,0 +1,53 @@
+16 December 2026 · arm64 macOS · 3ad9305b vs packaged runtime from 75382be5 (.67)
+Three pairs, baseline first except pair two. Live suites and builds finished. Unrelated Mac processes stayed open.
+Command per run: python3 scripts/benchmark.py <staged runtime> (tiktoken 0.14.0). See docs/performance/README.md.
+Daemon metadata readiness with temporary fresh profile and same-profile restart, not OS cold boot or first paint.
+Median fresh 309 → 328 ms, restart 329 → 319 ms. Five idle samples per launch from the daemon and descendant processes.
+The first fresh sample on each was slower. No evidence of a major startup, RSS, CPU or SQLite improvement.
+Runtime compressed bytes 75,991,040 → 49,418,240. App .67 regular-file byte sum 183,737,865, tar.gz 56,514,560.
+No comparable baseline native app or signed download. No DMG measured. Ad hoc local signature only.
+Separately .67 native chat observed 93,232 KiB shell plus 59,584 KiB daemon under concurrent tests, not idle.
+An older open diagnostic .61 plus its separate daemon measured 86,320 + 70,352 KiB median, 0% CPU over five samples.
+Excluded launchd WebKit processes, test harness and agents. No new windows opened for native launch timing after cleanup.
+Full history 30,001 events. The original script reports a hypothetical recentWire even on baseline, which ignores recent.
+Separate probe: after the identical append loop, measure readBacklog(store,{chatId:"a",recent:500}) and encode unsliced
+JSON.stringify({id:"1",ok:true,result:{sub:"s1",backlog:history,older:history.length>500}}). Seven consecutive samples.
+Baseline 30,001 events 8,149,141 bytes median 81.81 ms. Final 501 including older sentinel 136,247 bytes 22.00 ms.
+Production removes that sentinel. First response 135,975 bytes vs old 8,749,094 event envelopes, 64.3x smaller.
+No rendering, network, transfer or subsequent older scroll time measured. Static o200k tokens exclude tools and history.
+r0 3 local runs
+fresh ms [672, 309, 308]
+idle count, KiB and % [4, 144592, 0.1]
+restart ms [329, 375, 310]
+idle count, KiB and % [4, 144048, 0.0]
+30001-event serialization (ms) 84.45
+whole history bytes 8749094
+{'stale': 100, 'received': 0, 'reply': '', 'dbBytes': 11350016, 'recentWire': 135975, 'workerChiefProjectO200k': [472, 814, 789], 'runtimeFiles': 13991, 'runtimeBytes': 251927164, 'runtimeTgzBytes': 75991040}
+runtime67 3 local runs
+fresh ms [576, 312, 328]
+idle count, KiB and % [4, 145104, 0.0]
+restart ms [336, 313, 319]
+idle count, KiB and % [4, 143488, 0.0]
+30001-event serialization (ms) 85.41
+whole history bytes 8749094
+{'stale': 0, 'received': 0, 'reply': 'DONE', 'dbBytes': 11350016, 'recentWire': 135975, 'workerChiefProjectO200k': [366, 805, 780], 'runtimeFiles': 5697, 'runtimeBytes': 162413681, 'runtimeTgzBytes': 49418240}
+[[30001,8149141,81.8097499999999],[30001,8149141,86.60908399999994],[30001,8149141,80.15554199999997],[30001,8149141,80.21416700000009],[30001,8149141,87.5442079999998],[30001,8149141,80.34687499999973],[30001,8149141,87.09141600000021]]
+[[501,136247,22.706959000000097],[501,136247,22.066041999999925],[501,136247,22.002292000000125],[501,136247,22.055583999999953],[501,136247,21.817416000000094],[501,136247,21.715541999999914],[501,136247,21.845333999999866]]
+Wed Dec 16 21:43:35 UTC 2026
+22:43  up 14 days,  1:09, 1 user, load averages: 2.04 3.66 3.64
+Wed Dec 16 21:44:13 UTC 2026
+22:44  up 14 days,  1:10, 1 user, load averages: 2.00 3.45 3.56
+Wed Dec 16 21:44:44 UTC 2026
+22:44  up 14 days,  1:10, 1 user, load averages: 1.69 3.23 3.48
+Wed Dec 16 21:45:15 UTC 2026
+22:45  up 14 days,  1:11, 1 user, load averages: 1.64 3.05 3.40
+Wed Dec 16 21:45:53 UTC 2026
+22:45  up 14 days,  1:11, 1 user, load averages: 1.75 2.91 3.33
+Wed Dec 16 21:46:31 UTC 2026
+22:46  up 14 days,  1:12, 1 user, load averages: 2.12 2.85 3.29
+
+App bundle .67 on disk from du -sk: 194312 KiB allocated (189.76 MiB, includes filesystem blocks).
+Uncontrolled .61 diagnostic session left open after cleanup, no new launches. Five 1s samples for shell and
+its separate profile daemon plus all PPID descendants via benchmark.py tree(). Median 164064 KiB RSS and
+0.3% CPU across five processes. Excludes launchd-owned WebKit and double-counts any shared resident pages.
+[[5, 164048, 0.7], [5, 164048, 0.2], [5, 164064, 0.3], [5, 164064, 0.3], [5, 164064, 0.1]] [5, 164064, 0.3]

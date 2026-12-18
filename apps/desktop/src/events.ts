@@ -3,7 +3,7 @@ import type { IonEvent } from "@ion/schema";
 import { useEffect } from "react";
 
 /** Hears ion's events from now on while mounted, `fn` for each (a new `fn` hears from then on). */
-export function useEvents(client: IonClient, fn: (e: IonEvent) => void): void {
+export function useEvents(client: IonClient, fn: (e: IonEvent) => void, ready?: () => void): void {
   useEffect(() => {
     let stop: (() => void) | undefined;
     let gone = false;
@@ -14,7 +14,10 @@ export function useEvents(client: IonClient, fn: (e: IonEvent) => void): void {
       .then(
         (s) => {
           if (gone) s();
-          else stop = s;
+          else {
+            stop = s;
+            ready?.();
+          }
         },
         () => {},
       );
@@ -22,5 +25,5 @@ export function useEvents(client: IonClient, fn: (e: IonEvent) => void): void {
       gone = true;
       stop?.();
     };
-  }, [client, fn]);
+  }, [client, fn, ready]);
 }

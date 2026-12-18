@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
  */
 
 export type PluginsData = {
+  failed: boolean;
   list: InstalledPlugin[] | null;
   /** Shows a plugin as a change answered it (a new one is added). */
   put: (p: InstalledPlugin) => void;
@@ -16,11 +17,15 @@ export type PluginsData = {
 };
 
 export function usePlugins(client: IonClient, checked: boolean): PluginsData {
+  const [failed, setFailed] = useState(false);
   const [list, setList] = useState<InstalledPlugin[] | null>(null);
   const reload = useCallback(() => {
     void client.call("plugins.list", {}).then(
-      (l) => setList(Array.isArray(l) ? l : []),
-      () => setList([]),
+      (l) => {
+        setFailed(false);
+        setList(Array.isArray(l) ? l : []);
+      },
+      () => setFailed(true),
     );
   }, [client]);
   useEffect(() => {
@@ -33,7 +38,7 @@ export function usePlugins(client: IonClient, checked: boolean): PluginsData {
       l?.some((x) => x.name === p.name) ? l.map((x) => (x.name === p.name ? p : x)) : [...(l ?? []), p],
     );
   const drop = (name: string) => setList((l) => l?.filter((x) => x.name !== name) ?? null);
-  return { list, put, drop, reload };
+  return { failed, list, put, drop, reload };
 }
 
 export function partName(p: { id: string; kind: string; event?: string | undefined }): string {
