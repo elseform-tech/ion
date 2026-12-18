@@ -80,7 +80,13 @@ function AddedTodo({ item }: { item: Extract<Item, { kind: "todo" }> }) {
     <div className="quiet">
       <ListTodo />
       {`Added to your to-dos: ${item.name}`}
-      <button className="lnk" type="button" title="Open in Settings" onClick={openTodos}>
+      <button
+        className="lnk"
+        type="button"
+        title="Open Connected Apps"
+        aria-label="Open Connected Apps"
+        onClick={openTodos}
+      >
         <ListTodo />
         To-dos
       </button>
@@ -94,7 +100,13 @@ function Suggested({ item }: { item: Extract<Item, { kind: "suggested" }> }) {
     <div className="quiet">
       <Heart />
       {`Suggested for every project: ${item.name}`}
-      <button className="lnk" type="button" title="Open in Settings" onClick={openMemory}>
+      <button
+        className="lnk"
+        type="button"
+        title="Open Connected Apps"
+        aria-label="Open Connected Apps"
+        onClick={openMemory}
+      >
         <NotebookText />
         Memory
       </button>
@@ -123,11 +135,11 @@ function Added({ item }: { item: Extract<Item, { kind: "added" }> }) {
       <button
         className="lnk"
         type="button"
-        title="Open in Settings"
+        title="Open Connected Apps"
+        aria-label="Open Connected Apps"
         onClick={() => openTools({ kind: item.tool, name: item.name })}
       >
         <Blocks />
-        Tools
       </button>
     </div>
   );

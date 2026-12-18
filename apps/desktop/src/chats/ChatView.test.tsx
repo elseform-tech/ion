@@ -326,11 +326,12 @@ describe("answered questions and added tools in the chat", () => {
     expect(container.querySelector(".u")).toBeNull();
   });
 
-  it("the chat shows a line after an agent adds, with a link to it in Settings → Tools", () => {
+  it("the chat shows a line after an agent adds, with a link to it in Connected Apps", () => {
     const opened = vi.fn();
     window.addEventListener("ion:open-settings", (e) => opened((e as CustomEvent).detail));
     const { container } = view([{ kind: "added", tool: "mcp", name: "github" }]);
-    expect(container.querySelector(".quiet")?.textContent).toBe("github added, offTools");
+    expect(container.querySelector(".quiet")?.textContent).toBe("github added, off");
+    expect(container.querySelector(".quiet .lnk")?.getAttribute("aria-label")).toBe("Open Connected Apps");
     fireEvent.click(container.querySelector(".quiet .lnk") as HTMLButtonElement);
     expect(opened).toHaveBeenCalledWith({ kind: "mcp", name: "github" });
   });

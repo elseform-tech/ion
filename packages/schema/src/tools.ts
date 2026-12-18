@@ -97,7 +97,10 @@ export type McpTool =
     };
 
 /** A connection as the Tools page shows it: whether it's ready, and what it needs if not. */
+export const GITHUB_MCP = "https://api.githubcopilot.com/mcp/";
+export const PLAYWRIGHT_ARGS = ["-y", "@playwright/mcp@latest", "--isolated"] as const;
 export type McpToolInfo = McpTool & {
+  mark?: "github" | "playwright";
   /** As `OwnServerInfo.match`: the same setup an agent has matches. */
   match?: string;
   /** Every `${NAME}` it uses (names only). */

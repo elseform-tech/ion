@@ -5,22 +5,6 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { openLink } from "../opener.js";
 import { Mark, type MarkKind } from "./marks.js";
 
-/** What each Tools tab is given: the list, how to show a change, and the row a chat's link opened. */
-export type TabProps = {
-  client: IonClient;
-  info: ToolsInfo;
-  set: (t: ToolsInfo) => void;
-  at?: string | null;
-};
-/** What a tab's rows share: the calls, whether the keychain is locked, and the row a chat's link opened. */
-export type Part = { client: IonClient; set: (t: ToolsInfo) => void; locked: boolean; at: string | null };
-export const partOf = (p: TabProps): Part => ({
-  client: p.client,
-  set: p.set,
-  locked: !!p.info.keychainProblem,
-  at: p.at ?? null,
-});
-
 /** What a connection, hook or skill shows beside its name when it's off for a reason. */
 export type State = "New" | "Changed" | "Can't check" | "Can't reach";
 
@@ -103,6 +87,7 @@ function ChipOrMark({ chip, title }: { chip: string | null | undefined; title: s
  */
 export function ToolRow(p: {
   icon: LucideIcon;
+  mark?: "github" | "playwright" | undefined;
   name: string;
   chip?: string | null;
   line?: ReactNode;
@@ -133,9 +118,7 @@ export function ToolRow(p: {
       className={["trow", p.at && "at", p.dim && "dim", p.own && "own"].filter(Boolean).join(" ")}
       ref={ref}
     >
-      <span className="ti">
-        <Icon />
-      </span>
+      <span className="ti">{p.mark ? <AppMark name={p.mark} /> : <Icon />}</span>
       <div>
         <span className="tname" title={p.nameTitle}>
           {p.name}
@@ -194,3 +177,17 @@ export function OutsideMark(p: {
 /** Your tools read again (after a change that answers nothing of them). */
 export const reread = (part: { client: IonClient; set: (t: ToolsInfo) => void }) => () =>
   void part.client.call("tools.list", {}).then(part.set, () => {});
+
+// Local allowlist only. Never fetch images from a configured endpoint.
+export function AppMark({ name }: { name: string }) {
+  const src = name === "github" ? "/marks/github.svg" : "/marks/playwright.svg";
+  return (
+    <img
+      width={20}
+      height={20}
+      alt=""
+      src={src}
+      style={name === "github" ? { background: "white", borderRadius: "50%", padding: 2 } : undefined}
+    />
+  );
+}

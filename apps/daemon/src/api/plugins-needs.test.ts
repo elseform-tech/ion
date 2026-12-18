@@ -79,3 +79,21 @@ describe("a plugin's server's keys and sign-in", () => {
     await expect(remoteToSignIn(ctx, "plugin:hub:nope")).rejects.toThrow("Unknown connection");
   });
 });
+
+// Dec 16: setup failures were invisible in Connected Apps.
+it("surfaces missing dependencies and unreachable sign-in without executing a package", async () => {
+  const { ctx, plugins } = ctxOf();
+  await plugins.draft({
+    name: "missing",
+    category: "Other",
+    server: { command: "ion-fixture-missing-binary", args: [] },
+  });
+  await plugins.add("builtin:github");
+  ctx.oauth.status = async () => "can't reach";
+  const list = await withNeeds(ctx, await plugins.list());
+  expect(list[0]?.parts[0]?.setup).toBe(
+    "Install the missing command or grant execute permission, then retry.",
+  );
+  expect(list[1]?.parts[0]?.setup).toBe("Check your connection and retry sign-in.");
+  expect(list.every((k) => k.parts.every((p) => !p.on))).toBe(true);
+});

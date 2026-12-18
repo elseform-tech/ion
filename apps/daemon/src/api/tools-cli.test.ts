@@ -451,7 +451,7 @@ describe("ion's commands for tools", () => {
       from: "https://x.example/docs",
     });
     await expect(a.call("tools.setOn", { kind: "mcp", id: "docs", on: true })).rejects.toThrow(
-      "Only you can turn it on, in Settings → Tools",
+      "Only you can turn it on, in Connected Apps",
     );
     await expect(a.call("tools.list", {})).rejects.toThrow();
     await expect(a.call("tools.setKey", { id: "docs", name: "K", key: "v" })).rejects.toThrow();

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AskFirst } from "../../api/errors.js";
 import { parseSource } from "./install.js";
 import { git, home, kit, part, put, repo } from "./test/repos.js";
@@ -349,4 +349,27 @@ describe("plugins in ion's home", () => {
     expect(await plugins.list()).toEqual([]);
     expect(existsSync(join(dir, "kit"))).toBe(false);
   });
+});
+
+// Dec 16: built-ins must use the same consent and integrity checks as installed packages.
+it.each(["github", "playwright"])("stages %s as a disabled package", async (name) => {
+  const { plugins } = home();
+  const k = await plugins.add("builtin:" + name);
+  expect(k.parts.map((p) => p.id)).toEqual(["mcp:" + name]);
+  expect(k.parts[0]?.on).toBe(false);
+  expect((await plugins.list())[0]?.hash).toEqual(k.hash);
+});
+
+// Dec 16: generated packages have no Git remote for the background updater.
+it("never asks Git to fetch built-in or chat app labels", async () => {
+  const { plugins } = home();
+  await plugins.add("builtin:github");
+  await plugins.draft({ name: "docs", category: "Other", server: { url: "https://example.invalid" } });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect(await plugins.checkUpdates()).toHaveLength(2);
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    warn.mockRestore();
+  }
 });

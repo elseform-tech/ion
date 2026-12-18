@@ -17,7 +17,12 @@ import { useUsedPages } from "./used.js";
 
 type Tab = SettingsPage;
 type Page = { kind: Tab } | { kind: "ion"; ionId: string };
-type Props = { client: IonClient; onOpenIon: (ionId: string) => void; at?: SettingsAt | null };
+type Props = {
+  appIon?: string;
+  client: IonClient;
+  onOpenIon: (ionId: string) => void;
+  at?: SettingsAt | null;
+};
 
 /** The row in Tools a link pointed to, if it did. */
 const toolsAtOf = (at: SettingsAt | null): ToolsAt | null => (at && "name" in at ? at : null);
@@ -79,7 +84,7 @@ function Nav(p: { page: Page; used: Set<Tab>; onPick: (t: Tab) => void; problem:
  * files and your to-dos); under More until used, Ions (each ion's setup and rules), Tools (connections, hooks, skills),
  * Notifications and Shortcuts. `at`: opened from a link to a row in Tools, to your to-dos, or to a page (Search).
  */
-export function Settings({ client, onOpenIon, at: link }: Props) {
+export function Settings({ appIon = "chief", client, onOpenIon, at: link }: Props) {
   const at = link ?? null;
   const more = moreOf(at);
   const data = useSettingsData(client);
@@ -106,7 +111,9 @@ export function Settings({ client, onOpenIon, at: link }: Props) {
             />
           )}
           {page.kind === "memory" && <Memory client={client} data={data} at={at} more={more} />}
-          {page.kind === "tools" && <Tools client={client} data={data} at={toolsAtOf(at)} />}
+          {page.kind === "tools" && (
+            <Tools create={() => onOpenIon(appIon)} client={client} data={data} at={toolsAtOf(at)} />
+          )}
           {page.kind === "notifications" && <Notifications client={client} data={data} />}
           {page.kind === "shortcuts" && <Shortcuts />}
         </div>

@@ -86,3 +86,24 @@ describe("connectBrowser", () => {
     expect(closed).toBe(true);
   });
 });
+
+// Dec 16 performance audit: a live push can arrive while a history batch is still in flight.
+it("delivers bounded history once, before the next live event", async () => {
+  const c = await connectBrowser({ port: 4100, token: "test", WebSocket: FakeSocket as never });
+  const socket = FakeSocket.last;
+  const seen: string[] = [];
+  const sub = c.subscribe(
+    { chatId: "c1", recent: 2 },
+    (e) => seen.push(e.id),
+    (events, more) => {
+      expect(more).toBe(true);
+      seen.push(...events.map((e) => e.id));
+    },
+  );
+  socket.reply({ sub: "s", event: event("live") });
+  socket.reply({ id: "1", ok: true, result: { sub: "s", older: true, backlog: [event("a"), event("b")] } });
+  const stop = await sub;
+  expect(seen).toEqual(["a", "b", "live"]);
+  stop();
+  c.close();
+});

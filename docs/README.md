@@ -2,6 +2,7 @@
 
 | Doc | What it's for |
 |---|---|
+| [Connected Apps walkthrough](design/evidence/ion-performance/walkthrough.md) | Native package review and setup. |
 | [Runtime benchmarks](performance/README.md) | Reproduce the isolated daemon measurements and compare phases. |
 | [Cloud handoff](HANDOFF.md) | Workspace backlog and verification instructions. |
 | [Walkthrough index](design/walkthrough.md) | Checked-in screenshots, verification notes, and tour commands. |

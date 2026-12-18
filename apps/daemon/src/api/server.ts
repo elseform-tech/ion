@@ -190,14 +190,14 @@ export async function startServer(
  * ions' turns (with their own keys), and ion's gateway to your remote MCP servers at /mcp/s/<name> (runs only).
  */
 function httpServer(ctx: Ctx, turns: IonTurns, base: () => string, restart: RequestListener) {
-  const { store, db, grants, decisions, configFile, memory } = ctx;
+  const { store, db, grants, decisions, configFile, memory, plugins } = ctx;
   // The plugins' subagents through ion's `subagent` tool (Plan 27): on the calling chat run's agent, reading only.
   ctx.subagents = subagentsOf(ctx, () => `${base()}/gate`);
   // An ion's turn starts threads with its start_thread tool.
   const mcp = createMcpHandler({
     // ion's key adds a hook ion proposed, once you click Add (Plan 24 Task 6).
-    ...{ store, db, grants, decisions, configFile, memory, sign: ctx.tools.sign, subagents: ctx.subagents },
-    ...{ startThread: turns.startThread, verifyProject: ctx.ions.verifyFromProject },
+    ...{ store, db, grants, decisions, configFile, memory, plugins, subagents: ctx.subagents },
+    ...{ sign: ctx.tools.sign, startThread: turns.startThread, verifyProject: ctx.ions.verifyFromProject },
     holdRoutine: (projectId, id) => ctx.routines.hold(projectId, id),
     checkRoutineBrief: ctx.ions.checkRoutineBrief.bind(ctx.ions),
     usage: () => usageNow({ db, configFile }, harnessInfos.cached()),

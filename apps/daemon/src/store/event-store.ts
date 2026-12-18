@@ -196,10 +196,16 @@ function rebuildViews(db: Db, views: View[]): void {
 /** Clears every view and replays the whole log into it (inside the caller's transaction). */
 function replayInto(db: Db, views: View[]): void {
   for (const v of views) v.reset(db);
-  const rows = db.prepare("SELECT * FROM events ORDER BY rowid").all() as Row[];
-  for (const r of rows) {
-    const e = toEvent(r);
-    for (const v of views) v.apply(db, e);
+  const page = db.prepare("SELECT *, rowid AS cursor FROM events WHERE rowid > ? ORDER BY rowid LIMIT 500");
+  let cursor = 0;
+  for (;;) {
+    const rows = page.all(cursor) as (Row & { cursor: number })[];
+    for (const r of rows) {
+      const e = toEvent(r);
+      for (const v of views) v.apply(db, e);
+      cursor = r.cursor;
+    }
+    if (rows.length < 500) return;
   }
 }
 

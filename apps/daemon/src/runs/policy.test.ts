@@ -204,6 +204,10 @@ describe("decideByPolicy", () => {
       decideByPolicy({ ...req("mcp", {}), toolName, mcpServer }, { roots, ionMcp });
     expect(mcp("mcp__ion__chat_history", "ion")).toBe("allow");
     expect(mcp("ion__search_chats", "ion")).toBe("allow");
+    // Live app creation Dec 16: the worker draft tool was mistaken for a third-party call.
+    expect(mcp("ion__connected_app", "ion")).toBe("allow");
+    expect(mcp("ion__connected_app", "other")).toBe("ask");
+    expect(mcp("ion__connected_app", "ion", false)).toBe("ask");
     expect(mcp("mcp__ion__chat_history", "ion", false)).toBe("ask");
     expect(mcp("mcp__ion__delete_everything", "ion")).toBe("ask");
     expect(mcp("mcp__github__create_issue", "github")).toBe("ask");

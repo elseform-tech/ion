@@ -42,12 +42,11 @@ export function useNeedCount(client: IonClient | null): number {
 
 /**
  * The lab's rail: the window's own buttons in its top strip, Chats, then Ions as the transparent orbit glyph (a
- * dot on it when something needs you), Search (⌘K), then Settings and you.
+ * dot on it when something needs you), Search (⌘K), then Settings.
  */
 export function Rail(p: {
   mode: Mode;
   setMode: (m: Mode) => void;
-  initial: string;
   needs: number;
   onSearch?: () => void;
   update?: AppUpdate;
@@ -84,9 +83,6 @@ export function Rail(p: {
       >
         <Cog />
       </button>
-      <span className="me" title="You">
-        {p.initial}
-      </span>
     </nav>
   );
 }

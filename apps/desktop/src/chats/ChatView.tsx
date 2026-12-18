@@ -19,20 +19,35 @@ import { WorkBlock } from "./Work.js";
 import { SubagentAvatars } from "./Subagents.js";
 import type { SubagentRun } from "./subagent-runs.js";
 
-const step = (t: Timeline, a: IonEvent | "reset"): Timeline => (a === "reset" ? empty() : reduce(t, a));
+const step = (t: Timeline, a: IonEvent | IonEvent[] | "reset"): Timeline => {
+  if (a === "reset") return empty();
+  return Array.isArray(a) ? a.reduce(reduce, empty()) : reduce(t, a);
+};
 
 /** A chat's timeline, live: its backlog first, then each new event, from the daemon. */
-export function useTimeline(client: IonClient, chatId: string): Timeline {
+export function useTimeline(client: IonClient, chatId: string): Timeline & { loadOlder?: () => void } {
+  const [full, setFull] = useState<string>();
+  const [older, setOlder] = useState(false);
   const [t, dispatch] = useReducer(step, undefined, empty);
   useEffect(() => {
     dispatch("reset");
+    setOlder(false);
     let stop: (() => void) | undefined;
     let gone = false;
     // Only this chat's events, and none once it's closed (a late backlog from the old chat is dropped).
     void client
-      .subscribe({ chatId }, (e) => {
-        if (!gone && e.chatId === chatId) dispatch(e);
-      })
+      .subscribe(
+        full === chatId ? { chatId } : { chatId, recent: 500 },
+        (e) => {
+          if (!gone && e.chatId === chatId) dispatch(e);
+        },
+        (events, more) => {
+          if (!gone) {
+            dispatch(events.filter((e) => e.chatId === chatId));
+            setOlder(more);
+          }
+        },
+      )
       .then(
         (s) => {
           if (gone) s();
@@ -44,8 +59,8 @@ export function useTimeline(client: IonClient, chatId: string): Timeline {
       gone = true;
       stop?.();
     };
-  }, [client, chatId]);
-  return t;
+  }, [client, chatId, full]);
+  return older ? { ...t, loadOlder: () => setFull(chatId) } : t;
 }
 
 /** "Retrying in 3s", counting down; nothing once the retry has started. */
@@ -248,7 +263,7 @@ export function ChatView({
   onFile,
   onSubagent,
   followLayout = false,
-}: { timeline: Timeline; followLayout?: boolean } & OpenLinks) {
+}: { timeline: Timeline & { loadOlder?: () => void }; followLayout?: boolean } & OpenLinks) {
   const last = timeline.items.at(-1);
   // Follow new items, and a streaming message as it grows.
   const count = timeline.items.length * 1e6 + (last?.kind === "agent" ? last.text.length : 0);
@@ -256,6 +271,17 @@ export function ChatView({
   return (
     <div className="msgs" role="log" aria-live="polite" ref={follow.ref} onScroll={follow.onScroll}>
       <div className="col">
+        {timeline.loadOlder && (
+          <button
+            type="button"
+            className="ib"
+            title="Load older messages"
+            aria-label="Load older messages"
+            onClick={timeline.loadOlder}
+          >
+            <RotateCw />
+          </button>
+        )}
         {timeline.items.map((item, i) => {
           if (item.kind !== "subagent")
             return <Row key={i} item={item} onFile={onFile} onSubagent={onSubagent} />;

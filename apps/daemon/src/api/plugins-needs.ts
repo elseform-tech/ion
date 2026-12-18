@@ -1,7 +1,13 @@
 import type { InstalledPlugin, PluginPart } from "@ion/schema";
 import { keysNeeded } from "../tools/index.js";
 import type { McpServer } from "../tools/index.js";
-import { pluginLookup, pluginServerId, pluginServerOf, shownName } from "../tools/plugin-servers.js";
+import {
+  missingCommand,
+  pluginLookup,
+  pluginServerId,
+  pluginServerOf,
+  shownName,
+} from "../tools/plugin-servers.js";
 import type { McpPart } from "../tools/plugins/index.js";
 import type { Ctx } from "./commands.js";
 import { serverLevel } from "../needs/outside.js";
@@ -15,17 +21,25 @@ type NeedsCtx = Pick<Ctx, "tools" | "oauth" | "plugins" | "dataDir" | "outside">
 async function needsOf(ctx: NeedsCtx, s: McpServer, on: boolean): Promise<Partial<PluginPart>> {
   const k = await keysNeeded(s, pluginLookup(ctx.tools.secrets));
   if (k.missing.length) return { needs: "key", missing: k.missing };
-  if (k.unread.length || s.transport !== "http" || Object.keys(s.headers).length) return {};
+  if (k.unread.length) return { setup: "Unlock your keychain and retry." };
+  const setup = missingCommand(s);
+  if (setup) return { setup };
+  if (s.transport !== "http" || Object.keys(s.headers).length) return {};
   const st = await ctx.oauth.status(s.name, { probe: on });
+  if (st === "can't reach") return { setup: "Check your connection and retry sign-in." };
   return st === "sign in" || st === "sign in again" ? { needs: st } : {};
 }
 
 async function partWith(ctx: NeedsCtx, p: PluginPart, found: McpPart | undefined): Promise<PluginPart> {
   if (p.kind !== "mcp" || !found) return p;
   const s = pluginServerOf(found, ctx.dataDir ?? "");
-  if (typeof s === "string") return p;
+  if (typeof s === "string") return { ...p, setup: "Invalid server settings. Review the package in chat." };
   const connection = pluginServerId(found.plugin, shownName(found));
-  return { ...p, connection, ...(await needsOf(ctx, s, p.on).catch(() => ({}))) };
+  return {
+    ...p,
+    connection,
+    ...(await needsOf(ctx, s, p.on).catch(() => ({ setup: "Check access and connectivity, then retry." }))),
+  };
 }
 
 /** Each part you let out of ion's sandbox (Always, as its files are now; the user, 2026-11-29) says so. */

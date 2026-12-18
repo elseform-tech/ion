@@ -167,12 +167,6 @@ export class Ions {
   async message(ionId: string, text: string, picks: ThreadPicks = {}): Promise<void> {
     if (!this.knows(ionId)) throw new UserError(`Unknown ion: ${ionId}`);
     const heardId = this.heard(ionId, text, picks);
-    const checks = this.confirms.verificationMatches(ionId, text);
-    if (checks.length) {
-      return this.reports.answerVerification(ionId, heardId, checks, this.confirms).finally(() => {
-        this.ended(ionId);
-      });
-    }
     const answering = this.answer(ionId, text, heardId, picks);
     if (ionId === "chief") this.chiefAnswering = answering;
     await answering;
@@ -450,8 +444,10 @@ export class Ions {
     return this.reports.answerClarification(id, text);
   }
 
-  readonly verifyFromProject = (request: Parameters<IonReports["verify"]>[0], authorized: boolean) =>
-    this.reports.verifyFromProject(request, authorized, this.confirms);
+  readonly verifyFromProject = async (request: Parameters<IonReports["verify"]>[0], authorized: boolean) => {
+    if (!authorized) throw new UserError("Project contact requires a direct user request.");
+    return this.reports.verify(request, true);
+  };
 
   verify(...args: Parameters<IonReports["verify"]>) {
     return this.reports.verify(...args);

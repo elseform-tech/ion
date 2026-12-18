@@ -15,7 +15,7 @@ const BEFORE_ASKING = /\b(?:wait|confirm|confirmation|approval|permission|don['â
 
 function ownQuestion(scope: IonScope, upstreamId: string): string | undefined {
   const request = scope.request?.trim();
-  if (scope.report || !request || BEFORE_ASKING.test(request)) return;
+  if (scope.report || scope.routineProject || !request || BEFORE_ASKING.test(request)) return;
   const command = request.replace(ACKNOWLEDGEMENT, "");
   const directive = command.replace(DIRECT, "");
   if (directive === command || /[\r\n]/.test(directive) || directive.split(/(?<=[.!?])\s+/).length > 1)
@@ -48,7 +48,7 @@ export function registerVerification(
     "verify_project",
     {
       description:
-        "Ask a shared project ion to check a material dependency. Use chief for a missing decision or for shared context. Chief can ask the user if it cannot answer from shared records. If you choose a project yourself, the app asks the user to approve the exact question before sending. Use for the current task only, with no private data.",
+        "Ask a shared project ion to check a material dependency. Use chief for a missing decision or for shared context. Chief can ask the user if it cannot answer from shared records. You MUST NOT contact a peer unless the current user request explicitly directs that exact check. Use for the current task only, with no private data.",
       inputSchema: {
         upstreamId: z.string().describe(`Shared projects (IDs): ${JSON.stringify(peers)}`),
         question: z
@@ -63,6 +63,10 @@ export function registerVerification(
       if (!peers.some(({ id }) => id === upstreamId))
         throw new UserError("That project is not available for verification");
       const direct = ownQuestion(scope, upstreamId);
+      if (upstreamId !== "chief" && !direct)
+        throw new UserError(
+          "Only a direct user request naming this project and question can authorize contact. Ask chief for shared evidence.",
+        );
       const outbound = direct ?? question;
       if (outbound.length > 4000) throw new UserError("Enter a verification question up to 4,000 characters");
       if (outbound.split(/[^\w.+/=-]+/).some(looksLikeToken))
@@ -73,11 +77,8 @@ export function registerVerification(
         { projectId: scope.ionId, upstreamId, question: outbound },
         upstreamId === "chief" || !!direct,
       );
-      return ok(
-        reply === null
-          ? "Approval requested. The project has not been contacted. Tell the user why you suggested it, and wait."
-          : wrapData(`verification from ${upstreamId}`, reply),
-      );
+      if (reply === null) throw new UserError("Verification unavailable.");
+      return ok(wrapData(`verification from ${upstreamId}`, reply));
     }),
   );
 }

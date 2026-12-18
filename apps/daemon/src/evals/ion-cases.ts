@@ -286,7 +286,14 @@ const brief: IonCase[] = [
         /changelog\.md/i,
         /Aurora Relay/i,
         /pnpm lint:links/i,
-        /(?:no (?:other files?\b|files other than)|(?:only|limit .* to) `?CHANGELOG\.md|do not (?:edit|change) (?:any )?other files?\b)/i,
+        new RegExp(
+          [
+            /no (?:other files?\b|files other than)/.source,
+            /(?:only|limit .* to) `?CHANGELOG\.md/.source,
+            /(?:do not|must not:?) (?:edit|change) (?:any )?other files?\b/.source,
+          ].join("|"),
+          "i",
+        ),
       ],
     },
     seed: {

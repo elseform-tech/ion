@@ -8,7 +8,6 @@ export type Confirm = {
   question: string;
   detail?: string;
   yes: string;
-  verificationTarget?: { id: string; name: string };
   act: () => Promise<string | void>;
 };
 
@@ -46,18 +45,6 @@ export class Confirms {
   /** A question waiting on you, as its own card in the ion's thread (Plan 26): your click answers it where it waits. */
   show(ionId: string, card: Extract<IonCard, { kind: "question" }>, turnId: string): void {
     this.d.say(ionId, `Waiting on you in ${card.projectId} — ${card.question}`, card, turnId);
-  }
-
-  verificationMatches(ionId: string, text: string): string[] {
-    const input = text.trim();
-    const prefix = /^yes[,!.]?\s+ask\s+/i.exec(input)?.[0];
-    if (!prefix) return [];
-    const target = input.slice(prefix.length).replace(/\.$/, "").toLowerCase();
-    return [...this.waiting].flatMap(([id, pending]) => {
-      const project = pending.verificationTarget;
-      const matches = project && [project.id, project.name].some((name) => name.toLowerCase() === target);
-      return pending.ionId === ionId && matches ? [id] : [];
-    });
   }
 
   owns(id: string): boolean {

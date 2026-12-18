@@ -1,5 +1,5 @@
 import type { IonClient } from "@ion/client/browser";
-import type { HarnessInfo, InstalledPlugin, PluginPart, PluginPartKind } from "@ion/schema";
+import type { HarnessInfo, InstalledPlugin, PluginPart } from "@ion/schema";
 import { useState } from "react";
 import { type Run, useCallError } from "../callError.js";
 import { type PluginsData, rowsOf } from "./plugins-data.js";
@@ -115,45 +115,5 @@ function InstallBar(p: { commit: string; on: number; all: number; cancel: () => 
         Install
       </button>
     </div>
-  );
-}
-
-/** One plugin part on another tab, as the lab's plugElse: which plugin (the puzzle), and the same switch. */
-function ElseRow(p: {
-  client: IonClient;
-  k: InstalledPlugin;
-  x: PluginPart;
-  agents: HarnessInfo[];
-  data: PluginsData;
-}) {
-  const [error, run, clear] = useCallError();
-  return (
-    <>
-      <PartRow
-        row={{ key: p.x.id, parts: [p.x] }}
-        agents={p.agents}
-        acts={partActs(p.client, p.k.name, p.data, run)}
-        plugin={p.k.name}
-        flat
-      />
-      <ErrorLine error={error} onClear={clear} />
-    </>
-  );
-}
-
-/**
- * Plugins' parts of one kind for the Connections or Skills tab (Plan 24 Task 6, the lab's plugElse): their servers under
- * Connections, their skills under Skills, each saying which plugin.
- */
-export function pluginRowsOf(
-  kind: PluginPartKind,
-  o: { client: IonClient; agents: HarnessInfo[]; data: PluginsData },
-) {
-  return (o.data.list ?? []).flatMap((k) =>
-    k.parts
-      .filter((x) => x.kind === kind)
-      .map((x) => (
-        <ElseRow key={`${k.name}:${x.id}`} client={o.client} k={k} x={x} agents={o.agents} data={o.data} />
-      )),
   );
 }

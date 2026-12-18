@@ -1,5 +1,5 @@
 import type { NewEvent } from "@ion/schema";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runsView } from "../views/runs.js";
 import { type Db, EventStore, openDb } from "./index.js";
 
@@ -221,4 +221,28 @@ it("finds a memory file's events by its path through an index", () => {
     )
     .all("a", "b", "you/x.md") as { detail: string }[];
   expect(plan.map((p) => p.detail).join(" ")).toContain("events_path");
+});
+
+// Audit 2026-12-16: rebuild allocated every raw event before applying the first.
+it("bounds log reads and replays every page", () => {
+  const db = openDb(":memory:");
+  const seen: string[] = [];
+  const store = new EventStore(db, [
+    {
+      name: "probe",
+      migrate() {},
+      reset() {
+        seen.length = 0;
+      },
+      apply(_, e) {
+        seen.push(e.id);
+      },
+    },
+  ]);
+  const ids = Array.from({ length: 1001 }, () => store.append(ev("r1")).id);
+  const prepare = vi.spyOn(db, "prepare");
+  store.rebuildViews();
+  expect(seen).toEqual(ids);
+  expect(prepare.mock.calls.some(([sql]) => /SELECT .* FROM events .*LIMIT/i.test(sql))).toBe(true);
+  db.close();
 });

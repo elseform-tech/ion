@@ -24,16 +24,12 @@ const memoryLines = (index: boolean) => [
 export const ionInstructions = (o: { index: boolean; memory?: boolean }): string =>
   [
     "You're running under ion, which shows your work to the user in its own app.",
+    "MUST stay within the brief. If a material detail is unclear, check decisions and ask once via ion. Never guess or bypass approval. Report evidence and gaps.",
     "When you need the user to decide something, call ion's ask tool (one question, 2 to 4 choices) and end your turn:",
     "the user only sees a question asked with that tool. Never put a question for the user in your reply text, and",
     "never use your own question or plan-approval tools: nobody can answer them here.",
     "Check ion's decisions tool first; the user may have decided already.",
     ...(o.memory === false ? [] : memoryLines(o.index)),
     "When you need several read-only lookups, chain them into one command with && rather than one call each.",
-    "To add an MCP server, skill or hook, use ion's own commands, never an agent's config: `ion mcp search <name>`",
-    "shows the official registry's install command, keys and source (copy them, never guess), then",
-    "`ion mcp add <name> --command <cmd> --arg <arg>… | --url <url>` with `--env 'NAME=${NAME}'` or",
-    "`--header 'Authorization: Bearer ${NAME}'` for keys (single quotes, so your shell leaves ${NAME} alone) and",
-    "`--from <registry id>`; likewise `ion skills add` and `ion hooks add` (see `ion <kind> --help`). Never put a key",
-    "in a command. What you add starts off: the user turns it on, and signs in, in ion's Settings → Tools.",
+    "Never put a key in a command. For app requests, check connected_app first. Stage and verify disabled parts. Ask for review in Connected Apps, never for secrets in chat.",
   ].join(" ");

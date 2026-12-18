@@ -1,5 +1,5 @@
 import type { IonClient } from "@ion/client/browser";
-import type { InstalledPlugin, PluginPart, PluginUse, SavedCatalog, SuggestedCatalog } from "@ion/schema";
+import type { InstalledPlugin, PluginPart, PluginUse } from "@ion/schema";
 import { useCallback, useEffect, useState } from "react";
 
 /**
@@ -38,30 +38,6 @@ export function usePlugins(client: IonClient): PluginsData {
   return { list, put, drop, reload };
 }
 
-export type CatalogsData = {
-  added: SavedCatalog[];
-  suggested: SuggestedCatalog[];
-  set: (c: { added: SavedCatalog[]; suggested: SuggestedCatalog[] }) => void;
-  reload: () => void;
-};
-
-/** The catalogs you added and the ones ion suggests, read when Discover opens. */
-export function useCatalogs(client: IonClient): CatalogsData {
-  const [c, set] = useState<{ added: SavedCatalog[]; suggested: SuggestedCatalog[] }>({
-    added: [],
-    suggested: [],
-  });
-  const reload = useCallback(() => {
-    void client.call("plugins.catalogs", {}).then(
-      (r) => set(r && Array.isArray(r.added) ? r : { added: [], suggested: [] }),
-      () => {},
-    );
-  }, [client]);
-  useEffect(reload, [reload]);
-  return { ...c, set, reload };
-}
-
-/** A part's name as it's called: a skill's or subagent's, "/command", a server's; a hook's event in plain words. */
 export function partName(p: Pick<PluginPart, "id" | "kind" | "event">): string {
   const rest = p.id.slice(p.id.indexOf(":") + 1);
   if (p.kind === "hook") return EVENT_NAMES[p.event ?? rest.replace(/-\d+$/, "")] ?? rest;
@@ -84,15 +60,6 @@ export const ION_WHERE: Record<string, string> = {
   UserPromptSubmit: "ion, before each message",
   SessionStart: "ion, when a session starts",
   Stop: "ion, when a turn ends",
-};
-
-/** The Hooks tab's event for each of Claude's. */
-export const HOOK_EVENT_OF: Record<string, string> = {
-  PreToolUse: "tool.before",
-  PostToolUse: "tool.after",
-  UserPromptSubmit: "message.before",
-  SessionStart: "session.started",
-  Stop: "turn.ended",
 };
 
 export const USE_NAMES: Record<PluginUse, string> = {

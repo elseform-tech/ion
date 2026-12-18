@@ -244,89 +244,18 @@ describe("a thread's end", () => {
     await expect(first).resolves.toBe("Recorded.");
   });
 
-  // Dec 14: the approval must send only the stored destination and question, once.
-  it("keeps a proposed verification local until the user accepts its exact question", async () => {
+  // Dec 16: a model-selected question may never become a pending user approval.
+  it("rejects unauthorized routing without creating a card or contacting a project", async () => {
     const i = ions();
-    const question = "Does replay preserve the event ID?";
-    const request = { projectId: "storefront", upstreamId: "payments-api", question };
-    await expect(i.verifyFromProject(request, false)).resolves.toBeNull();
-    request.question = "What if the agent rewrites its proposal?";
+    const request = {
+      projectId: "storefront",
+      upstreamId: "payments-api",
+      question: "Does replay preserve the event ID?",
+    };
+    await expect(i.verifyFromProject(request, false)).rejects.toThrow("direct user request");
     expect(turn).not.toHaveBeenCalled();
     expect(said("payments-api")).toEqual([]);
-    const card = said("storefront").at(-1)?.card;
-    expect(card).toMatchObject({
-      kind: "confirm",
-      question: expect.stringContaining("payments-api"),
-      detail: question,
-    });
-    if (card?.kind !== "confirm") throw new Error("Missing confirmation");
-    turn.mockResolvedValueOnce({ reply: "The contract doesn’t say.", threads: [] });
-    await i.confirms.answer(card.suggestionId, true);
-    expect(turn).toHaveBeenCalledExactlyOnceWith(
-      "payments-api",
-      expect.stringContaining(question),
-      expect.anything(),
-    );
-    await expect(i.confirms.answer(card.suggestionId, true)).rejects.toThrow("gone");
-  });
-
-  it("discards a declined verification without contacting another project", async () => {
-    const i = ions();
-    await i.verifyFromProject(
-      { projectId: "storefront", upstreamId: "payments-api", question: "Check replay" },
-      false,
-    );
-    const card = said("storefront").at(-1)?.card;
-    if (card?.kind !== "confirm") throw new Error("Missing confirmation");
-    await i.confirms.answer(card.suggestionId, false);
-    expect(turn).not.toHaveBeenCalled();
-    expect(said("chief")).toEqual([]);
-    expect(said("payments-api")).toEqual([]);
-  });
-
-  // PR #136 review: typed replies finish the source turn so held follow-ups can resume.
-  it("accepts an unambiguous typed approval for the pending verification", async () => {
-    const i = ions();
-    const ended = vi.fn();
-    i.onTurnEnd(ended);
-    await i.verifyFromProject(
-      { projectId: "storefront", upstreamId: "payments-api", question: "Check the replay ID" },
-      false,
-    );
-    turn.mockResolvedValueOnce({ reply: "The contract doesn’t say.", threads: [] });
-    await i.message("storefront", "Yes, ask payments-api.");
-    expect(turn).toHaveBeenCalledExactlyOnceWith(
-      "payments-api",
-      expect.stringContaining("Check the replay ID"),
-      expect.anything(),
-    );
-    expect(ended.mock.calls.filter(([ionId]) => ionId === "storefront")).toEqual([["storefront"]]);
-  });
-
-  it("leaves two questions for one destination pending until the user picks a card", async () => {
-    const i = ions();
-    const ended = vi.fn();
-    i.onTurnEnd(ended);
-    for (const question of ["Check the replay ID", "Check the timeout"]) {
-      await i.verifyFromProject({ projectId: "storefront", upstreamId: "payments-api", question }, false);
-    }
-    await i.message("storefront", "Yes, ask payments-api.");
-    expect(turn).not.toHaveBeenCalled();
-    expect(said("storefront").at(-1)?.text).toContain("Choose the question");
-    expect(ended).toHaveBeenCalledExactlyOnceWith("storefront");
-  });
-
-  it("refuses an old approval when its project path changes", async () => {
-    const i = ions();
-    await i.verifyFromProject(
-      { projectId: "storefront", upstreamId: "payments-api", question: "Check replay" },
-      false,
-    );
-    const card = said("storefront").at(-1)?.card;
-    if (card?.kind !== "confirm") throw new Error("Missing confirmation");
-    replaceProject("payments-api", "/p/other-payments");
-    await expect(i.confirms.answer(card.suggestionId, true)).rejects.toThrow("A project changed");
-    expect(turn).not.toHaveBeenCalled();
+    expect(said("storefront")).toEqual([]);
   });
 
   // Dec 13: chief answers directly when its records establish the decision.

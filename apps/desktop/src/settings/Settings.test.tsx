@@ -602,7 +602,7 @@ describe("advanced things appear when they matter", () => {
       "Memory",
       "More",
       "Ions",
-      "Tools",
+      "Connected Apps",
       "Notifications",
       "Shortcuts",
     ]);
@@ -637,7 +637,15 @@ describe("advanced things appear when they matter", () => {
     });
     render(<Settings client={used} onOpenIon={() => {}} />);
     await waitFor(() =>
-      expect(navNames()).toEqual(["General", "Agents", "Memory", "Ions", "Tools", "Notifications", "More"]),
+      expect(navNames()).toEqual([
+        "General",
+        "Agents",
+        "Memory",
+        "Ions",
+        "Connected Apps",
+        "Notifications",
+        "More",
+      ]),
     );
     // Agent switches you changed stay visible. The fallback list is only shown while More is open.
     expect(screen.getByRole("switch", { name: "Grok Build: use its own tools" })).toBeTruthy();

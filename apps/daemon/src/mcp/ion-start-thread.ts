@@ -205,7 +205,7 @@ function workerText(scope: IonScope, a: Task): string {
 }
 
 const PART_CHECK =
-  "\n\nOnly perform the assigned task above. Check that your assigned change works and report the details the next worker needs, including what you verified and what is still uncertain. If another worker depends on an interface you change, report its verified contract.";
+  "\n\nOnly perform the assigned task above. REQUIRED: Check that your assigned change works and report the details the next worker needs. For any interface you change, report its verified contract and evidence. You MUST NOT invent upstream details. Ask ion once if unclear.";
 
 function scopedAssignment(scope: IonScope, selectedTask: string, context: string[] = []) {
   const request = scope.request ?? "";
@@ -222,6 +222,15 @@ function scopedAssignment(scope: IonScope, selectedTask: string, context: string
   const limits = [...new Set([...sharedContext(request), ...context])].filter(
     (line) => !selectedTask.includes(line),
   );
+  if (
+    /^\w+\s+(?:it|them)\b/i.test(selectedTask) &&
+    !context.some(
+      (q) => q.trim().length > 2 && !selectedTask.includes(q) && siblings.some((t) => t.includes(q)),
+    )
+  )
+    throw new UserError(
+      "Name the subject of this task in context. Quote its noun phrase from the other task, without its action.",
+    );
   const supplied = limits.length ? `\n\nRelevant context from the user:\n${limits.join("\n")}` : "";
   const brief = `${selectedTask}${PART_CHECK}${supplied}${WORKER_DEPENDENCY}`;
   if (brief.length > MAX_BRIEF) throw new UserError("Pass a scoped brief with the task and its limits");
@@ -295,7 +304,7 @@ function checkProjectAssignment(
 
 const description = [
   "Start work in a project. A project ion can continue its worker with chatId on an explicit follow-up.",
-  "For a single direct task, use requestLines 'all' and omit brief. For multiple tasks use whole line ranges or requestPart, with exact context excerpts only where needed. Use a scoped brief when work depends on earlier conversation or cannot be selected exactly.",
+  "For a single direct task, use requestLines 'all' and omit brief. For multiple tasks use whole line ranges or requestPart. For a pronoun like “document it”, context MUST quote the subject from the other task without its action. Use a scoped brief when work depends on earlier conversation or cannot be selected exactly.",
   "Start each project authorized to begin now, using one call per project for work spanning projects. Respect the user's order and holds. Leave implementation details workers can resolve to them. Tell dependent workers to verify the actual result before acting and report the blocker if they cannot. Never use a guessed result, even as an assumption. If the user allows a dependent project to start now, start its worker for preparation and verification.",
   "Workers can see installed reviewer subagents you cannot see. Pass the user's review request to the worker and let it check what is available.",
   "For a new chat, pass skills and mentions when needed. Pass harness, model or effort only when the user named them. Include the returned choice and reason in your reply.",

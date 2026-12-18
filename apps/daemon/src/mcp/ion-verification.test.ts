@@ -24,8 +24,8 @@ describe("project verification tool", () => {
     { id: "docs", name: "Docs" },
   ];
 
-  // Dec 14: a model-selected destination must wait for the user even if the agent tries to send.
-  it("asks for confirmation for a model-selected project during a report", async () => {
+  // Dec 16: a model-selected destination is prohibited even if the agent tries to send.
+  it("blocks a model-selected project during a report", async () => {
     const { c, verify } = await setup({ ...report, projects: ["shop"], verificationPeers: peers });
     try {
       const call = (upstreamId: string, question = "Which fixture records the checkout count?") =>
@@ -33,16 +33,8 @@ describe("project verification tool", () => {
       expect((await call("private")).isError).toBe(true);
       expect((await call("app", "Check key ghp_1234567890FakeAbcDef01234")).isError).toBe(true);
       expect(verify).not.toHaveBeenCalled();
-      await call("app");
-      expect(verify).toHaveBeenCalledExactlyOnceWith(
-        {
-          projectId: "shop",
-          upstreamId: "app",
-          question: "Which fixture records the checkout count?",
-        },
-        false,
-      );
       expect((await call("app")).isError).toBe(true);
+      expect(verify).not.toHaveBeenCalled();
     } finally {
       await c.close();
     }
@@ -86,7 +78,9 @@ describe("project verification tool", () => {
         name: "verify_project",
         arguments: { upstreamId, question: "What did the agent pick?" },
       });
-      expect(verify).toHaveBeenCalledExactlyOnceWith({ projectId: "shop", upstreamId, question }, approved);
+      if (!approved) expect(verify).not.toHaveBeenCalled();
+      else
+        expect(verify).toHaveBeenCalledExactlyOnceWith({ projectId: "shop", upstreamId, question }, approved);
     } finally {
       await c.close();
     }

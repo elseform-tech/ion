@@ -1,146 +1,31 @@
+import { usePlugins } from "./plugins-data.js";
+import { Installed } from "./ToolsPlugins.js";
+import type { InstalledPlugin } from "@ion/schema";
+import { AppMark } from "./tools-parts.js";
 import type { IonClient } from "@ion/client/browser";
-import { Blocks, BookOpen, FileCog, type LucideIcon, PlugZap, Puzzle, Webhook } from "@ion/design-system";
-import { type ReactNode, useState } from "react";
+import { Blocks, FileCog, Plus } from "@ion/design-system";
+import { useState } from "react";
 import type { ToolsAt } from "../goto.js";
-import type { ToolsInfo } from "@ion/schema";
-import { type Run, useCallError } from "../callError.js";
+
+import { useCallError, why } from "../callError.js";
 import { CANT_OPEN } from "../opener.js";
-import { IconTabs } from "./IconTabs.js";
 import { OpenPath } from "./OpenPath.js";
 import type { SettingsData } from "./data.js";
-import { usePlugins } from "./plugins-data.js";
-import { pluginRowsOf } from "./plugins-install.js";
-import { PluginsBar, PluginsTab, type PlugView } from "./plugins-tab.js";
-import { IonTools, type Whose, WhoseChips } from "./tools-own.js";
-import { type ImportData, useImports, useTools } from "./tools-data.js";
+import { IonTools } from "./tools-own.js";
+import { useTools } from "./tools-data.js";
 import { Connections } from "./ToolsConnections.js";
-import { ImportAll, ImportLines } from "./ToolsImport.js";
 import { ErrorLine, HeadMark } from "./marks.js";
-import { Hooks } from "./ToolsHooks.js";
-import { Skills } from "./ToolsSkills.js";
 import { Switch } from "./Switch.js";
 
-type Tab = "mcp" | "skills" | "plugins" | "hooks";
-/**
- * By kind (the user, 2026-11-21): Connections, Skills, Plugins, then Hooks (ion's own). What's allowed past ion's
- * sandbox is in each chat's side panel, never here (the user, 2026-11-29).
- */
-const TABS: [Tab, string, LucideIcon][] = [
-  ["mcp", "Connections", PlugZap],
-  ["skills", "Skills", BookOpen],
-  ["plugins", "Plugins", Puzzle],
-  ["hooks", "Hooks", Webhook],
-];
-
-/** Connections: what Import would bring in, a call that failed, then the servers. */
-function McpTab(p: {
-  client: IonClient;
-  data: SettingsData;
-  info: ToolsInfo | null;
-  set: (t: ToolsInfo) => void;
-  at: string | null;
-  imports: ImportData;
-  run: Run;
-  error: string | null;
-  clear: () => void;
-  whose: Whose;
-  extra: ReactNode[];
-}) {
-  return (
-    <>
-      <ErrorLine error={p.error} onClear={p.clear} />
-      <ImportLines data={p.imports} run={p.run} />
-      {p.info && (
-        <Connections
-          client={p.client}
-          agents={p.data.harnesses}
-          info={p.info}
-          set={p.set}
-          at={p.at}
-          whose={p.whose}
-          extra={p.extra}
-        />
-      )}
-    </>
-  );
-}
-
-/** The Plugins tab's state: ion's plugins (Hooks, Skills and Connections show their parts too), Installed or Discover, Add. */
-function usePluginsUi(client: IonClient) {
-  const plugins = usePlugins(client);
-  const [view, setView] = useState<PlugView>("installed");
-  const [adding, setAdding] = useState(false);
-  return { plugins, view, setView, adding, setAdding };
-}
-type PluginsUi = ReturnType<typeof usePluginsUi>;
-
-/** What Hooks shows of the plugins: their hooks, and the agents a hook can't fully run on by name. */
-const hooksOf = (ui: PluginsUi, data: SettingsData) => ({ plugins: ui.plugins, agents: data.harnesses });
-
-/** Hooks, Skills or Plugins, once the list is read. */
-function OtherTabs(p: {
-  tab: Tab;
-  client: IonClient;
-  info: ToolsInfo;
-  set: (t: ToolsInfo) => void;
-  at: ToolsAt | null;
-  data: SettingsData;
-  whose: Whose;
-  ui: PluginsUi;
-}) {
-  const { client, info, set, data, ui } = p;
-  const atName = (kind: ToolsAt["kind"]) => (p.at?.kind === kind ? p.at.name : null);
-  if (p.tab === "hooks")
-    return <Hooks {...{ client, info, set }} {...hooksOf(ui, data)} at={atName("hook")} />;
-  if (p.tab === "skills") {
-    const extra = pluginRowsOf("skill", { client, agents: data.harnesses, data: ui.plugins });
-    return (
-      <Skills
-        client={client}
-        info={info}
-        set={set}
-        at={atName("skill")}
-        data={data}
-        whose={p.whose}
-        extra={extra}
-      />
-    );
-  }
-  if (p.tab !== "plugins") return null;
-  return (
-    <PluginsTab
-      {...{ client, info, agents: data.harnesses, whose: p.whose, data: ui.plugins }}
-      {...{ view: ui.view, adding: ui.adding, setAdding: ui.setAdding }}
-    />
-  );
-}
-
-/** Hooks are ion's; Discover lists catalogs, not anyone's tools: no Whose chips there (the lab). */
-const chipsOn = (tab: Tab, view: PlugView) => tab !== "hooks" && !(tab === "plugins" && view === "discover");
-
-/**
- * What Connections can't read (mcp.json, the keychain, an agent's config): one marker by the tab's buttons, each line
- * on hover, never lines left above the list (the user, 2026-11-29).
- */
-const connectionProblems = (info: ToolsInfo, imports: ImportData): string[] => [
-  ...(info.mcpProblem ? [info.mcpProblem] : []),
-  ...(info.keychainProblem ? [info.keychainProblem] : []),
-  ...(imports.imports?.problems ?? []),
-];
-
-/**
- * "Use ion's tools" (the user, 2026-11-29): one switch for every agent's chats, on by default, by the tabs. Off, the
- * lists dim: none of them reaches a chat (ion's own tools, its gate and sandbox stay).
- */
 function useIonTools(client: IonClient, data: SettingsData) {
   const [error, run, clear] = useCallError();
   const [on, setOn] = useState<boolean | null>(null);
   const shown = on ?? data.settings?.ionTools ?? true;
   const toggle = (
-    <span className="swl" title="Use ion's tools">
+    <span className="swl" title="Use connected apps">
       <Blocks />
       <Switch
-        label="Use ion's tools"
+        label="Use connected apps"
         on={shown}
         onPick={(v) => {
           setOn(v);
@@ -152,60 +37,191 @@ function useIonTools(client: IonClient, data: SettingsData) {
   return { on: shown, toggle, error: <ErrorLine error={error} onClear={clear} /> };
 }
 
-const TAB_OF: Record<ToolsAt["kind"], Tab> = { mcp: "mcp", hook: "hooks", skill: "skills" };
+const presets = [
+  ["GitHub", "github", "Development"],
+  ["Playwright", "playwright", "Browser"],
+] as const;
+const markCategory = (mark?: string) => presets.find(([, id]) => id === mark)?.[2] ?? "Other";
+const categoryOf = (k: InstalledPlugin) =>
+  presets.find(([, id]) => k.source === "builtin:" + id)?.[2] ??
+  (k.source.startsWith("chat:") ? k.source.slice(5) : "Other");
 
-/**
- * Settings → Tools, as the lab's renderTools: Connections, Skills, Plugins and Hooks; under them (Hooks are ion's) chips
- * for whose. `at`: the
- * row a chat's link opened (its tab first).
- */
-export function Tools({ client, data, at }: { client: IonClient; data: SettingsData; at?: ToolsAt | null }) {
+type Props = {
+  client: IonClient;
+  data: SettingsData;
+  at?: ToolsAt | null;
+  create?: () => void;
+};
+export function Tools({ client, data, at, create }: Props) {
   const { info, set } = useTools(client);
-  const imports = useImports(client, set);
-  const [importError, runImport, clearImport] = useCallError();
-  const [tab, setTab] = useState<Tab>(at ? TAB_OF[at.kind] : "mcp");
-  const atName = (kind: ToolsAt["kind"]) => (at?.kind === kind ? at.name : null);
-  const [cantOpen, setCantOpen] = useState(false);
-  const [whose, setWhose] = useState<Whose>("all");
-  const ui = usePluginsUi(client);
-  const { plugins } = ui;
-  const chips = chipsOn(tab, ui.view);
+  const plugins = usePlugins(client);
   const ion = useIonTools(client, data);
+  const [error, setError] = useState<string | null>(null);
+  const { busy, add, asking, setAsking } = useInstall(client, plugins, setError);
+  const { matches, toolbar } = useFilter(create);
   return (
     <IonTools.Provider value={ion.on}>
       <div className={ion.on ? undefined : "ionoff"}>
         <div className="tabs2">
-          <IconTabs label="Tools" tabs={TABS} tab={tab} onPick={setTab} />
-          {tab === "plugins" && (
-            <PluginsBar view={ui.view} setView={ui.setView} adding={ui.adding} setAdding={ui.setAdding} />
-          )}
-          {tab === "mcp" && info && (
-            <>
-              <HeadMark lines={connectionProblems(info, imports)} />
-              <ImportAll data={imports} />
-              <OpenPath path={info.mcpFile} name="Open config file" icon={FileCog} onFail={setCantOpen} />
-            </>
-          )}
+          {toolbar}
+          <Config info={info} setError={setError} />
           {ion.toggle}
         </div>
         {ion.error}
-        {chips && <WhoseChips whose={whose} agents={data.harnesses} onPick={setWhose} />}
-        {tab === "mcp" && (
-          <McpTab
-            {...{ client, data, info, set }}
-            at={atName("mcp")}
-            imports={imports}
-            run={runImport}
-            {...{ whose, error: cantOpen ? CANT_OPEN : importError }}
-            clear={() => {
-              setCantOpen(false);
-              clearImport();
-            }}
-            extra={pluginRowsOf("mcp", { client, agents: data.harnesses, data: plugins })}
-          />
+        <ErrorLine error={error} onClear={() => setError(null)} />
+        {info && (
+          <>
+            <Presets {...{ info, plugins, matches, busy, add }} />
+            <Installed
+              {...{ asking, setAsking }}
+              focus={at?.name}
+              client={client}
+              info={{
+                ...info,
+                own: { ...info.own, plugins: info.own.plugins.filter((x) => matches(x.name, "Other")) },
+              }}
+              agents={data.harnesses}
+              whose="all"
+              data={{ ...plugins, list: plugins.list?.filter((k) => matches(k.name, categoryOf(k))) ?? null }}
+            />
+            <Connections
+              client={client}
+              agents={data.harnesses}
+              info={{
+                ...info,
+                mcp: info.mcp.filter((s) => matches(s.id, markCategory(s.mark))),
+              }}
+              set={set}
+              whose="ion"
+              at={at?.kind === "mcp" ? at.name : null}
+            />
+          </>
         )}
-        {info && <OtherTabs {...{ tab, client, info, set, data, whose, ui }} at={at ?? null} />}
       </div>
     </IonTools.Provider>
+  );
+}
+function useFilter(create?: () => void) {
+  const [query, search] = useState("");
+  const [category, filter] = useState("All");
+  const matches = (name: string, group: string, installed = true) =>
+    name.toLowerCase().includes(query.trim().toLowerCase()) &&
+    (category === "All" || category === group || (category === "Installed" && installed));
+  return {
+    matches,
+    toolbar: (
+      <>
+        <input
+          className="fin"
+          type="search"
+          aria-label="Search apps"
+          placeholder="Search apps"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+        />
+        <select aria-label="Category" value={category} onChange={(e) => filter(e.target.value)}>
+          {["All", "Installed", "Development", "Browser", "Productivity", "Other"].map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+        <button className="ib" type="button" aria-label="Add app" title="Add app" onClick={create}>
+          <Plus />
+        </button>
+      </>
+    ),
+  };
+}
+function Presets({
+  info,
+  plugins,
+  matches,
+  busy,
+  add,
+}: {
+  info: import("@ion/schema").ToolsInfo;
+  plugins: ReturnType<typeof usePlugins>;
+  matches: ReturnType<typeof useFilter>["matches"];
+  busy: boolean;
+  add: (id: string) => Promise<void>;
+}) {
+  return (
+    <>
+      {presets
+        .filter(
+          ([label, id, group]) =>
+            matches(label, group, false) &&
+            !info.mcp.some((s) => s.id.toLowerCase() === id) &&
+            !plugins.list?.some((k) => k.name.toLowerCase() === id),
+        )
+        .map(([label, id]) => (
+          <div key={id} className="trow">
+            <span className="ti">
+              <AppMark name={id} />
+            </span>
+            <span className="tname">{label}</span>
+            <button
+              type="button"
+              className="ib"
+              title={"Add " + label}
+              aria-label={"Add " + label}
+              disabled={busy}
+              onClick={() => void add(id)}
+            >
+              <Plus />
+            </button>
+          </div>
+        ))}
+    </>
+  );
+}
+
+function useInstall(
+  client: IonClient,
+  plugins: ReturnType<typeof usePlugins>,
+  setError: (s: string | null) => void,
+) {
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<InstalledPlugin | null>(null);
+
+  const add = async (id: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const k = await client.call("plugins.add", { source: "builtin:" + id });
+      if (k?.parts) {
+        plugins.put(k);
+        setAsking(k);
+      }
+    } catch (e) {
+      setError(why(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, add, asking, setAsking };
+}
+
+function Config({
+  info,
+  setError,
+}: {
+  info: ReturnType<typeof useTools>["info"];
+  setError: (s: string) => void;
+}) {
+  return (
+    <>
+      {" "}
+      {info && (
+        <>
+          <HeadMark lines={[info.mcpProblem, info.keychainProblem].filter((x): x is string => !!x)} />
+          <OpenPath
+            path={info.mcpFile}
+            name="Open config file"
+            icon={FileCog}
+            onFail={() => setError(CANT_OPEN)}
+          />
+        </>
+      )}
+    </>
   );
 }

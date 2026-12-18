@@ -343,6 +343,9 @@ it("copies each joined task and gives its worker the original constraints", asyn
       { requestLines: "all" },
       { brief: "Invent a new endpoint contract." },
       { requestPart: "3" },
+      // Dec 16: "document it" reached a worker with no subject in three live runs.
+      { requestPart: "2" },
+      { requestPart: "2", context: ["Leave full refunds unchanged."] },
     ]) {
       expect(await call({ projectId: "shop", ...args })).toMatchObject({ isError: true });
     }
@@ -366,6 +369,9 @@ it("copies each joined task and gives its worker the original constraints", asyn
     expect(startThread.mock.calls[0]![1]).toContain("Check that your assigned change works");
     expect(startThread.mock.calls[0]![1]).toContain("report the details the next worker needs");
     expect(startThread.mock.calls[0]![1]).toContain("report its verified contract");
+    // Dec 16 live two-part routing: the contract must be an explicit deliverable, not an optional aside.
+    expect(startThread.mock.calls[0]![1]).toContain("REQUIRED");
+    expect(startThread.mock.calls[1]![1]).toContain("MUST NOT");
     const docs = startThread.mock.calls[1]![1];
     expect(docs).toMatch(/^document it in the API reference/);
     expect(startThread.mock.calls[0]![1]).toContain("Leave full refunds unchanged.");

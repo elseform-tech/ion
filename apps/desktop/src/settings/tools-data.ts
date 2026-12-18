@@ -1,10 +1,9 @@
-import { ApiCallError, type IonClient } from "@ion/client/browser";
-import { EV, type ImportInfo, type ToolsInfo } from "@ion/schema";
+import { type IonClient } from "@ion/client/browser";
+import { EV, type ToolsInfo } from "@ion/schema";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "../toast.js";
 
 /** What the daemon's Tools events mean here: read the list again. */
-const REREAD: string[] = [EV.toolSignedIn, EV.toolNeedsSignIn, EV.hookRan];
+const REREAD: string[] = [EV.toolSignedIn, EV.toolNeedsSignIn, EV.toolSignedOut];
 
 export type ToolsData = {
   info: ToolsInfo | null;
@@ -44,37 +43,4 @@ export function useTools(client: IonClient): ToolsData {
     };
   }, [client, read]);
   return { info, set };
-}
-
-export type ImportData = {
-  imports: ImportInfo | null;
-  /** The servers shown before they come in (by name); null: none shown. */
-  shown: string[] | null;
-  show: (names: string[] | null) => void;
-  /** Imports these servers (by name; one in a project's own file with that file), then reads the list again. */
-  bring: (names: string[], repo?: string) => Promise<void>;
-};
-
-/**
- * Import: the servers in your agents' own configs, read only when Tools opens (the daemon reads the files then, and
- * never on focus), and after an import. Nothing comes in before it's been shown.
- */
-export function useImports(client: IonClient, set: (info: ToolsInfo) => void): ImportData {
-  const [imports, setImports] = useState<ImportInfo | null>(null);
-  const [shown, show] = useState<string[] | null>(null);
-  const read = useCallback(() => client.call("tools.importable", {}).then(setImports, () => {}), [client]);
-  useEffect(() => {
-    void read();
-  }, [read]);
-  const bring = async (names: string[], repo?: string) => {
-    const r = await client.call("tools.import", { names, ...(repo ? { repo } : {}) });
-    show(null);
-    await Promise.all([client.call("tools.list", {}).then(set), read()]);
-    const n = names.length - r.skipped.length;
-    if (n > 0) toast(n === 1 ? "Imported" : `Imported ${n}`);
-    // What didn't come in, and why (task review, 2026-11-21: it was never said).
-    if (r.skipped.length)
-      throw new ApiCallError("invalid", r.skipped.map((x) => `${x.name}: ${x.why}`).join("\n"));
-  };
-  return { imports, shown, show, bring };
 }

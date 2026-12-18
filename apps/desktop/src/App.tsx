@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useAppUpdate } from "./appUpdate.js";
 import { Chats } from "./chats/Chats.js";
 import { Down } from "./Down.js";
@@ -10,17 +9,8 @@ import { packaged, useIon } from "./ion.js";
 import { useSystemNotifications } from "./notify.js";
 import { type Mode, Rail, useNeedCount } from "./Rail.js";
 import { openSearch, type Place, Search } from "./Search.js";
-import { Settings } from "./settings/Settings.js";
+const Settings = lazy(async () => ({ default: (await import("./settings/Settings.js")).Settings }));
 import { Toasts } from "./toast.js";
-
-/** The first letter of your account's name, for the rail (the lab's "Y"). */
-function useInitial(): string {
-  const [initial, setInitial] = useState("Y");
-  useEffect(() => {
-    if ("__TAURI_INTERNALS__" in window) void invoke<string>("user_initial").then(setInitial, () => {});
-  }, []);
-  return initial;
-}
 
 /** Opens a chat a notification is about: an ion's chat on the Ions screen, any other on Chats. */
 function openChat(
@@ -54,13 +44,14 @@ function watched(mode: Mode, openId: string | null, ionId: string): string | nul
  */
 export function App() {
   const { state, client, retry } = useIon();
-  const initial = useInitial();
+
   const needs = useNeedCount(client);
 
   // The open chat outlives a dropped connection: after ion comes back you're where you were.
   const [openId, setOpenId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("chats");
-  const rail = { mode, setMode, initial, needs, onSearch: openSearch, ...useAppUpdate() };
+  const [appIon, setAppIon] = useState("chief");
+  const rail = { mode, setMode, needs, onSearch: openSearch, ...useAppUpdate() };
   // The ion the Ions screen opens on (Settings' "Open chat" picks one).
   const [ionId, setIonId] = useState("chief");
   const [sidebar, toggleSidebar] = useSidebar();
@@ -68,9 +59,12 @@ export function App() {
   // The chat on screen: no system notification for it while the window has focus.
   const watching = watched(mode, openId, ionId);
   const go = { setIonId, setOpenId, setMode };
-  useSystemNotifications(client, (chatId) => openChat(chatId, go), watching);
+  const showChat = (id: string) => openChat(id, go);
+  useSystemNotifications(client, showChat, watching);
   const stage = state === "starting" || state === "connecting" ? state : undefined;
   if (!client) return <Down onRetry={retry} stage={stage} packaged={packaged()} />;
+  const screens = { onContext: setAppIon, client };
+  const settings = { client, appIon, at: settingsAt, onOpenIon: (id: string) => showChat("ion:" + id) };
   return (
     <div className={`win${sidebar ? "" : " side-off"}`}>
       <Rail {...rail} />
@@ -78,22 +72,19 @@ export function App() {
         <Frame sidebar={sidebar} onSidebar={toggleSidebar} />
         {mode === "chats" && (
           <div className="mode chats">
-            <Chats client={client} openId={openId} setOpenId={setOpenId} />
+            <Chats {...screens} openId={openId} setOpenId={setOpenId} />
           </div>
         )}
         {mode === "ions" && (
           <div className="mode ions">
-            <Ions key={ionId} client={client} start={ionId} onOpenChat={(chatId) => openChat(chatId, go)} />
+            <Ions key={ionId} start={ionId} {...screens} onOpenChat={showChat} />
           </div>
         )}
         {mode === "settings" && (
           <div className="mode settings">
-            <Settings
-              key={settingsKey}
-              client={client}
-              at={settingsAt}
-              onOpenIon={(id) => openChat(`ion:${id}`, go)}
-            />
+            <Suspense fallback={<progress aria-label="Loading settings" />}>
+              <Settings key={settingsKey} {...settings} />
+            </Suspense>
           </div>
         )}
       </div>

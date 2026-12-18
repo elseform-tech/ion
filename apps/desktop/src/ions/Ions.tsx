@@ -218,16 +218,14 @@ function projectActions(client: IonClient, readIons: () => void, refresh: () => 
 
 /** The Ions screen, as the lab's: the header (project picker), ion chief, each project's ion (Starred first) and
  * Add project on the left; the open ion's chat on the right. */
-export function Ions({
-  client,
-  onOpenChat,
-  start = "chief",
-}: {
+type IonProps = {
   client: IonClient;
   onOpenChat: (chatId: string) => void;
   /** The ion to open first (Settings' "Open chat"). */
   start?: string;
-}) {
+  onContext?: (id: string) => void;
+};
+export function Ions({ client, onOpenChat, start = "chief", onContext }: IonProps) {
   const [ions, readIons] = useIons(client);
   const live = useLive(client);
   useRoutineChanges(client, live.refreshProjects);
@@ -236,6 +234,7 @@ export function Ions({
   const [project, setProject] = useState<string | null>(null);
   const [activity, readActivity] = useActivity(client);
   const open = openId === ACTIVITY ? undefined : (ions.find((x) => x.ionId === openId) ?? ions[0]);
+  useEffect(() => onContext?.(open?.ionId ?? "chief"), [open?.ionId, onContext]);
   const openActivityChat = (id: string) => (id.startsWith("ion:") ? setOpenId(id.slice(4)) : onOpenChat(id));
   const configured = countRoutines(live.projects, activity);
   const page = { client, activity, configured, ions, reload: readActivity, onOpenChat: openActivityChat };

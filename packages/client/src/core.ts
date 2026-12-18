@@ -19,7 +19,11 @@ export class ApiCallError extends Error {
 
 export interface IonClient {
   call<C extends Command>(cmd: C, args: Commands[C]["args"]): Promise<Commands[C]["result"]>;
-  subscribe(q: Commands["events.subscribe"]["args"], onEvent: (e: IonEvent) => void): Promise<() => void>;
+  subscribe(
+    q: Commands["events.subscribe"]["args"],
+    onEvent: (e: IonEvent) => void,
+    onHistory?: (events: IonEvent[], older: boolean) => void,
+  ): Promise<() => void>;
   close(): void;
   /** Called when the connection to the daemon closes (the daemon stopped or crashed, or close() was called). */
   onClose(fn: () => void): void;
@@ -130,11 +134,17 @@ export function createClient(ws: MiniSocket): IonClient {
 
   return {
     call,
-    async subscribe(q, onEvent) {
+    async subscribe(q, onEvent, onHistory) {
       if (subscribing++ === 0) dropEarly(); // nothing kept from before this subscribe
       let sub: string;
       try {
-        ({ sub } = await call("events.subscribe", q));
+        const reply = await call("events.subscribe", q);
+        sub = reply.sub;
+        if (reply.backlog) {
+          const events = reply.backlog.map((e) => parseEvent(e));
+          if (onHistory) onHistory(events, !!reply.older);
+          else events.forEach((e) => onEvent(e));
+        }
       } finally {
         subscribing--;
       }
