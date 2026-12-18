@@ -1,0 +1,11 @@
+GitHub account switch · December 17, 2026
+Ion Tour 0.2.1-tour.71 · 23f26eb3 · local verification
+Live GitHub, user-selected second account. No model used.
+Each check used a fresh read-only GitHub MCP get_me call through an isolated Ion gateway with the installed plugin and the running profile's credential store. Compared the returned login to tools.list and checked the native Installed label in memory. No account data or screenshots saved here.
+
+Before switch     Account A    Username matched    Original daemon
+After switch      Account B    Username matched    Original daemon
+After restart     Account B    Username matched    New daemon
+
+Both numeric GitHub ID and login changed from A to B and remained identical across restart. The desktop and daemon both exited and relaunched. One visible Ion window after restart.
+Focused automated checks passed (9 desktop and 2 daemon). Existing in-flight model sessions were not tested.

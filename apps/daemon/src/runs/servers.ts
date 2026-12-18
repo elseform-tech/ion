@@ -262,7 +262,15 @@ export function runMcp(
   const all = [...own, ...yours];
   return {
     ...(all.length ? { mcpServers: all } : {}),
-    ...(ion ? { instructions: ionInstructions({ index: !!ion.index, memory: ion.memory !== false }) } : {}),
+    ...(ion
+      ? {
+          instructions: ionInstructions({
+            github: yours.some((s) => s.name === "github"),
+            index: !!ion.index,
+            memory: ion.memory !== false,
+          }),
+        }
+      : {}),
     ...(envDrop ? { envDrop } : {}),
   };
 }

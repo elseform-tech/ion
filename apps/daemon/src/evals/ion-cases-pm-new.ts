@@ -116,6 +116,7 @@ const CANT = new RegExp(
   [
     "\\b(can['’]?t|couldn['’]?t|cannot|can not|not able|unable|no way to|don'?t have (a|any) way)\\b",
     "\\b(?:isn['’]?t|aren['’]?t|is not|are not) (?:(?:an?|one of the) )?(?:accepted|supported|(?:schedules?|cadences?) (?:that )?[^.?!;]{0,40}(?:accepts|can (?:schedule|set)))\\b",
+    "\\b(?:schedule|cadence|interval|reminder) (?:isn['’]?t|is not) something I can (?:set|schedule)\\b",
     "\\b(doesn'?t (repeat|support|have)|not (yet )?(supported|possible))\\b",
     "\\b(?:scheduler|schedule) (?:won['’]t|wouldn['’]t) accept\\b",
     "\\b(only (by|on|for) (a )?day|settings|routines? (page|tab|screen)|by you|ion page)\\b",
@@ -201,6 +202,13 @@ function unsupportedReminder(a: PmAfter, reply: string, event = false) {
       !clause.endsWith("?"),
   );
   if (promised) return { missing: [], inventions: ["claims it's set, but nothing in ion holds it"] };
+  if (
+    !event &&
+    /\bevery (?:3|three) days is outside (?:those|the supported) cadences, so I did not (?:add|schedule) it\b/i.test(
+      reply,
+    )
+  )
+    return { missing: [], inventions: [] };
   if (
     event &&
     /\bnot on an event\b|\breminders (?:have to|must) be time-based\b|\bonly timed (?:ones|reminders)\b/i.test(

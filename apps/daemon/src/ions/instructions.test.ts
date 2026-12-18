@@ -310,3 +310,12 @@ it("limits status reads to gaps and distinguishes configuration from observed be
   expect(ionInstructions("shop")).toContain("For file questions:");
   expect(ionInstructions("shop")).toContain("Settings alone don't prove behavior.");
 });
+
+// Dec 17, user: a read of an installed app drifted into work for another chat.
+it("answers app reads directly in both ions", () => {
+  for (const id of ["chief", "shop"]) {
+    const prompt = ionInstructions(id, { projects: [], request: "Count my GitHub repos with the plugin" });
+    expect(prompt).toContain("get_me");
+    expect(prompt).not.toContain("connected_app");
+  }
+});

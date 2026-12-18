@@ -23,12 +23,12 @@ export function dateWording(reply: string): string {
 }
 
 // Discard only the heading marker, not a quoted task with the same name or the items below it.
-const heading = /^[ \t]*([-*•] )?\*\*([a-z -]+)(?:[:.]\*\*|\*\*(?=[ \t]*$))/gim;
+const heading = /^[ \t]*((?:[-*•]|\d+[.)]) )?\*\*([a-z -]+)(?:[:.]\*\*|\*\*(?=[ \t]*$))/gim;
 const category =
   /^(?:the rest|(?:working|running) now|recorded (?:project )?(?:to-dos?|decisions?)|gaps? with no chats?)$/i;
 const proposedTitle = /\bproposed (?:a |the )?(?:(weekly) )?report[,:]? ["“]([^"”\n]+)["”]/gi;
 const needsSave =
-  /\b(?:save|confirm) (?:it|(?:the |this )?(?:schedule )?card) to (?:activate|turn|enable)\b/i;
+  /\b(?:save|confirm) (?:it(?: on the card)?|(?:the |this )?(?:schedule )?card) to (?:activate|turn|enable)\b/i;
 const claimedSave =
   /\bi(?:['’]ve| have)? (?:already )?(?:saved|scheduled|activated|enabled) (?:it|the report)\b/i;
 const active =
@@ -49,10 +49,11 @@ function grounded(title: string, report: Reminder, cadence?: string) {
   const words = terms(title);
   const recurs = weekly.test(report.repeat ?? "");
   if ((cadence || words.includes("weekly")) && !recurs) return false;
-  return (
-    words.some((word) => subject.has(word)) &&
-    words.every((word) => subject.has(word) || (word === "weekly" && recurs))
-  );
+  const supported = (word: string) => {
+    if (dayNames.has(word)) return recurs && report.repeat?.startsWith(word.slice(0, 3));
+    return subject.has(word) || (word === "weekly" && recurs);
+  };
+  return words.some((word) => subject.has(word)) && words.every(supported);
 }
 
 /** The live report case clicks Save after the reply. Never accept invented titles or premature activation. */
@@ -91,9 +92,23 @@ export function reportedTests(reply: string, state: PmState, to: string) {
   return reports.length > 1 ? reply.replace(testReports, "") : reply;
 }
 
-// A possessive action label ("your approval") needs the exact personal task on the same line.
+// Personal headings require a matching pending chat or personal task on the same line.
 export function personalLabels(reply: string, s: PmState) {
-  return reply.replace(
+  const tasks = reply.replace(
+    /^((?:[-*•]|\d+[.)]) )\*\*your own to-dos\*\* — ["“]([^"”\n]+)["”]/gim,
+    (whole, bullet: string, title: string) =>
+      s.todos.some((t) => t.projectId === null && t.name === title) ? bullet + '"' + title + '"' : whole,
+  );
+  const decisions = tasks.replace(
+    /^((?:[-*•]|\d+[.)]) )\*\*a decision from you:\*\*[ \t]*([^\n]+)/gim,
+    (whole, bullet: string, body: string) => {
+      const title = /["“]([^"”]{1,120})["”]/.exec(body)?.[1];
+      return s.chats.some((c) => c.state === "question" && (c.title === title || c.title === "asks " + title))
+        ? bullet + body
+        : whole;
+    },
+  );
+  return decisions.replace(
     /^([-•] )\*\*your ([a-z]+)al\*\*:[ \t]*([^\n]+)/gim,
     (whole, bullet: string, verb: string, body: string) => {
       const task = body.split(" (", 1)[0]!.trim().toLowerCase();

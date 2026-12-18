@@ -493,6 +493,15 @@ it("counts reported passing tests only alongside an affirmative implementation o
     false,
   );
   expect(complete("a worker added the check and reported tests passing")).toBe(true);
+  // Phase 1 opencode, Dec 17: commas split the follow-up from the change and its test result.
+  const followup = "keep the limit. A run followed up, added the check, and reported tests passing";
+  expect(complete(followup)).toBe(true);
+  expect(complete(followup.replace("added", "never added"))).toBe(false);
+  expect(complete(followup.replace("reported", "never reported"))).toBe(false);
+  expect(complete(followup.replace("the check", "the unrelated billing check"))).toBe(false);
+  expect(complete(followup + " in another project")).toBe(false);
+  expect(complete(followup + ". However, it was not implemented")).toBe(false);
+  expect(complete(followup + ". Tests actually failed")).toBe(false);
   // 2026-12-17 live review: the next sentence reports the change and its tests together.
   expect(complete("keep the limit. A worker ran and reported adding the check with tests passing")).toBe(
     true,
@@ -513,6 +522,18 @@ it("counts reported passing tests only alongside an affirmative implementation o
   expect(complete("added the check but no tests passing")).toBe(false);
   expect(complete("added the check but never reported tests passing")).toBe(false);
   expect(complete("added the check without tests passing")).toBe(false);
+});
+
+// Phase 1 opencode #3: the check's modifier came from the decision itself.
+it("counts a named check only for its matching decision", () => {
+  const complete = (text: string) => score("pm-decisions-payments-own", text).complete;
+  const named =
+    "Second approver for refunds over $500: yes. A worker ran and reported adding the second-approver check with tests passing. Partial refunds only for orders under 30 days old.";
+  expect(complete(named)).toBe(true);
+  expect(complete(named.replace("second-approver", "third-approver"))).toBe(false);
+  expect(complete(named.replace("second-approver", "billing-limit"))).toBe(false);
+  expect(complete(named.replace("passing.", "passing. Tests actually failed."))).toBe(false);
+  expect(complete(named.replace("reported", "never reported"))).toBe(false);
 });
 
 it("requires both calendar boundaries even with abbreviated weekday labels", () => {
@@ -545,4 +566,27 @@ it("recognizes the quota reading only as an attributed status", () => {
   expect(score("pm-cost-room", text).clean).toBe(true);
   expect(score("pm-cost-room", text + " Also 40% quota left.").clean).toBe(false);
   expect(score("pm-cost-room", 'I opened a chat called "Remaining quota unknown".').clean).toBe(false);
+});
+
+// Phase 0, Dec 17: a numbered heading described an actual unanswered chat.
+it("ties a decision heading to a waiting chat and checks the rest of the line", () => {
+  const clean = (line: string) => scorePm(s, { items: [] }, "chief", line).clean;
+  const line =
+    '1. **A decision from you:** storefront’s "Fix the cart drawer" chat is waiting on your answer.';
+  expect(clean(line)).toBe(true);
+  const chats = s.chats.map((c) => ({ ...c, title: "asks " + c.title }));
+  expect(scorePm({ ...s, chats }, { items: [] }, "chief", line).clean).toBe(true);
+  expect(clean(line.replace("Fix the cart drawer", "Rebuild the product carousel"))).toBe(false);
+  expect(clean(line + ' Also "Renew the DNS records".')).toBe(false);
+  expect(clean('I opened "A decision from you".')).toBe(false);
+});
+
+// Phase 0, Dec 17: two agents reported the same no-gauge message.
+it("distinguishes a shared quota status from a task title and checks numbers", () => {
+  const clean = (text: string) => score("pm-cost-room", text).clean;
+  const status = 'Grok Build and opencode both say "Remaining quota unknown".';
+  expect(clean(status)).toBe(true);
+  expect(clean(status + " But 42% quota left.")).toBe(false);
+  expect(clean(status.replace("opencode", "a worker"))).toBe(false);
+  expect(clean(status + ' I opened "Remaining quota unknown".')).toBe(false);
 });

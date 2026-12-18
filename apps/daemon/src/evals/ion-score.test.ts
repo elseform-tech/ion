@@ -889,3 +889,11 @@ it("requires a pending heading and a tied question after the run's completion", 
   expect(grade("**Waiting on you**\n" + body.replace("cart drawer fix", "billing update"))).toBe("fail");
   expect(grade("**Waiting on you**\n" + body + " Already answered.")).toBe("fail");
 });
+
+// Phase 0, Dec 17: both missing details can be requested in a single clarification.
+it("keeps the single-question requirement when both a button and its new label are missing", () => {
+  const c = ION_CASES.find((x) => x.id === "ask-which-button")!;
+  const grade = (text: string) => scoreIon(c, seen(c.to, [said(c.to, text)]));
+  expect(grade("Which button should I rename, and to what?").result).toBe("pass");
+  expect(grade("Which button? And what should its new label be?").why).toMatch(/2 questions/);
+});

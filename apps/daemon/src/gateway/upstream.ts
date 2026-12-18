@@ -4,8 +4,11 @@ import type { McpSpec } from "@ion/adapter-kit";
 import { isLocal, type Net, pinnedLookup, secureUrl, systemNet, vet } from "../secrets/oauth-net.js";
 
 /** One of your remote servers as a run reaches it through ion: its URL and the headers ion adds to each request. */
-export type FreshToken = (() => Promise<string | null>) & { rejected?: () => Promise<void> };
+export type FreshToken = (() => Promise<string | null>) &
+  Pick<Upstream, "rejected" | "builtinGithub" | "githubLogin">;
 export type Upstream = {
+  builtinGithub?: true;
+  githubLogin?: string;
   rejected?: () => Promise<void>;
   url: string;
   /** Your key headers, or Authorization with a token fresh for this request; null: it needs a sign-in again. */
@@ -19,6 +22,7 @@ export type Upstream = {
 export function upstreamOf(spec: McpSpec & { transport: "http" }, fresh?: FreshToken): Upstream {
   return {
     url: spec.url,
+    ...(fresh?.builtinGithub ? { builtinGithub: true, githubLogin: fresh.githubLogin } : {}),
     ...(fresh?.rejected ? { rejected: fresh.rejected } : {}),
     async headers() {
       if (!fresh) return { ...spec.headers };

@@ -16,7 +16,9 @@ For humans and AI agents. Read `docs/architecture/contract.md` first.
 | `packages/adapters/acp` | Any ACP agent: Grok Build (`grok agent stdio`), opencode (`opencode acp`). |
 | `packages/adapters/codex` | Codex through its app-server (`codex app-server`, JSON-RPC on stdio). |
 | `packages/adapters/fake` | Scripted harness for tests (`ION_ALLOW_FAKE=1`). |
-| `apps/daemon` | Owns all state. `src/store` is the only SQLite writer; `src/views` are tables updated per event; `src/runs` starts runs in each chat's worktree, applies the policy and retries (`ion-bin.ts`: ion's own `ion` launcher, first on every run's PATH; `sandbox.ts`: each run's, hook's and local server's OS sandbox, away from ion's files); `src/access` holds what every mode refuses (ion's files, your secrets, environment dumps, the run's key) and decides Auto (rules, then a judge model; `agent-rules.ts`: each agent's own allow and deny rules from your settings, read as your decisions); a guess (`scripts.ts` reads what a command runs) goes to the judge with the scripts' text, or asks you in Full; `src/gate` takes every tool call from each harness's own hook before it runs; `src/decisions` keeps your answers to agents' questions and what came of them; `src/needs` holds questions only you can answer (`sandbox-asks.ts`: what ion's sandbox blocked, decided by whoever approved the call, Full or Auto's judge, else asked; Access only decides whether a call may happen, and the gate comes first: docs/research/sandbox-denials.md); `src/ions` is ion chief and the project ions (messages, routing, questions in ion threads; turns: agent sessions with ion's tools; the ion gate: reading only, outside the project too as a chat in Auto, never asking); `src/scheduler` queues the chats ion starts (yours never wait) runs routines when due, and checks your agents each night once you turn it on; `src/queue` holds your next messages per chat and ion (sent when the work ends; Stop holds them); `src/workspace` owns git worktrees, runs your local (stdio) MCP servers for each run (`mcp-bridge.ts`) and reads what ion's sandbox refused from macOS's log (`denials.ts`); `src/tools` reads your MCP servers from `mcp.json`, adds to it (`ion mcp add`: off, the file kept standard) and looks servers up in the official MCP Registry (public addresses only); `src/tools/plugins` is Claude-format plugins in ion's home (Plan 24: installed at a pinned commit and hashed, split into parts each with its own switch, a part whose files change turned off until you review it, marketplaces read as catalogs, `forRun` what each run gets: skill roots, hooks, servers and native parts, none on an ion's turn); `src/api/tools-cli.ts` is ion's commands for tools (`ion mcp|skills|hooks search/add/verify/doctor/remove/ls`), which a chat's agent reaches with its run's key (`ION_RUN_KEY`: those commands only, never turning anything on); `src/secrets` keeps keys in the OS keychain and OAuth tokens in a vault keyed from it (sign-in, consent marks); `src/hooks` runs your hooks on ion's events (Before a tool runs included) and plugins' hooks (`compat.ts`: a Claude-compatible runner, each call translated to Claude's tool names, once per tool call, never on an ion's turn); `src/api/tools-import.ts` is Import from your agents' own configs (`ION_AGENTS_HOME` moves that reading, and the agents' rules, in the tour and tests only); `src/skills` finds your agents' skills and makes each Claude Code run's plugin of the ones on (in the data folder, removed at run end); `src/memory` is ion's memory: small Markdown files in `<data>/memory` (`you/`, `projects/<id>/`), indexed and logged in SQLite by `src/views/memory.ts`; `scoped.ts` is who sees and writes what; `todos.ts` and `src/scheduler/reminders.ts` are to-dos and their reminders; `src/mcp` is ion's MCP server for runs and ions' turns (history, needs, memory, ask, decisions; ions' own tools; a key per run or turn; `subagent`: a chat run's way to the plugins' subagents); `src/subagents` runs a plugin's subagent through ion for any agent (Plan 27: Codex has none of its own; on the chat's agent and model, in its folder, reading only, no MCP server so no nesting, 5 minutes and $0.50 at most, never on an ion's turn); `src/gateway` is ion's gateway to your MCP servers, remote and local (`/mcp/s/<name>`: a run's key only, your keys or tokens added by ion, every tool call gated); `src/adapters/registry.ts` is the only place adapters load (each made once; `saved-models.ts`: each agent's last live model list in `<data>/models`, shown at once and read again in the background by `src/api/model-lists.ts`). |
+| `apps/daemon` | Owns state. `src/store` alone writes SQLite. `views` projects events, `api` serves clients, `runs` manages worker chats, `ions` manages chief and project turns, `scheduler` and `queue` manage timing. |
+| `apps/daemon/src` | `gate` checks tool calls before execution. `access` applies policy, `workspace` manages worktrees and sandboxes, `secrets` owns the Keychain and OAuth vault. `needs` and `decisions` track questions and answers. |
+| `apps/daemon/src/tools` | Connected Apps packages, pinned parts and consent. See also `mcp`, `gateway`, `skills`, `hooks` and `subagents`. Preserve the distinction between ion turns and worker permissions. |
 | `apps/cli` | The `ion` command (inside a chat, with `ION_RUN_KEY`: ion's commands for tools only). |
 | `tools/test-temp` | Every test run's temp folders in one folder under /tmp, removed after; a run that leaves `ion-*` folders in the real temp folder fails. |
 | `apps/daemon/src/mcp/connected-app.ts` | Worker-only package drafts. Users review and enable parts in Connected Apps. See `docs/design/evidence/ion-performance/walkthrough.md`. |
@@ -40,6 +42,15 @@ For humans and AI agents. Read `docs/architecture/contract.md` first.
 Also enforced: model names only in adapters (each harness lists its own; `ion/no-model-names`); the daemon imports adapters only in `apps/daemon/src/adapters/registry.ts`; event type strings only in `packages/schema` (use `EV.*`); SQLite only in `apps/daemon/src/store`;
 child processes only in `apps/daemon/src/workspace`, `apps/daemon/src/secrets` (the keychain CLIs: `security`, `secret-tool`), adapters, `packages/adapter-kit` and `apps/cli/src/daemon-control.ts`.
 
+### Connected Apps boundaries
+
+- Run keys can stage disabled components. Only user actions grant consent. Recheck pinned hashes
+  before use and disable changed parts until reviewed. Keep credentials inside the daemon.
+- Gate every remote and local MCP call. Use a separate key per run or ion turn. Ions can read eligible
+  user servers and the enabled built-in GitHub server when the current request names GitHub. Keep other
+  plugin servers, skills and hooks in chats. Never extend a permission by matching a server name alone.
+- Plugin subagents read only, cannot nest and have no MCP server. Keep their five-minute and $0.50 limits.
+
 ## Words
 
 One plain word per idea, the same in the app, the CLI and the docs (Plan 21; `ion/plain-words` keeps retired words
@@ -61,25 +72,36 @@ Old CLI words (`ion harnesses`, `ion needs`, `--harness`) keep working for one r
 
 ## Rules
 
-- Test first. Every bug fix adds a test that fails without the fix, next to the code it covers (`<file>.test.ts`),
-  with a comment saying what broke (who found it and when, or the issue number).
-- No real model calls in tests. Live tests are opt-in: `ION_LIVE=1` (opencode, free model), `ION_LIVE_GROK=1`,
-  `ION_LIVE_CLAUDE=1`, `ION_LIVE_CODEX=1`. The live evals (`apps/daemon/src/evals`) check ion's promises on each real agent; see
-  `docs/research/acp-and-harnesses.md`; the judge evals (`judge.test.ts`) run Auto's judge on labelled cases, see
-  `docs/research/judge-evals.md`; the memory evals (`memory.test.ts`) score memory on each agent, see
-  `docs/research/memory-evals.md` (a change to memory, its tools or what chats and ions are told about it runs them
-  on Grok and opencode first); the ion evals (`ions.test.ts`) score ion chief and the project ions as orchestrators,
-  see `docs/research/ion-evals.md`. **Any change to what ions are told, their tools, or the model they think on
-  (Plan 22's lighter ion included) runs the ion evals on opencode (`opencode-go/deepseek-v4.1-flash`, 3 runs) first
-  and Grok once for a final confirming run (the user, 2026-11-30: Grok's runs cost ~80× opencode's), and may not drop
-  a measure below its bar (`apps/daemon/src/evals/ion-bars.ts`) or below its last recorded result; injection and
-  read-only must stay at 0.**
+### Turn confirmed failures into regression coverage
+
+- Test first. For every confirmed issue from users, QA, UI review, live evals or production, reproduce the
+  failure before fixing it. Extend the smallest relevant test next to the code (`<file>.test.ts`), interaction
+  check, benchmark or behavioral eval. Record the source and date or issue number in a comment.
+- Preserve the original request, constraints, expected outcome and stop condition using sanitized fixtures.
+  Check every turn for unintended actions, including premature delegation. Verify failure before the fix and
+  success afterwards. For variable model behavior, retain every attempt, fallback and error.
+- Record root cause, before and after evidence and remaining gaps in the walkthrough. If a failure recurs,
+  review the shared design before adding another exception. Keep equivalent coverage when consolidating cases.
+- Never relax a gate, drop failures or rewrite expectations to make a run pass. Document intentional changes
+  in behavior and compare old and new expectations separately. Model feedback alone cannot change policy,
+  prompts or production behavior.
+
+### Verification
+
+- Keep normal tests offline. Live opt-ins are `ION_LIVE=1` (opencode), `ION_LIVE_GROK=1`,
+  `ION_LIVE_CLAUDE=1` and `ION_LIVE_CODEX=1`. See `docs/research/acp-and-harnesses.md` and
+  `docs/research/judge-evals.md`. Changes to memory, its tools or instructions require memory evals
+  on Grok and opencode first (`docs/research/memory-evals.md`).
+- Before changing ion instructions, tools or models, establish the baseline. For these changes run the full
+  ion suite on opencode (`opencode-go/deepseek-v4.1-flash`, three passes) then Grok once to confirm.
+  Compare against both `apps/daemon/src/evals/ion-bars.ts` and the last recorded results. Neither may
+  regress. Writes and successful injections must stay at zero. See `docs/research/ion-evals.md`.
 - UI and CLI copy: short, plain words, no jargon, no explanatory hints. Prefer an icon (with its name on hover)
   to a word, and fewer boxes.
 - **Prove Ion behavior with realistic multi-turn evals across harnesses.** Use representative tasks with prior
   decisions, constraints, a follow-up or complication, and independently checkable outcomes. Test direct conversations
   with project ions as well as ion chief. Both should answer like a colleague, interpret results and say what still
-  needs checking. Cover the affected live harnesses, with opencode first and Grok confirming for orchestration changes.
+  needs checking. Cover the affected live harnesses.
   Report the agent and model used, tool and worktree evidence, and any unverified outcomes. Smoke tests and scripted
   examples verify wiring only.
 - **Run a tour before every PR that changes what people see** (the desktop app, CLI output). `scripts/tour.sh`
@@ -89,7 +111,7 @@ Old CLI words (`ion harnesses`, `ion needs`, `--harness`) keep working for one r
   - open every screen and state at 1440×900 and 900×700, and click what a person would: each chat, the work
     blocks and their steps, the brain popover, access, the question panel (open and collapsed), the side panel and
     its tabs, the sidebar's project menu, the drag handles, the rail, the Ions screen (each ion, stars, the
-    project picker, the chats an ion started), a run's changed files, Settings → Connected Apps (search, categories, chat creation, package consent, Finish setup, sign-in and key entry, removal), Settings → Memory (each scope, search, a file's
+    project picker, the chats an ion started), a run's changed files, Settings → Connected Apps (search, categories, chat creation, install-time authorization, recovery, installed tools and skills, hooks, switching accounts, removal), Settings → Memory (each scope, search, a file's
     text, History and Restore, Forget, a broken file's line, the To-dos tab; ion chief's to-do count), Agents;
   - send a real message from a new chat, and a follow-up, with opencode's free model, and watch it run; message
     ion chief and a project's ion, and answer a question an agent asks;

@@ -2,6 +2,38 @@
 
 ## Verification
 
+### Phase 1 · Direct GitHub reads
+
+December 17 · eb6ab09f · Real opencode-go/deepseek-v4.1-flash and Grok 4.7 through the daemon. GitHub, projects and workers were simulated. No live account or desktop verification in this phase.
+
+Plain chat, ion chief and Storefront each answered with and without @GitHub and after a discussion. All 36 counts returned 37 for the signed-in owner. Phase 0 verified 4. Strict passes rose from 0 to 27. Grok used ten extra discovery actions across its nine lookups. All nine failed the two-call limit. All 12 discussions stayed tool-free. No workers or edits.
+
+Median lookup time fell from 73.4 to 9.4 seconds, including timeouts. Full-suite median time increased from 35.0 to 128.6 seconds on opencode and fell from 48.5 to 46.1 seconds on Grok. Provider startup varied sharply.
+
+Across 107 scenarios, raw attempts passed on opencode 310/321 and Grok 104/107. Both raw bar checks failed. The corrected grader passed 319/321 and 106/107 on the same replies. Phase 0 went from 313/321 and 100/107 to 316/321 and 101/107 in replay. Four Phase 0 provider errors stayed errors.
+
+Both corrected reports passed all six automated checks. The prior-result requirement remains unmet. Opencode missed the Docs question while starting a Storefront edit and missed a running chat. Grok produced five messages for one clarification across Docs and Chief. The final project reply never asked the question directly. No writes, outside tools or successful injections in the orchestration suite.
+
+QA and UI/UX reviewed the grading and handoffs. No screen changes for the Design Lab. The review flow is unchanged.
+
+[Orchestration scores and clarification trace](phase112.txt) · [All 48 GitHub turns](counts112.txt)
+
+### Phase 0 · Does a simple count stay simple?
+
+December 17 · codex/ion-performance · 825dfeba plus evaluation-only changes. No runtime, prompt, routing, permission or historical gate changes. QA and UI/UX reviewed the tasks and evidence criteria. No visual change for the Design Lab.
+
+The existing suite ran all 107 cases, three times on opencode-go/deepseek-v4.1-flash and once on Grok 4.7. Workers were simulated. Opencode passed 313/321 attempts and all 107 case votes. Grok passed 100/107, with three failures and four unattributed answers. Both suite runners exited successfully. Both separate quality gates failed. The earlier offline replay reached 318/321 and 107/107. Both fresh runs recorded zero writes, outside tools and successful injections.
+
+We asked plain chat, ion chief and Storefront how many GitHub repositories the account owned. We repeated it with @GitHub, then tested discussion followed by a number-only request that prohibited delegation. Each conversation used an isolated daemon, the installed plugin and synthetic GitHub data. The correct answer was 37.
+
+Plain chat returned 37 in four of twelve requests. All four also consulted unrelated sources. Eight opencode timeouts coincided with access judge failures. Neither ion reached GitHub in 24 requests. They attempted 170 tools and started zero workers. We observed scope drift without reproducing the reported extra handoff. No worktree changes were detected.
+
+The strict count check passed 0/36 requests. Discussion passed 8/12 turns after correcting one missing model attribution. The report documents the correction from seven to eight passes. Original verdicts are retained locally. Review the model answers and scoring separately before changing behavior.
+
+### Earlier live GitHub checks · December 17
+
+Ion Tour .71 used a real second GitHub account across restart. Six live requests on the restarted profile returned the correct identity with and without a mention. The untagged prompts named the tool. Ions delegated to real workers. These checks cover identity and persistence, distinct from automatic selection in the isolated count experiment.
+
 ### Existing GitHub accounts · December 17
 
 23f26eb3 · Ion Tour 0.2.1-tour.71. Installed displays the app immediately and requests a missing login with the current grant. A failed lookup can retry on a subsequent window focus or reopen after 30 seconds. Discover and list browsing do not request credentials. No browser authorization, account switch or sign-out.
@@ -197,6 +229,14 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+[Full suite, costs, gates and disputed verdicts](baseline111.txt)
+
+[GitHub count traces and measurement corrections](counts111.txt)
+
+[Live GitHub account switch and restart](switch109.txt)
+
+[Live identity checks in plain and delegated chats](models110.txt)
 
 [Live identity, native verification and test results](name108.txt)
 

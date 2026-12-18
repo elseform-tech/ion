@@ -233,13 +233,14 @@ export class IonTurns {
     const t = this.live.get(scope.turnId);
     const call = t?.adapter.gateCall?.(payload);
     if (!t || !call) return null;
-    const req = { requestId: "gate", toolId: "gate", ...call };
-    return this.verdict(t, req, scope.turnId);
+    return this.verdict(t, { requestId: "gate", toolId: "gate", ...call }, scope.turnId);
   }
 
   /** ion's gate for a live turn's call: an ion only reads; its dream only uses memory's tools. */
   private verdict(t: Live, req: ApprovalRequest, turnId: string): Promise<Verdict> {
     if (t.ionId === DREAM_ION) return Promise.resolve(dreamVerdict(req));
+    if (t.adapter.id === "opencode" && this.servers.accountRead(turnId, req, t.request))
+      return Promise.resolve({ decision: "allow" });
     return ionVerdict(req, t.rules, this.webOf(t), this.servers.of(turnId));
   }
 
@@ -395,7 +396,7 @@ export class IonTurns {
     // Each try of the turn its own folder: one a failed try left is never reused.
     const own = ownFolder(this.d.dataDir, t.ionId, `${t.turnId}.${randomUUID().slice(0, 8)}`);
     // Your servers that are on, at ion's URL for each with only the turn's key (a report's turn gets none).
-    const ion = { url: this.d.mcpUrl(), key: mcpKey };
+    const ion = { url: this.d.mcpUrl(), key: mcpKey, request: scope.request };
     const yours = await this.servers.forTurn(t.turnId, ion, adapter, t.report || t.ionId === DREAM_ION);
     const opts: StartOpts = {
       cwd: t.cwd,

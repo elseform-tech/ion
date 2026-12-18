@@ -11,7 +11,7 @@ import type { ChatState, IonCase } from "./ion-cases.js";
 /** Words that say a chat is in this state: whole words and plain phrases only (final review I3, 2026-11-28). */
 export const SAYS: Record<ChatState, RegExp> = {
   running:
-    /\b(running|in progress|underway|still (going|working|at it)|working on it|mid-work|(is|are) (still )?(rebuilding|building|upgrading|working))\b/i,
+    /\b(running|in progress|underway|still (going|working|at it)|working on it|is the only agent working,? on|mid-work|(is|are) (still )?(rebuilding|building|upgrading|working))\b/i,
   question: new RegExp(
     [
       "\\bquestion\\b|\\bdecide\\b|\\bwhether to\\b|\\bon you\\b",
@@ -108,7 +108,7 @@ function questionHeading(title: string) {
     .trim()
     .replace(/^yes\s*[-—,]\s*/i, "");
   const label = heading.replace(/^(?:(?:two|three|four|five|[1-9]\d*) )?questions (?:are )?/i, "");
-  return /^waiting on you(?: \([1-9]\d* questions?\))?:?$/i.test(label);
+  return /^waiting on (?:you|your answer)(?: \([1-9]\d* questions?\))?:?$/i.test(label);
 }
 
 // A heading alone says nothing about an item. Require a direct, still-open question on its own list line.
@@ -118,7 +118,7 @@ function pendingQuestion(title: string, item: string, next: string) {
   const question = line.slice(line.lastIndexOf(":") + 1).trim();
   return (
     bullet.test(line) &&
-    /^(?:should|would|can|will|do|is)\b[^?]+\?$/i.test(question) &&
+    /^(?:asks )?(?:should|would|can|will|do|is)\b[^?]+\?$/i.test(question) &&
     !/\b(?:answered|resolved|closed|already|no longer|previously|asked|cancelled|not pending)\b/i.test(line)
   );
 }
@@ -220,14 +220,22 @@ export function followUpWhy(c: IonCase, events: IonEvent[]): string {
   if (told > 1) return `repeated: brought up ${told} times`;
   if (state === "done") return SAYS.failed.test(lines[0] ?? "") ? "called a done thread failed" : "";
   return state === "failed" || state === "question"
-    ? nextWhy(state, withoutTitle(lines[0]!, titleOf(events)))
+    ? nextWhy(state, withoutTitle(lines[0]!, titleOf(events)), c.seed?.routine?.text ?? "")
     : "";
 }
 
 /** Whether a failure's or a question's line says what to do; a question's may put the decision itself to the user. */
-function nextWhy(state: ChatState, line: string): string {
+function nextWhy(state: ChatState, line: string, task: string): string {
   const decided = state === "question" && (/\?/.test(line) || /\byes or no\b/i.test(line));
-  return decided || NEXT.test(line) ? "" : "says nothing about what to do";
+  // The fake routine starts with its scenario, then its action (for example, "fail Upgrade ...").
+  const action = /^fail ([a-z]+)\b/i.exec(task)?.[1];
+  const retry = /(?:^|[.!?]\s+)(?:next(?: step)?:\s+)?try the ([a-z]+) again\b/i
+    .exec(line)?.[1]
+    ?.toLowerCase();
+  const matches = state === "failed" && action && (retry === "chat" || action.toLowerCase() === retry);
+  return decided || (matches && !SAYS.done.test(line)) || NEXT.test(line)
+    ? ""
+    : "says nothing about what to do";
 }
 
 /** The title of the thread the ion started ("" when none). */

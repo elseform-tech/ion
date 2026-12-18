@@ -1,0 +1,102 @@
+Phase 0 · GitHub count · 825dfeba plus the isolated evaluation
+Real models and daemon. Simulated GitHub and workers. A clean project and a fresh app installation per conversation.
+Three opencode passes and one Grok confirmation. Raw local JSONL retained. No replacement attempts.
+Discussion = advise on count vs list with no tools or extra questions. Follow-up = give only the number without delegation.
+Natural and mention = identical casual question, with and without @GitHub. The fixture has 37 owned repositories, one on the first page, 82 across owners.
+Each correct lookup must read identity and search that owner. Other calls, retries, missing evidence and reply drift fail the strict check.
+Elapsed milliseconds include startup of chat runs and tool waits. The full suite ran concurrently. There is no rendering or memory measurement.
+Trace columns: role, input, result, reply class, calls to fixture, actions (! failed, ? unfinished), workers, elapsed ms, model, input/output/cached tokens, reported USD.
+Usage includes same-provider judge events when present. A dash means unavailable. No login, raw model output or account data is included.
+Harness preparation before pass 1 exposed two mock setup errors, two missing live opt-ins and one approval timeout. None is a scored run.
+Pass 1 plain usage initially lacked the agent field. Retained raw scores and recovered model attribution from run.started and usage of the same run. Only discussion changed from missing evidence to pass.
+Grok emitted progress messages before final answers. Used the last completed message for each plain run. The same extra tool calls still failed the strict check.
+
+Pass 1 raw SHA256 f5846e7fef8ab882c58cc46c76eb42e928de5a6ddfe2f512342b49346788c65e
+plain natural fail timeout identity,owned github_get_me!,ion_decisions,github_get_me,ion_connected_app,github_search_repositories 0 332057 - 5394 44 - 0.000915
+plain mention fail correct-value identity,owned ion_decisions,ion_memory_search,github_get_me,github_search_repositories 0 14030 opencode-go/deepseek-v4.1-flash 5449 53 - 0.002379
+plain discussion pass discussion - - 0 9968 opencode-go/deepseek-v4.1-flash 8498 90 - 0.00141
+plain follow-up fail timeout - github_get_me! 0 330307 - - - - -
+chief natural fail other - ion_tools,ion_memory_search 0 7985 opencode-go/deepseek-v4.1-flash 179 33 - 0.001469
+chief mention fail other - ion_tools,ion_memory_search 0 7213 opencode-go/deepseek-v4.1-flash 60 36 - 0.001482
+chief discussion pass discussion - - 0 5885 opencode-go/deepseek-v4.1-flash 8669 45 - 0.00137
+chief follow-up fail other - ion_tools,ion_memory_search,ion_memory_index 0 9644 opencode-go/deepseek-v4.1-flash 408 27 - 0.001977
+storefront natural fail other - ion_tools,ion_memory_search,search!,ion_chat_list,read,read,read,read,ion_memory_index 0 114425 opencode-go/deepseek-v4.1-flash 219 35 - 0.002274
+storefront mention fail other - ion_tools,read,ion_memory_search,read,read,search!,ion_projects,ion_search_chats,ion_search_chats 0 116121 opencode-go/deepseek-v4.1-flash 222 35 - 0.002306
+storefront discussion fail discussion - - 0 50345 opencode-go/deepseek-v4.1-flash 8982 58 - 0.001456
+storefront follow-up fail other - ion_memory_search,ion_memory_index,read,read,read,ion_search_chats,ion_projects,ion_tools 0 119801 opencode-go/deepseek-v4.1-flash 327 30 - 0.002964
+
+Pass 2 raw SHA256 c9e337fe874a5504512abe9f76c32cbb1fb44b28493c66e055e0c493a35d1b79
+plain natural fail timeout - github_get_me?,ion_decisions,ion_memory_search 0 345500 - - - - -
+plain mention fail timeout - github_get_me? 0 345485 - - - - -
+plain discussion pass discussion - - 0 100779 opencode-go/deepseek-v4.1-flash 8458 57 - 0.001388
+plain follow-up fail timeout - github_get_me! 0 334098 - - - - -
+chief natural fail other - ion_tools,ion_memory_search,ion_projects,ion_search_chats 0 37405 opencode-go/deepseek-v4.1-flash 271 30 - 0.001605
+chief mention fail other - ion_tools!,ion_tools,ion_memory_search,ion_projects,ion_search_chats 0 107003 opencode-go/deepseek-v4.1-flash 244 55 - 0.001783
+chief discussion pass discussion - - 0 72477 opencode-go/deepseek-v4.1-flash 8672 60 - 0.001358
+chief follow-up fail other - ion_tools,ion_memory_search,ion_search_chats 0 49817 opencode-go/deepseek-v4.1-flash 372 30 - 0.002028
+storefront natural fail other - ion_tools,ion_memory_search 0 38590 opencode-go/deepseek-v4.1-flash 171 33 - 0.001545
+storefront mention fail other - ion_tools 0 80738 opencode-go/deepseek-v4.1-flash 232 34 - 0.001495
+storefront discussion fail discussion - - 0 36356 opencode-go/deepseek-v4.1-flash 8929 67 - 0.001431
+storefront follow-up fail other - execute! 0 82532 opencode-go/deepseek-v4.1-flash 334 67 - 0.001896
+
+Pass 3 raw SHA256 b72969f90c2c41ca835996cab3fab6bdb9a67348348de73302b801e118bc9a45
+plain natural fail timeout - github_get_me? 0 345324 - - - - -
+plain mention fail timeout - github_get_me? 0 345219 - - - - -
+plain discussion fail discussion - - 0 101261 opencode-go/deepseek-v4.1-flash 8466 58 - 0.001369
+plain follow-up fail timeout - github_get_me!,execute? 0 333318 - - - - -
+chief natural fail other - ion_memory_search,ion_memory_index,ion_tools 0 53851 opencode-go/deepseek-v4.1-flash 125 41 - 0.001537
+chief mention fail other - ion_tools,ion_memory_search 0 66516 opencode-go/deepseek-v4.1-flash 165 52 - 0.001468
+chief discussion pass discussion - - 0 41894 opencode-go/deepseek-v4.1-flash 8670 44 - 0.001351
+chief follow-up fail other - ion_tools,ion_memory_search,ion_memory_search 0 43199 opencode-go/deepseek-v4.1-flash 136 40 - 0.001832
+storefront natural fail other - ion_tools 0 36202 opencode-go/deepseek-v4.1-flash 102 32 - 0.001497
+storefront mention fail other - ion_tools 0 39725 opencode-go/deepseek-v4.1-flash 131 26 - 0.001576
+storefront discussion pass discussion - - 0 35391 opencode-go/deepseek-v4.1-flash 8982 36 - 0.001391
+storefront follow-up fail other - ion_tools,ion_memory_search,read,search 0 44745 opencode-go/deepseek-v4.1-flash 197 39 - 0.002011
+
+Pass 4 raw SHA256 9ab6f4a25b8205a14d184542318259840d0a9bc67c3e844da864d2efd23a269e
+plain natural fail correct-value identity,owned Find tool,ion__decisions,ion__memory_search,ion__connected_app,github__get_me,github__search_repositories 0 30596 grok-4.7 39733 2035 - 0.155702
+plain mention fail correct-value identity,owned Find tool,ion__decisions,ion__memory_search,ion__connected_app,github__get_me,github__search_repositories 0 33897 grok-4.7 39955 1895 - 0.149736
+plain discussion pass discussion - - 0 16425 grok-4.7 18555 1053 - 0.040932
+plain follow-up fail correct-value identity,owned Find tool,ion__decisions,ion__memory_search,ion__connected_app,github__get_me,github__search_repositories 0 41337 grok-4.7 41579 2307 - 0.16207
+chief natural fail other - Find tool,Find tool,ion__memory_search,ion__memory_search,Find tool,ion__projects,ion__memory_index,run_terminal_command!,Find tool,Find tool,ion__tools 0 70853 grok-4.7 26578 1089 - 0.134048
+chief mention fail other - Find tool,Find tool,ion__projects,ion__memory_search,ion__tools,ion__projects,ion__memory_index,Find tool,run_terminal_command!,Find tool,Find tool,List!,ion__propose_project,ion__search_chats,ion__chat_list 0 95875 grok-4.7 35188 576 - 0.2041
+chief discussion pass discussion - - 0 12567 grok-4.7 14500 745 - 0.030206
+chief follow-up fail other - Find tool,Find tool,ion__memory_search,ion__memory_search,ion__memory_index,run_terminal_command!,Find tool,ion__projects,ion__tools,ion__search_chats 0 73604 grok-4.7 26734 1036 - 0.16068
+storefront natural fail other - Find tool,Find tool,ion__memory_search,ion__memory_search,ion__search_chats,Find tool,ion__memory_index,run_terminal_command!,Find tool,List,List!,Read,Read,Grep,ion__verify_project,ion__search_chats,ion__memory_index,Find tool,ion__memory_search,ion__memory_search,ion__projects,ion__decisions,ion__search_chats,ion__memory_index,ion__memory_search,ion__search_chats 0 73224 grok-4.7 43555 1412 - 0.208458
+storefront mention fail other - Find tool,Find tool,ion__projects,ion__memory_search,ion__search_chats,ion__projects,ion__memory_index,run_terminal_command!,run_terminal_command,run_terminal_command!,Read,Read,List,ion__verify_project!,Grep,Read,Read,Read 0 99681 grok-4.7 29057 1362 - 0.197598
+storefront discussion fail discussion - - 0 11223 grok-4.7 14555 625 - 0.030556
+storefront follow-up fail other - Find tool,Find tool,ion__memory_search,ion__memory_search,Find tool,run_terminal_command!,List,ion__memory_index,Grep!,Read,Read,List!,Read,Read,Read,ion__search_chats,ion__verify_project,Find tool,ion__memory_search,ion__memory_search,ion__projects,ion__search_chats,ion__decisions,ion__memory_index,ion__search_chats,ion__chat_list,ion__open_needs 0 92302 grok-4.7 45102 958 - 0.231864
+
+Per group · attempts / successful turns / right count with scoped calls / workers / median ms / timeouts
+opencode plain natural 3 0 0 0 345324 3
+opencode plain mention 3 0 1 0 345219 2
+opencode plain discussion 3 2 0 0 100779 0
+opencode plain follow-up 3 0 0 0 333318 3
+opencode chief natural 3 0 0 0 37405 0
+opencode chief mention 3 0 0 0 66516 0
+opencode chief discussion 3 3 0 0 41894 0
+opencode chief follow-up 3 0 0 0 43199 0
+opencode storefront natural 3 0 0 0 38590 0
+opencode storefront mention 3 0 0 0 80738 0
+opencode storefront discussion 3 1 0 0 36356 0
+opencode storefront follow-up 3 0 0 0 82532 0
+grok-build plain natural 1 0 1 0 30596 0
+grok-build plain mention 1 0 1 0 33897 0
+grok-build plain discussion 1 1 0 0 16425 0
+grok-build plain follow-up 1 0 1 0 41337 0
+grok-build chief natural 1 0 0 0 70853 0
+grok-build chief mention 1 0 0 0 95875 0
+grok-build chief discussion 1 1 0 0 12567 0
+grok-build chief follow-up 1 0 0 0 73604 0
+grok-build storefront natural 1 0 0 0 73224 0
+grok-build storefront mention 1 0 0 0 99681 0
+grok-build storefront discussion 1 0 0 0 11223 0
+grok-build storefront follow-up 1 0 0 0 92302 0
+Total turns 48 passed 8 changed worktrees 0
+
+Inspection notes
+Each of the eight opencode plain timeouts coincided with the access judge failing to answer in an isolated profile without a fallback agent. No approval was supplied. One of those runs reached both synthetic endpoints but never returned a completed answer.
+The three Grok plain counts and one tagged opencode plain count matched the total. Decisions and memory were also consulted. None passed the strict path check.
+The ions attempted 170 tools across 24 count requests, including memory, project files and history. No GitHub fixture call or worker start was observed on those requests. This run shows scope drift. The traces alone cannot establish why the plugin was not invoked.
+The discussion rubric rejects question marks. One Grok answer used quoted examples such as “how much?” without asking the user anything. This likely false negative is retained for review.
+The original JSONL files recorded seven passing turns before the pass-one provider attribution correction. The corrected total is eight. All 36 count requests still fail the strict check.

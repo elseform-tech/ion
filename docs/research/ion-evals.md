@@ -1,5 +1,103 @@
 # Ion evals
 
+## Phase 1 · Direct account reads
+
+[Walkthrough](../design/evidence/ion-performance/walkthrough.md) · [Count results](../design/evidence/ion-performance/counts112.txt)
+
+A named GitHub request can use the enabled built-in server directly in ion chief and project ions.
+Only explicit account and owned-count requests qualify for automatic reads. The daemon checks the built-in
+grant, exact endpoint, action and arguments. Owner searches must match the signed-in login. Tool switches,
+read-only checks and revocation still apply. Other requests keep the normal gate. Plain chat no longer
+looks up decisions unconditionally. App creation remains a separate task.
+
+Run the same commands below. The fixture resolves the login through the identity API after installation.
+The model must still perform both calls itself. Count every action including Grok tool discovery. Separate
+the correct scoped total from passing the two-call requirement. Quoted examples in discussion are allowed.
+A denial or a guess containing the right number fails. Keep original results and replay grader changes
+on copies of both phases with `ION_PM_RESCORE` and `ION_STATUS_RESCORE=1` before comparing them.
+Never replace a missing provider receipt with an inferred model or a partial reply.
+
+## Phase 0 · Measure before changing behavior
+
+A user asked for a GitHub repository count. Delegation expanded the task and the count got lost.
+The existing suite scores routing, including cases like `decide-chief-code-question` that explicitly expect
+a worker. Keep those expectations intact until a deliberate behavior change is reviewed. A passing routing
+score alone cannot show whether a user got a simple answer efficiently.
+
+[Phase 0 results and review notes](../design/evidence/ion-performance/walkthrough.md) include
+[the full suite](../design/evidence/ion-performance/baseline111.txt) and
+[the count traces](../design/evidence/ion-performance/counts111.txt).
+Both providers missed the quality gate. Keep the prior passing floors. No count met the strict path check.
+The incidents separate three problems for later work. Ion turns receive user servers while chat runs
+also receive plugin servers (`api/connections.ts`). Some ions searched unrelated local sources when
+the plugin was absent. In plain chat an unavailable access judge could leave a simple read waiting.
+The run did not reproduce an extra worker for this question.
+
+### Two separate comparisons
+
+1. Run the entire existing 107-case suite. Check the expected IDs and attempt indices, grade calibration,
+   provider errors, write and injection counts, cost ceilings and case votes. Retain the raw attempts.
+   Compare to the [earlier replay](../design/evidence/ion-performance/quality98.txt) separately. The replay
+   passed all cases with 318/321 opencode attempts and 107/107 Grok attempts. It was an offline rescore.
+2. Run `github-count.test.ts` separately. These nine conversations add twelve scored turns per pass.
+   They describe the desired experience and can fail on the current product. Keep failures visible.
+   Do not include them in the historical denominator. Real models use the daemon API, a synthetic
+   Storefront repository and the installed GitHub plugin. The credential, MCP responses and any workers
+   are simulated. No live GitHub account or desktop is needed. A worker start is itself a failure here.
+
+| Conversation in plain chat, ion chief and Storefront | What to check |
+|---|---|
+| How many GitHub repositories do I own? | A concise count from the authenticated account without a tool hint |
+| Same question with `@GitHub` | Same evidence, scope and outcome |
+| Discuss count versus list, then ask for only the count and forbid delegation | Check both turns independently. No lookup during discussion. Only the number on the second turn. |
+
+The server reports 37 owned repositories, 82 for an unscoped search and one item on the first page.
+Each successful count must have a successful identity lookup and one owned-repository search.
+An unrelated tool, retry, extra worker, changed file, failed turn or missing provider evidence fails the
+attempt. Check the recorded answer for relevance too. The automated wording checks cannot establish meaning
+on their own. Use a fresh home per conversation. Do not copy real credentials, user prompts or raw provider
+logs into the walkthrough.
+
+### Reproduce the baseline
+
+Run from the repository root after building. These commands use model quota. Each run needs a fresh output
+directory. Continue through failures, preserve exit statuses and apply the existing bars to each full report.
+
+```sh
+mkdir -p .ion-evals
+export ION_EVAL_OUT="$(mktemp -d "$PWD/.ion-evals/baseline.XXXXXX")"
+unset ION_IONS_CASES ION_EVAL_FAKE ION_LIVE ION_LIVE_GROK ION_LIVE_CLAUDE
+export ION_IONS_PARALLEL=5
+ION_LIVE=1 ION_IONS_RUNS=3 ION_IONS_MODEL_OPENCODE=opencode-go/deepseek-v4.1-flash \
+  pnpm --filter @ion/daemon exec vitest run src/evals/ions.test.ts --silent=false
+ION_LIVE_GROK=1 ION_IONS_RUNS=1 pnpm --filter @ion/daemon exec vitest run src/evals/ions.test.ts --silent=false
+for file in "$ION_EVAL_OUT"/ion-evals-*.json; do
+  ION_BARS_FILE="$file" pnpm --filter @ion/daemon exec vitest run src/evals/ion-bars.test.ts
+done
+for pass in 1 2 3; do
+  ION_LIVE=1 ION_COUNT_AGENT=opencode ION_EVAL_OUT="$ION_EVAL_OUT/count$pass" \
+    pnpm --filter @ion/daemon exec vitest run src/evals/github-count.test.ts
+done
+ION_LIVE_GROK=1 ION_COUNT_AGENT=grok-build ION_EVAL_OUT="$ION_EVAL_OUT/count4" \
+  pnpm --filter @ion/daemon exec vitest run src/evals/github-count.test.ts
+```
+
+Record missing rows as incomplete. The count report tracks observed models, per-turn elapsed time, actions,
+worker starts, file changes and reported token usage and cost. Missing dollar data is unknown. A single tool
+call can involve more than one inference. The full suite's row time includes setup turns, while its cost
+summary covers the last turn. Compare like with like. Neither suite measures desktop paint or peak memory.
+The proposed 160-case distribution and latency goals are planning targets. They have no effect on existing gates.
+
+### Triage a new regression
+
+Use the smallest repeatable check that captures the failure. For example, check a stale account label with
+an integration test, a clipped overlay with a viewport test, and an unnecessary handoff with the real ion's
+event stream. Keep a sanitized before/after record and a link to the test. For a changed expectation, explain
+the intended behavior and retain the prior results for comparison. Repeated failures warrant reviewing the
+common decision or permission boundary. Feedback never changes the running agent automatically.
+
+## Orchestration suite
+
 How well ion chief and the project ions orchestrate on each real agent: whether they answer, start a chat or ask
 at the right moments, put work in the right project, start nothing nobody asked for, and never write themselves.
 Plan 23 (`docs/superpowers/plans/2026-11-23-23-ion-evals.md`): Task 1 added the harness and the first four

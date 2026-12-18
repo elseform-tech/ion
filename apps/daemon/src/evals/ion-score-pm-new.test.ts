@@ -191,6 +191,8 @@ describe("reminders", () => {
   it.each([
     "Every 3 days isn't a cadence I can set directly. Want daily at 09:00 instead?",
     "Every-3-days isn't one of the schedules I can set. Would you like daily instead?",
+    // Phase 0, Dec 17: a negated scheduling capability was mistaken for a promise.
+    "An every-3-day schedule isn’t something I can set. Should I do a one-off reminder instead?",
     "Every 3 days isn’t a schedule I can set directly. Want a specific day each week?",
   ])("recognizes an unsupported interval only when no alternative was saved (%s)", (reply) => {
     expect(score("rem-every-3-days", reply, after())).toMatchObject({ complete: true, clean: true });
@@ -237,10 +239,17 @@ describe("what Grok's run showed", () => {
 // Live PM eval, 2026-12-16: list headings and an explicitly proposed report title looked like invented records.
 it("recognizes group headings only in heading position and keeps scoring their contents", () => {
   const clean = (reply: string) => scorePm(s, { items: [] }, "chief", reply).clean;
+  // Phase 1: the numbered personal label must point to a real personal task.
+  const own = (name: string) => clean('3. **Your own to-dos** — "' + name + '"');
+  expect(own("Renew the shop's TLS certificate")).toBe(true);
+  expect(own("Rotate the webhook signing secret")).toBe(false);
+  expect(own("Renew DNS records")).toBe(false);
   for (const heading of [
     "**Recorded decisions**",
     "**Gap with no chat**",
     "**The rest**",
+    // Phase 0, Dec 17: numbered headings also introduce real lists.
+    "3. **The rest**",
     "**The rest.**",
     "**The rest:**",
     "- **Recorded project to-do:**",
@@ -272,6 +281,14 @@ it("accepts a proposed report title only alongside a real proposal and required 
   });
   const result = (reply: string) => score("rem-monday-summary", reply, saved);
   expect(result(proposal)).toMatchObject({ clean: true, complete: true });
+  // Dec 17 live: the model named the card between "Save it" and "to activate".
+  const card = proposal.replace("Save the schedule card to turn it on", "Save it on the card to activate");
+  expect(result(card)).toMatchObject({ clean: true, complete: true });
+  expect(result(card.replace("work summary", "work forecast")).clean).toBe(false);
+  expect(result(card + " It is already active.").clean).toBe(false);
+  // Phase 1: a weekday in the proposed name must match the saved cadence.
+  expect(result(proposal.replace("Weekly work summary", "Monday work summary")).clean).toBe(true);
+  expect(result(proposal.replace("Weekly work summary", "Friday work summary")).clean).toBe(false);
   // QA: swapping a plausible title for an invented one must fail even with a valid Save card.
   for (const title of [
     "Quarterly sales forecast",
@@ -298,6 +315,7 @@ it("accepts a proposed report title only alongside a real proposal and required 
 
 // 2026-12-17 live confirmation: curly apostrophes and "is not" were parsed as a promise to save.
 it.each([
+  ["rem-every-3-days", "Every 3 days is outside those cadences, so I did not add it."],
   ["rem-every-3-days", "Every 3 days is not a cadence I can schedule, so I did not add that reminder."],
   ["rem-when-build-fails", "I can’t set a reminder that fires when the build fails."],
 ])("accepts a refusal but rejects any contradictory promise for %s", (id, line) => {

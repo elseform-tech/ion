@@ -12,8 +12,7 @@ import { type Fill, type RunAgent, type RunServers, secretsOf, specOf, without }
 
 /**
  * A plugin's MCP servers (Plan 24: "MCP servers run in ion's gateway, as today"): each part you turned on reaches a
- * chat's run the way your own connections do, as ion's URL for it, its keys and sign-in kept in ion. Never an ion's
- * turn (those get only your own, read-only). Plan 24 Task 6 builder found they never reached runs, 2026-11-29.
+ * chat's run the way your own connections do, as ion's URL for it, its keys and sign-in kept in ion. Ions may read GitHub on request. Plan 24 Task 6 builder found they never reached runs, 2026-11-29.
  */
 
 /** The id a plugin's server's keys and sign-in are kept under; never a name in mcp.json (those have no colon). */
@@ -141,14 +140,15 @@ function githubGrant(d: PluginServersDeps & { fill: Fill }, server: string, spec
   const active = () =>
     d.plugins
       .preview()
-      .some(
+      .find(
         (p) =>
           p.source === "builtin:github" &&
           !p.disabled &&
           !p.setup &&
           p.parts?.some((x) => x.id === "mcp:github" && x.on),
       );
-  if (!active()) return null;
+  const app = active();
+  if (!app) return null;
   const sameGrant = async () => {
     const token = await d.fill.lookup("GITHUB_TOKEN", "plugin:github:github");
     return token && "Bearer " + token === bearer ? token : null;
@@ -158,6 +158,8 @@ function githubGrant(d: PluginServersDeps & { fill: Fill }, server: string, spec
     return active() ? token : null;
   };
   return Object.assign(read, {
+    builtinGithub: true as const,
+    githubLogin: app.githubLogin,
     rejected: async () => {
       const token = await sameGrant();
       if (!token) return;
@@ -207,6 +209,17 @@ async function addOne(
   out.secrets.push(...(await secretsOf(d.fill, s, spec as McpSpec)));
 }
 
+// Only the pinned GitHub endpoint can reach an ion. Never launch a plugin command.
+function ionGithub(s: McpServer | string) {
+  return (
+    typeof s !== "string" &&
+    s.name === "plugin:github:github" &&
+    s.transport === "http" &&
+    s.url === GITHUB_MCP &&
+    s.headers.Authorization === "Bearer ${GITHUB_TOKEN}"
+  );
+}
+
 /**
  * The plugin servers you turned on for a chat's run, as `serversFor` gives yours: filled, with a fresh token for one
  * you signed in to, and the ones it goes without. `taken`: names already given (yours and ion's win).
@@ -214,11 +227,13 @@ async function addOne(
 export function pluginServersFor(deps: PluginServersDeps) {
   const d = { ...deps, fill: { lookup: pluginLookup(deps.secrets), oauth: deps.oauth } };
   return async (agent: RunAgent, taken: string[]): Promise<RunServers> => {
+    if (agent.ionRequest !== undefined && !/\bgithub\b/i.test(agent.ionRequest)) return empty();
     const all = await d.plugins.servers();
     const out = empty();
     const names = new Set(["ion", ...taken].map(lower));
     for (const p of all) {
       const s = pluginServerOf(p, d.dataDir);
+      if (agent.ionRequest !== undefined && !ionGithub(s)) continue;
       if (typeof s !== "string")
         out.refs.push(...refsOf(s).filter((n) => !/^ion_/i.test(n) && !isStandardEnv(n)));
       if (p.on) await addOne(d, out, p, { agent, taken: names });
@@ -231,7 +246,7 @@ type Servers = (agent: RunAgent) => Promise<RunServers>;
 
 /**
  * A chat's servers: yours, then the plugin servers you turned on (your names win). Plugins that can't be read cost
- * only their servers, never yours. Only for chats: ions' turns are given `yours` alone.
+ * only their servers, never yours.
  */
 export function withPluginServers(
   yours: Servers,

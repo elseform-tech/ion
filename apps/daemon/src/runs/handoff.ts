@@ -51,18 +51,27 @@ function argsOf(call: Checked): Record<string, unknown> {
 }
 
 /**
- * The key of an agent-side call on one of the servers ion's gateway serves for this run; null for any other. By the
+ * An agent-side call on one of the servers ion's gateway serves for this run; null for any other. By the
  * server the harness names when it does; else by the tool's name only when one server alone fits it (re-review,
  * 2026-11-28, N6: with `a` and `a_b`, `a_b_t` read two ways).
  */
-export function agentKey(call: Checked, viaIon: string[]): CallKey | null {
+export function agentMcp(call: Checked, viaIon: string[]) {
   const named = (s: string) => prefixes(s).find((p) => call.toolName.startsWith(p));
   const fits = viaIon.filter((s) => named(s));
   const only = fits.length === 1 ? fits[0] : null;
   const server = call.mcpServer && viaIon.includes(call.mcpServer) ? call.mcpServer : only;
   if (!server) return null;
   const p = named(server);
-  return keyOf(server, p ? call.toolName.slice(p.length) : call.toolName, argsOf(call));
+  return {
+    mcpServer: server,
+    toolName: p ? call.toolName.slice(p.length) : call.toolName,
+    input: argsOf(call),
+  };
+}
+
+export function agentKey(call: Checked, viaIon: string[]): CallKey | null {
+  const m = agentMcp(call, viaIon);
+  return m ? keyOf(m.mcpServer, m.toolName, m.input) : null;
 }
 
 /** The key of a tools/call at ion's gateway: its server, real tool name and arguments. */
