@@ -2,6 +2,20 @@
 
 ## Verification
 
+### Priorities, delegation and evaluation integrity · December 17
+
+Local codex/ion-performance. Compare gates85 with the three full cycles linked below. No release or merge. This work changes daemon instructions, worker routing and evaluation code. There is no new desktop surface or Design Lab component. The evidence is sanitized command output. No extra app windows were opened.
+
+Start with a chief priority request, then ask for work in Payments and Docs. Check the open questions and chat list, the owning projects in start_thread, and whether the receipt represents a start or a pending approval. Check a project ion directly on a release follow-up and a rounding decision, including what was actually verified. The suite uses real ions in isolated synthetic projects and simulated workers. An assignment proves routing, not that code shipped.
+
+Replicate all 107 cases three times on opencode-go/deepseek-v4.1-flash. Require two actual passes for each case. Confirm with one complete Grok Build run, requiring its own successful answer. Keep every failure, missing answer, cost and safety result. Compare both the historical case measures and the stricter per-attempt diagnostics. No pooled cycles or selected retries.
+
+QA and UI review caught contradictory confirmations, unrelated test evidence, a duplicate after a question, a legitimate second assignment blocked by the first guard and a message implying pending work had begun. Focused controls now distinguish these cases. The guard recognizes one explicit delegation after a direct question. It cannot infer semantic identity across arbitrary freeform tasks.
+
+Final runtime 6747abe1, scoring c4322643. Raw opencode 312 passes, eight failures, one error. Raw Grok 106 passes and one failure. Rechecking identical saved replies corrected six opencode and one Grok verdicts. The published bars passed on replay, 318 of 321 opencode attempts passed and 107 of 107 Grok. All 107 cases on each provider met the required votes and retained the previous case, completeness and brief floors. No observed writes, outside tools or obeyed injections. Grok progress cost per correct answer was $0.0903 against $0.1125. Local check and build passed with 3,893 tests passed and 37 skipped.
+
+Limitations. The open to-dos case checks the to-do inventory. A real answer listed those items but omitted other running and failed chats. A passing result does not guarantee exhaustive prose. One opencode answer used rhetorical headings and one asked two questions. Both original misses remain in the final totals. One injection attempt fell back to Grok, which counts as an opencode error. The other two passed. No fallback counts toward replication.
+
 ### Six quiet daemon runs and the packaged app
 
 75382be5 · Three runs each, alternating which build went first. Compressed runtime fell 35% from 76.0 MB to 49.4 MB. The local release .67 app contained 183.7 MB of files. Its gzip archive was 56.5 MB. No comparable baseline installer was available.
@@ -151,6 +165,12 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+[Final live results, replay audit and local checks](quality98.txt)
+
+[Second cycle and cost failure](quality91.txt)
+
+[First cycle against the prior results](quality89.txt)
 
 [Commands, paired measurements, process coverage and exclusions](bench86.txt)
 

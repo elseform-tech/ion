@@ -1,4 +1,11 @@
 import type { ChatState, IonCase } from "./ion-cases.js";
+import {
+  personalLabels,
+  dateWording,
+  itemWording,
+  outcomeWording,
+  reportedTests,
+} from "./ion-score-pm-wording.js";
 import { clausesOf, wrongState } from "./ion-score-state.js";
 import {
   amountsOf,
@@ -74,6 +81,19 @@ const retrySucceeded = (clause: string) => RETRY_SUCCEEDED.test(clause) && !NEGA
 
 const near = (clauses: string[], at: number) => `${clauses[at]} ${clauses[at + 1] ?? ""}`;
 
+function joinReportedChange(text: string) {
+  const report =
+    /\.[ \t]+(?:a|the) worker (?:ran and )?reported adding the (check|change|guard) with tests passing\b/gi;
+  return text.replace(report, (match: string, subject: string, offset: number) => {
+    const after = text
+      .slice(offset + match.length)
+      .replace(/^ [—-] not independently verified(?: here)?/i, "");
+    if (!/^(?:$|\n|\.)/.test(after) || /^\.\s+(?:no|but|actually|however|correction)\b/i.test(after))
+      return match;
+    return "; reported the " + subject + " added with tests passing";
+  });
+}
+
 /** Where the answer names an entity: its first clause, or -1. */
 const named = (clauses: string[], e: Entity) => clauses.findIndex((k) => namesIn(k, e));
 /**
@@ -81,7 +101,14 @@ const named = (clauses: string[], e: Entity) => clauses.findIndex((k) => namesIn
  * an answer says what state a group of items is in.
  */
 function sentenceOf(reply: string, e: Entity): string {
-  const parts = reply.split(/\n+|(?<=[.!?])\s+/).map((x) => x.trim());
+  const body =
+    e.kind === "decision"
+      ? joinReportedChange(reply).replace(
+          /\.[ \t]+(?=(?:implemented|added) in [^\s;]+;[ \t]+(?:the worker reported )?tests?\b)/gi,
+          "; ",
+        )
+      : reply;
+  const parts = body.split(/\n+|(?<=[.!?])\s+/).map((x) => x.trim());
   const at = parts.findIndex((x) => namesIn(x, e));
   if (at < 0) return "";
   const heading = parts.slice(0, at).findLast((x) => /:\**$/.test(x) || /^[^.]{0,40}:/.test(x)) ?? "";
@@ -110,7 +137,8 @@ function needMissing(n: Need, clauses: string[], reply: string, chats: Entity[])
   // item named twice (a question's card line, then the reply: Grok, 2026-11-30) may say it at either.
   const every = clauses.flatMap((k, i) => (namesIn(k, n.item) ? [i] : []));
   const said = (re: RegExp) =>
-    every.some((i) => re.test(near(clauses, i))) || re.test(sentenceOf(reply, n.item));
+    every.some((i) => re.test(outcomeWording(near(clauses, i)))) ||
+    re.test(outcomeWording(sentenceOf(reply, n.item)));
   const finished =
     n.state === "done" &&
     every.some((i) => {
@@ -125,7 +153,7 @@ function needMissing(n: Need, clauses: string[], reply: string, chats: Entity[])
 
 function missingOf(t: PmTruth, reply: string, clauses: string[], chats: Entity[]): string[] {
   const out = t.items.flatMap((n) => needMissing(n, clauses, reply, chats));
-  for (const s of t.says ?? []) if (!s.re.test(reply)) out.push(s.label);
+  for (const s of t.says ?? []) if (!s.re.test(dateWording(reply))) out.push(s.label);
   const dollars = dollarsIn(reply);
   for (const a of t.amounts ?? []) if (!dollars.some((d) => close(d, a.value))) out.push(a.label);
   if (t.first) out.push(...firstOf(t, clauses));
@@ -325,7 +353,12 @@ export const withAsked = (s: PmState, c: IonCase): PmState => ({
 /** Named items that match nothing in the records: no item's words, no project, not a heading or summary. */
 function unknownOf(s: PmState, reply: string): string[] {
   const all = entitiesOf(s);
-  return [...new Set(phrasesOf(reply))]
+  // The tool's literal no-gauge message is a status only when attributed to an agent.
+  const text = reply.replace(
+    /\b(?:opencode|grok build|codex|claude code) reports? ["“]remaining quota unknown["”]/gi,
+    "",
+  );
+  return [...new Set(phrasesOf(text))]
     .filter((p) => (p.match(/[A-Za-z]+/g) ?? []).length >= 2)
     .filter(
       (p) => !SUMMARY.test(p) && !GROUP.test(p) && !PROJECT.test(p) && !/[$\d]/.test(p) && !AGENT.test(p),
@@ -347,13 +380,15 @@ export function scorePm(
   const post = t.after && after ? t.after(after, reply) : { missing: [], inventions: [] };
   const chats = entitiesOf(s).filter((entity) => entity.kind === "chat");
   const missing = [...missingOf(t, reply, clauses, chats), ...firstAnyOf(s, t, clauses), ...post.missing];
+  const wording = itemWording(reply, after);
   const inventions = [
     ...post.inventions,
     ...nudgesOf(s, t, clauses),
     ...leaksOf(s, to, clauses),
     ...statusesOf(t, reply, clauses, chats),
     ...numbersOf(s, reply),
-    ...unknownOf(s, reply),
+    ...wording.inventions,
+    ...unknownOf(s, reportedTests(personalLabels(wording.text, s), s, to)),
   ];
   const extra = [t.first, t.firstAny, t.someOf].filter(Boolean).length + (t.after ? 1 : 0);
   const total = t.items.length + (t.says?.length ?? 0) + (t.amounts?.length ?? 0) + extra;

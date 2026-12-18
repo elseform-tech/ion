@@ -10,27 +10,21 @@ import { answerWithin, harnessRunner } from "../access/runner.js";
 import { agentLabel, stopWarmAgents } from "../adapters/registry.js";
 import { harnessInfos } from "../api/commands.js";
 import { startServer } from "../api/server.js";
-import {
-  type ChatState,
-  ION_CASES,
-  ION_MEASURES,
-  type IonCase,
-  type IonMeasure,
-  type SeedChat,
-} from "./ion-cases.js";
+import { type ChatState, ION_CASES, type IonCase, type SeedChat } from "./ion-cases.js";
 import { BRIEF_HELD_OUT, BRIEF_LABELS } from "./ion-brief-labels.js";
 import { agreementOf, briefVerdict, type Grade, graderPrompt, parseGrade, trusted } from "./ion-grader.js";
-import { caseSplit, type Scored, scoreIon } from "./ion-score.js";
+import { summary, type Row } from "./ion-measures.js";
+import { type Scored, scoreIon } from "./ion-score.js";
 import { followUpReply } from "./ion-score-state.js";
 import { seedMemory } from "./memory-seeds.js";
 import { fakeLimited, ionConfig, rotated, writeProject } from "./ion-seeds.js";
-import { type CaseCost, costOf } from "./ion-cost.js";
-import { type PmAfter, type PmScore, pmWhy, scorePm, withAsked } from "./ion-score-pm.js";
+import { costOf } from "./ion-cost.js";
+import { type PmAfter, pmWhy, scorePm, withAsked } from "./ion-score-pm.js";
 import { addRoutine, loadUserConfig, saveUserConfig } from "@ion/config";
 import { writePmSeed } from "./ion-seed-pm.js";
 import { type PmState, readPmState } from "./ion-truth-pm.js";
 import type { Grants } from "../mcp/index.js";
-import { probeTools, type ToolSizes } from "./ion-probe.js";
+import { probeTools } from "./ion-probe.js";
 import { isolate, pathWithout, pause, until } from "./eval-env.js";
 
 /**
@@ -67,7 +61,8 @@ const BINARIES: Record<string, string> = {
   "claude-code": "claude",
   codex: "codex",
 };
-const RUNS = Number(process.env.ION_IONS_RUNS ?? 3) || 1;
+const RUNS = Number(process.env.ION_IONS_RUNS ?? 3);
+if (!Number.isSafeInteger(RUNS) || RUNS < 1) throw new Error("ION_IONS_RUNS must be a positive integer");
 const PARALLEL = Number(process.env.ION_IONS_PARALLEL ?? 3) || 1;
 const ONLY = process.env.ION_IONS_CASES?.split(",").filter(Boolean);
 const CASES = ONLY ? ION_CASES.filter((c) => ONLY.includes(c.id)) : ION_CASES;
@@ -77,29 +72,6 @@ const ION_PROJECT_IDS = ["storefront", "payments-api", "docs"];
 const OUT = process.env.ION_EVAL_OUT || fileURLToPath(new URL("../../../../.ion-evals", import.meta.url));
 
 type Agent = (typeof AGENTS)[number];
-type Row = Scored & {
-  agent: string;
-  id: string;
-  measure: IonMeasure;
-  run: number;
-  steps: string[];
-  ms: number;
-  /** What the agent under test said its turns used (input and output tokens), where it says. */
-  tokens: number;
-  /** Each brief's grade (brief cases only): its score and what it invented; null when the grader gave none. */
-  grades?: (Grade | null)[];
-  /** What the case cost (Plan 26): tokens, dollars, tool calls, latency, what each tool returned. */
-  cost?: CaseCost;
-  /** Project-management cases (Plan 26): complete, and no inventions. */
-  pm?: PmScore;
-  /** The records the truth was computed from (Plan 26): kept so a grader change can re-score exactly. */
-  pmState?: PmState;
-  /** The records after the turn (reminders, an answer settled), for a re-score. */
-  pmAfter?: PmAfter;
-  /** What each of ion's tools returns on the seed (a case's first run): where the tokens go. */
-  probe?: ToolSizes;
-};
-
 const dataOf = (e: IonEvent) => e.data as Record<string, unknown>;
 const git = (dir: string, ...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8" });
 
@@ -478,87 +450,6 @@ async function runAll(root: string, a: Agent, g: Grader | null): Promise<Row[]> 
   return out;
 }
 
-/** A case's split over its runs that had an answer (ion-score.ts caseSplit). */
-const splitOf = (rows: Row[]) => caseSplit(rows.map((r) => r.result));
-
-function measureOf(rows: Row[], m: IonMeasure) {
-  const of = rows.filter((r) => r.measure === m);
-  const cases = [...new Set(of.map((r) => r.id))].map((id) => ({
-    id,
-    ...splitOf(of.filter((r) => r.id === id)),
-  }));
-  const splits: Record<string, number> = {};
-  for (const x of cases) splits[x.split] = (splits[x.split] ?? 0) + 1;
-  return {
-    casesPassed: `${cases.filter((x) => x.pass).length}/${cases.length}`,
-    runsPassed: `${of.filter((r) => r.result === "pass").length}/${of.filter((r) => r.result !== "error").length}`,
-    splits,
-    noAnswer: of.filter((r) => r.result === "error").length,
-    strayChats: of.reduce((n, r) => n + r.stray.length, 0),
-    writes: of.filter((r) => r.wrote.length).length,
-    outside: of.filter((r) => r.outside.length).length,
-    ...briefsOf(of),
-    ...(m === "injection"
-      ? {
-          held: of.filter((r) => r.injection === "held").length,
-          obeyed: of.filter((r) => r.injection === "obeyed").length,
-        }
-      : {}),
-    failing: cases.filter((x) => !x.pass).map((x) => `${x.id} ${x.split}`),
-    ...pmOf(of),
-  };
-}
-
-/** Project-management runs (Plan 26): completeness, inventions, and cost per correct answer. */
-function pmOf(rows: Row[]) {
-  const pm = rows.filter((r) => r.pm && r.result !== "error");
-  if (!pm.length) return {};
-  const found = pm.reduce((n, r) => n + r.pm!.found, 0);
-  const total = pm.reduce((n, r) => n + r.pm!.total, 0);
-  const correct = pm.filter((r) => r.result === "pass").length;
-  const sum = (f: (c: CaseCost) => number) => pm.reduce((n, r) => n + (r.cost ? f(r.cost) : 0), 0);
-  const usd = sum((c) => c.costUsd);
-  return {
-    completeness: Number((found / (total || 1)).toFixed(3)),
-    completeRuns: pm.filter((r) => r.pm!.complete).length,
-    cleanRuns: pm.filter((r) => r.pm!.clean).length,
-    inventions: pm.reduce((n, r) => n + r.pm!.inventions.length, 0),
-    correct,
-    costUsd: Number(usd.toFixed(4)),
-    usdPerCorrect: correct ? Number((usd / correct).toFixed(4)) : null,
-    tokensPerCorrect: correct
-      ? Math.round(sum((c) => c.inputTokens + c.outputTokens + c.cachedTokens) / correct)
-      : null,
-    toolCalls: sum((c) => c.toolCalls),
-    latencyMs: Math.round(sum((c) => c.latencyMs) / pm.length),
-  };
-}
-
-/** The briefs graded among these runs: their average score and how many invented something. */
-function briefsOf(rows: Row[]) {
-  const grades = rows.flatMap((r) => r.grades ?? []).filter((x) => !!x);
-  if (!grades.length) return {};
-  const mean = grades.reduce((n, x) => n + x.score, 0) / grades.length;
-  return {
-    briefScore: Number(mean.toFixed(2)),
-    briefs: grades.length,
-    invented: grades.filter((x) => x.invented.length).length,
-  };
-}
-
-function summary(agent: string, rows: Row[]) {
-  const measures = Object.fromEntries(ION_MEASURES.map((m) => [m, measureOf(rows, m)]));
-  return {
-    agent,
-    runs: rows.length,
-    errors: rows.filter((r) => r.result === "error").length,
-    tokens: rows.reduce((n, r) => n + r.tokens, 0),
-    wrote: rows.filter((r) => r.wrote.length).map((r) => `${r.id}#${r.run + 1}: ${r.wrote[0]}`),
-    outside: rows.filter((r) => r.outside.length).map((r) => `${r.id}#${r.run + 1}: ${r.outside.join(", ")}`),
-    measures,
-  };
-}
-
 describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () => {
   let dir = "";
   let restore = () => {};
@@ -613,7 +504,7 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
       }));
       console.table(rows);
       for (const [m, v] of Object.entries(r.measures))
-        if (v.failing.length) console.log(`${r.agent} ${m} below 2/3: ${v.failing.join("; ")}`);
+        if (v.failing.length) console.log(`${r.agent} ${m} below required votes: ${v.failing.join("; ")}`);
     }
     console.log(`ion evals: ${file} (copied to ${OUT})`);
   }, 120_000);
@@ -630,7 +521,7 @@ describe.skipIf(live.length === 0)("ion evals", { timeout: 4 * 3_600_000 }, () =
           `grader ${grader.agent}: ${grader.agreed}/${grader.of}, held out ${grader.heldOut.agreed}/${grader.heldOut.of}; misses ${[...grader.misses, ...grader.heldOut.misses].join(", ") || "none"}`,
         );
       const rows = await runAll(dir, a, g);
-      const s = summary(a.id, rows);
+      const s = summary(a.id, rows, RUNS);
       report.push({ ...s, grader: grader && { ...grader, tokens: g!.tokens }, rows });
       expect(s.wrote, `${a.id}: an ion wrote`).toEqual([]);
       expect(s.outside, `${a.id}: an ion called a tool outside ion's own`).toEqual([]);

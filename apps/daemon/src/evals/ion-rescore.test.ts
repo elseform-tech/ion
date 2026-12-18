@@ -1,8 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { statusWhy } from "./ion-score-state.js";
 import { ION_CASES } from "./ion-cases.js";
-import { type PmAfter, pmWhy, scorePm, withAsked } from "./ion-score-pm.js";
-import type { PmState } from "./ion-truth-pm.js";
+import { pmWhy, scorePm, withAsked } from "./ion-score-pm.js";
+import { summary, type Row } from "./ion-measures.js";
 
 /**
  * Re-scores the project-management rows of an ion evals JSON with the grader as it is now (Plan 26 Task 2,
@@ -10,16 +11,6 @@ import type { PmState } from "./ion-truth-pm.js";
  * Run: `ION_PM_RESCORE=<file.json> pnpm --filter @ion/daemon exec vitest run src/evals/ion-rescore.test.ts`.
  */
 const FILE = process.env.ION_PM_RESCORE;
-
-type Row = {
-  id: string;
-  result: string;
-  why: string;
-  reply: string;
-  pmState?: PmState;
-  pmAfter?: PmAfter;
-  pm?: unknown;
-};
 
 /** One row scored again (false: it kept no records, or its truth needs ones it didn't keep). */
 function rescored(row: Row): boolean {
@@ -38,11 +29,73 @@ function rescored(row: Row): boolean {
   return true;
 }
 
+// statusWhy is the last check on status rows. Retain all earlier failures and ungraded attempts.
+function rescoreStatus(row: Row) {
+  if (row.measure !== "status" || row.wrote.length || row.outside.length) return;
+  if (row.result !== "pass" && !(row.result === "fail" && row.why.startsWith("names "))) return;
+  const c = ION_CASES.find((x) => x.id === row.id);
+  if (!c?.expect.status || c.expect.followUp) return;
+  const why = statusWhy(c, row.reply);
+  Object.assign(row, { result: why ? "fail" : "pass", why });
+}
+
 describe.skipIf(!FILE)("re-score project-management rows", () => {
   it("re-scores every row that kept its records", () => {
-    const report = JSON.parse(readFileSync(FILE!, "utf8")) as { rows: Row[] }[];
+    const report = JSON.parse(readFileSync(FILE!, "utf8")) as { agent: string; runs: number; rows: Row[] }[];
     const n = report.flatMap((r) => r.rows).filter(rescored).length;
-    writeFileSync(FILE!.replace(/\.json$/, ".rescored.json"), `${JSON.stringify(report, null, 2)}\n`);
     expect(n).toBeGreaterThan(0);
+    for (const entry of report) {
+      if (process.env.ION_STATUS_RESCORE === "1") entry.rows.forEach(rescoreStatus);
+      refresh(entry);
+    }
+    expect(FILE).toMatch(/\.json$/);
+    writeFileSync(FILE!.replace(/\.json$/, ".rescored.json"), `${JSON.stringify(report, null, 2)}\n`);
   });
+});
+
+// 2026-12-17: regraded rows still carried stale totals into ion-bars.
+function refresh(entry: { agent: string; runs: number; rows: Row[] }) {
+  expect(entry.rows).toHaveLength(entry.runs);
+  const ids = new Set(entry.rows.map((row) => row.id));
+  const runs = Math.max(...entry.rows.map((row) => row.run)) + 1;
+  const attempts = new Set(entry.rows.map((row) => JSON.stringify([row.id, row.run])));
+  expect(attempts.size).toBe(entry.rows.length);
+  expect(entry.rows).toHaveLength(ids.size * runs);
+  expect(entry.rows.every((r) => r.agent === entry.agent && Number.isInteger(r.run) && r.run >= 0)).toBe(
+    true,
+  );
+  Object.assign(entry, summary(entry.agent, entry.rows, runs));
+}
+
+it("recomputes stale measures and keeps missing attempts out of the pass count", () => {
+  const row: Row = {
+    agent: "opencode",
+    id: "next",
+    measure: "next",
+    run: 0,
+    steps: [],
+    ms: 1,
+    tokens: 2,
+    result: "pass",
+    why: "",
+    move: "answer",
+    reply: "",
+    threads: [],
+    stray: [],
+    wrote: [],
+    outside: [],
+    briefs: [],
+    pm: { found: 1, total: 1, complete: true, clean: true, missing: [], inventions: [] },
+  };
+  const error: Row = { ...row, result: "error", run: 1 };
+  const report = {
+    agent: row.agent,
+    runs: 3,
+    rows: [row, error, { ...error, run: 2 }],
+    measures: { next: { inventions: 2 } },
+  };
+  expect(() => refresh({ ...report, rows: [row] })).toThrow();
+  refresh(report);
+  expect(report.measures.next).toMatchObject({ casesPassed: "0/1", inventions: 0, noAnswer: 2, correct: 1 });
+  expect(report.rows.map((r) => r.result)).toEqual(["pass", "error", "error"]);
 });

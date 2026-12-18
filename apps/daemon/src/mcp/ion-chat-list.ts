@@ -128,7 +128,7 @@ export function registerChatList(server: McpServer, d: ListDeps): void {
     "chat_list",
     {
       description:
-        "Chats in a project (or all yours), newest first: state, agent and model, dates, run outcomes, last error, and cost. Use runningOnly without days for who's working now. Use the same filters and the returned offset for more.",
+        "Chats in a project (or all yours), newest first: state, agent and model, dates, run outcomes, last error, and cost. Use these outcomes directly for status and progress. Do not fetch each history. Use runningOnly without days for who's working now. Use the same filters and the returned offset for more.",
       inputSchema: {
         projectId: z.string().optional(),
         runningOnly: z.boolean().optional(),

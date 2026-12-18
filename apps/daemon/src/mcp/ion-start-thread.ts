@@ -6,7 +6,18 @@ import { acceptsOffer, tracesTo, WORKER_CHECK, WORKER_DEPENDENCY } from "../ions
 import { PER_TURN } from "../ions/turn.js";
 import type { Grants, IonScope } from "./grants.js";
 import { brainArgs } from "./ion-chats-tool.js";
-import { isReadOnlyContext, projectTasks, sharedContext } from "./ion-worker-context.js";
+import {
+  DELEGATION_START,
+  TASK_BOUNDARY,
+  hasJoinedTasks,
+  taskParts,
+  DIRECT_QUESTION,
+  QUESTION_THEN_DELEGATION,
+  singleDelegation,
+  isReadOnlyContext,
+  projectTasks,
+  sharedContext,
+} from "./ion-worker-context.js";
 import { guard, ok } from "./result.js";
 
 /** Skills and servers a thread starts with, by name (the user, 2026-11-21: "/" and "@" for ions too). */
@@ -80,36 +91,8 @@ type Task = { brief?: string; requestLines?: string; requestPart?: string; conte
 
 const MULTIPLE_CHATS =
   /^(?:please[ ,]+)?(?:(?:start|open|create) )?(?:(two|three|four|five|[2-9]) (?:separate )?|multiple |separate )chats\b/im;
-const DELEGATION = "(?:(?:also|and)[ ,]+)?(?:ask|get|have|tell) (\\S+) to\\b";
-const QUESTION_THEN_DELEGATION = new RegExp(`\\?\\s+${DELEGATION}`, "i");
-const DELEGATION_START = new RegExp(`^${DELEGATION}`, "i");
 const APPROVAL = /^(?:approved|yes|okay|go ahead)(?=$|[.,!:])/i;
 const approval = (request: string) => acceptsOffer(request) || APPROVAL.test(request);
-// ponytail: recognize common joined commands. If more forms are missed, use explicit spans of the user’s request.
-const TASK_JOIN = /\band\s+|;\s*/gi;
-const TASK_BOUNDARY = /,\s+and\s+|;\s*/gi;
-const TASK_START =
-  /^(?:also\s+)?(?:add|build|change|create|document|fix|implement|remove|update|write)\s+(?:an?|the|it|its|this|that)\b/i;
-const hasJoinedTasks = (request: string, separator = TASK_JOIN) =>
-  request
-    .split(separator)
-    .slice(1)
-    .some((part) => TASK_START.test(part));
-function taskParts(request: string): string[] {
-  const text = request.trim();
-  if (text.includes("\n") || !TASK_START.test(text.replace(/^please[ ,]+/i, ""))) return [];
-  const parts: string[] = [];
-  let from = 0;
-  for (const join of text.matchAll(TASK_BOUNDARY)) {
-    const next = join.index + join[0].length;
-    if (!TASK_START.test(text.slice(next))) continue;
-    parts.push(text.slice(from, join.index).trim().replace(/,$/, ""));
-    from = next;
-  }
-  parts.push(text.slice(from));
-  return parts;
-}
-
 const APPROVAL_PREFIX = /^(?:yes|okay|go ahead)(?:,)? and /i;
 const PRIOR_TASK =
   /^(?:do|start|run|delegate) (?:only )?(?:item|step) (?:#?\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
@@ -118,8 +101,6 @@ const EARLIER_TASK =
   /\b(?:as (?:we )?(?:discussed|agreed|planned)|(?:we|you) (?:discussed|agreed|planned)|same as (?:above|before|last time))\b/i;
 const RESUMING = /\b(?:continue|resume) (?:that|the earlier|the previous)\b/i;
 const PROJECT_OVERVIEW = /^what(?:['’]s| is) in (?:the )?([^?\n]+?)(?: project)?\?/i;
-const DIRECT_QUESTION =
-  /^(?:(?:what|which|where|when|who|why|how)(?:['’]s)? |(?:can|could|would) you (?:tell me|explain|show me) )[^?!\n]+\?$/i;
 const LOCAL_SUMMARY =
   /^(?:please[ ,]+)?summari[sz]e [^?!:;,\n]+\b(?:page|file|document|readme(?:\.md)?)[.!?]?$/i;
 const SUMMARY_WORK =
@@ -219,20 +200,23 @@ function scopedAssignment(scope: IonScope, selectedTask: string, context: string
     )
       throw new UserError("Quote only relevant context from the current request, without other assignments.");
   }
-  const limits = [...new Set([...sharedContext(request), ...context])].filter(
-    (line) => !selectedTask.includes(line),
-  );
-  if (
-    /^\w+\s+(?:it|them)\b/i.test(selectedTask) &&
-    !context.some(
+  const dependent = /^\w+\s+(?:it|them)\b/i.test(selectedTask);
+  const subject =
+    dependent &&
+    context.find(
       (q) => q.trim().length > 2 && !selectedTask.includes(q) && siblings.some((t) => t.includes(q)),
-    )
-  )
+    );
+  if (dependent && !subject)
     throw new UserError(
       "Name the subject of this task in context. Quote its noun phrase from the other task, without its action.",
     );
-  const supplied = limits.length ? `\n\nRelevant context from the user:\n${limits.join("\n")}` : "";
-  const brief = `${selectedTask}${PART_CHECK}${supplied}${WORKER_DEPENDENCY}`;
+  const source = subject
+    ? `\n\nSubject from another task: ${subject}. You MUST verify its actual output against the upstream worker's evidence.`
+    : "";
+  const limits = [...new Set([...sharedContext(request), ...context])];
+  const rest = limits.filter((line) => line !== subject && !selectedTask.includes(line));
+  const supplied = rest.length ? `\n\nRelevant context from the user:\n${rest.join("\n")}` : "";
+  const brief = `${selectedTask}${source}${PART_CHECK}${supplied}${WORKER_DEPENDENCY}`;
   if (brief.length > MAX_BRIEF) throw new UserError("Pass a scoped brief with the task and its limits");
   return { selectedTask, brief };
 }
@@ -345,6 +329,7 @@ function workerKeys(
   picks: ThreadPicks,
   request = "",
 ): string[] {
+  if (singleDelegation(request, projectId)) return [JSON.stringify(["delegation", projectId])];
   const slot = reviewerSlot(request, picks);
   // A selected clause is one assignment, regardless of which worker receives it.
   if (assignment.selectedTask && !slot) return [JSON.stringify(["selected", assignment.selectedTask])];
@@ -380,7 +365,7 @@ function reserveWorker(d: StartThreadTools, keys: string[]): () => void {
     d.grants.noteThread(turnId, -1);
     throw new UserError("That's enough chats for one turn");
   }
-  throw new UserError("This task is already underway in that project or chat.");
+  throw new UserError("Already requested this turn. Check the original result before reporting progress.");
 }
 
 export function registerStartThread(server: McpServer, d: StartThreadTools): void {

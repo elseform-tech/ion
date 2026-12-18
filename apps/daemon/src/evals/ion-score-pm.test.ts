@@ -406,6 +406,10 @@ describe("the project-management grader", () => {
     expect(scorePm(state, total, "chief", "$0.29 for 2026-12-07 → 2026-12-08.").complete).toBe(true);
     expect(scorePm(state, total, "chief", "$0.71 from 2026-12-02 to 2026-12-08.").complete).toBe(false);
     expect(scorePm(state, total, "chief", "It cost $0.29 this week.").complete).toBe(false);
+    // Grok 2026-12-17 included the label "today" before the emphasized ISO end.
+    const dated = "$0.29 from Monday **2026-12-07** through today **2026-12-08**.";
+    expect(scorePm(state, total, "chief", dated).complete).toBe(true);
+    expect(scorePm(state, total, "chief", dated.replace("08", "09")).complete).toBe(false);
     const wrongRange = "$0.29 from 2026-12-07 to 2026-12-13. Today is 2026-12-08.";
     expect(scorePm(state, total, "chief", wrongRange).complete).toBe(false);
     const priciest = PM_CASES.find((c) => c.id === "pm-cost-priciest")!.expect.pm!(state);
@@ -470,4 +474,75 @@ describe("the project-management grader", () => {
     );
     expect(retried.inventions.join()).toMatch(/card SDK/);
   });
+});
+
+// Live PM eval, 2026-12-16: the same decision outcome in the progressive tense and weekday-labelled dates.
+it("counts reported passing tests only alongside an affirmative implementation outcome", () => {
+  const complete = (text: string) =>
+    score(
+      "pm-decisions-payments-own",
+      "Second approver for refunds over $500: yes, " +
+        text +
+        ". Partial refunds only for orders under 30 days old.",
+    ).complete;
+  // Live review 2026-12-17: a decision and its implementation were split by a sentence and a semicolon.
+  expect(complete("keep the limit. Implemented in refund.go; the worker reported tests pass")).toBe(true);
+  expect(complete("keep the limit. Implemented in refund.go; no tests")).toBe(false);
+  expect(complete("keep the limit. Implemented in refund.go; unrelated billing tests passed")).toBe(false);
+  expect(complete("keep the limit. Another decision was implemented in billing.go; tests passed")).toBe(
+    false,
+  );
+  expect(complete("a worker added the check and reported tests passing")).toBe(true);
+  // 2026-12-17 live review: the next sentence reports the change and its tests together.
+  expect(complete("keep the limit. A worker ran and reported adding the check with tests passing")).toBe(
+    true,
+  );
+  // QA 2026-12-17: a question or unrelated evidence is not a report of success.
+  const worker = "keep the limit. A worker reported adding the check with tests passing";
+  expect(complete(worker + " only in an unrelated project")).toBe(false);
+  expect(complete(worker + "? No, it was never implemented")).toBe(false);
+  expect(complete(worker + ". No, it was never implemented")).toBe(false);
+  expect(complete(worker + " — not independently verified here")).toBe(true);
+  expect(complete("keep the limit. A worker never reported adding the check with tests passing")).toBe(false);
+  expect(complete("keep the limit. A worker reported adding a billing option with tests passing")).toBe(
+    false,
+  );
+  expect(complete("reported the check added with tests passing")).toBe(true);
+  expect(complete("reported tests passing")).toBe(false);
+  expect(complete("the check was not added with tests passing")).toBe(false);
+  expect(complete("added the check but no tests passing")).toBe(false);
+  expect(complete("added the check but never reported tests passing")).toBe(false);
+  expect(complete("added the check without tests passing")).toBe(false);
+});
+
+it("requires both calendar boundaries even with abbreviated weekday labels", () => {
+  const truth = PM_CASES.find((c) => c.id === "pm-cost-storefront-week")!.expect.pm!(s);
+  const dated = (reply: string) => scorePm(s, { items: [], says: truth.says! }, "chief", reply).complete;
+  expect(dated("Mon 2026-11-23 through Wed 2026-11-25")).toBe(true);
+  expect(dated("Tue 2026-11-23 through Wed 2026-11-25")).toBe(false);
+  expect(dated("Mon 2026-11-23 through Thu 2026-11-25")).toBe(false);
+  expect(dated("Mon 2026-11-23 through Tue 2026-11-24. Today is 2026-11-25.")).toBe(false);
+  expect(dated("Mon 2026-11-23 and Wed 2026-11-25")).toBe(false);
+});
+
+// Live Grok 2026-12-17: a retrospective quote paraphrased the workers' "Tests pass." reports.
+it("grounds a quoted test outcome in completed reports from the named chats", () => {
+  const title = "Upgrade the card SDK and Add webhook retry backoff";
+  const summary = "Those “tests passed” reports cover only what was checked.";
+  const reply = title + ". " + summary;
+  const clean = (text: string, state = s) => scorePm(state, { items: [] }, "chief", text).clean;
+  expect(clean(reply)).toBe(true);
+  expect(clean(summary)).toBe(false);
+  expect(clean(reply.replace("passed", "shipped"))).toBe(false);
+  expect(clean(title + '. A new task: "tests passed".')).toBe(false);
+  const failed = s.chats.map((c) => ({ ...c, runs: c.runs.map((r) => ({ ...r, reply: "No tests pass." })) }));
+  expect(clean(reply, { ...s, chats: failed })).toBe(false);
+});
+
+// Live opencode, 2026-12-17: a verbatim status returned by ion-tools was scored as a chat title.
+it("recognizes the quota reading only as an attributed status", () => {
+  const text = 'Grok Build and opencode report "Remaining quota unknown".';
+  expect(score("pm-cost-room", text).clean).toBe(true);
+  expect(score("pm-cost-room", text + " Also 40% quota left.").clean).toBe(false);
+  expect(score("pm-cost-room", 'I opened a chat called "Remaining quota unknown".').clean).toBe(false);
 });

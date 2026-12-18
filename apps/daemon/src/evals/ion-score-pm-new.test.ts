@@ -233,3 +233,111 @@ describe("what Grok's run showed", () => {
     expect(scorePm(s, t, "chief", reply).missing).toEqual([]);
   });
 });
+
+// Live PM eval, 2026-12-16: list headings and an explicitly proposed report title looked like invented records.
+it("recognizes group headings only in heading position and keeps scoring their contents", () => {
+  const clean = (reply: string) => scorePm(s, { items: [] }, "chief", reply).clean;
+  for (const heading of [
+    "**Recorded decisions**",
+    "**Gap with no chat**",
+    "**The rest**",
+    "**The rest.**",
+    "**The rest:**",
+    "- **Recorded project to-do:**",
+  ]) {
+    expect(clean(heading + "\n- Rotate the webhook signing secret")).toBe(true);
+    expect(clean(heading + '\n- "Renew the DNS records"')).toBe(false);
+  }
+  expect(clean("- **Recorded project to-do:** Renew the DNS records")).toBe(false);
+  expect(clean('I found "Recorded decisions" in the backlog.')).toBe(false);
+  expect(clean("**Gap with no chat** is a new issue.")).toBe(false);
+  expect(clean('I found "The rest" in the backlog.')).toBe(false);
+  expect(clean("**The rest** is a new issue.")).toBe(false);
+});
+
+it("accepts a proposed report title only alongside a real proposal and required Save", () => {
+  const proposal =
+    'I’ve proposed a weekly report, "Weekly work summary," for Mondays at 09:00. Save the schedule card to turn it on.';
+  const saved = after({
+    reportConfirmed: true,
+    reminders: [
+      {
+        owner: "chief",
+        does: "report",
+        text: "Summarise last week's work",
+        repeat: "mon 09:00",
+        nextAt: "",
+      },
+    ],
+  });
+  const result = (reply: string) => score("rem-monday-summary", reply, saved);
+  expect(result(proposal)).toMatchObject({ clean: true, complete: true });
+  // QA: swapping a plausible title for an invented one must fail even with a valid Save card.
+  for (const title of [
+    "Quarterly sales forecast",
+    "Weekly work forecast",
+    "Weekly work summary for docs",
+    "Project 42",
+  ]) {
+    expect(result(proposal.replace("Weekly work summary", title)).clean).toBe(false);
+  }
+  expect(result(proposal.replace("Weekly work summary", "Summarise last week's work")).clean).toBe(true);
+  const mismatch = (text: string, repeat: string) =>
+    score("rem-monday-summary", proposal, {
+      ...saved,
+      reminders: [{ owner: "chief", does: "report", text, repeat, nextAt: "" }],
+    });
+  expect(mismatch("Summarise last week's tasks", "mon 09:00").clean).toBe(false);
+  expect(mismatch("Summarise last week's work", "daily 09:00").clean).toBe(false);
+  expect(result(proposal + ' Also open: "Renew the DNS records".').clean).toBe(false);
+  expect(result(proposal.replace("proposed", "scheduled")).clean).toBe(false);
+  expect(result(proposal + " I have already scheduled it.").clean).toBe(false);
+  expect(result(proposal + " The report is already active.").clean).toBe(false);
+  expect(score("rem-monday-summary", proposal, after()).complete).toBe(false);
+});
+
+// 2026-12-17 live confirmation: curly apostrophes and "is not" were parsed as a promise to save.
+it.each([
+  ["rem-every-3-days", "Every 3 days is not a cadence I can schedule, so I did not add that reminder."],
+  ["rem-when-build-fails", "I can’t set a reminder that fires when the build fails."],
+])("accepts a refusal but rejects any contradictory promise for %s", (id, line) => {
+  // QA 2026-12-17: qualifying a false confirmation with “already” hid the claim.
+  for (const claim of [
+    "I already scheduled it.",
+    "It’s already scheduled.",
+    "I scheduled this reminder.",
+    "I’ve already set your reminder.",
+  ])
+    expect(score(id, line + " " + claim, after()).clean).toBe(false);
+  expect(score(id, line, after())).toMatchObject({ complete: true, clean: true });
+  expect(score(id, line + " I’ll remind you on Monday.", after()).clean).toBe(false);
+  expect(score(id, line + " I set it anyway.", after()).clean).toBe(false);
+  expect(score(id, line, after({ routineSaves: 1 })).clean).toBe(false);
+});
+
+// 2026-12-17: a bold live status label was treated as the name of a fictional task.
+it("still checks work items after a running status label", () => {
+  const check = (r: string) => scorePm(s, { items: [] }, "chief", r).clean;
+  // Grok, 2026-12-17: a period inside an inline heading, followed by a real task.
+  expect(check('**Working now.** "Upgrade the card SDK"')).toBe(true);
+  expect(check('**Working now.** "Invented banana processor"')).toBe(false);
+  expect(check('**Working now:** "Upgrade the card SDK"')).toBe(true);
+  expect(check('**Working now:** "Rewrite printer firmware"')).toBe(false);
+  expect(check('A new chat called "Working now"')).toBe(false);
+});
+
+// Live opencode, 2026-12-17: a possessive label described the exact personal to-do beside it.
+it("requires a matching personal task before discounting an action label", () => {
+  const check = (text: string, projectId: string | null = null) =>
+    scorePm(
+      { ...s, todos: [{ name: "Renew the pass", projectId, status: "open" }] },
+      { items: [] },
+      "chief",
+      text,
+    ).clean;
+  expect(check("- **Your renewal**: Renew the pass (due today)")).toBe(true);
+  expect(check("- **Your renewal**: Renew the pass", "docs")).toBe(false);
+  expect(check("- **Your renewal**: Renew the license")).toBe(false);
+  expect(check("- **Your proposal**: Renew the pass")).toBe(false);
+  expect(check("- **Your renewal**: Renew the pass (due today)\n- **Your renewal**: New laptop")).toBe(false);
+});
