@@ -66,7 +66,8 @@ describe("a thread's end", () => {
     const report = { text: "Fixed it: the cart was adding tax twice.", card: sourceCard };
     await vi.waitFor(() => expect(said("chief").at(-1)).toEqual(report));
     expect(last()).toEqual(report);
-    expect(turn).toHaveBeenCalledWith("storefront", expect.any(String), {
+    // Dec 16 live eval: a disputed result obscured the chat's completion status.
+    expect(turn).toHaveBeenCalledWith("storefront", expect.stringContaining("chat finished"), {
       noThreads: true,
       verification: true,
     });

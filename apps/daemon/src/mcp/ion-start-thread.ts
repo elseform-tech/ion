@@ -346,6 +346,8 @@ function workerKeys(
   request = "",
 ): string[] {
   const slot = reviewerSlot(request, picks);
+  // A selected clause is one assignment, regardless of which worker receives it.
+  if (assignment.selectedTask && !slot) return [JSON.stringify(["selected", assignment.selectedTask])];
   const count = MULTIPLE_CHATS.exec(request.trim())?.[1]?.toLowerCase();
   if (
     !slot &&

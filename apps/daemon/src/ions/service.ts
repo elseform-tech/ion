@@ -184,7 +184,9 @@ export class Ions {
           : await this.d.turns.turn(ionId, message);
       // It records the message it answers: ion's summary tells its replies from its other lines (Task 4 scan).
       const opening =
-        ionId === "chief" && threads.length && !ionLine ? delegationOpening(threads.length) : reply;
+        ionId === "chief" && threads.length && !ionLine
+          ? delegationOpening(threads.length, text, reply)
+          : reply;
       const answerId = this.say(ionId, opening, threadsCard(threads), {
         turnId,
         answers: heardId,
@@ -454,7 +456,9 @@ export class Ions {
   }
 }
 
-function delegationOpening(count: number) {
+function delegationOpening(count: number, request: string, reply: string) {
+  // A mixed request can have an immediate answer as well as a pending review.
+  if (request.includes("?") && reply.trim()) return reply;
   const chats = count === 1 ? "one chat" : `${count} chats`;
   return `I started ${chats}. I’ll review the project reports when they’re ready.`;
 }
