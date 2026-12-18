@@ -536,7 +536,13 @@ it("keeps Discover free of parts and shows the bundle in Installed", async () =>
     ...info(),
     mcp: [],
     previewApps: [
-      { name: "github", source: "builtin:github", setup: true, parts: [{ kind: "mcp", id: "mcp:github" }] },
+      {
+        name: "github",
+        source: "builtin:github",
+        setup: false,
+        mcpOff: true,
+        parts: [{ kind: "mcp", id: "mcp:github" }],
+      },
     ],
   }));
   await open(c);
@@ -566,21 +572,27 @@ it("keeps Discover free of parts and shows the bundle in Installed", async () =>
 });
 
 // Dec 16: a registered client opens GitHub only after an explicit action. Closing cancels polling.
-it("starts and cancels GitHub device sign-in without a key field", async () => {
+it("starts and cancels GitHub browser sign-in without a key field", async () => {
   const c = toolsClient(
     () => ({ ...info(), mcp: [], githubOAuth: true, previewApps: [] }),
     (cmd) => {
       if (cmd === "plugins.add")
         return Promise.resolve({ name: "github", source: "builtin:github", parts: [] });
       if (cmd === "plugins.github")
-        return Promise.resolve({ state: "pending", id: "flow", code: "ABCD-1234", wait: 5 });
+        return Promise.resolve({
+          state: "pending",
+          id: "flow",
+          url: "https://github.com/login/oauth/authorize?state=fixture",
+          wait: 5,
+        });
       return undefined;
     },
   );
   await open(c);
   fireEvent.click(await screen.findByRole("button", { name: "Install GitHub" }));
-  expect(await screen.findByText("ABCD-1234")).toBeTruthy();
-  expect(openLink).toHaveBeenCalledWith("https://github.com/login/device");
+  await waitFor(() => expect(openLink).toHaveBeenCalled());
+  expect(screen.getByRole("button", { name: "Discover" }).getAttribute("aria-pressed")).toBe("true");
+  expect(openLink).toHaveBeenCalledWith("https://github.com/login/oauth/authorize?state=fixture");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(c.call).toHaveBeenCalledWith("plugins.github", { action: "cancel", id: "flow" });
 });
@@ -741,7 +753,13 @@ it("puts package hooks only in Hooks and approves the displayed version once", a
 // Dec 16: the Playwright switch led to another Allow button for the very same scope.
 it("approves Playwright once from its only switch", async () => {
   const server = { kind: "mcp", id: "mcp:playwright", on: false };
-  const app = { name: "playwright", source: "builtin:playwright", setup: true, parts: [server] };
+  const app = {
+    name: "playwright",
+    source: "builtin:playwright",
+    setup: false,
+    mcpOff: true,
+    parts: [server],
+  };
   const c = toolsClient(
     () => info({ mcp: [], previewApps: [app] }),
     (cmd) =>
@@ -777,4 +795,106 @@ it("cancels the Playwright permission without a grant", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Install Playwright" }));
   fireEvent.click(await screen.findByRole("button", { name: "Back" }));
   expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.setPart")).toHaveLength(0);
+});
+
+// Dec 16, user report: cancellation and denied credentials looked like a completed install.
+it("resumes a staged GitHub installation from Discover without adding it twice", async () => {
+  let ready = false;
+  const preview = () => ({
+    name: "github",
+    source: "builtin:github",
+    setup: !ready,
+    parts: [{ kind: "mcp", id: "mcp:github", on: ready }],
+  });
+  const auth = vi.fn().mockRejectedValueOnce(new Error("denied")).mockResolvedValue({ state: "connected" });
+  const c = toolsClient(
+    () => info({ mcp: [], githubOAuth: true, previewApps: [preview()] }),
+    (cmd) => {
+      if (cmd === "plugins.github") return auth();
+      if (cmd === "plugins.setPart") {
+        ready = true;
+        return Promise.resolve(preview());
+      }
+    },
+  );
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "Installed" }));
+  expect(screen.queryByRole("button", { name: "GitHub components" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Discover" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Install GitHub" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Retry sign-in" }));
+  await waitFor(() => expect(ready).toBe(true));
+  expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.add")).toHaveLength(0);
+  expect(c.call.mock.calls.filter(([cmd]) => cmd === "plugins.setPart")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Installed" }));
+  expect(await screen.findByRole("button", { name: "GitHub components" })).toBeTruthy();
+});
+
+// QA, Dec 16: expiry requires fresh sign-in, not another installation.
+it("keeps uninstall reachable for previously approved GitHub when authorization expires", async () => {
+  const pkg = {
+    name: "github",
+    source: "builtin:github",
+    setup: true,
+    mcpOff: false,
+    parts: [{ kind: "mcp", id: "mcp:github", on: true }],
+  };
+  const c = toolsClient(() => info({ mcp: [], githubOAuth: true, previewApps: [pkg] }));
+  await open(c);
+  expect(await screen.findByRole("button", { name: "Sign in with GitHub" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "GitHub components" }));
+  expect(screen.getByRole("button", { name: "Uninstall GitHub" })).toBeTruthy();
+  expect(c.call).not.toHaveBeenCalledWith("plugins.github", expect.anything());
+});
+
+// QA, Dec 16: Cancel could dismiss an activation that had already been committed.
+it("ends cancellation when GitHub is authorized and submits the reviewed hash once", async () => {
+  const pkg = {
+    name: "github",
+    source: "builtin:github",
+    setup: true,
+    parts: [{ kind: "mcp", id: "mcp:github", hash: "seen", on: false }],
+  };
+  const c = toolsClient(
+    () => info({ mcp: [], githubOAuth: true, previewApps: [pkg] }),
+    (cmd) => {
+      if (cmd === "plugins.github") return Promise.resolve({ state: "connected" });
+      if (cmd === "plugins.setPart") return new Promise(() => {});
+    },
+  );
+  await open(c);
+  fireEvent.click(await screen.findByRole("button", { name: "Install GitHub" }));
+  await waitFor(() =>
+    expect(c.call).toHaveBeenCalledWith("plugins.setPart", expect.objectContaining({ hash: "seen" })),
+  );
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+});
+
+// Dec 16, user: Installed showed only the server, hiding its available tools.
+it("lists MCP actions only on explicit expansion, separately from skills", async () => {
+  const c = toolsClient(
+    () => ({
+      ...info(),
+      mcp: [],
+      previewApps: [
+        {
+          name: "github",
+          source: "builtin:github",
+          setup: false,
+          parts: [{ kind: "mcp", id: "mcp:github", on: true }],
+        },
+      ],
+    }),
+    (cmd) => (cmd === "plugins.actions" ? Promise.resolve(["get_file_contents"]) : undefined),
+  );
+  await open(c);
+  fireEvent.click(await screen.findByText("Installed"));
+  fireEvent.click(await screen.findByRole("button", { name: "GitHub components" }));
+  expect(c.call).not.toHaveBeenCalledWith("plugins.actions", expect.anything());
+  const button = screen.getByRole("button", { name: "GitHub tools" });
+  fireEvent.click(button);
+  expect(await screen.findByText("Get file contents")).toBeTruthy();
+  expect(c.call).toHaveBeenCalledWith("plugins.actions", { name: "github", part: "mcp:github" });
+  fireEvent.click(button);
+  expect(screen.queryByText("Get file contents")).toBeNull();
 });

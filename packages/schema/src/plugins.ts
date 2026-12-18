@@ -155,6 +155,7 @@ export const PLUGIN_COMMANDS = [
   "plugins.catalog",
   "plugins.setPart",
   "plugins.guide",
+  "plugins.actions",
   "plugins.github",
   "plugins.setEnabled",
   "plugins.remove",
@@ -190,6 +191,7 @@ export type PluginCommands = {
     args: { name: string; part: string; on: boolean; confirm?: boolean; hash?: string };
     result: InstalledPlugin;
   };
+  "plugins.actions": { args: { name: string; part?: string }; result: string[] };
   "plugins.guide": {
     args: { name: string };
     result: { id: string; name: string; description: string; body: string }[];
@@ -198,7 +200,7 @@ export type PluginCommands = {
     args: { action: "begin" | "poll" | "cancel"; id?: string };
     result: {
       state: "unavailable" | "pending" | "cancelled" | "connected";
-      code?: string;
+      url?: string;
       wait?: number;
       id?: string;
     };

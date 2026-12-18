@@ -1,0 +1,58 @@
+Local Ion Tour 0.2.1-tour.54 · ad hoc signature and daemon source comparison
+verified signature
+match api/github
+match api/connection
+match api/connections
+match secrets/index
+match secrets/vault
+match ions/report-evidence
+af499b46c51db7b74345345d86c6e6b3b996407fff5bcdb3a76b935fc574cbd1
+Login Keychain · Apple Security.framework, no passwords passed to probe
+default 0 status 0 flags 7 settings -25293 explicit 0
+default add -25293 read -25300 match false cleanup -25300 absence -25300
+explicit add -25293 read -25300 match false cleanup -25300 absence -25300
+protected add -34018 read -25300 match false cleanup -25300 absence -25300
+Keychain Manager version call 0 version 33718272 legacy add -25293 cleanup -25300 absence -25300
+existing login open 0 interactive API 0 interaction allowed true
+explicit native unlock (no supplied credential) -25293
+Probe-window securityd counts only. No raw messages or personal identifiers.
+4 ('com.apple.securityd', 'security_exception', ('CSSMERR_CSP_INVALID_DATA',))
+loginwindow aggregate, previous 24 hours, no personal identifiers
+SecKeychainLogin -25293 5
+MKBUnlockDevice -3 9
+screen-unlock authentication failure count 5 last explicit result auth failed
+Aqua, console and launch services UID match. Default = login = explicit path.
+Header only: kych magic, version field 0x10000. No record inspection or integrity inference.
+Ion Tour ad hoc, no keychain-access-groups. Bundled Node separately signed. No available signing identities or local profiles found.
+Chrome has both application-identifier and keychain-access-groups. No Chrome credential access.
+Native disposable probe via LaunchServices, no App Sandbox. -25300 means absent, -34018 missing entitlement. No successful test writes.
+Separate bundled Node processes · random disposable item · no credential data
+26160 write failed KeychainDenied
+26169 read failed Error
+26155 clean pass
+No successful write, so nothing to read on restart. Cleanup confirmed absence.
+Regression tests with fake secure storage, before and after
+      Tests  2 failed | 39 passed (41)
+      Tests  1 failed | 40 passed (41)
+      Tests  41 passed (41)
+Workspace checks
+ Tasks:    13 successful, 13 total
+@ion/design-system:test:       Tests  23 passed (23)
+@ion/health:test:       Tests  13 passed (13)
+@ion/test-temp:test:       Tests  12 passed (12)
+@ion/schema:test:       Tests  106 passed (106)
+@ion/config:test:       Tests  60 passed (60)
+@ion/client:test:       Tests  10 passed (10)
+@ion/policy:test:       Tests  17 passed (17)
+@ion/lint-rules:test:       Tests  66 passed (66)
+@ion/adapter-kit:test:       Tests  98 passed | 1 skipped (99)
+@ion/desktop:test:       Tests  498 passed (498)
+@ion/adapter-fake:test:       Tests  14 passed (14)
+@ion/adapter-codex:test:       Tests  92 passed | 3 skipped (95)
+@ion/adapter-claude-code:test:       Tests  85 passed | 2 skipped (87)
+@ion/adapter-acp:test:       Tests  161 passed | 2 skipped (163)
+@ion/daemon:test:       Tests  2431 passed | 29 skipped (2460)
+@ion/cli:test:       Tests  126 passed (126)
+ Tasks:    40 successful, 40 total
+Code health: no metric got worse.
+ Tasks:    13 successful, 13 total

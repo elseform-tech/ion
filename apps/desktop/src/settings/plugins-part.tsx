@@ -1,3 +1,4 @@
+import { AppActions } from "./AppActions.js";
 import { Instructions } from "./Instructions.js";
 import type { IonClient } from "@ion/client/browser";
 import {
@@ -248,14 +249,15 @@ function RowLine(p: RowProps & { need?: ReactNode }) {
   const [Icon, kind] = KIND[first.kind];
   const name = partName(first);
   if (p.app) {
+    let label = <span>{name}</span>;
+    if (first.kind === "skill" && p.acts.access)
+      label = <Instructions label={name} name={p.app} client={p.acts.access.client} part={first.id} />;
+    if (first.kind === "mcp" && first.on && p.acts.access)
+      label = <AppActions client={p.acts.access.client} label={name} name={p.app} part={first.id} />;
     const title = (first.kind === "mcp" ? "MCP" : kind) + " · " + name;
     return (
       <div className="app-line">
-        {first.kind === "skill" && p.acts.access ? (
-          <Instructions label={name} name={p.app} client={p.acts.access.client} part={first.id} />
-        ) : (
-          <span>{name}</span>
-        )}
+        {label}
         <PartMarks p={first} />
         <Uses uses={first.uses} />
         <span className="sp" />

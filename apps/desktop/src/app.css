@@ -865,10 +865,6 @@ body.resizing {
   width: 15px;
   height: 15px;
 }
-.app-line .device-code {
-  user-select: all;
-  -webkit-user-select: all;
-}
 .app-scope {
   display: block;
   color: var(--muted);
@@ -1002,4 +998,41 @@ body.resizing {
 .smenu img {
   width: 1em;
   height: 1em;
+}
+.app-actions {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.app-actions button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.app-actions button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.app-actions dl {
+  margin: 6px 0 12px 14px;
+  display: grid;
+  gap: 12px;
+}
+.app-actions dd {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 2px 0 0;
+}
+.app-line:has(.app-actions) {
+  align-items: baseline;
+  height: auto;
+}
+.app-line:has(.app-actions) > .sp {
+  flex: 0;
 }

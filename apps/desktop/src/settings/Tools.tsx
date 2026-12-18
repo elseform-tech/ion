@@ -1,9 +1,10 @@
+import { AppActions } from "./AppActions.js";
 import { AppHooks } from "./AppHooks.js";
 import { Setup } from "./plugins-install.js";
 import { usePlugins } from "./plugins-data.js";
 import { Installed, OpenParts } from "./ToolsPlugins.js";
 import type { InstalledPlugin, PluginPart, ToolsInfo } from "@ion/schema";
-import { AppCatalog, presets } from "./AppCatalog.js";
+import { AppCatalog, pendingPreset, presets } from "./AppCatalog.js";
 import type { IonClient } from "@ion/client/browser";
 import { Spinner, Blocks, FileCog, Plus } from "@ion/design-system";
 import { useState, useEffect } from "react";
@@ -114,7 +115,7 @@ function ManageConnection({ client, name, refresh }: ManageProps) {
     <>
       <h5>MCP</h5>
       <div className="app-line">
-        <span>{name}</span>
+        {server.on ? <AppActions client={client} label={name} name={name} /> : <span>{name}</span>}
         <span className="sp" />
         <Needs
           needs={server.needs}
@@ -176,22 +177,30 @@ function useAppState({ client, data, at, create }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [focus, select] = useState(at?.name);
   const [choice, tab] = useState<boolean>();
-  const discover = choice ?? (info?.previewApps?.length === 0 && !info.mcp.length);
+  const discover =
+    choice ??
+    ((!at?.name && !!info?.previewApps?.some(pendingPreset)) ||
+      (info?.previewApps?.length === 0 && !info.mcp.length));
   const [setup, stage] = useState<string | null>(null);
-  const { busy, add } = useInstall(client, setError, (k) => {
-    const pending = !k.parts.some((x) => x.kind === "mcp" && x.on);
-    if (info?.previewApps)
-      set({
-        ...info,
-        previewApps: [
-          ...info.previewApps,
-          { name: k.name, source: k.source, setup: pending, parts: k.parts },
-        ],
-      });
-    else plugins.put(k);
-    tab(false);
-    stage(pending ? k.name : null);
-  });
+  const { busy, add } = useInstall(
+    client,
+    setError,
+    (k) => {
+      const pending = !k.parts.some((x) => x.id === "mcp:" + k.name && x.on && !x.needs && !x.setup);
+      if (info?.previewApps)
+        set({
+          ...info,
+          previewApps: [
+            ...info.previewApps.filter((p) => p.name !== k.name),
+            { name: k.name, source: k.source, setup: pending, parts: k.parts },
+          ],
+        });
+      else plugins.put(k);
+      tab(true);
+      stage(pending ? k.name : null);
+    },
+    set,
+  );
   const { matches, toolbar } = useFilter(create, ion.on);
   const done = () => {
     stage(null);
@@ -207,20 +216,37 @@ function useAppState({ client, data, at, create }: Props) {
     actions: { discover, setup, stage, busy, add, matches, toolbar, done, change },
   };
 }
+function presetHash(info: ToolsInfo | null, name: string) {
+  return info?.previewApps
+    ?.find((k) => k.source === "builtin:" + name)
+    ?.parts?.find((p) => p.id === "mcp:" + name)?.hash;
+}
 function useApps(props: Props) {
   const { client, data } = props;
   const state = useAppState(props);
   const { info, set, plugins, ion, error, setError, focus } = state.data;
   const { discover, setup, stage, busy, add, matches, toolbar, done, change } = state.actions;
   const body = () => {
-    if (setup) return <Setup registered={!!info?.githubOAuth} client={client} name={setup} done={done} />;
+    if (setup)
+      return (
+        <Setup
+          registered={!!info?.githubOAuth}
+          hash={presetHash(info, setup)}
+          client={client}
+          name={setup}
+          done={done}
+        />
+      );
     if (!info) return <progress aria-label="Loading apps" />;
     if (info.previewApps || discover)
       return (
         <AppCatalog
           key={String(discover)}
           {...{ client, info, matches, discover, busy, add }}
-          setup={stage}
+          setup={(name) => {
+            setError(null);
+            stage(name);
+          }}
           refresh={done}
           initial={focus}
           manage={(a) => (
@@ -230,11 +256,21 @@ function useApps(props: Props) {
       );
     return <Details {...{ client, data, info, set, plugins, matches, focus }} />;
   };
-  return { body, info, error, setError, ion, discover, toolbar, change };
+  return {
+    body,
+    info,
+    error,
+    setError,
+    ion,
+    discover,
+    toolbar: setup ? null : toolbar,
+    change,
+    installing: !!setup || !!busy,
+  };
 }
 
 export function Tools(props: Props) {
-  const { body, info, error, setError, ion, discover, toolbar, change } = useApps(props);
+  const { body, info, error, setError, ion, discover, toolbar, change, installing } = useApps(props);
   const [hooks, showHooks] = useState(false);
   const appsTab = discover ? "Discover" : "Installed";
   const current = hooks ? "Hooks" : appsTab;
@@ -249,6 +285,7 @@ export function Tools(props: Props) {
                 key={label}
                 className={current === label ? "on" : ""}
                 aria-pressed={current === label}
+                disabled={installing}
                 onClick={() => {
                   showHooks(label === "Hooks");
                   change(label === "Discover");
@@ -262,7 +299,7 @@ export function Tools(props: Props) {
           <Config info={info} setError={setError} />
           {ion.toggle}
         </div>
-        {!hooks && <div className="tabs2">{toolbar}</div>}
+        {!hooks && toolbar && <div className="tabs2">{toolbar}</div>}
         {ion.error}
         <ErrorLine error={error} onClear={() => setError(null)} />
         {hooks ? <AppHooks client={props.client} apps={info?.previewApps ?? []} /> : body()}
@@ -310,6 +347,7 @@ function useInstall(
   client: IonClient,
   setError: (s: string | null) => void,
   installed: (k: InstalledPlugin) => void,
+  refresh: (info: ToolsInfo) => void,
 ) {
   const [busy, wait] = useState<string | null>(null);
   const add = async (id: string) => {
@@ -321,6 +359,8 @@ function useInstall(
       if (k?.parts) installed(k);
     } catch (e) {
       setError(why(e));
+      // A refused saved credential can leave an inactive package behind.
+      await client.call("tools.list", { browse: true }).then(refresh, () => {});
     } finally {
       wait(null);
     }

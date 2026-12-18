@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Secrets } from "./index.js";
+import { KeychainError, type Secrets } from "./index.js";
 
 /** The keychain item that holds the vault's key (32 random bytes, hex): small enough for any keychain. */
 const KEY_ACCOUNT = "vault-key";
@@ -23,8 +23,11 @@ export function createVault(o: { dir: string; keychain: Secrets }): Secrets {
     key ??= (async () => {
       const kept = await o.keychain.get(KEY_ACCOUNT);
       if (kept && /^[0-9a-f]{64}$/.test(kept)) return Buffer.from(kept, "hex");
+      if (kept !== null) throw new KeychainError("Invalid vault key in the keychain");
       const made = randomBytes(32);
       await o.keychain.set(KEY_ACCOUNT, made.toString("hex"));
+      if ((await o.keychain.get(KEY_ACCOUNT)) !== made.toString("hex"))
+        throw new KeychainError("The keychain did not keep the vault key");
       return made;
     })();
     // A keychain that couldn't answer is asked again next time.

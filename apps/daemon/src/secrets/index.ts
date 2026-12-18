@@ -24,6 +24,14 @@ const MAC_LINE = 4095;
 
 /** The keychain itself can't be used (none, locked, unreadable): not the same as a key that isn't there. */
 export class KeychainError extends Error {}
+// security returns the low byte of errSecAuthFailed (-25293). It need not be locked.
+export class KeychainDenied extends KeychainError {
+  constructor() {
+    super(
+      "macOS denied Keychain access. Check the login keychain in Keychain Access. If it’s unlocked and retry fails, contact Apple Support.",
+    );
+  }
+}
 const SERVICE = "ion";
 const ACCOUNT = /^[\w.:-]{1,120}$/;
 
@@ -103,9 +111,11 @@ const MAC: Cli = {
   found: (r) => {
     if (r.code === 0) return r.out.replace(/\r?\n$/, "");
     if (r.code === 44) return null;
+    if (r.code === 51) throw new KeychainDenied();
     throw new KeychainError(r.code === 36 ? KEYCHAIN_LOCKED : UNREADABLE);
   },
   stored: (r) => {
+    if (r.code === 51) throw new KeychainDenied();
     if (r.code !== 0) throw new KeychainError(r.code === 36 ? KEYCHAIN_LOCKED : NOT_KEPT);
   },
   store: (a, v) => {

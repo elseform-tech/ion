@@ -1,5 +1,7 @@
+import { pluginServersFor, shownName } from "../tools/plugin-servers.js";
+import { ServerAsks } from "../tools/server-asks.js";
 import { githubReady, githubSignIn, cancelGithub } from "./github.js";
-import { loadUserConfig } from "@ion/config";
+import { ionToolsOn, loadUserConfig } from "@ion/config";
 import { agentsHomeOf, ownSwitches } from "../tools/own-run.js";
 import { readPlugins } from "../tools/plugins.js";
 import { parseSource } from "../tools/plugins/install.js";
@@ -7,7 +9,7 @@ import { SUGGESTED } from "../tools/plugins/catalogs.js";
 import { withLabels } from "../tools/plugins/native.js";
 import { oneWithNeeds, withNeeds } from "./plugins-needs.js";
 import { ownCatalogOf } from "../tools/plugins/use-in-all.js";
-import type { Handlers } from "./commands.js";
+import type { Ctx, Handlers } from "./commands.js";
 import { UserError } from "./errors.js";
 import { projectDirs } from "./tools-entries.js";
 
@@ -58,6 +60,15 @@ export const pluginHandlers: Pick<Handlers, `plugins.${string}` & keyof Handlers
     return oneWithNeeds(ctx, k);
   },
   "plugins.guide": (a, ctx) => ctx.plugins.guide(named(a.name, "plugin")),
+  // Only list this approved part. Never put plugin servers in an ion's own tool set.
+  "plugins.actions": async ({ name, part }, ctx) => {
+    if (!ionToolsOn(loadUserConfig(ctx.configFile).config)) throw new UserError("Connected Apps are off");
+    const result =
+      part === undefined ? await ctx.ionServers?.listTools(name) : await packageActions(ctx, name, part);
+    if (!Array.isArray(result)) throw new UserError("Couldn’t load tools");
+    const safe = (n: string) => /^[\w.-]{1,128}$/.test(n);
+    return [...new Set(result.map((t) => t.name).filter(safe))].sort();
+  },
   "plugins.github": (a, ctx) => githubSignIn(ctx, a),
   "plugins.setEnabled": async (a, ctx) => {
     if (typeof a.enabled !== "boolean") throw new UserError("Pick on or off");
@@ -108,3 +119,29 @@ export const pluginHandlers: Pick<Handlers, `plugins.${string}` & keyof Handlers
     );
   },
 };
+
+async function packageActions(ctx: Ctx, name: string, part: string) {
+  const dataDir = ctx.dataDir;
+  const find = async () =>
+    (await ctx.plugins.servers()).find((p) => p.on && p.plugin === name && p.id === part);
+  const target = await find();
+  if (!target || !dataDir) throw new UserError("Server disabled");
+  const serve = pluginServersFor({
+    dataDir,
+    plugins: { servers: async () => [target] },
+    secrets: ctx.tools.secrets,
+    oauth: ctx.oauth,
+  });
+  const asks = new ServerAsks({
+    configFile: ctx.configFile,
+    dataDir,
+    servers: async (agent) => {
+      const ready = await serve(agent, []);
+      const current = await find();
+      if (!current || current.hash !== target.hash || !ionToolsOn(loadUserConfig(ctx.configFile).config))
+        throw new UserError("Server disabled");
+      return ready;
+    },
+  });
+  return asks.tools(shownName(target));
+}

@@ -1,0 +1,7 @@
+After macOS logout and login · 587fdc52 · release 0.2.1-tour.54. The login Keychain settings call returned success. The bundled Node runtime created an isolated random Keychain item and encrypted fixture. A second process recovered the item and verified an identical consent signature with the reopened vault. A third process removed the disposable items and verified absence. The isolated desktop reopened with the existing daemon. This proves storage recovery only. GitHub sign-in and real model checks remain pending.
+
+79802 write pass
+79811 read pass
+79801 clean pass
+
+Reopened desktop PID 79932, existing daemon PID 23913. Signature verified with codesign --verify --deep --strict. No account data recorded.

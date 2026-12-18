@@ -4155,6 +4155,8 @@ function renderTools(){
   let current=0;
   function show(index){
     current=index;
+    el.querySelector('input').parentElement.style.display=index===2?'none':'';
+    tabs.forEach(b=>b.disabled=false);
     tabs.forEach((b,i)=>b.classList.toggle('on',i===index));
     list.replaceChildren();
     if(index===2){
@@ -4169,24 +4171,30 @@ function renderTools(){
       section.className='app-category';
       const button=(what,icon)=>`<button class="ib" aria-label="${what}" title="${what}"><i data-lucide="${icon}"></i></button>`;
       const sign=id==='github';
-      const action=button(sign?'Sign in with GitHub':'Allow Playwright','circle-alert');
+      const action='';
       const identity=logo(id)+'<span>'+label+(index&&!sign?'<small class="app-scope">Runs locally and opens an isolated browser.</small>':'')+'</span>';
-      const controls=`<button class="app-open" aria-label="${label} components">${identity}<i class="app-chevron" data-lucide="chevron-right"></i></button>${action}<button class="sw" role="switch" aria-label="Enable ${label}" aria-checked="false"></button>`;
+      const controls=`<button class="app-open" aria-label="${label} components">${identity}<i class="app-chevron" data-lucide="chevron-right"></i></button>${action}<button class="sw${disabled.has(id)?'':' on'}" role="switch" aria-label="Enable ${label}" aria-checked="${!disabled.has(id)}"></button>`;
       section.innerHTML=`<h4>${group}</h4><div class="app-line ${index?'app-installed':''}">${index?controls:'<span class="app-open">'+identity+'</span>'+(has?'Installed':'<button class="btn sm">Install</button>')}</div>`;
       if(index){
-        const [expand,access,power]=section.querySelectorAll('button');
-        access.classList.add('app-warning');
+        const [expand,power]=section.querySelectorAll('button');
         const parts=document.createElement('div');
         parts.className='app-parts';
         parts.hidden=true;
-        parts.innerHTML=`<h5>MCP</h5><div class="app-line">${label}</div><div class="app-line"><span class="sp"></span>${button('Uninstall '+label,'trash-2')}</div>`;
+        parts.innerHTML=`<h5>MCP</h5><details><summary>${label}</summary><h5>Available tools · 1</h5><dl><dt>${id==='github'?'Get file contents':'Browser snapshot'}</dt><dd>${id==='github'?'Read a file or browse a folder at a branch, tag or commit.':'Read the current page.'}</dd></dl></details><div class="app-line"><span class="sp"></span>${button('Uninstall '+label,'trash-2')}</div>`;
         section.append(parts);
         expand.setAttribute('aria-expanded','false');
         expand.onclick=()=>{parts.hidden=!parts.hidden;expand.setAttribute('aria-expanded',String(!parts.hidden));expand.innerHTML=identity+'<i class="app-chevron" data-lucide="'+(parts.hidden?'chevron-right':'chevron-down')+'"></i>';icons(expand)};
         const remove=parts.querySelector('button');
-        access.onclick=power.onclick=()=>{const on=power.classList.toggle('on');power.setAttribute('aria-checked',String(on));access.hidden=on;};
+        power.onclick=()=>{const on=power.classList.toggle('on');power.setAttribute('aria-checked',String(on));if(on)disabled.delete(id);else disabled.add(id)};
         remove.onclick=()=>{if(remove.textContent==='Confirm'){installed.delete(id);disabled.delete(id);show(current)}else remove.textContent='Confirm'};
-      }else if(!has)section.querySelector('.btn').onclick=()=>{installed.add(id);show(1)};
+      }else if(!has)section.querySelector('.btn').onclick=()=>{
+        tabs.forEach(b=>b.disabled=true);
+        el.querySelector('input').parentElement.style.display='none';
+        list.innerHTML=`<div class="app-line">${logo(id)}<span>${sign?'GitHub sign-in · simulation':'Allow Playwright to run locally and open an isolated browser?'}</span><button class="btn sm">${sign?'Simulate approval':'Allow'}</button><button class="btn sm">Cancel</button></div>`;
+        const [approve,cancel]=list.querySelectorAll('button');
+        approve.onclick=()=>{installed.add(id);show(0)};
+        cancel.onclick=()=>show(0);
+      };
       icons(section);
       list.append(section);
     }

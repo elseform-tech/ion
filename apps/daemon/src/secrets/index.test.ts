@@ -141,3 +141,11 @@ it("uses the OS home only for the macOS security subprocess", async () => {
   expect(keychainEnvironment("secret-tool", env)).toBe(env);
   expect(env.HOME).toBe("/synthetic");
 });
+
+// Native Mac, Dec 16. security returned 51 on fresh writes while login reported unlocked.
+it("distinguishes macOS authorization failure from absent or locked storage", async () => {
+  const { run } = fakeRun(() => ({ code: 51, out: "", err: "private diagnostic" }));
+  const s = systemSecrets({ platform: "darwin", run });
+  await expect(s.get("key:A")).rejects.toThrow("macOS denied Keychain access");
+  await expect(s.set("key:A", "fixture")).rejects.toThrow("macOS denied Keychain access");
+});

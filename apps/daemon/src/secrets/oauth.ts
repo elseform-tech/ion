@@ -62,6 +62,7 @@ export type OAuthDeps = {
 };
 
 type Flow = {
+  generation: number;
   id: string;
   account: string;
   origin: string;
@@ -120,6 +121,24 @@ class OAuthFlows implements OAuth {
   private readonly net: Net;
   private readonly now: () => number;
   private readonly flows = new Map<string, Flow>();
+  private readonly signingOut = new Set<string>();
+  private readonly generations = new Map<string, number>();
+  private readonly writes = new Map<string, Promise<void>>();
+  private invalidate(id: string) {
+    this.refreshing.delete(id);
+    const next = (this.generations.get(id) ?? 0) + 1;
+    this.generations.set(id, next);
+    return next;
+  }
+  private async write(account: string, action: () => Promise<void>) {
+    const pending = (this.writes.get(account) ?? Promise.resolve()).then(action, action);
+    this.writes.set(account, pending);
+    try {
+      await pending;
+    } finally {
+      if (this.writes.get(account) === pending) this.writes.delete(account);
+    }
+  }
   private readonly refreshing = new Map<string, Promise<string | null>>();
   private readonly detected = new Map<string, { needs: boolean; at: number }>();
   /** Servers whose sign-in couldn't be reached once their token expired. */
@@ -198,6 +217,8 @@ class OAuthFlows implements OAuth {
   }
 
   async signIn(id: string, given?: { clientId?: string; clientSecret?: string }): Promise<{ url: string }> {
+    if (this.signingOut.has(id)) throw new UserError("Signing out");
+    const generation = this.invalidate(id);
     const s = await this.server(id);
     const server = new URL(s.url);
     const found = await discover(this.net, server, (await probe(this.net, server)) ?? {});
@@ -208,7 +229,9 @@ class OAuthFlows implements OAuth {
       const client = clientOf(await this.client(found, s.kept, redirectUri, given));
       const state = b64url(randomBytes(32));
       const ms = this.d.stateMs ?? STATE_MS;
+      if (generation !== this.generations.get(id)) throw new UserError("Sign-in cancelled");
       const flow: Flow = {
+        generation,
         ...{ id, account: s.account, origin: server.origin, found, client },
         ...{ expires: this.now() + ms, verifier: b64url(randomBytes(32)) },
         timer: setTimeout(() => this.expire(state), ms),
@@ -239,7 +262,12 @@ class OAuthFlows implements OAuth {
   /** Still the same server, at the same origin, as when the sign-in started. */
   private async same(flow: Flow): Promise<boolean> {
     const s = await this.d.resolve(flow.id);
-    return !!s && s.account === flow.account && new URL(s.url).origin === flow.origin;
+    return (
+      flow.generation === this.generations.get(flow.id) &&
+      !!s &&
+      s.account === flow.account &&
+      new URL(s.url).origin === flow.origin
+    );
   }
 
   async callback(q: URLSearchParams): Promise<{ ok: boolean; page: string }> {
@@ -268,13 +296,15 @@ class OAuthFlows implements OAuth {
       token: found.token.href,
       resource: found.resource,
     };
-    const stored = await this.d.secrets
-      .set(flow.account, JSON.stringify(withTokens(base, got, this.now())))
-      .then(
-        () => true,
-        () => false,
-      );
-    if (!stored) return { ok: false, page: page(NOT_DONE) };
+    if (!(await this.same(flow)) || this.now() >= flow.expires) return { ok: false, page: page(OLD) };
+    const generation = this.invalidate(flow.id);
+    const stored = await this.write(flow.account, () =>
+      this.d.secrets.set(flow.account, JSON.stringify(withTokens(base, got, this.now()))),
+    ).then(
+      () => true,
+      () => false,
+    );
+    if (!stored || generation !== this.generations.get(flow.id)) return { ok: false, page: page(NOT_DONE) };
     this.said.delete(flow.id);
     this.cantReach.delete(flow.id);
     this.waits.delete(flow.id);
@@ -283,25 +313,32 @@ class OAuthFlows implements OAuth {
   }
 
   freshToken(id: string): Promise<string | null> {
+    if (this.signingOut.has(id)) return Promise.resolve(null);
     const running = this.refreshing.get(id);
     if (running) return running;
-    const p = this.fresh(id)
+    const generation = this.generations.get(id);
+    const current = () => this.generations.get(id) === generation;
+    const p = this.fresh(id, current)
+      .then((token) => (current() ? token : null))
       .catch(() => null)
-      .finally(() => this.refreshing.delete(id));
+      .finally(() => {
+        if (current()) this.refreshing.delete(id);
+      });
     this.refreshing.set(id, p);
     return p;
   }
 
-  private async fresh(id: string): Promise<string | null> {
+  private async fresh(id: string, current: () => boolean): Promise<string | null> {
     const s = await this.d.resolve(id);
     const k = s ? await this.kept(s.account) : null;
-    if (!s || !k?.access) return null;
+    if (!current() || !s || !k?.access) return null;
     if (!k.expiresAt || k.expiresAt - this.now() > EARLY_MS) return k.access;
     if (!k.refresh) return this.lost(id, s.account, k);
     const wait = this.wait(id);
     if (!wait.ready()) return this.unreachable(id, k);
     const grant = { grant_type: "refresh_token", refresh_token: k.refresh, resource: k.resource };
     const got = await tokenCall(this.net, k.token, k, grant);
+    if (!current()) return null;
     if (got === "dead") return this.lost(id, s.account, k);
     if (got === "unreachable") {
       wait.failed();
@@ -310,9 +347,9 @@ class OAuthFlows implements OAuth {
     this.waits.delete(id);
     this.cantReach.delete(id);
     // The new token is used even if it can't be kept; its rotated refresh token is lost, so: sign in again.
-    await this.d.secrets
-      .set(s.account, JSON.stringify(withTokens(k, got, this.now())))
-      .catch(() => this.sayLost(id));
+    await this.write(s.account, () =>
+      this.d.secrets.set(s.account, JSON.stringify(withTokens(k, got, this.now()))),
+    ).catch(() => this.sayLost(id));
     return got.access;
   }
 
@@ -335,7 +372,9 @@ class OAuthFlows implements OAuth {
 
   /** The tokens are no good: forgotten (the client kept), and "Sign in again" said once. */
   private async lost(id: string, account: string, k: Kept): Promise<null> {
-    await this.d.secrets.set(account, JSON.stringify(withoutTokens(k))).catch(() => {});
+    await this.write(account, () => this.d.secrets.set(account, JSON.stringify(withoutTokens(k)))).catch(
+      () => {},
+    );
     this.cantReach.delete(id);
     this.waits.delete(id);
     this.sayLost(id);
@@ -343,11 +382,21 @@ class OAuthFlows implements OAuth {
   }
 
   async signOut(id: string): Promise<void> {
+    if (this.signingOut.has(id)) throw new UserError("Signing out");
+    this.signingOut.add(id);
+    this.invalidate(id);
+    try {
+      await this.forget(id);
+    } finally {
+      this.signingOut.delete(id);
+    }
+  }
+  private async forget(id: string) {
     const s = await this.d.resolve(id);
     if (!s) throw new UserError(`Unknown connection: ${id}`);
     for (const [state, f] of this.flows) if (f.id === id) this.take(state);
     if (!this.flows.size) await this.port.close();
-    await this.d.secrets.remove(s.account);
+    await this.write(s.account, () => this.d.secrets.remove(s.account));
     this.said.delete(id);
     this.cantReach.delete(id);
     this.waits.delete(id);

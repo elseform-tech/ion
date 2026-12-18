@@ -2,6 +2,48 @@
 
 ## Verification
 
+### GitHub browser sign-in and available tools · Ion Tour .58
+
+16 Dec 2026 · signed macOS release on codex/ion-performance. In a separate synthetic shop profile, Install in Discover opened GitHub in the default browser. Ion waited for authorization before showing Installed. No device code was copied. The production exchange was deployed independently of the website. Both native profiles use the existing macOS login Keychain. The fresh test build used its own Keychain service label and bundle identifier to protect the old login.
+
+The installed GitHub package supplies one MCP server, no skill, hook or subagent. Open Installed, expand GitHub, then expand the server. Its 28 advertised tools matched the server list before and after restart. GitHub descriptions are local text keyed by returned identifiers. For unknown tools Ion shows readable names only. Discovery does not grant tool use. The Design Lab shows a simulated example. A separate local labels package exposed a skill with full instructions while off. Escape restored focus to the skill.
+
+Live opencode/big-pickle · first request read go.mod. After the app and daemon both exited, a fresh chat read the Dockerfile without another sign-in. Both verified public results matched the tool outputs and independent source values. The model used only github_get_file_contents. Neither other operations nor private repository access were tested. The isolated daemon log contained no errors or matching secret fields.
+
+One normal login exchanges one authorization code. Ion polls only its local daemon while the browser is open. The exchange accepts the app’s fixed redirect and S256 verifier and forwards to GitHub. Eligible rate limits allow two bounded retries. Ambiguous failures require a new sign-in. No background refresh is sent to Vercel. MCP calls go directly to GitHub. The per-instance request limit is not a distributed quota.
+
+QA reproduced sign-out and late-refresh races. The final source also cleans up expired authorization during late Keychain completion. The live redirect run preceded that last cleanup, which was retested locally. The earlier profile retained its authorization on upgrade. The final source simplifies one cancellation guard after that build. The native tour focused on Connected Apps and the two public reads, with no full unrelated screen sweep.
+
+### GitHub reads across a full restart · Ion Tour .55
+
+16 Dec 2026 · ad hoc signed macOS release on codex/ion-performance. The old daemon survived macOS logout and failed its Keychain preflight even though a new process passed. After verifying the isolated session was idle, we replaced only its app and daemon. No login Keychain reset or access changes. If this happens after login, finish active chats, quit Ion, run ion daemon stop with the same profile settings and reopen Ion.
+
+Discover offered Install for unfinished GitHub and Playwright packages. Install kept GitHub pending in Discover while the user authorized it in the browser. The older device flow was used for this test. Only the ready app appeared in Installed. Its one MCP server was enabled. The preset has no skills, hooks or subagents.
+
+Two fresh synthetic shop chats used opencode/big-pickle with @GitHub. The first requested the module and Go version from github/github-mcp-server go.mod. After quitting the app and daemon and reopening the same profile without sign-in, the second requested the Dockerfile base image and digest. Each had one successful gated github_get_file_contents call. Both tool outputs and answers matched independent checks of the public files on main. Both worktrees stayed clean.
+
+Discovery separately returned 28 tools labelled read-only and none labelled destructive. Only file retrieval was exercised. No private repository, repository installation or write was tested. The Design Lab simulates the approval step. Native evidence covers this flow only.
+
+After macOS logout and login · 587fdc52 · release 0.2.1-tour.54. The login Keychain settings call returned success. The bundled Node runtime created an isolated random Keychain item and encrypted fixture. A second process recovered the item and verified an identical consent signature with the reopened vault. A third process removed the disposable items and verified absence. The isolated desktop reopened with the existing daemon. This proves storage recovery only. GitHub sign-in and live reads were pending at this checkpoint and passed in .55.
+
+[Storage recovery](storage-recovery54.txt)
+
+GitHub storage · Dec 16, 2026 · ad hoc macOS release 0.2.1-tour.54 after 9f5edbe6. The separate Keychain option was removed. No Keychain was created, reset, moved or reconfigured. The standard login Keychain remains the only macOS store used by Ion.
+
+Computer · Installed → GitHub sign-in. Native storage preflight returned an authorization failure with the login Keychain already unlocked. The app now names Keychain Access and Apple Support. Authorization stopped before GitHub consent. The inline error fits in the existing Design Lab layout. No account data was captured. A simulated post-authorization denial verifies that the app distinguishes GitHub approval from storage failure.
+
+Diagnostics · An independent native app opened by LaunchServices, the signed bundle’s Node runtime, Apple’s security command and the legacy generic-password API all failed new disposable writes. The default and explicit login path gave the same result. The native unlock API returned −25293 for both, despite permitted interaction, without presenting a password dialog. The go-keyring library also uses the security CLI on macOS. All probes confirmed the items absent. The desktop user and security session matched. The file header alone does not establish database integrity. Multiple screen unlock failures were recorded by loginwindow outside Ion. The evidence supports a system-level authentication failure. It does not show which software caused it or establish a damaged database.
+
+A separate Data Protection probe returned missing entitlement. Chrome publishes Keychain access groups in its signature. Ion Tour and the bundled Node caller do not. This comparison uses signing metadata only. It cannot establish whether a particular Chrome credential works. A production Data Protection path would require an authorized profile, matching signing identity and a native caller in the signed app or its signed helper. It must handle read denial without silently replacing old keys. The local ad hoc build cannot test this route. Changing Tauri entitlements alone cannot grant access to the security subprocess.
+
+Recovery boundary · A fresh user login after saving work may help, based on a similar incident report. This is unconfirmed here. No logout or restart was performed on the Mac. Recheck a disposable write, fresh-process read, encrypted vault and signature, then cleanup before consenting. Live GitHub MCP reads by a real model before and after restart remain unverified.
+
+[Apple TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) · [Apple errSecAuthFailed](https://developer.apple.com/documentation/security/errsecauthfailed) · [Chromium Keychain wrapper](https://github.com/chromium/chromium/blob/main/crypto/apple/keychain_v2.mm) · [Similar incident, not attribution](https://github.com/openai/codex/issues/60687) · [go-keyring](https://github.com/zalando/go-keyring/blob/master/keyring_darwin.go)
+
+GitHub storage · Dec 16, 2026 · local macOS Ion Tour 0.2.1-tour.53 after a5b19502. Open Settings → More settings → Connected Apps → Installed. The real GitHub preset still needs sign-in. The system reports unlocked, readable and writable, but Apple’s settings call returns −25293. Reading the existing vault key failed, and a new random item failed to save in the signed bundle’s runtime. Cleanup confirmed absence. Authorization was withheld. There is no live GitHub model read or persistence proof.
+
+Ion now distinguishes a refused credential read from a missing login, keeps permission and network failures separate from expiration, and checks saved credentials and new vault keys by reading them back. A malformed existing vault key stops the write. QA reproduced an overwrite when changing keychains. The fix separates encrypted filenames, and both reviewers rechecked the changes. The UI layout is unchanged from the Design Lab. Verification used simulated credential stores for success cases.
+
 Connected Apps · native release 0.2.1-tour.52 · December 16, 2026 · codex/ion-performance after 528ca8fc. These local Capture recordings use invented data. The live test used a separate copy of the release, a synthetic shop project, the built-in Playwright server and an installed local Dispatch skill. The screenshots precede the report and GitHub header fixes. The final Installed image shows the restarted tour profile with those fixes.
 
 Plain chat · Select @Playwright and ask for the North browser title and Dispatch stamp. Ask again for West without @. Both answers matched independent server hits and the package. West called Playwright again and reused the skill from context. Fresh paired runs below check skill discovery without a mention. A mention selects a reference and grants no access.
@@ -59,6 +101,34 @@ December 16, 2026. macOS arm64 Tauri debug shell, isolated development server on
 Opened Home and Settings, then Connected Apps. The gear remains visible after removing the profile icon. The first pass clipped the package menu. Moving Finish setup into the existing row fixed the overflow. Opened tour-kit, expanded Add key, verified the field was a secure text field via macOS accessibility and dismissed it. Selected GitHub and verified zero of one parts enabled before consent. This verifies the setup UI. It does not establish a successful provider login.
 
 ## Evidence
+
+![Native GitHub tools and their descriptions](tools58.png)
+
+![Reading an inactive package skill](skill58.png)
+
+![First live chat reading go.mod](goRead58.png)
+
+![Second live chat reading the Dockerfile after restart](dockerRead58.png)
+
+[Live redirect, model, event and restart proof](proof74.txt)
+
+[Build, review and regression checks](checks76.txt)
+
+![Pending presets remain in Discover](discover55.png)
+
+![GitHub enabled after browser consent](activated55.png)
+
+![The original expanded row showed the MCP server only](inventory55.png)
+
+[Verified public reads and server tool inventory](ghproof.txt)
+
+![Native login Keychain denial](storage54.png)
+
+[Storage probes and workspace checks](storage54.txt)
+
+![Installed with GitHub waiting for sign-in](storage53.png)
+
+[Storage checks and build](storage53.txt)
 
 [Select Playwright and send the chief brief · silent video](chief52.webm)
 

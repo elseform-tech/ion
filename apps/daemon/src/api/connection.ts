@@ -1,4 +1,4 @@
-import { KeychainError } from "../secrets/index.js";
+import { KeychainDenied, KeychainError } from "../secrets/index.js";
 import type { ApiError, IonEvent, Push, Reply, Request } from "@ion/schema";
 import type { WebSocket, WebSocketServer } from "ws";
 import { readBacklog } from "./backlog.js";
@@ -64,7 +64,8 @@ class Connection {
       this.send({ id, ok: true, result: await h(args, this.ctx) } as Reply);
     } catch (e) {
       if (e instanceof AskFirst) this.fail(id, "confirm", e.message);
-      else if (e instanceof KeychainError) this.fail(id, "invalid", "Check your login keychain and retry.");
+      else if (e instanceof KeychainDenied) this.fail(id, "invalid", e.message);
+      else if (e instanceof KeychainError) this.fail(id, "invalid", "Check the keychain Ion uses and retry.");
       else if (e instanceof UserError) this.fail(id, "invalid", e.message);
       else this.fail(id, "internal", "Something went wrong");
     }
