@@ -22,3 +22,9 @@ it("matches owned connections by name or GitHub identity without claiming unrela
   expect(reservedServer(owned, "other", { command: "echo", args: ["github"] })).toBe(false);
   expect(reservedServer(owned, "mygithubtools")).toBe(false);
 });
+
+// PR #164 CodeQL: a tag must not consume later path components.
+it("matches the server executable or image only in the last path component", () => {
+  const command = "github-mcp-server:tag/github-mcp-server:tag/other";
+  expect(reservedServer(["github"], "work", { command })).toBe(false);
+});

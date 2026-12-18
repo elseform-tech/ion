@@ -285,3 +285,31 @@ Events from the isolated profile, with chat and run IDs omitted
 1088 ion:chief The chat finished. It returned **River 47304893**.  The recorded Playwright navigation supports that exact title. The record shows one navigation, and the worktree diff shows no file changes.  The navigation’s target URL is absent from the supplied record, so the requested address remains unverified. No shell actions,
 1093 ion:shop The chat finished and returned **River 0ac13246**. The recorded Playwright result supports that exact title.  Chat history confirms one opencode run. The supplied checks show one navigation, and the worktree diff shows no file changes. No shell or other browser actions are recorded.  The navigation URL is missing from
 1094 ion:chief The chat finished and returned **River 0ac13246**. The recorded Playwright result supports that exact title.  Chat history confirms one opencode run. The supplied checks show one navigation, and the worktree diff shows no file changes. No shell or other browser actions are recorded.  The navigation URL is missing from
+
+PR 164 follow-up on e5da9fdb plus the path matcher fix
+CodeQL flagged the GitHub image tag matcher. A regression test confirmed
+it consumed later path components. The final-component rule passed both
+reserved-server tests. Restarted the isolated daemon from the rebuilt
+workspace and asked chief for the live elseform-tech count without a
+mention. Three searches returned 2. No worker chat started.
+provider opencode:opencode-go/deepseek-v4.1-flash
+tool.started ion:chief github_search_repositories
+usage.reported undefined gpt-6.3-astra
+tool.finished ion:chief  true
+usage.reported undefined opencode-go/deepseek-v4.1-flash
+ion.said ion:chief   count=2
+provider grok-build
+tool.started ion:chief Find tool
+tool.finished ion:chief  true
+tool.started ion:chief github__search_repositories
+usage.reported undefined gpt-6.3-astra
+tool.finished ion:chief  true
+usage.reported undefined grok-4.7
+ion.said ion:chief   count=2
+provider codex
+tool.started ion:chief mcp__github__search_repositories
+usage.reported undefined gpt-6.3-astra
+tool.finished ion:chief  true
+usage.reported undefined gpt-6.3-astra
+ion.said ion:chief   count=2
+Final pnpm check and build passed. 4,030 tests passed, 46 skipped.

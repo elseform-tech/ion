@@ -12,7 +12,7 @@ function githubConfig(config: unknown) {
     (part) =>
       typeof part === "string" &&
       (URL.parse(part)?.hostname === githubHost ||
-        /(?:^|[/\\])github-mcp-server(?:\.exe|[:@].*)?$/i.test(part) ||
+        /(?:^|[/\\])github-mcp-server(?:\.exe|[:@][^/\\]*)?$/i.test(part) ||
         /^@modelcontextprotocol\/server-github(?:@.*)?$/i.test(part)),
   );
 }
