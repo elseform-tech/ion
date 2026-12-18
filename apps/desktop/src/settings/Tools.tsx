@@ -1,10 +1,12 @@
+import { AppHooks } from "./AppHooks.js";
+import { Setup } from "./plugins-install.js";
 import { usePlugins } from "./plugins-data.js";
-import { Installed } from "./ToolsPlugins.js";
-import type { InstalledPlugin } from "@ion/schema";
-import { AppMark } from "./tools-parts.js";
+import { Installed, OpenParts } from "./ToolsPlugins.js";
+import type { InstalledPlugin, PluginPart, ToolsInfo } from "@ion/schema";
+import { AppCatalog, presets } from "./AppCatalog.js";
 import type { IonClient } from "@ion/client/browser";
-import { Blocks, FileCog, Plus } from "@ion/design-system";
-import { useState } from "react";
+import { Spinner, Blocks, FileCog, Plus } from "@ion/design-system";
+import { useState, useEffect } from "react";
 import type { ToolsAt } from "../goto.js";
 
 import { useCallError, why } from "../callError.js";
@@ -13,6 +15,7 @@ import { OpenPath } from "./OpenPath.js";
 import type { SettingsData } from "./data.js";
 import { IonTools } from "./tools-own.js";
 import { useTools } from "./tools-data.js";
+import { AccessFields, Needs, useAccess } from "./server-access.js";
 import { Connections } from "./ToolsConnections.js";
 import { ErrorLine, HeadMark } from "./marks.js";
 import { Switch } from "./Switch.js";
@@ -37,12 +40,8 @@ function useIonTools(client: IonClient, data: SettingsData) {
   return { on: shown, toggle, error: <ErrorLine error={error} onClear={clear} /> };
 }
 
-const presets = [
-  ["GitHub", "github", "Development"],
-  ["Playwright", "playwright", "Browser"],
-] as const;
 const markCategory = (mark?: string) => presets.find(([, id]) => id === mark)?.[2] ?? "Other";
-const categoryOf = (k: InstalledPlugin) =>
+const categoryOf = (k: Pick<InstalledPlugin, "source">) =>
   presets.find(([, id]) => k.source === "builtin:" + id)?.[2] ??
   (k.source.startsWith("chat:") ? k.source.slice(5) : "Other");
 
@@ -52,61 +51,230 @@ type Props = {
   at?: ToolsAt | null;
   create?: () => void;
 };
-export function Tools({ client, data, at, create }: Props) {
+type Match = ReturnType<typeof useFilter>["matches"];
+type RowsProps = Props & {
+  info: ToolsInfo;
+  matches: Match;
+  plugins: ReturnType<typeof usePlugins>;
+  set: (t: ToolsInfo) => void;
+  focus?: string | undefined;
+};
+
+function Details({ client, data, info, matches, plugins, set, focus }: RowsProps) {
+  return (
+    <>
+      <Installed
+        focus={focus}
+        client={client}
+        info={{
+          ...info,
+          own: { ...info.own, plugins: info.own.plugins.filter((x) => matches(x.name, "Other")) },
+        }}
+        agents={data.harnesses}
+        whose="all"
+        data={{ ...plugins, list: plugins.list?.filter((k) => matches(k.name, categoryOf(k))) ?? null }}
+      />
+      <Connections
+        client={client}
+        agents={data.harnesses}
+        info={{
+          ...info,
+          mcp: info.mcp.filter((s) => matches(s.id, markCategory(s.mark))),
+        }}
+        set={set}
+        whose="ion"
+        at={focus ?? null}
+      />
+    </>
+  );
+}
+
+type ManageProps = {
+  client: IonClient;
+  data: SettingsData;
+  name: string;
+  connection: boolean;
+  refresh: () => void;
+};
+function ManageConnection({ client, name, refresh }: ManageProps) {
+  const [info, set] = useState<ToolsInfo | null>(null);
+  const [error, fail] = useState<string | null>(null);
+  useEffect(() => {
+    void client.call("tools.list", {}).then(set, (e) => fail(why(e)));
+  }, [client]);
+  const access = useAccess<ToolsInfo>(client, name, (v) => {
+    set(v);
+    refresh();
+  });
+  if (error) return <p>{error}</p>;
+  if (!info) return <Spinner label="Checking access" />;
+  const server = info.mcp.find((s) => s.id === name);
+  if (!server) return null;
+  return (
+    <>
+      <h5>MCP</h5>
+      <div className="app-line">
+        <span>{name}</span>
+        <span className="sp" />
+        <Needs
+          needs={server.needs}
+          onSignIn={() => void access.signIn()}
+          onKey={() => access.setOpen(access.open === "key" ? null : "key")}
+        />
+      </div>
+      <AccessFields
+        open={access.open}
+        missing={server.missing ?? []}
+        saveKeys={access.saveKeys}
+        signIn={access.signIn}
+      />
+      <ErrorLine error={access.error} onClear={access.clear} />
+    </>
+  );
+}
+function Manage(props: ManageProps) {
+  if (props.connection) return <ManageConnection {...props} />;
+  return <ManagePlugin {...props} />;
+}
+function ManagePlugin({ client, name, data, refresh }: ManageProps) {
+  const plugins = usePlugins(client, true);
+  const [reviewing, setReviewing] = useState<PluginPart | null>(null);
+  const [problem, run, clear] = useCallError();
+  const plugin = plugins.list?.find((k) => k.name === name);
+  if (!plugin && plugins.list)
+    return (
+      <button type="button" className="btn sm" onClick={plugins.reload}>
+        Retry access
+      </button>
+    );
+  if (!plugin) return <Spinner label="Checking access" />;
+  return (
+    <>
+      <OpenParts
+        compact
+        plugin={plugin}
+        agents={data.harnesses}
+        client={client}
+        data={{
+          ...plugins,
+          put: (k) => {
+            plugins.put(k);
+            refresh();
+          },
+        }}
+        {...{ run, reviewing, setReviewing }}
+      />
+      <ErrorLine error={problem} onClear={clear} />
+    </>
+  );
+}
+
+function useAppState({ client, data, at, create }: Props) {
   const { info, set } = useTools(client);
-  const plugins = usePlugins(client);
+  const plugins = usePlugins(client, !!info && !info.previewApps);
   const ion = useIonTools(client, data);
   const [error, setError] = useState<string | null>(null);
-  const { busy, add, asking, setAsking } = useInstall(client, plugins, setError);
-  const { matches, toolbar } = useFilter(create);
+  const [focus, select] = useState(at?.name);
+  const [choice, tab] = useState<boolean>();
+  const discover = choice ?? (info?.previewApps?.length === 0 && !info.mcp.length);
+  const [setup, stage] = useState<string | null>(null);
+  const { busy, add } = useInstall(client, setError, (k) => {
+    const pending = !k.parts.some((x) => x.kind === "mcp" && x.on);
+    if (info?.previewApps)
+      set({
+        ...info,
+        previewApps: [
+          ...info.previewApps,
+          { name: k.name, source: k.source, setup: pending, parts: k.parts },
+        ],
+      });
+    else plugins.put(k);
+    tab(false);
+    stage(pending ? k.name : null);
+  });
+  const { matches, toolbar } = useFilter(create, ion.on);
+  const done = () => {
+    stage(null);
+    void client.call("tools.list", { browse: true }).then(set, (e) => setError(why(e)));
+  };
+  const change = (v: boolean) => {
+    stage(null);
+    select(undefined);
+    tab(v);
+  };
+  return {
+    data: { info, set, plugins, ion, error, setError, focus },
+    actions: { discover, setup, stage, busy, add, matches, toolbar, done, change },
+  };
+}
+function useApps(props: Props) {
+  const { client, data } = props;
+  const state = useAppState(props);
+  const { info, set, plugins, ion, error, setError, focus } = state.data;
+  const { discover, setup, stage, busy, add, matches, toolbar, done, change } = state.actions;
+  const body = () => {
+    if (setup) return <Setup registered={!!info?.githubOAuth} client={client} name={setup} done={done} />;
+    if (!info) return <progress aria-label="Loading apps" />;
+    if (info.previewApps || discover)
+      return (
+        <AppCatalog
+          key={String(discover)}
+          {...{ client, info, matches, discover, busy, add }}
+          setup={stage}
+          refresh={done}
+          initial={focus}
+          manage={(a) => (
+            <Manage client={client} data={data} name={a.name} connection={!!a.connection} refresh={done} />
+          )}
+        />
+      );
+    return <Details {...{ client, data, info, set, plugins, matches, focus }} />;
+  };
+  return { body, info, error, setError, ion, discover, toolbar, change };
+}
+
+export function Tools(props: Props) {
+  const { body, info, error, setError, ion, discover, toolbar, change } = useApps(props);
+  const [hooks, showHooks] = useState(false);
+  const appsTab = discover ? "Discover" : "Installed";
+  const current = hooks ? "Hooks" : appsTab;
   return (
     <IonTools.Provider value={ion.on}>
       <div className={ion.on ? undefined : "ionoff"}>
         <div className="tabs2">
-          {toolbar}
+          <div className="app-tabs">
+            {["Discover", "Installed", "Hooks"].map((label) => (
+              <button
+                type="button"
+                key={label}
+                className={current === label ? "on" : ""}
+                aria-pressed={current === label}
+                onClick={() => {
+                  showHooks(label === "Hooks");
+                  change(label === "Discover");
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="sp" />
           <Config info={info} setError={setError} />
           {ion.toggle}
         </div>
+        {!hooks && <div className="tabs2">{toolbar}</div>}
         {ion.error}
         <ErrorLine error={error} onClear={() => setError(null)} />
-        {info && (
-          <>
-            <Presets {...{ info, plugins, matches, busy, add }} />
-            <Installed
-              {...{ asking, setAsking }}
-              focus={at?.name}
-              client={client}
-              info={{
-                ...info,
-                own: { ...info.own, plugins: info.own.plugins.filter((x) => matches(x.name, "Other")) },
-              }}
-              agents={data.harnesses}
-              whose="all"
-              data={{ ...plugins, list: plugins.list?.filter((k) => matches(k.name, categoryOf(k))) ?? null }}
-            />
-            <Connections
-              client={client}
-              agents={data.harnesses}
-              info={{
-                ...info,
-                mcp: info.mcp.filter((s) => matches(s.id, markCategory(s.mark))),
-              }}
-              set={set}
-              whose="ion"
-              at={at?.kind === "mcp" ? at.name : null}
-            />
-          </>
-        )}
+        {hooks ? <AppHooks client={props.client} apps={info?.previewApps ?? []} /> : body()}
       </div>
     </IonTools.Provider>
   );
 }
-function useFilter(create?: () => void) {
+function useFilter(create?: () => void, enabled = true) {
   const [query, search] = useState("");
   const [category, filter] = useState("All");
-  const matches = (name: string, group: string, installed = true) =>
-    name.toLowerCase().includes(query.trim().toLowerCase()) &&
-    (category === "All" || category === group || (category === "Installed" && installed));
+  const matches = (name: string, group: string) =>
+    name.toLowerCase().includes(query.trim().toLowerCase()) && (category === "All" || category === group);
   return {
     matches,
     toolbar: (
@@ -120,85 +288,44 @@ function useFilter(create?: () => void) {
           onChange={(e) => search(e.target.value)}
         />
         <select aria-label="Category" value={category} onChange={(e) => filter(e.target.value)}>
-          {["All", "Installed", "Development", "Browser", "Productivity", "Other"].map((c) => (
+          {["All", "Development", "Browser", "Productivity", "Other"].map((c) => (
             <option key={c}>{c}</option>
           ))}
         </select>
-        <button className="ib" type="button" aria-label="Add app" title="Add app" onClick={create}>
+        <button
+          className="ib"
+          type="button"
+          aria-label="Add app"
+          title={enabled ? "Add app" : "Turn on Connected Apps first"}
+          disabled={!enabled}
+          onClick={create}
+        >
           <Plus />
         </button>
       </>
     ),
   };
 }
-function Presets({
-  info,
-  plugins,
-  matches,
-  busy,
-  add,
-}: {
-  info: import("@ion/schema").ToolsInfo;
-  plugins: ReturnType<typeof usePlugins>;
-  matches: ReturnType<typeof useFilter>["matches"];
-  busy: boolean;
-  add: (id: string) => Promise<void>;
-}) {
-  return (
-    <>
-      {presets
-        .filter(
-          ([label, id, group]) =>
-            matches(label, group, false) &&
-            !info.mcp.some((s) => s.id.toLowerCase() === id) &&
-            !plugins.list?.some((k) => k.name.toLowerCase() === id),
-        )
-        .map(([label, id]) => (
-          <div key={id} className="trow">
-            <span className="ti">
-              <AppMark name={id} />
-            </span>
-            <span className="tname">{label}</span>
-            <button
-              type="button"
-              className="ib"
-              title={"Add " + label}
-              aria-label={"Add " + label}
-              disabled={busy}
-              onClick={() => void add(id)}
-            >
-              <Plus />
-            </button>
-          </div>
-        ))}
-    </>
-  );
-}
-
 function useInstall(
   client: IonClient,
-  plugins: ReturnType<typeof usePlugins>,
   setError: (s: string | null) => void,
+  installed: (k: InstalledPlugin) => void,
 ) {
-  const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState<InstalledPlugin | null>(null);
-
+  const [busy, wait] = useState<string | null>(null);
   const add = async (id: string) => {
-    setBusy(true);
+    if (busy) return;
+    wait(id);
     setError(null);
     try {
       const k = await client.call("plugins.add", { source: "builtin:" + id });
-      if (k?.parts) {
-        plugins.put(k);
-        setAsking(k);
-      }
+      if (k?.parts) installed(k);
     } catch (e) {
       setError(why(e));
     } finally {
-      setBusy(false);
+      wait(null);
     }
   };
-  return { busy, add, asking, setAsking };
+  return { busy, add };
 }
 
 function Config({

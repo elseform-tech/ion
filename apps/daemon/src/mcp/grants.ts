@@ -9,6 +9,7 @@ import { createHash, randomBytes } from "node:crypto";
  */
 export type RunScope = {
   kind: "run";
+  skillAgent?: string;
   projectId: string;
   chatId: string;
   runId: string;

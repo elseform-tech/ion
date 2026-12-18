@@ -15,19 +15,17 @@ export type PluginsData = {
   reload: () => void;
 };
 
-export function usePlugins(client: IonClient): PluginsData {
+export function usePlugins(client: IonClient, checked: boolean): PluginsData {
   const [list, setList] = useState<InstalledPlugin[] | null>(null);
   const reload = useCallback(() => {
     void client.call("plugins.list", {}).then(
       (l) => setList(Array.isArray(l) ? l : []),
-      () => {},
+      () => setList([]),
     );
   }, [client]);
   useEffect(() => {
-    reload();
-    window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
-  }, [reload]);
+    if (checked) reload();
+  }, [checked, reload]);
   // Only a plugin as the daemon answers one (an answer of another shape is never a row).
   const put = (p: InstalledPlugin) =>
     Array.isArray(p?.parts) &&
@@ -38,7 +36,7 @@ export function usePlugins(client: IonClient): PluginsData {
   return { list, put, drop, reload };
 }
 
-export function partName(p: Pick<PluginPart, "id" | "kind" | "event">): string {
+export function partName(p: { id: string; kind: string; event?: string | undefined }): string {
   const rest = p.id.slice(p.id.indexOf(":") + 1);
   if (p.kind === "hook") return EVENT_NAMES[p.event ?? rest.replace(/-\d+$/, "")] ?? rest;
   return p.kind === "command" ? `/${rest}` : rest;
@@ -90,4 +88,18 @@ export function rowsOf(parts: PluginPart[]): PartRowData[] {
       rows.push({ key: "commands", parts: commands });
   }
   return rows;
+}
+
+const partGroups = {
+  skill: "Skills",
+  mcp: "MCP",
+
+  agent: "Subagents",
+  "output-style": "Output styles",
+  other: "Other",
+};
+export function groupedParts<T>(items: T[], kind: (item: T) => string) {
+  return Object.entries(partGroups).flatMap(([key, label]) =>
+    items.filter((item) => kind(item) === key).map((item, i) => ({ item, heading: i === 0 ? label : "" })),
+  );
 }

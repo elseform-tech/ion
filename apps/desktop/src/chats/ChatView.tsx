@@ -1,6 +1,6 @@
 import { PickedText } from "./PickChips.js";
 import type { IonClient } from "@ion/client/browser";
-import { ChevronRight, CircleAlert, Info, RotateCw, ShieldX, Square } from "@ion/design-system";
+import { Blocks, ChevronRight, CircleAlert, Info, RotateCw, ShieldX, Square } from "@ion/design-system";
 import type { IonEvent } from "@ion/schema";
 import {
   type CSSProperties,
@@ -119,6 +119,9 @@ function Denial({ text }: { text: string }) {
   );
 }
 
+function noticeIcon(plugin: unknown) {
+  return plugin ? Blocks : Info;
+}
 function show(item: Exclude<Item, { kind: "subagent" | "work" }>, onFile: OpenLinks["onFile"]): ReactNode {
   if (isLinked(item)) return <Linked item={item} />;
   switch (item.kind) {
@@ -131,7 +134,11 @@ function show(item: Exclude<Item, { kind: "subagent" | "work" }>, onFile: OpenLi
         </div>
       );
     case "ion":
-      return item.tone === "deny" ? <Denial text={item.text} /> : <Quiet text={item.text} icon={Info} />;
+      return item.tone === "deny" ? (
+        <Denial text={item.text} />
+      ) : (
+        <Quiet text={item.text} icon={noticeIcon(item.plugin)} />
+      );
     case "question":
       // Open ones are in the box above the message box; once closed, each shows here, where it was asked.
       return item.resolved ? <Answered q={item} /> : null;

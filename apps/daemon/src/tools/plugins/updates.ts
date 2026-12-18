@@ -92,12 +92,40 @@ export async function checkOne(o: AddOpts, k: KeptPlugin): Promise<PluginUpdate 
   }
 }
 
+function swapShelf(
+  s: Shelf,
+  version: number,
+  incoming: string,
+  paths: { folder: string; old: string },
+): Shelf {
+  const { folder, old } = paths;
+  return {
+    ...s,
+    folderOf: () => incoming,
+    write(entries) {
+      if (s.writes() !== version) throw new UserError("App access changed. Check for updates again.");
+      renameSync(folder, old);
+      try {
+        renameSync(incoming, folder);
+        s.write(entries);
+      } catch (e) {
+        if (!existsSync(incoming)) renameSync(folder, incoming);
+        renameSync(old, folder);
+        throw e;
+      }
+    },
+  };
+}
+
 /**
  * Moves the plugin to the update's commit: its new folder written beside, the old one swapped out and removed once the
  * new is in. The parts on now whose files are the same stay on (signed again for the new folder); the rest start off.
  */
 export async function applyUpdate(s: Shelf, o: AddOpts, k: KeptPlugin, u: PluginUpdate): Promise<KeptPlugin> {
-  const wasOn = new Map((await partsNow(s, k)).filter((p) => p.on).map((p) => [p.id, p.hash]));
+  const version = s.writes();
+  const wasOn = new Map(
+    (await partsNow(s, k)).filter((p) => p.on && !p.temporary).map((p) => [p.id, p.hash]),
+  );
   const tmp = scratch(o);
   const folder = s.folderOf(k.name);
   const old = `${folder}.old-${Date.now()}`;
@@ -112,13 +140,6 @@ export async function applyUpdate(s: Shelf, o: AddOpts, k: KeptPlugin, u: Plugin
     const got = await staged(o, tmp.dir, src);
     if (got.name !== k.name)
       throw new UserError(`Its name is ${got.name} at that commit: install it on its own`);
-    renameSync(folder, old);
-    try {
-      renameSync(join(tmp.dir, got.name), folder);
-    } catch (e) {
-      renameSync(old, folder);
-      throw e;
-    }
     const carry = {
       failClosed: k.failClosed ?? [],
       on: async (next: KeptPlugin, tree: string) => {
@@ -129,13 +150,16 @@ export async function applyUpdate(s: Shelf, o: AddOpts, k: KeptPlugin, u: Plugin
         return Object.fromEntries(marks.map(([id, mark]) => [id, { mark, tree }]));
       },
     };
-    const next = await enter(s, o, { name: k.name, notes: got.notes, src, commit: got.commit, carry }).catch(
-      (e: unknown) => {
-        // The new folder is gone (enter removes it): the old one comes back.
-        renameSync(old, folder);
-        throw e;
-      },
-    );
+    // Keep serving the old tree until verification finishes. No await during the swap.
+    const incoming = join(tmp.dir, got.name);
+    const stagedShelf = swapShelf(s, version, incoming, { folder, old });
+    const next = await enter(stagedShelf, o, {
+      name: k.name,
+      notes: got.notes,
+      src,
+      commit: got.commit,
+      carry,
+    });
     rmSync(old, { recursive: true, force: true });
     return next;
   } finally {

@@ -627,3 +627,25 @@ describe("Ions", () => {
     expect(container.querySelector(".work")).toBeNull();
   });
 });
+
+// Dec 16 native tour: + opened an empty composer and navigating away lost the draft.
+it("opens a scoped editable app draft, preserving edits across navigation", async () => {
+  const c = client([]);
+  const { prepareApp } = await import("./IonBox.js");
+  prepareApp(c, "storefront");
+  const show = () => render(<Ions client={c} start="storefront" onOpenChat={() => {}} />);
+  const v = show();
+  const field = await screen.findByLabelText("Message storefront");
+  // Dec 16 native 900px tour: instructions after the placeholder were clipped.
+  expect((field as HTMLTextAreaElement).value).toBe(
+    "@App Builder Create a Connected App for [name, URL or local command]",
+  );
+  fireEvent.change(field, { target: { value: "My pending draft" } });
+  v.unmount();
+  prepareApp(c, "storefront");
+  show();
+  expect(((await screen.findByLabelText("Message storefront")) as HTMLTextAreaElement).value).toBe(
+    "My pending draft",
+  );
+  expect(c.call).not.toHaveBeenCalledWith("ion.message", expect.anything());
+});

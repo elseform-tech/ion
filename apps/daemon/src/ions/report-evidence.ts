@@ -7,13 +7,42 @@ import { chatsView } from "../views/chats.js";
 import { chatDiff } from "../workspace/diff.js";
 
 type ToolEnd = { toolId: string; ok: boolean; exitCode?: number; background?: true; summary?: string | null };
-type ToolStart = { toolId: string; kind: string; summary: string };
+type ToolStart = { toolId: string; name: string; kind: string; summary: string };
 type ToolOutput = { toolId: string; text: string };
 
 function toolOutcome(finish: ToolEnd): string {
   if (finish.background) return "still running";
   if (finish.exitCode !== undefined) return `exit ${finish.exitCode}`;
   return finish.ok ? "tool completed" : "tool failed";
+}
+
+// Adapter names and results are untrusted observations inside reportPrompt's recorded-checks data block.
+// Never forward a skill body, arguments, URLs, or general app responses.
+function appObservation(name: string, finish: ToolEnd, output: string) {
+  if (
+    !/^(?:skill|(?:mcp__)?ion__?connected_app|(?:mcp__)?playwright__?browser_(?:navigate|snapshot))$/.test(
+      name,
+    )
+  )
+    return;
+  const outcome = toolOutcome(finish);
+  if (!finish.ok || finish.background || finish.exitCode) return JSON.stringify({ tool: name, outcome });
+  const skill =
+    name === "skill" ? /^<skill_content name="([-a-zA-Z0-9_:]{1,120})">/.exec(output)?.[1] : undefined;
+  const pageTitle = name.includes("playwright")
+    ? /^- Page Title: ([^\r\n]{1,160})$/m.exec(output)?.[1]
+    : undefined;
+  return JSON.stringify({ tool: name, outcome, skill, pageTitle });
+}
+
+function recordedCheck(start: ToolStart | undefined, finish: ToolEnd, result?: string) {
+  if (!start) return;
+  const observation = appObservation(start.name, finish, result ?? "");
+
+  if (observation || !["command", "read", "search"].includes(start.kind)) return observation;
+  const summary = (finish.summary ?? start.summary).slice(0, 240);
+
+  return [`${summary} (${toolOutcome(finish)})`, result].filter(Boolean).join("\n");
 }
 
 function recordedChecks(events: IonEvent[]): string {
@@ -32,10 +61,8 @@ function recordedChecks(events: IonEvent[]): string {
     if (event.type !== EV.toolFinished) continue;
     const finish = event.data as ToolEnd;
     const start = starts.get(finish.toolId);
-    if (!start || !["command", "read", "search"].includes(start.kind)) continue;
-    const summary = (finish.summary ?? start.summary).slice(0, 240);
-    const result = output.get(finish.toolId);
-    checks.push([`${summary} (${toolOutcome(finish)})`, result].filter(Boolean).join("\n"));
+    const check = recordedCheck(start, finish, output.get(finish.toolId));
+    if (check) checks.push(check);
   }
   return checks.slice(-6).join("\n\n");
 }

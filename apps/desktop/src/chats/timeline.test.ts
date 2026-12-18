@@ -175,7 +175,7 @@ describe("timeline", () => {
     const t = play(
       ev("message.sent", { text: "From the plugin notes…", shown: "notes: Run the tests", plugin }),
     );
-    expect(t.items).toEqual([{ kind: "ion", tone: "note", text: "notes: Run the tests" }]);
+    expect(t.items).toEqual([{ kind: "ion", tone: "note", plugin: "notes", text: "notes: Run the tests" }]);
   });
 
   it("shows what a plugin's hook noted as one line", () => {

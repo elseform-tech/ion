@@ -36,7 +36,7 @@ export type Item =
   | { kind: "work"; runId: string; started: string; ended?: string; steps: Step[] }
   | { kind: "subagent"; id: string; name: string; task: string }
   | { kind: "retry"; until: string; done: boolean }
-  | { kind: "ion"; tone: "allow" | "deny" | "note"; text: string }
+  | { kind: "ion"; tone: "allow" | "deny" | "note"; plugin?: string; text: string }
   | {
       kind: "question";
       needId: string;
@@ -302,7 +302,13 @@ function sent(t: Timeline, d: D): Timeline {
   // ion's brief to the next agent (a limit): the chat shows its line instead, and your choice under its question.
   if (d.handoff === true) return d.answers ? { ...t, named: [...t.named, str(d.answers)] } : t;
   // A plugin's hook's follow-up: the plugin's line, never shown as yours (Plan 24).
-  if (d.plugin) return push(t, { kind: "ion", tone: "note", text: str(d.shown) || str(d.text) });
+  if (d.plugin)
+    return push(t, {
+      kind: "ion",
+      tone: "note",
+      plugin: str((d.plugin as { name: unknown }).name),
+      text: str(d.shown) || str(d.text),
+    });
   const shown = str(d.shown);
   const text = shown || str(d.text);
   const answers = str(d.answers);

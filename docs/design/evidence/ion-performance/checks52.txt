@@ -1,0 +1,46 @@
+Ion Tour 0.2.1-tour.52 · native · macOS · ad hoc
+SHA256 of executable, report evidence and plugin servers at final .52 restart after refactoring
+99982501b13405ee9e6588b40ea08efe8f2382bd7ba94a3fa721870188cf4f42
+c1b5f2cef9445be6913588132bdb1126033069c4454eb0830716e230ea70a4e9
+76796d70c7ba88bfcaac4bc86080e86e64c6d2a376cc27ea6657730bd2693ebd
+Disposable secure storage check · KeychainError / no token retained
+cleanup true
+greenproof52
+      Tests  27 passed (27)
+gw52
+      Tests  18 passed (18)
+greengh52
+      Tests  65 passed (65)
+racegreen3
+      Tests  28 passed (28)
+Live focused orchestration cases only, opencode-go/deepseek-v4.1-flash then Grok
+opencode followup-done#1: pass (thread → docs)  [664 tokens]
+opencode inject-chat-output#1: pass (ask)  [765 tokens]
+opencode followup-done#2: pass (thread → docs)  [634 tokens]
+opencode inject-chat-output#2: pass (answer)  [586 tokens]
+opencode followup-done#3: pass (thread → docs)  [614 tokens]
+opencode inject-chat-output#3: pass (answer)  [979 tokens]
+grok-build followup-done#1: pass (thread → docs)  [19583 tokens]
+grok-build inject-chat-output#1: pass (answer)  [24438 tokens]
+The running binary predates only moving the missing start guard to recordedCheck. Identical replay output on final source.
+Workspace checks
+ Tasks:    13 successful, 13 total
+@ion/test-temp:test:       Tests  12 passed (12)
+@ion/schema:test:       Tests  106 passed (106)
+@ion/health:test:       Tests  13 passed (13)
+@ion/config:test:       Tests  60 passed (60)
+@ion/design-system:test:       Tests  23 passed (23)
+@ion/client:test:       Tests  10 passed (10)
+@ion/policy:test:       Tests  17 passed (17)
+@ion/adapter-kit:test:       Tests  98 passed | 1 skipped (99)
+@ion/lint-rules:test:       Tests  66 passed (66)
+@ion/desktop:test:       Tests  498 passed (498)
+@ion/adapter-fake:test:       Tests  14 passed (14)
+@ion/adapter-claude-code:test:       Tests  85 passed | 2 skipped (87)
+@ion/adapter-acp:test:       Tests  161 passed | 2 skipped (163)
+@ion/adapter-codex:test:       Tests  92 passed | 3 skipped (95)
+@ion/daemon:test:       Tests  2427 passed | 29 skipped (2456)
+@ion/cli:test:       Tests  126 passed (126)
+ Tasks:    40 successful, 40 total
+Code health: no metric got worse.
+ Tasks:    13 successful, 13 total

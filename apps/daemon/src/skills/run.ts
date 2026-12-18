@@ -1,3 +1,4 @@
+import { appBuilder } from "../tools/plugins/connected.js";
 import { loadUserConfig, ownToolsOn } from "@ion/config";
 import { takesPluginAgents, takesPluginSkills, takesSkills } from "../adapters/registry.js";
 import { readSubagent, type Subagent } from "../subagents/file.js";
@@ -25,7 +26,7 @@ export type RunSkills = {
  * the bytes read are what you turned on (Task 2 review, Minor 3: the part's hash), and named after its plugin
  * ("kit-rules", Minor 1), so it never passes for a skill of yours. Else null, said in the log (Minor 2).
  */
-function copied(p: SkillPart, home: string): FoundSkill | null {
+export function copied(p: SkillPart, home: string): FoundSkill | null {
   const s = readSkillFolder(p.folder, home);
   const d = basename(p.folder);
   const copy = dirname(dirname(p.folder));
@@ -35,6 +36,14 @@ function copied(p: SkillPart, home: string): FoundSkill | null {
     return { ...s, name: `${p.plugin}-${s.name}` };
   console.warn(`skills: ${p.plugin}'s skill ${d} was left out (too big, or not what you turned on)`);
   return null;
+}
+
+/** Recheck the consent and bytes on each lookup, including after a part was disabled mid-chat. */
+export async function appSkills(plugins: Plugins, harness?: string) {
+  if (!harness || !takesPluginSkills(harness)) return [];
+  const run = await plugins.forRun(harness, false);
+  const user = run.skills.map((p) => copied(p, plugins.dir)).filter((s): s is FoundSkill => s !== null);
+  return [...appBuilder.parts, ...user.filter((s) => s.name !== appBuilder.parts[0].name)];
 }
 
 /**

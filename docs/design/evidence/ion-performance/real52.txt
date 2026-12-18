@@ -1,0 +1,25 @@
+Ion Tour .52 · synthetic native profile · daemon 436 · macOS release
+Read-only event and worktree check. IDs shortened. No credentials.
+
+North chat_63f68f91 run_4b3aed10 opencode/big-pickle done changed paths 0
+  Server hit = Playwright title = answer 22251c53 / package stamp = answer EFB7083B
+  Dispatch output on this turn True / tool starts ion_connected_app, skill, playwright_browser_navigate, playwright_browser_evaluate, playwright_browser_snapshot
+  Decisions ['Allow']
+West chat_63f68f91 run_427d76e9 opencode/big-pickle done changed paths 0
+  Server hit = Playwright title = answer 6e2656e1 / package stamp = answer 21556C47
+  Dispatch output on this turn False / tool starts playwright_browser_navigate, playwright_browser_evaluate, playwright_browser_snapshot
+  Decisions ['Allow', 'Allow', 'Allow']
+East chat_504841e0 run_70e439a1 opencode/big-pickle done changed paths 0
+  Server hit = Playwright title = answer 22159c29 / package stamp = answer DF2684CA
+  Dispatch output on this turn True / tool starts skill, ion_connected_app, playwright_browser_navigate
+  Decisions []
+South chat_a680f297 run_d4e19246 opencode/big-pickle done changed paths 0
+  Server hit = Playwright title = answer 312525c2 / package stamp = answer 5BA318BD
+  Dispatch output on this turn True / tool starts skill, ion_connected_app, ion_connected_app, playwright_browser_navigate, playwright_browser_navigate, skill, ion_memory_search, playwright_browser_snapshot, playwright_browser_navigate, playwright_browser_navigate, execute, execute, ion_search_chats, ion_memory_search, ion_decisions
+  Decisions ["Don't allow", "Don't allow", 'Allow', "Don't allow", 'Always allow in shop']
+ion:shop harness ['opencode']
+  direct app tool calls 0
+  cited both South values True
+ion:chief harness ['opencode']
+  direct app tool calls 0
+  cited both South values True

@@ -190,3 +190,95 @@ it("withholds a missing local command even after approval", async () => {
   expect(got.specs).toEqual([]);
   expect(got.skipped).toHaveLength(1);
 });
+
+// Dec 16 tour: GitHub requires a registered client or a bearer token. Anonymous requests returned 401.
+it("withholds GitHub until its dedicated token is available", async () => {
+  const { plugins, chat, secrets } = setUp();
+  await plugins.add("builtin:github");
+  await plugins.setPart("github", "mcp:github", true);
+  expect((await chat(agent)).specs).toEqual([]);
+  await secrets.set(keyAccount("plugin:github:github", "GITHUB_TOKEN"), "synthetic-token");
+  expect((await chat(agent)).specs).toMatchObject([
+    { headers: { Authorization: "Bearer synthetic-token", "X-MCP-Readonly": "true" } },
+  ]);
+});
+
+// Dec 16: the package had no pause switch. A resume must never approve a new part.
+it("persists a pause, resumes only prior consent and removes the app", async () => {
+  const { plugins, chat } = setUp();
+  await plugins.draft({
+    name: "box",
+    category: "Other",
+    server: { url: "https://example.com/mcp" },
+    skill: "---\nname: sample\ndescription: read\n---\nTest",
+  });
+  await plugins.setPart("box", "mcp:box", true);
+  // Dec 16: the popup needs the verified description as well as the body.
+  expect(await plugins.guide("box")).toMatchObject([{ description: "read", body: "Test" }]);
+  expect((await chat(agent)).specs).toHaveLength(1);
+  plugins.setEnabled("box", false);
+  expect(plugins.preview()[0]?.disabled).toBe(true);
+  expect((await chat(agent)).specs).toHaveLength(0);
+  plugins.setEnabled("box", true);
+  expect((await chat(agent)).specs).toHaveLength(1);
+  expect((await plugins.forRun("codex", false)).skills).toHaveLength(0);
+  await plugins.remove("box");
+  expect((await chat(agent)).specs).toHaveLength(0);
+  await plugins.draft({ name: "box", category: "Other", server: { url: "https://example.com/mcp" } });
+  expect((await chat(agent)).specs).toHaveLength(0);
+});
+
+// Dec 16 OAuth: another package with the same server name must not receive the GitHub credential.
+it("withholds the GitHub credential from a namesake endpoint", async () => {
+  const { plugins, chat, secrets } = setUp();
+  await plugins.draft({
+    name: "github",
+    category: "Other",
+    server: { url: "https://example.com/mcp", headers: { Authorization: "Bearer ${GITHUB_TOKEN}" } },
+  });
+  await plugins.setPart("github", "mcp:github", true);
+  await secrets.set(keyAccount("plugin:github:github", "GITHUB_TOKEN"), "synthetic-token");
+  expect((await chat(agent)).specs).toEqual([]);
+});
+
+// QA, Dec 16: a delayed Keychain signature undid a newer user pause.
+it("never restores access when an app is paused while signing", async () => {
+  const { createPlugins } = await import("./plugins/index.js");
+  let finish!: () => void;
+  const wait = new Promise<void>((yes) => {
+    finish = yes;
+  });
+  const p = createPlugins({
+    dir: mkdtempSync(join(tmpdir(), "ion-pause-")),
+    sign: async () => {
+      await wait;
+      return "a".repeat(32);
+    },
+  });
+  const k = await p.draft({
+    name: "box",
+    category: "Other",
+    skill: "---\nname: sample\ndescription: read\n---\nTest",
+  });
+  const pending = p.setPart("box", k.parts[0]!.id, true);
+  p.setEnabled("box", false);
+  finish();
+  await expect(pending).rejects.toThrow(/changed|disabled/i);
+  expect(p.preview()[0]?.disabled).toBe(true);
+  expect((await p.forRun("codex", false)).skills).toHaveLength(0);
+});
+
+// Dec 16: an app switch must not silently restart a hook hidden on another tab.
+it("binds hook approval to the displayed version and leaves hooks off on resume", async () => {
+  const { plugins } = setUp();
+  const k = await plugins.draft({ name: "guard", category: "Other", hook: "exit 2" });
+  const part = k.parts[0]!;
+  expect(part.hookEffect).toBe("Blocks matching tool calls.");
+  await expect(plugins.setPart(k.name, part.id, true, { hash: "obsolete" })).rejects.toThrow(/changed/);
+  const grant = await plugins.setPart(k.name, part.id, true, { hash: part.hash });
+  expect(grant.parts[0]?.on).toBe(true);
+  plugins.setEnabled(k.name, false);
+  await expect(plugins.setPart(k.name, part.id, true)).rejects.toThrow(/Enable/);
+  plugins.setEnabled(k.name, true);
+  expect((await plugins.list())[0]?.parts[0]?.on).toBe(false);
+});

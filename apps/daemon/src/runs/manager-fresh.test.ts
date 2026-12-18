@@ -8,12 +8,17 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { NeedsService } from "../needs/index.js";
 import { EventStore, openDb } from "../store/index.js";
 import { allViews } from "../views/index.js";
+import { home } from "../tools/plugins/test/repos.js";
+import { pluginServersFor } from "../tools/plugin-servers.js";
+import { memorySecrets } from "../secrets/index.js";
+import type { RunCtx } from "./run-ctx.js";
 import { RunManager } from "./manager.js";
 
 process.env.ION_ALLOW_FAKE = "1";
 
 let store: EventStore;
 let runs: RunManager;
+let context: RunCtx;
 
 beforeEach(() => {
   const dir = mkdtempSync(join(tmpdir(), "ion-run-fresh-"));
@@ -25,7 +30,8 @@ beforeEach(() => {
   saveUserConfig(configFile, addProject(DEFAULT_CONFIG, repo));
   const db = openDb(":memory:");
   store = new EventStore(db, allViews);
-  runs = new RunManager(store, { configFile, dataDir: join(dir, "data") }, new NeedsService(store, db), db);
+  context = { configFile, dataDir: join(dir, "data") };
+  runs = new RunManager(store, context, new NeedsService(store, db), db);
 });
 
 afterEach(() => {
@@ -93,3 +99,28 @@ it("a chat over 100,000 characters starts fresh with a summary on any agent", as
   process.env.ION_FAKE_RESUME_FAIL = "1";
   expect((await reply("echo next", chatId)).text).toMatch(/source="ion's summary of this chat"/);
 });
+
+// Dec 16, user report: verify plugin resolution on each turn without restarting the daemon.
+it("refreshes app servers for a returning chat and a new chat", async () => {
+  const { plugins } = home();
+  const resolve = pluginServersFor({
+    plugins,
+    dataDir: context.dataDir,
+    secrets: memorySecrets(),
+    oauth: { status: async () => null, freshToken: async () => null },
+  });
+  const snapshots: string[][] = [];
+  context.servers = async (agent) => {
+    const servers = await resolve({ ...agent, takes: { http: true } }, []);
+    snapshots.push(servers.specs.map((s) => s.name));
+    return servers;
+  };
+  const { chatId } = await reply("echo before");
+  await plugins.add("builtin:playwright");
+  await plugins.setPart("playwright", "mcp:playwright", true, { confirm: true });
+  await reply("echo after", chatId);
+  await reply("echo new");
+  plugins.setEnabled("playwright", false);
+  await reply("echo paused", chatId);
+  expect(snapshots).toEqual([[], ["playwright"], ["playwright"], []]);
+}, 15000);

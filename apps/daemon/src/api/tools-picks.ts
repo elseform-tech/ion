@@ -1,3 +1,4 @@
+import { appBuilder } from "../tools/plugins/connected.js";
 import { ionToolsOn, loadUserConfig, ownToolsOn, type UserConfig } from "@ion/config";
 import type { Commands, Picks } from "@ion/schema";
 import type { IonServers } from "../ions/servers.js";
@@ -12,7 +13,32 @@ import type { Db } from "../store/index.js";
 import { chatsView } from "../views/chats.js";
 
 type PickCtx = { tools: Tools; skills: Skills; configFile: string; ionServers?: IonServers };
-type BoxCtx = PickCtx & { db: Db };
+type BoxCtx = PickCtx & { db: Db; plugins?: import("../tools/plugins/index.js").Plugins };
+
+function appName(pkg: { name: string; source: string }) {
+  return pkg.source === "builtin:" + pkg.name ? "app:" + pkg.name : "app:local:" + pkg.name;
+}
+function withApps(ctx: BoxCtx, c: UserConfig, picks: Picks) {
+  if (!ionToolsOn(c) || !ctx.plugins) return picks;
+  picks.servers.push({
+    name: appBuilder.name,
+    kind: "app",
+    from: "ion",
+    description: "Create a Connected App",
+  });
+  for (const pkg of ctx.plugins.preview()) {
+    if (pkg.disabled || !/^[-a-z0-9_]+$/i.test(pkg.name)) continue;
+    const name = appName(pkg);
+    if (!picks.servers.some((s) => s.name === name))
+      picks.servers.push({
+        name,
+        kind: "app",
+        from: "ion",
+        description: pkg.setup ? "Pending access" : "Connected App",
+      });
+  }
+  return picks;
+}
 
 /** Your mcp.json servers, each with whether it's on (still what you turned on). */
 async function yourServers(ctx: PickCtx, c: UserConfig): Promise<{ name: string; on: boolean }[]> {
@@ -87,8 +113,8 @@ export async function picksFor(ctx: BoxCtx, a: Commands["tools.picks"]["args"]):
   if (a.ionId) {
     const skills = await ctx.skills.list(config.tools.skills.on, folders, ownSwitches(config));
     // An ion's turn names a resource to a thread, whose agent may not read it: servers by name only.
-    return ionPicks({ skills, ...(await servedOf(ctx, config, false)) });
+    return withApps(ctx, config, ionPicks({ skills, ...(await servedOf(ctx, config, false)) }));
   }
   const agent = String(a.harness ?? "claude-code");
-  return chatPicks(agent, await pickSource(ctx, agent, folders));
+  return withApps(ctx, config, chatPicks(agent, await pickSource(ctx, agent, folders)));
 }

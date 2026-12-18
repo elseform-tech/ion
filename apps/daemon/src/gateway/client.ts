@@ -6,7 +6,11 @@ const MAX_ANSWER = 4 * 1024 * 1024;
 let ids = 0;
 
 /** A JSON-RPC answer from a JSON body or an SSE stream: the message with this id. */
-function answerOf(text: string, sse: boolean, id: number): { result?: unknown; error?: unknown } | null {
+export function answerOf(
+  text: string,
+  sse: boolean,
+  id: number,
+): { result?: unknown; error?: unknown } | null {
   const bodies = sse
     ? text
         .split(/\r?\n/)

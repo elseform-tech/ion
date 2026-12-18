@@ -208,7 +208,7 @@ describe("Settings → Tools → Plugins: installed", () => {
       answer: (cmd) => (cmd === "tools.signIn" ? { url: "https://auth.example.com/x" } : undefined),
     });
     await show(d);
-    expect(await screen.findByRole("button", { name: "Finish setup for hookify" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Resolve access for hookify" })).toBeTruthy();
     expect(within(await findRow("hookify")).getByRole("img", { name: "Needs a key" })).toBeTruthy();
     fireEvent.click(row("hookify"));
     fireEvent.click(within(row("docs")).getByRole("button", { name: "Add key" }));

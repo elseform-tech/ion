@@ -18,6 +18,7 @@ export type PluginUse = "python" | "node" | "network" | "claude-account" | "shel
  * takes this `hash` (what you were shown).
  */
 export type PluginPart = {
+  temporary?: true;
   id: string;
   kind: PluginPartKind;
   runsIn: string[] | "ion";
@@ -36,6 +37,7 @@ export type PluginPart = {
   /** A hook's event (Claude's name) and matcher. */
   event?: string;
   matcher?: string;
+  hookEffect?: string;
   /** A server: what it runs, or its host. */
   line?: string;
   /** The `${NAME}`s a server needs. */
@@ -152,6 +154,9 @@ export const PLUGIN_COMMANDS = [
   "plugins.add",
   "plugins.catalog",
   "plugins.setPart",
+  "plugins.guide",
+  "plugins.github",
+  "plugins.setEnabled",
   "plugins.remove",
   "plugins.setFailClosed",
   "plugins.review",
@@ -185,6 +190,20 @@ export type PluginCommands = {
     args: { name: string; part: string; on: boolean; confirm?: boolean; hash?: string };
     result: InstalledPlugin;
   };
+  "plugins.guide": {
+    args: { name: string };
+    result: { id: string; name: string; description: string; body: string }[];
+  };
+  "plugins.github": {
+    args: { action: "begin" | "poll" | "cancel"; id?: string };
+    result: {
+      state: "unavailable" | "pending" | "cancelled" | "connected";
+      code?: string;
+      wait?: number;
+      id?: string;
+    };
+  };
+  "plugins.setEnabled": { args: { name: string; enabled: boolean }; result: { ok: true } };
   "plugins.remove": { args: { name: string }; result: { ok: true } };
   /** A hook part refuses the call when it fails, or not (the default). */
   "plugins.setFailClosed": { args: { name: string; part: string; on: boolean }; result: InstalledPlugin };

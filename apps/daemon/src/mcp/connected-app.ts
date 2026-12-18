@@ -1,3 +1,5 @@
+import { wrapData } from "../context/index.js";
+import { appSkills } from "../skills/run.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Plugins } from "../tools/plugins/index.js";
@@ -29,33 +31,38 @@ const draft = z
   })
   .strict();
 
-export function registerApps(server: McpServer, plugins: Plugins, link: (name: string) => void) {
+export function registerApps(
+  server: McpServer,
+  plugins: Plugins,
+  link: (name: string) => void,
+  skillAgent?: string,
+) {
   server.registerTool(
     "connected_app",
     {
       description:
-        "Only on user request. Call empty to check packages first. Stage a disabled app with an MCP URL or command and argv, optional SKILL.md, agent Markdown and PreToolUse hook. Never include secrets. User reviews and enables parts in Connected Apps.",
-      inputSchema: { app: draft.optional() },
+        "For @App Builder load skill app-builder. Call empty to list packages and enabled skills. For a requested skill pass skill with its exact listed name to load its instructions. Only stage an app on user request. Stage a disabled app with an MCP URL or command and argv, optional SKILL.md, agent Markdown and PreToolUse hook. Never include secrets. User reviews and enables parts in Connected Apps.",
+      inputSchema: { app: draft.optional(), skill: z.string().min(1).max(256).optional() },
     },
-    guard(async ({ app }) => {
-      const packages = await plugins.list();
+    guard(async ({ app, skill }) => {
+      if (skill) {
+        if (app) throw new UserError("Choose a skill or an app");
+        const matches = (await appSkills(plugins, skillAgent)).filter((s) => s.name === skill);
+        if (matches.length !== 1) throw new UserError("Skill unavailable");
+        return ok(wrapData("Connected App skill", matches[0]!.body));
+      }
+      const packages = plugins.preview();
       if (!app)
         return ok(
-          JSON.stringify({ builtins: ["github", "playwright"], installed: packages.map((p) => p.name) }),
+          JSON.stringify({
+            builtins: ["github", "playwright"],
+            installed: packages.filter((p) => !p.disabled).map((p) => p.name),
+            skills: (await appSkills(plugins, skillAgent)).map((s) => s.name),
+          }),
         );
       if (packages.some((p) => p.name === app.name)) throw new UserError("App already installed");
       const server = app.server;
-      validateUrl(server);
-      if (
-        JSON.stringify(app)
-          .split(/[^\w.+/=-]+/)
-          .some(looksLikeToken)
-      )
-        throw new UserError("Keep credentials out of chat");
-      if (["github", "playwright"].includes(app.name))
-        throw new UserError("Use the built-in app in Connected Apps");
-      if (app.bearerKey && (!server || !("url" in server)))
-        throw new UserError("A bearer key requires an HTTPS app");
+      validateDraft(app);
       const result = await plugins.draft({
         ...app,
         ...(app.bearerKey && server && "url" in server
@@ -87,4 +94,19 @@ function validateUrl(server: z.infer<typeof draft>["server"]) {
     )
       throw new UserError("Use an HTTPS address without credentials or query parameters");
   }
+}
+
+function validateDraft(app: z.infer<typeof draft>) {
+  const server = app.server;
+  validateUrl(server);
+  if (
+    JSON.stringify(app)
+      .split(/[^\w.+/=-]+/)
+      .some(looksLikeToken)
+  )
+    throw new UserError("Keep credentials out of chat");
+  if (["github", "playwright", "app-builder"].includes(app.name))
+    throw new UserError("Use the built-in app in Connected Apps");
+  if (app.bearerKey && (!server || !("url" in server)))
+    throw new UserError("A bearer key requires an HTTPS app");
 }

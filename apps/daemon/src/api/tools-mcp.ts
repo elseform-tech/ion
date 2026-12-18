@@ -16,7 +16,7 @@ import { consentOf, turnedOn } from "../tools/on.js";
 const firstRef = (o: Record<string, string>) => Object.keys(o).find((k) => /\$\{\w+/.test(o[k]!));
 
 /** A server as the app sees it: names, never values (only a remote server's host; a command's safe arguments). */
-function toolOf(s: McpServer, on: boolean): McpToolInfo {
+export function toolOf(s: McpServer, on: boolean): McpToolInfo {
   const info = { ...toolBase(s, on), match: matchOf(s) };
   if (s.transport === "http" && s.url === GITHUB_MCP) return { ...info, mark: "github" };
   if (

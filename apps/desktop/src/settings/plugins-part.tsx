@@ -1,3 +1,4 @@
+import { Instructions } from "./Instructions.js";
 import type { IonClient } from "@ion/client/browser";
 import {
   AppWindow,
@@ -189,6 +190,8 @@ export type PartActs = {
 };
 
 type RowProps = {
+  app?: string | undefined;
+  single?: boolean;
   row: PartRowData;
   agents: HarnessInfo[];
   acts: PartActs;
@@ -244,6 +247,22 @@ function RowLine(p: RowProps & { need?: ReactNode }) {
   const first = p.row.parts[0]!;
   const [Icon, kind] = KIND[first.kind];
   const name = partName(first);
+  if (p.app) {
+    const title = (first.kind === "mcp" ? "MCP" : kind) + " · " + name;
+    return (
+      <div className="app-line">
+        {first.kind === "skill" && p.acts.access ? (
+          <Instructions label={name} name={p.app} client={p.acts.access.client} part={first.id} />
+        ) : (
+          <span>{name}</span>
+        )}
+        <PartMarks p={first} />
+        <Uses uses={first.uses} />
+        <span className="sp" />
+        <PartEnd single={!!p.single} row={p.row} acts={p.acts} name={title} need={p.need} />
+      </div>
+    );
+  }
   return (
     <div className={p.flat ? "trow" : "trow sub"}>
       <span className="ti" title={kind}>
@@ -274,7 +293,7 @@ function RowLine(p: RowProps & { need?: ReactNode }) {
  * A part's controls: what a server needs, Review when changed, Refuse if it fails for a hook ion runs, its switch (none
  * if it can't run).
  */
-function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: ReactNode }) {
+function PartEnd(p: { single?: boolean; row: PartRowData; acts: PartActs; name: string; need?: ReactNode }) {
   const first = p.row.parts[0]!;
   // Only where a failure can refuse: a call (before a tool) or a message (before it's sent); the daemon's rule.
   const ionHook =
@@ -311,7 +330,7 @@ function PartEnd(p: { row: PartRowData; acts: PartActs; name: string; need?: Rea
           />
         </span>
       )}
-      {!cantRun(first) && (
+      {!p.single && !cantRun(first) && (
         <Switch
           label={p.name}
           on={p.row.parts.some((x) => x.on)}

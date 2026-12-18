@@ -1,5 +1,6 @@
 import { preset, stageApp, type Draft } from "./connected.js";
 import { existsSync, rmSync, statSync } from "node:fs";
+import { copied } from "../../skills/run.js";
 import { join } from "node:path";
 import { type SandboxKind, sandboxKind } from "@ion/adapter-kit";
 import type { InstalledPlugin, PartReview, PluginCatalog, PluginPart, SavedCatalog } from "@ion/schema";
@@ -18,6 +19,7 @@ import { type Fetch, fetched, gitFetch, type SandboxFor } from "./install.js";
 import { readParts } from "./parts.js";
 import { reviewPart } from "./review.js";
 import {
+  approval,
   type Kept,
   type KeptPlugin,
   keptOf,
@@ -44,6 +46,10 @@ import type { McpPart, RunPlugins } from "./shelf.js";
  */
 export type Plugins = {
   dir: string;
+  setEnabled(name: string, enabled: boolean): void;
+  githubExpiry(expires: number): void;
+  guide(name: string): Promise<{ id: string; name: string; description: string; body: string }[]>;
+  preview(): NonNullable<import("@ion/schema").ToolsInfo["previewApps"]>;
   list(): Promise<InstalledPlugin[]>;
   draft(d: Draft): Promise<InstalledPlugin>;
   /** `local`: a folder or file:// source, which you asked for (`--local`); it isn't pinned. */
@@ -157,7 +163,7 @@ const view = async (s: Here, k: KeptPlugin): Promise<InstalledPlugin> => {
   };
 };
 
-const eventOf = (p: Now) => (p.hook?.event ? { event: p.hook.event } : {});
+const eventOf = (p: Pick<Now, "hook">) => (p.hook?.event ? { event: p.hook.event } : {});
 
 const find = (s: Shelf, name: string): KeptPlugin => {
   const k = s.read().find((p) => p.name === name);
@@ -188,6 +194,7 @@ type PartChange = { name: string; partId: string; on: boolean; confirm?: boolean
 
 async function setPart(s: Here, a: PartChange) {
   const k = find(s, a.name);
+  if (k.disabled && a.on) throw new UserError("Enable this app first");
   const i = k.parts.findIndex((p) => p.id === a.partId);
   if (i < 0) throw new UserError(`${a.name} has no part ${a.partId}`);
   const save = async (next: KeptPlugin) => {
@@ -197,6 +204,7 @@ async function setPart(s: Here, a: PartChange) {
   if (!a.on) {
     return save({
       ...k,
+      paused: [...new Set([...(k.paused ?? []), a.partId])],
       on: Object.fromEntries(Object.entries(k.on).filter(([id]) => id !== a.partId)),
     });
   }
@@ -204,14 +212,24 @@ async function setPart(s: Here, a: PartChange) {
   if (part.moving && !a.confirm) throw new AskFirst(`${a.partId} ${movingWhy(part.moving)}. Turn it on?`);
   const parts = k.parts.map((p, j) => (j === i ? part : p));
   const tree = hashTree(s.folderOf(a.name));
-  const rec = { mark: await s.markOf(a.name, part, tree), tree };
-  return save({ ...k, parts, on: { ...k.on, [a.partId]: rec } });
+  const rec = await approval(s, a.name, part, tree);
+  // Signing may await Keychain UI. Never overwrite a newer decision.
+  if (JSON.stringify(find(s, a.name)) !== JSON.stringify(k) || hashTree(s.folderOf(a.name)) !== tree)
+    throw new UserError("App changed during approval. Review it again.");
+  return save({
+    ...k,
+    paused: k.paused?.filter((id) => id !== a.partId) ?? [],
+    parts,
+    on: { ...k.on, [a.partId]: rec },
+  });
 }
 
 function hookStamp(s: Shelf, dir: string): string {
   const file = join(dir, "plugins.json");
   const st = existsSync(file) ? statSync(file) : null;
-  const withHooks = s.read().filter((k) => k.parts.some((p) => p.kind === "hook" && k.on[p.id]));
+  const withHooks = s
+    .read()
+    .filter((k) => !k.disabled && k.parts.some((p) => p.kind === "hook" && k.on[p.id]));
   const trees = withHooks.map((k) => [k.name, statTree(s.folderOf(k.name))]);
   return JSON.stringify([s.writes(), st ? [st.size, st.mtimeMs, st.ctimeMs] : null, trees]);
 }
@@ -235,22 +253,28 @@ async function setFailClosed(s: Here, name: string, partId: string, on: boolean)
   return view(s, next);
 }
 
-const place = (p: Now): Placed => ({
-  ...shown(p),
-  plugin: p.plugin,
-  folder: p.folder,
-});
+const place = (p: Now): Placed => ({ ...shown(p), plugin: p.plugin, folder: p.folder });
+
+async function currentParts(s: Shelf) {
+  // An unrelated switch must not suppress a fail-closed hook.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const version = s.writes();
+    const parts = await Promise.all(s.read().map((k) => partsNow(s, k)));
+    if (version === s.writes()) return parts.flat();
+  }
+  throw new UserError("App access changed. Try again.");
+}
 
 /** Every plugin's MCP servers, on or off (`on`: its record verifies over its files now). */
 async function serversOf(s: Shelf): Promise<McpPart[]> {
-  const all = (await Promise.all(s.read().map((k) => partsNow(s, k)))).flat();
+  const all = await currentParts(s);
   return all
     .filter((p) => p.kind === "mcp" && p.server)
     .map((p) => ({ ...place(p), kind: "mcp", server: p.server! }));
 }
 
 async function forRun(s: Shelf, agent: string, ionTurn: boolean): Promise<RunPlugins> {
-  const all = (await Promise.all(s.read().map((k) => partsNow(s, k)))).flat().filter((p) => p.on);
+  const all = (await currentParts(s)).filter((p) => p.on);
   const here = (p: Now) => p.runsIn === "ion" || p.runsIn.includes(agent);
   const skills = ionTurn
     ? []
@@ -308,6 +332,7 @@ async function checkAll(s: Here, o: Opts): Promise<InstalledPlugin[]> {
 
 async function update(s: Here, o: Opts, name: string): Promise<InstalledPlugin> {
   const k = find(s, name);
+  if (k.disabled) throw new UserError("Enable this app before updating");
   const u = s.updates.get(name);
   if (!u || u.commit === k.commit) throw new UserError(`No update for ${name}: check again`);
   const next = await applyUpdate(s, o, k, u);
@@ -331,6 +356,56 @@ function catalogsFor(o: Opts): Plugins["catalogs"] {
   };
 }
 
+function browsing(s: Here, o: Opts): Pick<Plugins, "guide" | "preview"> {
+  return {
+    guide: async (name) => {
+      const k = find(s, name);
+      const at = s.folderOf(name);
+      const parts = readParts(join(at, "source"), join(at, "copy"));
+      return parts.flatMap((p) => {
+        if (p.kind !== "skill" || !k.parts.some((x) => x.id === p.id && x.hash === p.hash)) return [];
+        const skill = copied({ ...p, kind: "skill", plugin: name, on: false }, o.dir);
+        return skill
+          ? [{ id: p.id, name: skill.name, description: skill.description, body: skill.body }]
+          : [];
+      });
+    },
+    preview: () =>
+      s.read().map(({ name, source, parts, on, disabled, githubExpires, paused }) => ({
+        disabled: !!disabled,
+        ...(Object.values(on).some((r) => r.temporary) ? { temporary: true } : {}),
+        parts: parts.map((p) => ({
+          id: p.id,
+          kind: p.kind,
+          uses: p.uses,
+          on: !!on[p.id],
+          hash: p.hash,
+          ...eventOf(p),
+        })),
+        name,
+        source,
+        setup: parts.some(
+          (p) =>
+            p.kind === "mcp" &&
+            !paused?.includes(p.id) &&
+            (!on[p.id] || (!!githubExpires && Date.now() >= githubExpires)),
+        ),
+        mcpOff: parts.some((p) => p.kind === "mcp" && !on[p.id]),
+      })),
+  };
+}
+function enableApp(s: Here, name: string, enabled: boolean) {
+  find(s, name);
+  s.write(
+    s.read().map((k) => {
+      if (k.name !== name) return k;
+      // A later app-level resume cannot authorize a hook on a different tab.
+      const on = { ...k.on };
+      if (!enabled || k.disabled) for (const part of k.parts) if (part.kind === "hook") delete on[part.id];
+      return { ...k, on, disabled: !enabled };
+    }),
+  );
+}
 export function createPlugins(o: Opts): Plugins {
   const s: Here = {
     ...shelfOf(o.dir, o.sign),
@@ -340,6 +415,7 @@ export function createPlugins(o: Opts): Plugins {
   };
   return {
     dir: o.dir,
+    ...browsing(s, o),
     list: async () => Promise.all(s.read().map((k) => view(s, k))),
     draft: async (d) => view(s, await stageApp(s, o, d, "chat:" + d.category)),
     add: async (source, commit, a = {}) =>
@@ -351,6 +427,10 @@ export function createPlugins(o: Opts): Plugins {
       ),
     catalog: (source, commit, a = {}) => readOne(o, source, commit, a.local),
     setPart: (name, partId, on, a = {}) => setPart(s, { name, partId, on, ...a }),
+    githubExpiry(expires) {
+      s.write(s.read().map((k) => (k.source === "builtin:github" ? { ...k, githubExpires: expires } : k)));
+    },
+    setEnabled: (name, enabled) => enableApp(s, name, enabled),
     async remove(name) {
       find(s, name);
       rmSync(s.folderOf(name), { recursive: true, force: true });
@@ -366,7 +446,12 @@ export function createPlugins(o: Opts): Plugins {
     catalogs: catalogsFor(o),
     hookStamp: () => hookStamp(s, o.dir),
     hooksOn: () =>
-      s.read().some((k) => k.parts.some((p) => p.kind === "hook" && p.runsIn === "ion" && k.on[p.id])),
+      s
+        .read()
+        .some(
+          ({ disabled, parts, on }) =>
+            !disabled && parts.some((p) => p.kind === "hook" && p.runsIn === "ion" && on[p.id]),
+        ),
   };
 }
 

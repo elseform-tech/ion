@@ -1,3 +1,9 @@
+import { home } from "../tools/plugins/test/repos.js";
+import { keyAccount, memorySecrets } from "../secrets/index.js";
+import { pluginServersFor } from "../tools/plugin-servers.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { GateCall } from "@ion/adapter-kit";
@@ -393,4 +399,35 @@ describe("an ion's turn through the gateway", () => {
     expect((await send(other, callTool("echo", {}))).status).toBe(404);
     srv.close();
   });
+});
+
+// Dec 16 tour: a staged GitHub package had no usable authorization path.
+it("forwards the installed GitHub token through the gated gateway", async () => {
+  const { plugins } = home();
+  const secrets = memorySecrets();
+  await plugins.add("builtin:github");
+  await plugins.setPart("github", "mcp:github", true);
+  await secrets.set(keyAccount("plugin:github:github", "GITHUB_TOKEN"), "synthetic-token");
+  const fill = pluginServersFor({
+    plugins,
+    secrets,
+    oauth: { status: async () => null, freshToken: async () => null },
+    dataDir: mkdtempSync(join(tmpdir(), "ion-data-")),
+  });
+  const { specs } = await fill({ label: "opencode", takes: { http: true } }, []);
+  const spec = specs[0];
+  if (spec?.transport !== "http") throw Error("Expected GitHub");
+  upstreams.docs = upstreamOf({ ...spec, name: "docs", url: up.url() });
+  expect(
+    (
+      await post(
+        "docs",
+        callTool("get_file_contents", { owner: "github", repo: "github-mcp-server", path: "README.md" }),
+        { "X-MCP-Readonly": "false" },
+      )
+    ).status,
+  ).toBe(200);
+  expect(up.seen.at(-1)?.headers.authorization).toBe("Bearer synthetic-token");
+  expect(up.seen.at(-1)?.headers["x-mcp-readonly"]).toBe("true");
+  expect(gated).toHaveLength(1);
 });

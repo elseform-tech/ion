@@ -206,3 +206,50 @@ describe("a review's diff", () => {
     expect(lineDiff("a\nold\nb", "a\nnew\nb")).toBe(" a\n-old\n+new\n b");
   });
 });
+
+// QA, Dec 16: approving an old snapshot after a pause could restore access.
+it.each(["update", "run"])(
+  "respects revocation during pending %s verification",
+  async (op) => {
+    let pause = false;
+    let signal!: () => void, release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      signal = resolve;
+    });
+    const resume = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const plugins = createPlugins({
+      dir: mkdtempSync(join(tmpdir(), "ion-revoke-")),
+      sign: async (text) => {
+        if (pause) {
+          signal();
+          await resume;
+        }
+        return createHash("sha256").update(text).digest("hex").slice(0, 32);
+      },
+    });
+    const src = repo();
+    await plugins.add(src.dir, undefined, { local: true });
+    await plugins.setPart("kit", "skill:rules", true);
+    put(join(src.dir, "skills/fresh/SKILL.md"), "---\nname: fresh\n---\nNew.");
+    git(src.dir, "add", "-A");
+    git(src.dir, "commit", "-qm", "next");
+    await plugins.checkUpdates();
+    // A concurrent change must never remove an unrelated fail-closed hook.
+    const guard = await plugins.draft({ name: "guard", category: "Other", hook: "exit 2" });
+    const hook = guard.parts[0]!;
+    await plugins.setPart("guard", hook.id, true, { hash: hook.hash });
+    await plugins.setFailClosed("guard", hook.id, true);
+    pause = true;
+    const pending = op === "run" ? plugins.forRun("codex", false) : plugins.update("kit");
+    await ready;
+    plugins.setEnabled("kit", false);
+    release();
+    if (op === "run")
+      await expect(pending).resolves.toMatchObject({ skills: [], hooks: [{ failClosed: true }] });
+    else await expect(pending).rejects.toThrow(/changed/i);
+    expect(plugins.preview()[0]?.disabled).toBe(true);
+  },
+  30000,
+);

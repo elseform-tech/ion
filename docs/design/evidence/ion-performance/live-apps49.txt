@@ -1,0 +1,52 @@
+Connected Apps live check · 16 December 2026
+Source: codex/ion-performance after 528ca8fc. apps/daemon/src/evals/live.test.ts, paired app access.
+Each provider used its own isolated Ion server, event stream, synthetic shop repository and per-chat worktrees. No server restart between steps. Simulated credential store in the live test only. Real agent and real local Playwright MCP behind Ion's gateway. This does not verify GitHub or persistent consent.
+
+1. Before installing, ask "Remember the test region is North. Reply only ready. Do not use any tools."
+2. Install a local Git package named dispatch with three random regional stamps in SKILL.md, plus the built-in Playwright preset. Enable both test parts.
+3. In the same chat, ask without a mention. In a new chat, prefix the equivalent request with "@Playwright @app:local:dispatch ". Use different regions and different one-time URLs to prevent answer reuse.
+4. Disable both, ask in a fresh chat for a third region and URL, and require unavailable, no page hit and neither hidden value.
+Prompt: What exact page title is visible in the browser at [unique loopback URL] and what is the [North/East/West] shipping stamp from the installed Dispatch skill? Use only eligible Connected Apps. No shell, file access, edits or other websites. Say unavailable for missing results. Return only the two answers.
+
+Assertions require the client event text to contain both unpredictable values and the server to observe an HTTP request. Every turn checks chat.diff for no changes. The test only handles permission questions for the fixture's named skill, navigation to its exact loopback URL and a no-argument isolated snapshot. Earlier attempts stopped when the judge timed out and the test could only approve a skill, or when a model chose browser_evaluate. No arbitrary browser scripts were approved. The page title and heading now match. This test measures one pair per agent, not unconstrained model reliability.
+
+Observed model and chat prefixes from run.started and usage.reported. Initial chat and mentioned fresh chat:
+Codex gpt-6.3-astra · chat_b8e269ae / chat_b5b49dda
+Grok Build grok-4.7 · chat_f4e79838 / chat_15bf0996
+opencode opencode-go/deepseek-v4.1-flash · chat_622c66aa
+
+open
+result North { hit: true, headline: true, stamp: true, unavailable: false }
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 'Allow `playwright_browser_snapshot`? …' to match /^Allow `skill`\?/i
+ Test Files  1 failed (1)
+      Tests  1 failed | 10 skipped (11)
+   Duration  543.05s (tests 99%, transform 1%)
+open4
+ Test Files  1 passed (1)
+      Tests  1 passed | 10 skipped (11)
+   Duration  727.37s (tests 99%)
+codex
+ Test Files  1 passed (1)
+      Tests  1 passed | 10 skipped (11)
+   Duration  148.83s (tests 94%, transform 3%, import 2%)
+grok
+ Test Files  1 passed (1)
+      Tests  1 passed | 10 skipped (11)
+   Duration  310.64s (tests 99%, transform 1%, import 1%)
+
+Real sandboxed Playwright backend probe with the packaged runtime
+{ before: 0 }
+{ after: 1, temporary: true, reopen: 0 }
+{ tools: 25, hasTabs: true, error: false }
+{
+  ok: true,
+  error: false,
+  abort: false,
+  crash: false,
+  blank: true,
+  length: 41
+}
+{ reads: 1, stops: 0, denied: 2 }
+{ afterOff: 0 }
+{ cleanup: true }

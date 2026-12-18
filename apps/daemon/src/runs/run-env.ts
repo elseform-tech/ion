@@ -10,7 +10,14 @@ export type RunKeys = { mcpKey?: string; gateKey?: string; cliKey?: string };
  */
 export function runKeys(
   grants: Grants | undefined,
-  l: { projectId: string; chatId: string; runId: string; memory?: "none" | "project" },
+  l: {
+    projectId: string;
+    chatId: string;
+    runId: string;
+    memory?: "none" | "project";
+    h?: { adapter: { id: string } };
+    noIonTools?: true;
+  },
   gate: boolean,
 ): RunKeys {
   if (!grants) return {};
@@ -19,7 +26,7 @@ export function runKeys(
     ...(l.memory ? { memory: l.memory } : {}),
   };
   return {
-    mcpKey: grants.create(scope),
+    mcpKey: grants.create(l.h && !l.noIonTools ? { ...scope, skillAgent: l.h.adapter.id } : scope),
     ...(gate ? { gateKey: grants.create(scope, "gate") } : {}),
     cliKey: grants.create(scope, "cli"),
   };

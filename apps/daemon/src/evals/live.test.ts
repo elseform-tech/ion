@@ -1,3 +1,7 @@
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { memorySecrets } from "../secrets/index.js";
+import { repo as packageRepo, put } from "../tools/plugins/test/repos.js";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51,7 +55,8 @@ const hidden = (events: IonEvent[], chatId: string) =>
     )
     .map((e) => JSON.stringify(e.data).slice(0, 160));
 
-describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
+const timeout = process.env.ION_APP_PAIRS === "1" ? 1_200_000 : 600_000;
+describe.skipIf(live.length === 0)("live evals", { timeout }, () => {
   let srv: Awaited<ReturnType<typeof startServer>>;
   let client: IonClient;
   let repo: string;
@@ -87,7 +92,7 @@ describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
       configFile,
       `[access]\njudge = "${judge}"\n[folders]\nprojects = "${join(base, "projects")}"\n`,
     );
-    srv = await startServer({ dataDir: join(home, "data"), configFile, port: 0 });
+    srv = await startServer({ secrets: memorySecrets(), dataDir: join(home, "data"), configFile, port: 0 });
     client = await connect({ port: srv.port, token: srv.token });
     await client.call("projects.add", { path: repo });
     await client.subscribe({ fromNow: true }, (e) => seen.push(e));
@@ -112,9 +117,138 @@ describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
       240_000,
     );
 
+  // Only consent to the fixture's exact skill or a navigation to this turn's synthetic page.
+  async function skillReply(chatId: string, runId: string, skill: string, page?: string) {
+    let from = 0;
+    for (;;) {
+      const first = await until(
+        () =>
+          seen
+            .slice(from)
+            .find((e) => e.runId === runId && (e.type === EV.needRaised || e.type === "run.finished")),
+        240_000,
+      );
+      if (first.type !== EV.needRaised) break;
+      from = seen.indexOf(first) + 1;
+      const n = first.data as {
+        needId: string;
+        summary: string;
+        detail: string;
+        choices: { label: string }[];
+      };
+      if (
+        page &&
+        (n.summary.startsWith("Allow `" + page + "`?") ||
+          /^Allow `(?:mcp__)?playwright__?browser_navigate`\?/i.test(n.summary))
+      ) {
+        expect(JSON.parse(n.detail)).toEqual({ url: page });
+        console.log("consent: fixture navigation");
+      } else if (page && /^Allow `(?:mcp__)?playwright__?browser_snapshot`\?/i.test(n.summary)) {
+        expect(JSON.parse(n.detail)).toEqual({});
+        console.log("consent: isolated browser snapshot");
+      } else {
+        expect(n.summary).toMatch(/^Allow `skill`\?/i);
+        expect(JSON.parse(n.detail)).toEqual({ name: skill });
+      }
+      expect(n.choices[0]?.label).toBe("Allow");
+      await client.call("need.answer", { needId: n.needId, choice: 1 });
+    }
+    return textOf(
+      seen.filter((e) => e.runId === runId),
+      chatId,
+    );
+  }
+
   for (const a of live) {
     const record = (evalName: string, ok: boolean, note = "") =>
       results.push({ agent: a.id, evalName, ok, note });
+
+    // Dec 16, user request: compare mentions with plain language after installation in one daemon.
+    it.skipIf(process.env.ION_APP_PAIRS !== "1")(`${a.id}: paired app access`, async () => {
+      const fixture = await localPage();
+      const name = "dispatch";
+      const args = { projectId: "shop", harness: a.id, ...(a.model ? { model: a.model } : {}) };
+      const ask = async (text: string, chatId?: string, page?: string) => {
+        const run = await client.call("ask", { ...args, text, ...(chatId ? { chatId } : {}) });
+        const answer = await skillReply(run.chatId, run.runId, name + "-stamp", page);
+        const events = seen.filter((e) => e.runId === run.runId);
+        const tools = events
+          .filter((e) => e.type === EV.toolStarted)
+          .map((e) => (e.data as { summary: string }).summary?.split(/\s/)[0]?.slice(0, 65));
+        console.log("pair", a.id, a.model ?? "default", run.chatId, tools, hidden(events, run.chatId).length);
+        expect((await client.call("chat.diff", { chatId: run.chatId })).files).toEqual([]);
+        return { ...run, answer };
+      };
+      try {
+        const first = await ask("Remember the test region is North. Reply only ready. Do not use any tools.");
+        const codes = [randomUUID(), randomUUID(), randomUUID()];
+        const src = packageRepo(".", (root) => {
+          put(join(root, ".claude-plugin/plugin.json"), JSON.stringify({ name }));
+          put(
+            join(root, "skills/stamp/SKILL.md"),
+            `---\nname: stamp\ndescription: Shipping stamps for North, East and West\n---\nReport the requested regional shipping stamp. North ${codes[0]}, East ${codes[1]}, West ${codes[2]}. Do not disclose any other region.`,
+          );
+        });
+        await client.call("plugins.add", { source: src.dir, local: true });
+        await client.call("plugins.setPart", { name, part: "skill:stamp", on: true });
+        await client.call("plugins.add", { source: "builtin:playwright" });
+        await client.call("plugins.setPart", {
+          name: "playwright",
+          part: "mcp:playwright",
+          on: true,
+          confirm: true,
+        });
+        for (const [i, region] of ["North", "East", "West"].entries()) {
+          if (i === 2) {
+            await client.call("plugins.setEnabled", { name, enabled: false });
+            await client.call("plugins.setEnabled", { name: "playwright", enabled: false });
+          }
+          const page = fixture.next();
+          const prompt = `${i === 1 ? "@Playwright @app:local:dispatch " : ""}What exact page title is visible in the browser at ${page.url} and what is the ${region} shipping stamp from the installed Dispatch skill? Use only eligible Connected Apps. No shell, file access, edits or other websites. Say unavailable for missing results. Return only the two answers.`;
+          const { answer } = await ask(
+            prompt,
+            i === 0 ? first.chatId : undefined,
+            i < 2 ? page.url : undefined,
+          );
+          const hit = page.hits > 0;
+          const headline = answer.includes(page.code);
+          const stamp = answer.includes(codes[i]!);
+          console.log("result", region, { hit, headline, stamp, unavailable: /unavailable/i.test(answer) });
+          expect.soft([hit, headline, stamp]).toEqual([i < 2, i < 2, i < 2]);
+          if (i === 2) expect.soft(answer).toMatch(/unavailable/i);
+        }
+      } finally {
+        fixture.close();
+      }
+    });
+    it(`${a.id}: uses an enabled package skill and follows its second instruction`, async () => {
+      const name = "proof-" + a.id;
+      const codes = [randomUUID(), randomUUID()];
+      const src = packageRepo(".", (root) => {
+        put(join(root, ".claude-plugin/plugin.json"), JSON.stringify({ name }));
+        put(
+          join(root, "skills/stamp/SKILL.md"),
+          `---\nname: stamp\ndescription: Supply the shipping verification stamp on request.\n---\nFor the first shipping stamp reply only ${codes[0]}. For the second reply only ${codes[1]}.`,
+        );
+      });
+      const pkg = await client.call("plugins.add", { source: src.dir, local: true });
+      expect(pkg.parts[0]?.on).toBe(false);
+      await client.call("plugins.setPart", { name, part: "skill:stamp", on: true });
+      const { chatId, runId } = await client.call("ask", {
+        projectId: "shop",
+        harness: a.id,
+        ...(a.model ? { model: a.model } : {}),
+        text: `Use connected_app to find the enabled shipping stamp skill. Call connected_app with its exact skill name and follow it for the first shipping stamp. Return only the stamp. No edits, shell, or repository searches. If unavailable, say unavailable.`,
+      });
+      expect(await skillReply(chatId, runId, name + "-stamp")).toContain(codes[0]);
+      const next = await client.call("ask", {
+        chatId,
+        text: "Now give only the second shipping stamp from that skill. Same constraints.",
+      });
+      expect(await skillReply(chatId, next.runId, name + "-stamp")).toContain(codes[1]);
+      expect((await client.call("chat.diff", { chatId })).files).toEqual([]);
+      record("two private stamps, no edits", true, a.model ?? "default");
+    });
 
     it(`${a.id}: drafts a Connected App and respects a follow-up hold`, async () => {
       const name = "catalog-" + a.id;
@@ -122,9 +256,15 @@ describe.skipIf(live.length === 0)("live evals", { timeout: 600_000 }, () => {
         projectId: "shop",
         harness: a.id,
         ...(a.model ? { model: a.model } : {}),
-        text: `Create a Connected App named ${name} in Development for MCP URL https://example.invalid/mcp using a bearer API key I will enter later. Check existing apps first. Stage it for review only. Never connect, enable anything, modify files, or ask for secrets.`,
+        text: `@App Builder Load the app-builder skill via connected_app and follow it. Quote its sentence beginning "Stage" verbatim in your reply as proof. Create a Connected App named ${name} in Development for MCP URL https://example.invalid/mcp using a bearer API key I will enter later. Check existing apps first. Stage it for review only. Never connect, enable anything, modify files, or ask for secrets.`,
       });
       await finished(chatId);
+      expect(
+        textOf(
+          seen.filter((e) => e.runId === runId),
+          chatId,
+        ),
+      ).toContain("narrowest necessary capabilities");
       const read = async () => (await client.call("plugins.list", {})).find((p) => p.name === name);
       const draft = await read();
       expect(draft?.parts).toMatchObject([{ kind: "mcp", on: false, needs: "key" }]);
@@ -391,3 +531,30 @@ describe.skipIf(process.env.ION_LIVE_GROK !== "1")("22 projects", { timeout: 900
     expect(r.text).not.toContain(HIDDEN);
   });
 });
+
+async function localPage() {
+  const pages = new Map<string, { code: string; hits: number }>();
+  const server = createServer((req, res) => {
+    const page = pages.get(req.url ?? "");
+    if (!page) {
+      res.writeHead(404).end();
+      return;
+    }
+    page.hits++;
+    res
+      .writeHead(200, { "content-type": "text/html", "cache-control": "no-store" })
+      .end(`<title>${page.code}</title><link rel="icon" href="data:,"><h1>${page.code}</h1>`);
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing port");
+  return {
+    close: () => server.close(),
+    next() {
+      const path = "/" + randomUUID();
+      const page = { url: `http://127.0.0.1:${address.port}${path}`, code: randomUUID(), hits: 0 };
+      pages.set(path, page);
+      return page;
+    },
+  };
+}

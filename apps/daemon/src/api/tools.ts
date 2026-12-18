@@ -1,3 +1,5 @@
+import { GITHUB_MCP } from "@ion/schema";
+import { checkGithub, githubClient } from "./github.js";
 import { loadUserConfig, type UserConfig } from "@ion/config";
 import type { Commands, SkillInfo, ToolsInfo } from "@ion/schema";
 import { toolSupport } from "../adapters/registry.js";
@@ -10,7 +12,7 @@ import type { Ctx, Handlers } from "./commands.js";
 import { projectDirs, withOrigins } from "./tools-entries.js";
 import { UserError } from "./errors.js";
 import { changeConfig } from "./settings.js";
-import { mcpInfo } from "./tools-mcp.js";
+import { mcpInfo, toolOf } from "./tools-mcp.js";
 import { picksFor } from "./tools-picks.js";
 import { serverTools, turnIonUse } from "./tools-ion-use.js";
 import { connectionOf, remoteToSignIn } from "./tools-oauth.js";
@@ -54,6 +56,29 @@ async function withOutside(
     }),
   );
   return { ...info, hooks, mcp };
+}
+
+// Never sign, probe a remote server or start a keychain process just to draw the list.
+function browseApps({
+  tools,
+  plugins,
+  configFile,
+}: Pick<Ctx, "tools" | "plugins" | "configFile">): ToolsInfo {
+  const selected = turnedOn(loadUserConfig(configFile).config.tools.mcpOn);
+  const r = tools.read();
+  const problem = r.problem ?? (r.exposed ? EXPOSED : undefined);
+  return {
+    githubOAuth: !!githubClient(),
+    previewApps: plugins.preview(),
+    mcpFile: tools.file.path,
+    ...(problem ? { mcpProblem: problem } : {}),
+    mcp: r.servers.map((s) => ({ ...toolOf(s, selected.has(s.name)), signedIn: false })),
+    leftOut: r.leftOut,
+    hooks: [],
+    skills: [],
+    support: toolSupport(),
+    own: { agents: {}, servers: [], plugins: [] },
+  };
 }
 
 async function toolsInfo(
@@ -178,7 +203,7 @@ function keyOf(v: unknown): string {
 }
 
 async function setKey(
-  ctx: Pick<Ctx, "tools" | "plugins" | "dataDir">,
+  ctx: Pick<Ctx, "tools" | "plugins" | "dataDir" | "net">,
   a: Commands["tools.setKey"]["args"],
 ): Promise<void> {
   const { tools } = ctx;
@@ -190,6 +215,13 @@ async function setKey(
   const s = await connectionOf(ctx, id);
   if (!s) throw new UserError(`Unknown connection: ${id}`);
   if (!refsOf(s).includes(name)) throw new UserError(`${id} doesn't use \${${name}}`);
+  if (
+    id === "plugin:github:github" &&
+    name === "GITHUB_TOKEN" &&
+    s.transport === "http" &&
+    s.url === GITHUB_MCP
+  )
+    await checkGithub(ctx.net, key);
   await tools.secrets.set(keyAccount(id, name), key).catch((e: Error) => {
     throw new UserError(e.message);
   });
@@ -213,7 +245,7 @@ export const toolsHandlers: Pick<
   | "tools.serverTools"
   | "tools.setIonUse"
 > = {
-  "tools.list": (_a, ctx) => toolsInfo(ctx),
+  "tools.list": async (a, ctx) => (a.browse === true ? browseApps(ctx) : toolsInfo(ctx)),
   "tools.picks": (a, ctx) => picksFor(ctx, a),
   "tools.serverTools": (a, ctx) => serverTools(ctx, String(a.id ?? "")),
   "tools.setIonUse": (a, ctx) => turnIonUse(ctx, a),
